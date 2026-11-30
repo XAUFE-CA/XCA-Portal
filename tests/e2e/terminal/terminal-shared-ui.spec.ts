@@ -70,7 +70,7 @@ test("focused command line draws the shared breathing caret and yields to the na
 
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect(glyph).toHaveCSS("animation-name", "ui-caret-breathe");
-  await expect(glyph).toHaveCSS("transition-property", "transform, width");
+  await expect(glyph).toHaveCSS("transition-property", "transform");
   const glide = await glyph.evaluate((element) =>
     Number.parseFloat(getComputedStyle(element).transitionDuration),
   );
@@ -195,9 +195,9 @@ function compareTokenStyles() {
   if (!root) throw new Error("The terminal is required to compare shared styles");
   const expectations = [
     [".ui-terminal-surface__header", "background-color", "--neoverse-terminal-header-background"],
-    [".xca-terminal-chrome", "font-size", "--neoverse-typography-caption-size"],
-    [".xca-terminal-chrome", "color", "--neoverse-color-text-secondary"],
-    [".xca-terminal-chrome__session", "color", "--neoverse-color-text-primary"],
+    [".ui-terminal-surface__title", "font-size", "--neoverse-typography-caption-size"],
+    [".ui-terminal-surface__title", "color", "--neoverse-terminal-foreground"],
+    [".ui-terminal-surface__status", "color", "--neoverse-terminal-muted"],
   ] as const;
   const issues: string[] = [];
   for (const [selector, property, token] of expectations) {

@@ -18,11 +18,11 @@ import type {
 } from "../core/types";
 import { useTerminalMetrics } from "../presentation/useTerminalMetrics";
 import type { BootLine, TerminalPresentationStage } from "./presentation-contract";
+import TerminalBootLog from "./TerminalBootLog.vue";
 import TerminalCommandInput from "./TerminalCommandInput.vue";
 import TerminalInteraction from "./TerminalInteraction.vue";
 import TerminalStatusBar from "./TerminalStatusBar.vue";
 import TerminalTranscript from "./TerminalTranscript.vue";
-import TerminalWindowHeader from "./TerminalWindowHeader.vue";
 
 const { $glassRenderer } = useNuxtApp();
 
@@ -60,24 +60,16 @@ const application = ref<TerminalApplication | null>(props.session.application);
 const appLines = ref<readonly string[]>([]);
 const identity = ref<PromptIdentity>(props.session.identity());
 const appearance = ref(props.session.appearanceRegistry.resolve(props.session.appearance));
+const sessionTitle = computed(() => `${identity.value.user}@${identity.value.host}`);
+const skipVisible = computed(
+  () => props.intro && props.introStage !== "logo" && props.introStage !== "handoff",
+);
 const booting = computed(() => props.intro && props.introStage !== "reveal");
 const glassScreen = computed(
   () =>
     props.intro &&
     (props.introStage === "logo" || (props.introStage === "reveal" && !props.bootLines.length)),
 );
-const bootBar = computed(() => {
-  // Reserve room for brackets, spacing and the percentage on narrow terminals.
-  // 在窄终端上为方括号、间距和百分比预留空间。
-  const cells = Math.max(8, Math.min(32, columns.value - 8));
-  const filled = Math.floor((props.bootProgress / 100) * cells);
-  const head = props.bootProgress < 100 ? ">" : "";
-  return {
-    filled: "=".repeat(filled),
-    head,
-    empty: ".".repeat(cells - filled - head.length),
-  };
-});
 const composing = ref(false);
 const suggestionDismissed = ref(false);
 const sessionRevision = ref(0);
@@ -323,12 +315,17 @@ defineExpose({
 
 <template>
   <UiTerminalSurface
-    :title="t('terminal.title')"
+    :title="sessionTitle"
     :aria-label="t('terminal.label')"
     :aria-hidden="glassScreen || undefined"
     :inert="glassScreen"
     :data-neoverse-glass-edge-pass="projected ? 'css' : undefined"
     surface="glass-elevated"
+    titlebar="auto"
+    :maximized="expanded"
+    :show-expand="!intro"
+    :maximize-label="t('terminal.expandLabel')"
+    :restore-label="t('terminal.restoreLabel')"
     class="xca-terminal-window scrollbar-immersive"
     :style="appearance"
     :class="{
@@ -337,18 +334,24 @@ defineExpose({
       'xca-terminal-window--projected': projected,
       'xca-terminal-window--expanded': expanded,
     }"
+    @window-action="emit('expand')"
   >
-    <template #header>
-      <TerminalWindowHeader
-        :user="identity.user"
-        :host="identity.host"
-        :directory="identity.directory"
-        :intro="intro"
-        :intro-stage="introStage"
-        :expanded="expanded"
-        @skip="emit('skip')"
-        @expand="emit('expand')"
-      />
+    <template #status>
+      <span class="xca-terminal-directory" :title="identity.directory">{{
+        identity.directory
+      }}</span>
+    </template>
+    <template #actions>
+      <UiButton
+        v-if="skipVisible"
+        variant="ghost"
+        size="sm"
+        :aria-label="t('terminal.skipLabel')"
+        @click="emit('skip')"
+        >{{
+          t("terminal.skip")
+        }}</UiButton
+      >
     </template>
     <section
       ref="screen"
@@ -449,38 +452,13 @@ defineExpose({
           }}</UiButton>
         </div>
       </div>
-      <div v-if="intro" class="xca-terminal-intro-output" aria-hidden="true">
-        <div class="xca-terminal-bootlog">
-          <UiTerminalLine
-            v-for="(line, index) in bootLines"
-            :key="index"
-            class="xca-terminal-bootlog__line"
-            :style="{ gridRow: index + 1 }"
-            :tone="line.tone === 'ok' ? 'success' : 'muted'"
-          >
-            <span class="xca-terminal-bootlog__status"><span>{{ line.status }}</span></span>
-            <span>{{ t(line.message.key, line.message.params) }}</span>
-          </UiTerminalLine>
-          <!-- A bar with no printed line belongs to no screen, so handoff and skip docking show none.
-               没有日志行的进度条不属于任何屏幕，交接与跳过停靠都不显示。 -->
-          <div
-            v-if="introStage === 'boot' || bootLines.length"
-            class="xca-terminal-boot-progress"
-            role="progressbar"
-            :aria-label="t('terminal.boot')"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            :aria-valuenow="bootProgress"
-          >
-            <span class="xca-terminal-boot-progress__track"
-              >[<span class="xca-terminal-boot-progress__fill">{{ bootBar.filled }}</span
-              ><span class="xca-terminal-boot-progress__head">{{ bootBar.head }}</span
-              ><span class="xca-terminal-boot-progress__empty">{{ bootBar.empty }}</span>]</span
-            >
-            <span class="xca-terminal-boot-progress__value">{{ bootProgress }}%</span>
-          </div>
-        </div>
-      </div>
+      <TerminalBootLog
+        v-if="intro"
+        :lines="bootLines"
+        :progress="bootProgress"
+        :columns="columns"
+        :stage="introStage"
+      />
     </section>
     <TerminalStatusBar
       :directory="identity.directory"

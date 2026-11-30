@@ -8,9 +8,9 @@ Status: adopted
 
 `ContentRenderer` 渲染 Markdown 的标题、段落、列表与链接，排版复用共享 `neoverse-prose`，不为章节编写专用 Vue 模板或重复 CSS。正文与页面元信息只在对应语言的 Markdown 中维护。缺失内容时返回 404。
 
-Markdown 通过原生 MDC 容器标记页面布局。`about-intro` 使用共享展示标题与导语字号，`about-values` 强调理念，`about-topic` 在宽屏双栏、不大于 `48rem` 时单栏，`about-participate` 与 `about-actions` 承载参与说明和操作入口。
+Markdown 通过原生 MDC 容器标记页面布局。`about-intro` 复用共享 `neoverse-prose` 标题与导语排版层级，不覆写标题尺寸变量；`about-values` 强调理念，`about-topic` 在宽屏双栏、不大于 `48rem` 时单栏，`about-participate` 与 `about-actions` 承载参与说明和操作入口。
 
-正文容器带 `neoverse-prose`，操作入口放在正文排版范围之外，避免共享链接样式影响按钮。按钮通过 `ContentRenderer` 映射已有 `SiteActionLink`，保留共享默认尺寸、材质与焦点样式。
+正文容器带 `neoverse-prose`，操作入口放在正文排版范围之外，避免共享链接样式影响按钮。按钮通过 `ContentRenderer` 映射已有 `SiteActionLink`，保留共享默认尺寸、材质与焦点样式。站点的链接重置位于 `@layer base`，不覆盖共享动作链接的前景色。
 
 语言切换时两个入口跟随共享布局宽度过渡伸缩。起点在文案替换前采样，后一个按钮随前一个的宽度移动，减少动态效果或尺寸未变时不播放动画。
 
@@ -30,6 +30,8 @@ Markdown 通过原生 MDC 容器标记页面布局。`about-intro` 使用共享�
 卡片顶部展示学社横幅，路径、替代文本与原始尺寸来自 Markdown 的 `banner` 字段。两条路径直接引用组织总仓库 `XAUFE-CA/.github` 的 `profile/assets/xca-banner-light.webp` 与 `xca-banner-dark.webp`，门户不保存副本，也不做格式转换。
 
 浅色使用 light 版本，深色使用 dark 版本，系统模式跟随 `prefers-color-scheme`。展示保留 3:1 比例，不裁切图片。两张图片通过 CSS 按根节点 `data-theme` 显示对应版本，使用原生懒加载，隐藏版本不占布局或无障碍阅读位置。根节点主题随 SSR 输出，因此图片选择不等待 Vue 水合。
+
+横幅是共享 `UiImagePreview` 的触发入口。点击当前主题的可见图打开预览，沿用共享的缩放、拖动、重置与关闭控件；预览源取点击时的可见版本，语言切换会关闭已打开的预览。触发按钮保留当前变体的替代文本作为无障碍名称。
 
 横幅只在组织总仓库更新。源图尺寸变化时同步修改内容字段的 `width` 与 `height`。
 

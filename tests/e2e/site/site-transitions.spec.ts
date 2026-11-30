@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { useBriefEntry } from "../support/entry";
 import { setThemePreference } from "../support/preferences";
+import { sampleInstantSelection, sampleSelectionMotion } from "../support/selection-motion";
 
 /**
  * Record every View Transition the document starts, including the shared timing that
@@ -42,7 +43,11 @@ function recordViewTransitions(page: Page) {
       void transition.ready.then(
         () => {
           const root = document.documentElement;
-          record.duration = getComputedStyle(root, "::view-transition-new(root)").animationDuration;
+          const appearance = root.hasAttribute("data-neoverse-appearance-motion");
+          record.duration = getComputedStyle(
+            root,
+            appearance ? "::view-transition-old(root)" : "::view-transition-new(root)",
+          ).animationDuration;
           record.shared = root.hasAttribute("data-neoverse-view-transitioning");
           const header = document.querySelector(".site-header-wrap");
           const content = document.querySelector(".site-main");
@@ -53,11 +58,13 @@ function recordViewTransitions(page: Page) {
             getComputedStyle(header).viewTransitionName === "none" &&
             getComputedStyle(content).viewTransitionName === "root" &&
             getComputedStyle(root, "::view-transition").clipPath !== "none";
-          // A theme change repaints the canvas and the chrome, so the document is the snapshot
-          // instead of the page body; the overlay is no longer clipped below the header.
-          // 主题切换会同时改写画布与页头，因此快照是整个文档而不是正文，快照层也不再裁剪到页头下方。
+          // Appearance changes capture the whole document and switch :root to live view once ready
+          // (`data-neoverse-appearance-live`), keeping chrome & cards unclipped underneath ::view-transition-old(root).
+          // 外观切换截取整页并在就绪后切为实时视图，让页面与页头在旧快照下方直接更新且不裁剪页头区域。
           record.documentCaptured =
-            getComputedStyle(root).viewTransitionName === "root" &&
+            appearance &&
+            root.hasAttribute("data-neoverse-appearance-live") &&
+            getComputedStyle(root).viewTransitionName === "none" &&
             !!content &&
             getComputedStyle(content).viewTransitionName === "none" &&
             getComputedStyle(root, "::view-transition").clipPath === "none";
@@ -128,7 +135,7 @@ test.beforeEach(async ({ page }) => {
   await setThemePreference(page, "light");
 });
 
-test("switching the language swaps the copy in place and keeps every material sampling", async ({
+test("switching the language uses shared locale appearance motion and keeps live materials", async ({
   page,
 }) => {
   await recordViewTransitions(page);
@@ -149,12 +156,12 @@ test("switching the language swaps the copy in place and keeps every material sa
     .getByRole("radiogroup", { name: "语言" })
     .getByRole("radio", { name: "English" })
     .click();
-  // The copy swaps immediately: no capture and no crossfade, so nothing can flash.
-  // 文案立即替换：既没有快照也没有交叉淡化，不会产生闪烁。
+  // `animateAppearanceChange({ kind: "locale" })` captures the outgoing document snapshot while
+  // keeping the live updated DOM and its glass sampling active underneath.
+  // 共享 `locale` 外观过渡只让旧文档快照淡出，底层实时 DOM 与玻璃采样始终保持开启。
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  expect(
-    await page.evaluate(() => (window as unknown as { transitions: unknown[] }).transitions.length),
-  ).toBe(0);
+  await expect.poll(async () => (await latestTransition(page)).documentCaptured).toBe(true);
+  await expect(page.locator("html")).not.toHaveAttribute("data-neoverse-appearance-motion");
   expect(await materials()).toEqual(before);
 });
 
@@ -448,17 +455,26 @@ test("reduced motion switches the language without a View Transition", async ({ 
 for (const choice of [
   {
     name: "language",
+    mode: "slide",
     selector: ".site-preference-group:first-child .ui-segmented-control__slider",
     label: "English",
   },
-  { name: "theme", selector: ".site-theme-control .ui-segmented-control__slider", label: "深色" },
+  {
+    name: "theme",
+    mode: "instant",
+    selector: ".site-theme-control .ui-segmented-control__slider",
+    label: "深色",
+  },
   {
     name: "navigation",
+    mode: "slide",
     selector: ".site-navigation .ui-control-surface__indicator",
     label: "首页",
   },
 ] as const) {
-  test(`${choice.name} selection moves continuously while the page updates`, async ({ page }) => {
+  test(`${choice.name} selection follows the page update without exposing the previous position`, async ({
+    page,
+  }) => {
     await recordViewTransitions(page);
     await page.goto("/about");
     await page.evaluate(() => document.fonts.ready);
@@ -471,33 +487,30 @@ for (const choice of [
         await page.waitForTimeout(1100);
       }
       previousLabel = label;
-      const result = await sampleSelectionMotion(page, { selector: choice.selector, label });
-      expect(result.end).not.toBeCloseTo(result.start, 0);
-      expect(result.middle).toBeGreaterThan(Math.min(result.start, result.end));
-      expect(result.middle).toBeLessThan(Math.max(result.start, result.end));
-      if (choice.name === "language") {
-        // A capture would strip the shared glass rim for the whole fade, so the language change
-        // commits in place and starts none; the selection still travels on its own animation.
-        // 快照会让共享玻璃边缘在整段淡化中消失，因此语言切换就地提交、不启动快照；
-        // 选中背景仍按自身动画移动。
-        expect(
-          await page.evaluate(
-            () => (window as unknown as { transitions: unknown[] }).transitions.length,
-          ),
-        ).toBe(0);
+      if (choice.mode === "instant") {
+        const result = await sampleInstantSelection(page, { selector: choice.selector, label });
+        expect(result.instant).toBe(true);
+        expect(result.aligned).toBe(true);
       } else {
-        // Theme changes capture the document so the chrome fades with the canvas; routes keep
-        // the header live and capture only the page body.
-        // 主题切换以整个文档为快照，页头与画布一同淡化；路由保留实时页头，只截取正文。
-        await expect
-          .poll(async () =>
-            choice.name === "theme"
-              ? (await latestTransition(page)).documentCaptured
-              : (await latestTransition(page)).headerLive,
-          )
-          .toBe(true);
+        const result = await sampleSelectionMotion(page, { selector: choice.selector, label });
+        expect(result.end).not.toBeCloseTo(result.start, 0);
+        expect(result.middle).toBeGreaterThan(Math.min(result.start, result.end));
+        expect(result.middle).toBeLessThan(Math.max(result.start, result.end));
       }
+      // Appearance and route changes capture either the whole document or the body below chrome.
+      // A palette reveal commits the theme thumb under the snapshot; a locale or route change
+      // keeps the slider traveling along its own path.
+      // 外观切换截取整个文档，路由切换保留实时页头只截取正文。主题揭示在快照下直接提交滑块，
+      // 语言或路由变化则让滑块按自身过渡连续移动。
+      await expect
+        .poll(async () =>
+          choice.name === "navigation"
+            ? (await latestTransition(page)).headerLive
+            : (await latestTransition(page)).documentCaptured,
+        )
+        .toBe(true);
       await expect(page.locator("html")).not.toHaveAttribute("data-neoverse-view-transitioning");
+      await expect(page.locator("html")).not.toHaveAttribute("data-neoverse-appearance-motion");
     }
   });
 }
@@ -594,64 +607,6 @@ test("language changes resize the brand shell without rebounding and keep the na
     await expect(page.locator("html")).not.toHaveAttribute("data-neoverse-view-transitioning");
   }
 });
-
-async function sampleSelectionMotion(page: Page, choice: { selector: string; label: string }) {
-  return page.evaluate(async ({ selector, label }) => {
-    const indicator = document.querySelector<HTMLElement>(selector);
-    const option = [
-      ...document.querySelectorAll<HTMLElement>(".site-header a, .site-header [role=radio]"),
-    ].find((element) => element.textContent?.trim() === label);
-    if (!indicator || !option) throw new Error("The selection indicator and option are required");
-    const position = () => {
-      const style = getComputedStyle(indicator);
-      const base = Number.parseFloat(style.left);
-      // The shared indicator keeps its base in left and flies with a transform; the visible
-      // position is the sum of both, whichever property the animation drives.
-      // 共享选中背景把基础偏移留在 left，用 transform 飞行；可见位置是两者之和，与动画驱动的属性无关。
-      const translate =
-        style.transform === "none" || style.transform === ""
-          ? 0
-          : new DOMMatrixReadOnly(style.transform).m41;
-      return (Number.isFinite(base) ? base : 0) + translate;
-    };
-    const before = position();
-    option.click();
-    const deadline = performance.now() + 5000;
-    let motion: Animation[] = [];
-    while (performance.now() < deadline) {
-      await new Promise(requestAnimationFrame);
-      // The language fade also runs a text-fill transition on the indicator; only animations that
-      // move its geometry describe the selection travelling.
-      // 语言淡化同时会在选中背景上跑一条文字填充色过渡；只有改变其几何的动画才表示选中在移动。
-      motion = indicator.getAnimations().filter((animation) => {
-        const effect = animation.effect;
-        return (
-          effect instanceof KeyframeEffect &&
-          effect
-            .getKeyframes()
-            .some((frame) => "left" in frame || "transform" in frame || "width" in frame)
-        );
-      });
-      if (motion.length > 0) break;
-    }
-    if (motion.length === 0) throw new Error("Selection must travel instead of swapping endpoints");
-    for (const animation of motion) animation.pause();
-    const sample = (progress: number) => {
-      for (const animation of motion) {
-        animation.currentTime = Number(animation.effect?.getComputedTiming().duration) * progress;
-      }
-      return position();
-    };
-    const start = sample(0);
-    const middle = sample(0.5);
-    const end = sample(1);
-    for (const animation of motion) animation.finish();
-    await Promise.all(motion.map((animation) => animation.finished));
-    if (Math.abs(start - before) > 1)
-      throw new Error("Selection must start at its visible position");
-    return { start, middle, end };
-  }, choice);
-}
 
 test("the sticky header stays above the docked terminal card on short viewports", async ({
   page,

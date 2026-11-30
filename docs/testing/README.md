@@ -45,7 +45,6 @@ Scope 为仓库相对路径，可含 `*` 通配符。Args 记录该范围固定�
 | app/features/terminal/commands/*.test.ts | module | bun-test | — | — |
 | app/features/terminal/commands/session/*.test.ts | module | bun-test | — | — |
 | app/features/terminal/core/*.test.ts | module | bun-test | — | — |
-| app/features/terminal/presentation/*.test.ts | unit | bun-test | — | — |
 | app/i18n/*.test.ts | module | bun-test | — | — |
 | app/utils/copyright.test.ts | unit | bun-test | — | — |
 | app/utils/glass-motion.test.ts | module | bun-test | — | — |

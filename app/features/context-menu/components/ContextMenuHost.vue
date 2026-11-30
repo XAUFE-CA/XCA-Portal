@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiContextMenu, UiSurface } from "@neoverse-ui/vue";
+import { UiContextMenu, UiToast } from "@neoverse-ui/vue";
 import { onBeforeUnmount, onMounted } from "vue";
 import { guardMenuSurface } from "../presentation/interaction/menu-surface";
 import type { ContextMenuState } from "../presentation/useContextMenu";
@@ -8,6 +8,7 @@ import type { ContextMenuState } from "../presentation/useContextMenu";
 // diverge into separate open flags for the same panel.
 // 状态由区域持有，此壳只负责渲染，因此两处挂载不会各自维护同一面板的打开标志。
 const props = defineProps<{ menu: ContextMenuState }>();
+const { t } = useSiteLocale();
 
 // The panel leaves its region for the top layer, so only a document-level guard watches
 // right-clicks that land on its rows.
@@ -34,21 +35,12 @@ onBeforeUnmount(() => {
     @update:open="props.menu.isOpen.value = $event"
     @select="props.menu.select($event.id)"
   />
-  <!-- A viewport status must leave the region's glass stacking context, and a
-       pointer-transparent surface has to declare itself topmost for the shared edge canvas.
-       视口提示必须离开区域的玻璃层叠上下文；不吃指针事件的表面须向共享边缘画布声明最上层。 -->
-  <Teleport to="body">
-    <Transition name="xca-context-menu-status">
-      <UiSurface
-        v-if="props.menu.status.value"
-        as="p"
-        surface="glass-immersive"
-        class="xca-context-menu-status"
-        data-neoverse-glass-occluder="topmost"
-        role="status"
-      >
-        {{ props.menu.status.value }}
-      </UiSurface>
-    </Transition>
-  </Teleport>
+  <UiToast
+    :key="props.menu.statusKey.value"
+    :open="Boolean(props.menu.status.value)"
+    :message="props.menu.status.value"
+    :dismiss-label="t('contextMenu.dismiss')"
+    :duration="props.menu.statusPersistent.value ? 0 : undefined"
+    @update:open="!$event && props.menu.dismissStatus()"
+  />
 </template>

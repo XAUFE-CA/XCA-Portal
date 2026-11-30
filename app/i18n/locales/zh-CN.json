@@ -136,6 +136,7 @@
   "passkeyQa.email": "邮箱地址",
   "passkeyQa.invitation": "邀请码（可选）",
   "passkeyQa.code": "验证码",
+  "passkeyQa.codeDigit": "第",
   "passkeyQa.requestCode": "发送验证码",
   "passkeyQa.verifyCode": "验证并登录",
   "passkeyQa.otpHint": "从 Mailpit 读取验证码。邀请激活与已有账户登录共用此流程。",
@@ -230,6 +231,11 @@
   "summary.find": "按名称查找虚拟文件",
   "summary.xca": "站点导航、主题与首页终端设置",
   "about.loading": "正在加载学社介绍",
+  "about.bannerPreview": "预览横幅大图",
+  "about.previewClose": "关闭预览",
+  "about.previewZoomIn": "放大",
+  "about.previewZoomOut": "缩小",
+  "about.previewReset": "重置缩放",
   "contextMenu.label": "页面操作",
   "contextMenu.terminal": "终端操作",
   "contextMenu.title": "标题操作",
@@ -264,5 +270,6 @@
   "contextMenu.imageCopyFailed": "无法复制图片，已复制链接",
   "contextMenu.reload": "刷新页面",
   "contextMenu.showNativeMenu": "显示原生菜单",
-  "contextMenu.nativeMenuHint": "再次右键、长按或按 Shift+F10 打开浏览器菜单"
+  "contextMenu.nativeMenuHint": "再次右键、长按或按 Shift+F10 打开浏览器菜单",
+  "contextMenu.dismiss": "关闭提示"
 }

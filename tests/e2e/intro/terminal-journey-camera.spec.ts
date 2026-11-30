@@ -31,7 +31,7 @@ for (const mode of [
           await expect(terminal).toHaveCSS("visibility", "visible");
           await expect(terminal).toHaveCSS("opacity", "1");
           await expect(terminal).toHaveAttribute("inert", "");
-          await expect(page.locator(".xca-terminal-chrome")).toHaveCSS("opacity", "0");
+          await expect(page.locator(".ui-terminal-surface__header")).toHaveCSS("opacity", "0");
           await expect(page.locator(".xca-terminal-bootlog__line")).toHaveCount(0);
           await expectStageGlass(page);
         } else {

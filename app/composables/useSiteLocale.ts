@@ -1,4 +1,10 @@
+import { animateAppearanceChange, stopAppearanceTransition } from "@neoverse-ui/motion";
+import { nextTick } from "vue";
 import { createTranslator, isSiteLocale, type SiteLocale } from "~/i18n";
+import { hasOpenTopLayerSurface, waitForTopLayerClose } from "~/utils/top-layer";
+
+let request = 0;
+let pending: SiteLocale | undefined;
 
 export function useSiteLocale() {
   // The cookie is available during SSR, so reloads render the selected language immediately.
@@ -8,15 +14,55 @@ export function useSiteLocale() {
     isSiteLocale(saved.value) ? saved.value : "zh-CN",
   );
   const t = createTranslator(() => locale.value);
+  const { $glassRenderer } = useNuxtApp();
+
   function setLocale(value: string) {
-    if (!isSiteLocale(value) || value === locale.value) return;
-    // The copy swaps in place without a page capture or a crossfade: a capture would replace the
-    // live page and strip the shared glass rim for its whole duration. Only the boxes that need
-    // more or less room move, and they animate on their own (header shells, card, action links).
-    // 文案就地替换，不做整页快照也不做交叉淡化：快照会替换实时页面并在整段时间里剥掉共享玻璃
-    // 边缘。只有需要更多或更少空间的盒子才会动，且各自带过渡（页头外壳、卡片与操作入口）。
-    locale.value = value;
+    if (!isSiteLocale(value) || value === (pending ?? locale.value)) return;
     saved.value = value;
+    if (!import.meta.client) {
+      locale.value = value;
+      return;
+    }
+
+    const version = ++request;
+    pending = value;
+    const apply = () => {
+      if (version !== request) return;
+      pending = undefined;
+      locale.value = value;
+    };
+
+    const startTransition = () => {
+      if (version !== request) return;
+      void animateAppearanceChange(
+        async () => {
+          if (version !== request) return;
+          apply();
+          await nextTick();
+          // Refresh glass bounds after localized labels resize controls under the live view.
+          // 文本替换更新控件尺寸后刷新实时视图中的玻璃边缘。
+          $glassRenderer?.refresh();
+        },
+        { kind: "locale", document },
+      ).finally(() => {
+        if (version === request) pending = undefined;
+      });
+    };
+
+    if (!hasOpenTopLayerSurface()) {
+      startTransition();
+      return;
+    }
+    void waitForTopLayerClose().then((closed) => {
+      if (version !== request) return;
+      if (closed) startTransition();
+      else {
+        stopAppearanceTransition(document);
+        apply();
+        $glassRenderer?.refresh();
+      }
+    });
   }
+
   return { locale, t, setLocale };
 }

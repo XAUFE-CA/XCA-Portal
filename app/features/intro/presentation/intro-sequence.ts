@@ -11,6 +11,7 @@ import {
   finishIntro,
   frame,
   type IntroContext,
+  interruptBriefEntry,
   reducedMotion,
   releaseIntroGate,
   viewportDimensions,
@@ -155,7 +156,9 @@ export function skipIntro(context: IntroContext): void {
 }
 
 export function toggleExpanded(context: IntroContext) {
-  if (context.phase.value === "ready") void context.expansion.toggle();
+  if (context.phase.value !== "ready") return;
+  interruptBriefEntry(context);
+  void context.expansion.toggle();
 }
 
 export function onViewportChange(context: IntroContext): void {

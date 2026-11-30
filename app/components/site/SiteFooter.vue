@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiDivider } from "@neoverse-ui/vue";
 import { SITE } from "~/config/site";
 import { ContextMenuHost, copyResult, useLinkMenu } from "~/features/context-menu";
 import { TaglineFlame } from "~/features/tagline-flame";
@@ -47,7 +48,7 @@ const menu = useLinkMenu(() => t("contextMenu.footer"), {
       <div class="site-footer__identity">
         <div class="site-footer__lockup" role="img" :aria-label="t('footer.coBrandLabel')">
           <img class="site-footer__mark" :src="SITE.brand.mark" alt="">
-          <span class="site-footer__lockup-divider" aria-hidden="true" />
+          <UiDivider orientation="vertical" decorative class="site-footer__lockup-divider" />
           <img class="site-footer__wordmark" :src="SITE.brand.sharedUiMark" alt="">
         </div>
         <p class="site-footer__meta">

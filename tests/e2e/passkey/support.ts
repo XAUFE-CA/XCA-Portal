@@ -146,7 +146,7 @@ export async function otpLogin(
   await page.getByTestId("qa-request-code").click();
   expect((await accepted).status()).toBe(202);
   const code = await mailpitCode(request, target.email, previous);
-  await page.getByTestId("qa-code").fill(code);
+  await page.getByTestId("qa-code").locator("input").first().pressSequentially(code);
   const verified = page.waitForResponse((response) =>
     response.url().endsWith("/api/v1/auth/email/verify"),
   );

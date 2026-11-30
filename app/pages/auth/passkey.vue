@@ -1,6 +1,15 @@
 <script setup lang="ts">
-import { UiButton, UiCard, UiField, UiInput } from "@neoverse-ui/vue";
+import {
+  UiButton,
+  UiCard,
+  UiField,
+  UiInput,
+  UiNotice,
+  UiOTPInput,
+  UiSpinner,
+} from "@neoverse-ui/vue";
 import { onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+import PasskeyCredentialList from "~/components/auth/PasskeyCredentialList.vue";
 import {
   getPasskeyWorkflow,
   type PasskeyManagementErrorCode,
@@ -15,7 +24,7 @@ import type { MessageKey } from "~/i18n";
 const availability = await useFetch("/api/passkey-qa");
 if (availability.error.value) throw createError({ statusCode: 404, statusMessage: "Not Found" });
 
-const { locale, t } = useSiteLocale();
+const { t } = useSiteLocale();
 const email = ref("");
 const invitation = ref("");
 const code = ref("");
@@ -189,12 +198,6 @@ function cancel() {
   cancelController.value?.abort();
 }
 
-function format(value: string | null): string {
-  return value
-    ? new Intl.DateTimeFormat(locale.value).format(new Date(value))
-    : t("passkeyQa.never");
-}
-
 onMounted(async () => {
   const auth = getAuthClient();
   workflow.value = getPasskeyWorkflow();
@@ -238,9 +241,9 @@ useSeoMeta({
         <p class="passkey-qa__hint">{{ t("passkeyQa.description") }}</p>
       </header>
 
-      <p v-if="!supported" class="passkey-qa__unsupported" role="alert">
+      <UiNotice v-if="!supported" class="passkey-qa__unsupported" variant="danger" role="alert">
         {{ t("passkeyQa.error.unsupported") }}
-      </p>
+      </UiNotice>
 
       <section class="passkey-qa__section" aria-labelledby="passkey-qa-session">
         <h2 id="passkey-qa-session">{{ t("passkeyQa.session") }}</h2>
@@ -250,11 +253,18 @@ useSeoMeta({
             <strong data-testid="qa-identity">{{ snapshot.identity.user }}</strong>
           </template>
           <template v-else-if="snapshot.status === 'guest'">{{ t("passkeyQa.guest") }}</template>
-          <template v-else>{{ t("passkeyQa.checking") }}</template>
+          <template v-else>
+            <UiSpinner size="sm" :label="t('passkeyQa.checking')" />
+          </template>
         </p>
-        <p v-if="snapshot.needsReconciliation" class="passkey-qa__warning" role="status">
+        <UiNotice
+          v-if="snapshot.needsReconciliation"
+          class="passkey-qa__warning"
+          variant="warning"
+          role="status"
+        >
           {{ t("passkeyQa.reconcile") }}
-        </p>
+        </UiNotice>
         <div class="passkey-qa__actions">
           <UiButton
             data-testid="qa-logout"
@@ -299,13 +309,14 @@ useSeoMeta({
           </UiButton>
         </div>
         <div class="passkey-qa__grid">
-          <UiField :control-id="'qa-code'" :label="t('passkeyQa.code')">
-            <UiInput
-              id="qa-code"
+          <UiField :label="t('passkeyQa.code')">
+            <UiOTPInput
               v-model="code"
               data-testid="qa-code"
-              inputmode="numeric"
-              autocomplete="one-time-code"
+              :length="6"
+              mode="numeric"
+              :aria-label="t('passkeyQa.code')"
+              :digit-label="t('passkeyQa.codeDigit')"
             />
           </UiField>
         </div>
@@ -362,59 +373,27 @@ useSeoMeta({
             {{ t("passkeyQa.refresh") }}
           </UiButton>
         </div>
-        <p v-if="credentials.length === 0" class="passkey-qa__hint" data-testid="qa-empty">
-          {{ t("passkeyQa.empty") }}
-        </p>
-        <ul v-else class="passkey-qa__credentials">
-          <li
-            v-for="credential in credentials"
-            :key="credential.id"
-            class="passkey-qa__credential"
-            data-testid="qa-credential"
-          >
-            <div>
-              <code class="passkey-qa__id">{{ credential.id }}</code>
-              <p class="passkey-qa__meta">
-                {{ t("passkeyQa.created") }} {{ format(credential.created_at) }}
-              </p>
-              <p class="passkey-qa__meta">
-                {{ t("passkeyQa.lastUsed") }} {{ format(credential.last_used_at) }}
-              </p>
-              <p class="passkey-qa__meta">
-                {{ t("passkeyQa.backup") }}
-                {{
-                  credential.backup_eligible
-                    ? t("passkeyQa.backupEligible")
-                    : t("passkeyQa.backupLocal")
-                }}
-                {{ credential.backup_state ? t("passkeyQa.backedUp") : t("passkeyQa.notBackedUp") }}
-              </p>
-            </div>
-            <UiButton
-              data-testid="qa-revoke"
-              :data-credential="credential.id"
-              variant="secondary"
-              size="sm"
-              :disabled="Boolean(running)"
-              @click="revoke(credential.id)"
-            >
-              {{ t("passkeyQa.revoke") }}
-            </UiButton>
-          </li>
-        </ul>
+        <PasskeyCredentialList
+          :credentials="credentials"
+          :running="Boolean(running)"
+          @revoke="revoke"
+        />
       </section>
 
-      <p
+      <UiNotice
         v-if="notice"
         class="passkey-qa__notice"
         data-testid="qa-message"
         :data-code="notice.code"
         :data-tone="notice.tone"
+        :variant="
+          notice.tone === 'error' ? 'danger' : notice.tone === 'success' ? 'success' : 'info'
+        "
         :role="notice.tone === 'error' ? 'alert' : 'status'"
         aria-live="polite"
       >
         {{ t(notice.key) }}
-      </p>
+      </UiNotice>
     </UiCard>
   </section>
 </template>
@@ -445,8 +424,7 @@ useSeoMeta({
   justify-content: space-between;
   gap: 0.75rem;
 }
-.passkey-qa__hint,
-.passkey-qa__meta {
+.passkey-qa__hint {
   color: var(--neoverse-color-text-muted);
   font-size: var(--neoverse-font-size-sm);
 }
@@ -464,34 +442,5 @@ useSeoMeta({
   flex-wrap: wrap;
   gap: 0.75rem;
   align-items: center;
-}
-.passkey-qa__credentials {
-  display: grid;
-  gap: 0.75rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.passkey-qa__credential {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  align-items: flex-start;
-  justify-content: space-between;
-  overflow-wrap: anywhere;
-  padding: 0.9rem;
-  border: 1px solid var(--neoverse-color-border-default);
-  border-radius: var(--neoverse-radius-md, 0.75rem);
-}
-.passkey-qa__warning {
-  color: var(--neoverse-color-accent-secondary);
-}
-.passkey-qa__notice {
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--neoverse-color-border-default);
-  border-radius: var(--neoverse-radius-md, 0.75rem);
-}
-.passkey-qa__notice[data-tone="error"] {
-  border-color: var(--neoverse-color-error, currentColor);
 }
 </style>

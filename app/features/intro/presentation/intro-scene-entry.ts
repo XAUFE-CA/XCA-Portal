@@ -281,9 +281,13 @@ export async function playMark(
     context.introScene.value = "spatial";
     context.markStage.value = "preparing";
     await nextTick();
+    if (signal.aborted) {
+      releaseIntroGraphics(gl);
+      return;
+    }
     const root = (context.markRef.value?.$el as HTMLElement | undefined) ?? null;
     const mounted = root ? await context.markRef.value?.prepareRenderer(gl, signal) : false;
-    if (mounted && root) {
+    if (mounted && root && !signal.aborted) {
       const centered = centerTerminal(element, context.anchor.value);
       // Leave a painted frame after GPU preparation before starting the SVG strokes.
       // GPU 准备结束后先完成一帧绘制，再启动 SVG 描边。
@@ -313,7 +317,9 @@ export async function playMark(
     // A renderer that failed after the probe releases its context and uses the flat entry.
     // 探测后仍失败的渲染器会释放上下文并改用二维入场。
     releaseIntroGraphics(gl);
+    if (signal.aborted) return;
   }
+  if (signal.aborted) return;
   context.introScene.value = "flat";
   context.markStage.value = "drawing";
   await nextTick();

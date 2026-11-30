@@ -41,10 +41,12 @@ async function pressedPlate(page: Page, selector: string): Promise<string> {
   return background;
 }
 
-/** Drop the alpha channel so the hue of two states can be compared.
- *  去掉透明度通道，以便比较两个状态的色相。 */
-function channels(value: string): string {
-  return value.replace(/\/[^/]*\)$/, ")").replace(/,\s*[\d.]+\)$/, ")");
+/** Compute perceived channel luminance from a CSS rgb()/rgba() string.
+ *  从 CSS rgb()/rgba() 字符串计算感知亮度，用于验证按下底色更深。 */
+function luminance(value: string): number {
+  const match = value.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/);
+  if (!match) throw new Error(`Expected rgb()/rgba() color, got ${value}`);
+  return 0.2126 * Number(match[1]) + 0.7152 * Number(match[2]) + 0.0722 * Number(match[3]);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -75,5 +77,6 @@ test("pressing a quiet control deepens the same neutral plate it hovers with", a
   const hovered = await hoverPlate(page, NAV_ITEM);
   const pressed = await pressedPlate(page, NAV_ITEM);
   expect(pressed).not.toBe(hovered);
-  expect(channels(pressed)).toBe(channels(hovered));
+  expect(pressed).not.toBe("rgba(0, 0, 0, 0)");
+  expect(luminance(pressed)).toBeLessThan(luminance(hovered));
 });

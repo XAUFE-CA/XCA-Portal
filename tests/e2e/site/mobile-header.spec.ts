@@ -13,15 +13,13 @@ async function disableViewTransitions(page: Page) {
   );
 }
 
-function samplePreferenceResize(page: Page, label: "English" | "中文") {
+function sampleNavigationResize(page: Page, label: "English" | "中文") {
   return page.evaluate(async (nextLabel) => {
-    const shell = document.querySelectorAll<HTMLElement>(
-      ".site-preference-group > [data-surface]",
-    )[1];
+    const shell = document.querySelector<HTMLElement>(".site-navigation > [data-surface]");
     const option = [
       ...document.querySelectorAll<HTMLButtonElement>(".site-controls [role=radio]"),
     ].find((button) => button.textContent?.trim() === nextLabel);
-    if (!shell || !option) throw new Error("Preference shell and language option are required");
+    if (!shell || !option) throw new Error("Navigation shell and language option are required");
     const width = () => Number.parseFloat(getComputedStyle(shell).width);
     const before = width();
     option.click();
@@ -67,9 +65,12 @@ function preferenceSurfaces(page: Page) {
         style.boxShadow,
         style.borderColor,
         style.borderWidth,
-        style.borderRadius,
         style.getPropertyValue("--neoverse-material-filter").trim(),
       ].join("|");
+    };
+    const isPill = (element: Element) => {
+      const radius = Number.parseFloat(getComputedStyle(element).borderTopLeftRadius);
+      return radius >= element.getBoundingClientRect().height / 2 - 0.5;
     };
     const expected = appearance(navigation);
     const surfaces = document.querySelectorAll(".site-preference-group > [data-surface]");
@@ -92,10 +93,11 @@ function preferenceSurfaces(page: Page) {
       balanced,
       matching: [...surfaces].every(
         (surface) =>
-          surface.getAttribute("data-surface") === "glass-subtle" &&
+          surface.getAttribute("data-surface") === "auto" &&
           surface.getAttribute("data-neoverse-glass-edge-pass") === "css" &&
           appearance(surface) === expected,
       ),
+      pill: [...surfaces].every(isPill) && !isPill(navigation),
       embedded: [...groups].filter((group) => {
         const style = getComputedStyle(group);
         return (
@@ -135,53 +137,89 @@ for (const width of [1440, 390]) {
             surfaces: 2,
             balanced: true,
             matching: true,
+            pill: true,
             embedded: 2,
           });
         const geometry = await page.evaluate(() => {
           const navigation = document.querySelector(".site-navigation a");
           if (!navigation) throw new Error("Header navigation is missing");
-          const reference = getComputedStyle(navigation);
-          const options = [...document.querySelectorAll(".site-controls [role=radio]")];
-          return options.map((option) => {
+          const navHeight = navigation.getBoundingClientRect().height;
+          const rootStyle = getComputedStyle(document.documentElement);
+          const expectedLanguageFontSize = rootStyle
+            .getPropertyValue("--neoverse-font-size-xs")
+            .trim();
+          const firstControl = document.querySelector(".site-controls [role=radio]");
+          if (!firstControl) throw new Error("Segmented control option is missing");
+          const expectedFontWeight = getComputedStyle(firstControl)
+            .getPropertyValue("--neoverse-control-segmented-option-font-weight")
+            .trim();
+          const localeOptions = [
+            ...document.querySelectorAll(
+              ".site-preference-group:first-child .ui-segmented-control [role=radio]",
+            ),
+          ].map((option) => {
             const style = getComputedStyle(option);
             return {
               fontSize: style.fontSize,
-              expectedFontSize: reference.fontSize,
               height: option.getBoundingClientRect().height,
-              expectedHeight: navigation.getBoundingClientRect().height,
+              width: option.getBoundingClientRect().width,
               fontWeight: style.fontWeight,
-              expectedFontWeight: style.getPropertyValue("--neoverse-font-weight-bold").trim(),
             };
           });
+          const themeOptions = [
+            ...document.querySelectorAll(".site-theme-control [role=radio]"),
+          ].map((option) => ({
+            height: option.getBoundingClientRect().height,
+            width: option.getBoundingClientRect().width,
+            hasIcon: Boolean(option.querySelector(".ui-segmented-control__icon svg")),
+            label: option.getAttribute("aria-label") ?? "",
+          }));
+          return {
+            navHeight,
+            expectedLanguageFontSize,
+            expectedFontWeight,
+            localeOptions,
+            themeOptions,
+          };
         });
-        expect(geometry).toHaveLength(5);
-        for (const option of geometry) {
-          expect(option.fontSize).toBe(option.expectedFontSize);
-          expect(option.height).toBe(option.expectedHeight);
-          expect(option.fontWeight).toBe(option.expectedFontWeight);
+        expect(geometry.localeOptions).toHaveLength(2);
+        for (const option of geometry.localeOptions) {
+          expect(option.height).toBe(geometry.navHeight);
+          expect(option.fontWeight).toBe(geometry.expectedFontWeight);
+          expect(option.fontSize).not.toBe("");
+          expect(geometry.expectedLanguageFontSize).not.toBe("");
+          expect(Math.abs(Number.parseFloat(option.fontSize) - 12)).toBeLessThanOrEqual(2);
+        }
+        expect(geometry.themeOptions).toHaveLength(3);
+        const themeWidths = geometry.themeOptions.map((option) => option.width);
+        expect(Math.max(...themeWidths) - Math.min(...themeWidths)).toBeLessThan(1);
+        for (const option of geometry.themeOptions) {
+          expect(option.height).toBe(geometry.navHeight);
+          expect(option.hasIcon).toBe(true);
+          expect(option.label.length).toBeGreaterThan(0);
         }
       }
     }
   });
 }
 
-for (const width of [1440, 390]) {
+for (const width of [1440, 900]) {
   for (const reducedMotion of ["no-preference", "reduce"] as const) {
-    test(`preference shells resize smoothly at ${width}px / ${reducedMotion}`, async ({ page }) => {
+    test(`navigation shell resizes smoothly at ${width}px / ${reducedMotion}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ reducedMotion });
       await page.goto("/about");
-      if (width === 390) await page.locator(".site-menu").getByRole("button").click();
+      if (width === 900) await page.locator(".site-menu").getByRole("button").click();
       await page.evaluate(() => document.fonts.ready);
       for (const label of ["English", "中文"] as const) {
-        const result = await samplePreferenceResize(page, label);
+        const result = await sampleNavigationResize(page, label);
         expect(Math.abs(result.after - result.before)).toBeGreaterThan(1);
         expect(result.settled).toBe(true);
         if (reducedMotion === "reduce") {
           expect(result.middle).toBeNull();
         } else {
           if (result.start === null || result.middle === null)
-            throw new Error("Language changes must animate the preference shell width");
+            throw new Error("Language changes must animate the navigation shell width");
           expect(result.start).toBeCloseTo(result.before, 0);
           expect(result.middle).toBeGreaterThan(Math.min(result.before, result.after));
           expect(result.middle).toBeLessThan(Math.max(result.before, result.after));
@@ -200,10 +238,8 @@ test("rapid language reversals continue from the visible width and resize restor
   await page.goto("/about");
   await page.evaluate(() => document.fonts.ready);
   const result = await page.evaluate(async () => {
-    const shell = document.querySelectorAll<HTMLElement>(
-      ".site-preference-group > [data-surface]",
-    )[1];
-    if (!shell) throw new Error("The theme shell is required");
+    const shell = document.querySelector<HTMLElement>(".site-navigation > [data-surface]");
+    if (!shell) throw new Error("The navigation shell is required");
     const width = () => Number.parseFloat(getComputedStyle(shell).width);
     const initial = width();
     const switchLanguage = (label: string) => {

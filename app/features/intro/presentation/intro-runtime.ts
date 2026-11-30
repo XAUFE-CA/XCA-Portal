@@ -72,27 +72,36 @@ export function bindShortcut(context: IntroContext): void {
   context.state.introShortcut = createIntroShortcut(() => context.state.skip?.());
 }
 
-export function finishIntro(context: IntroContext): void {
-  const wasPlaying = context.phase.value !== "ready";
+function clearEntryState(context: IntroContext): void {
   context.state.introAbort?.abort();
   context.state.introAbort = null;
   context.playback.cancel();
   context.state.settling = false;
   context.state.retreatPromise = null;
-  context.revealing.value = false;
-  context.introScene.value = null;
   const element = frame(context.anchor);
   // Keep the terminal's compositor layer after docking; dropping it snaps the Aurora Glass edge.
   // 停靠后让终端保持独立合成层。移除变换会让极光玻璃边缘在重新栅格化时抖动。
   if (element) element.style.transform = IDENTITY_TRANSFORM;
+  releaseIntroGate();
+}
+
+export function interruptBriefEntry(context: IntroContext): void {
+  if (context.phase.value !== "ready" || !context.state.introAbort) return;
+  clearEntryState(context);
+}
+
+export function finishIntro(context: IntroContext): void {
+  const wasPlaying = context.phase.value !== "ready";
+  context.revealing.value = false;
+  context.introScene.value = null;
+  clearEntryState(context);
   context.phase.value = "ready";
   context.bootLines.value = [];
   context.bootProgress.value = 0;
   context.bannerRowsVisible.value = 0;
   context.bannerCaptionLines.value = 0;
-  context.expansion.reset();
+  if (wasPlaying) context.expansion.reset();
   bindShortcut(context);
-  releaseIntroGate();
   if (wasPlaying)
     void nextTick().then(() => {
       if (context.phase.value === "ready" && window.matchMedia("(pointer: fine)").matches)

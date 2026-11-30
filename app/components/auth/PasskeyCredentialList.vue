@@ -1,0 +1,95 @@
+<script setup lang="ts">
+import { UiButton, UiTag } from "@neoverse-ui/vue";
+import type { PasskeySummary } from "~/features/auth/passkey/workflow";
+
+defineProps<{ credentials: readonly PasskeySummary[]; running: boolean }>();
+const emit = defineEmits<{ revoke: [id: string] }>();
+const { locale, t } = useSiteLocale();
+
+function format(value: string | null): string {
+  return value
+    ? new Intl.DateTimeFormat(locale.value).format(new Date(value))
+    : t("passkeyQa.never");
+}
+</script>
+
+<template>
+  <div class="passkey-qa__credential-list">
+    <p v-if="credentials.length === 0" class="passkey-qa__hint" data-testid="qa-empty">
+      {{ t("passkeyQa.empty") }}
+    </p>
+    <ul v-else class="passkey-qa__credentials">
+      <li
+        v-for="credential in credentials"
+        :key="credential.id"
+        class="passkey-qa__credential"
+        data-testid="qa-credential"
+      >
+        <div>
+          <code class="passkey-qa__id">{{ credential.id }}</code>
+          <p class="passkey-qa__meta">
+            {{ t("passkeyQa.created") }} {{ format(credential.created_at) }}
+          </p>
+          <p class="passkey-qa__meta">
+            {{ t("passkeyQa.lastUsed") }} {{ format(credential.last_used_at) }}
+          </p>
+          <p class="passkey-qa__meta passkey-qa__tags">
+            <span>{{ t("passkeyQa.backup") }}</span>
+            <UiTag :variant="credential.backup_eligible ? 'info' : 'neutral'" size="sm">
+              {{
+                credential.backup_eligible
+                  ? t("passkeyQa.backupEligible")
+                  : t("passkeyQa.backupLocal")
+              }}
+            </UiTag>
+            <UiTag :variant="credential.backup_state ? 'success' : 'neutral'" size="sm">
+              {{ credential.backup_state ? t("passkeyQa.backedUp") : t("passkeyQa.notBackedUp") }}
+            </UiTag>
+          </p>
+        </div>
+        <UiButton
+          data-testid="qa-revoke"
+          :data-credential="credential.id"
+          variant="secondary"
+          size="sm"
+          :disabled="running"
+          @click="emit('revoke', credential.id)"
+        >
+          {{ t("passkeyQa.revoke") }}
+        </UiButton>
+      </li>
+    </ul>
+  </div>
+</template>
+
+<style scoped>
+.passkey-qa__hint,
+.passkey-qa__meta {
+  color: var(--neoverse-color-text-muted);
+  font-size: var(--neoverse-font-size-sm);
+}
+.passkey-qa__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--neoverse-space-2);
+}
+.passkey-qa__credentials {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.passkey-qa__credential {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+  padding: 0.9rem;
+  border: 1px solid var(--neoverse-color-border-default);
+  border-radius: var(--neoverse-radius-md, 0.75rem);
+}
+</style>

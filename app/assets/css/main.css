@@ -14,16 +14,17 @@
 body {
   margin: 0;
 }
-a {
-  color: inherit;
-  text-decoration: none;
-}
 ::selection {
   background: var(--neoverse-color-accent-soft);
 }
-/* Fallback for plain page elements; shared components own their focus presentation.
-   普通页面元素的兜底样式，共享组件负责自身的焦点呈现。 */
+/* Plain links and focus use base defaults; shared components own their colors and focus rings.
+   普通链接与焦点使用基础样式，共享组件保留自身的颜色和焦点环。 */
 @layer base {
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
   :focus-visible {
     outline: var(--neoverse-focus-ring-width) solid var(--neoverse-color-focus-ring);
     outline-offset: var(--neoverse-focus-ring-offset);
@@ -92,17 +93,15 @@ a {
 /* Route captures keep the glass chrome in the live document so it keeps sampling the page
    behind it; the overlay is clipped to the content area below the header.
    路由过渡保留实时玻璃页头继续采样背后内容，快照层裁剪到页头下方的正文区域。 */
-:root[data-neoverse-view-transitioning]:not([data-neoverse-theme-view-transitioning]) .site-main {
+:root[data-neoverse-view-transitioning]:not([data-neoverse-appearance-motion]) .site-main {
   view-transition-name: root;
 }
-/* A theme change repaints the canvas, the header and the footer as well, so the document itself
-   is the snapshot: capturing only the body would leave the rest hard-cutting around the fade.
-   主题切换同时改写画布、页头与页脚，因此以整个文档作为快照；只截取正文会让其余部分在淡化
-   之外硬切。 */
-:root[data-neoverse-theme-view-transitioning] {
+/* Appearance changes repaint the whole document, so the root snapshot takes over until settled.
+   外观切换会重绘整页，因此由文档根部快照接管并解除页头下方的裁剪直到落定。 */
+:root[data-neoverse-appearance-motion] {
   view-transition-name: root;
 }
-:root[data-neoverse-theme-view-transitioning]::view-transition {
+:root[data-neoverse-appearance-motion]::view-transition {
   clip-path: none;
 }
 /* Route captures keep both snapshots still: the group stays on the scrolling page's capture
@@ -225,9 +224,9 @@ a {
   text-box: trim-both cap alphabetic;
 }
 .site-logo__divider {
-  height: var(--neoverse-space-5);
-  width: var(--neoverse-border-width-thin);
-  background: var(--neoverse-color-border-default);
+  min-inline-size: var(--neoverse-space-5);
+  margin: 0;
+  align-self: center;
 }
 .site-logo__name {
   color: var(--neoverse-color-text-secondary);
@@ -276,10 +275,6 @@ a {
   border-bottom: var(--neoverse-border-width-thin) solid var(--neoverse-color-border-subtle);
 }
 .site-controls {
-  /* Preference controls hover on the same neutral wash as the navigation; the segmented
-     accent plate read as a second control language inside the glass header.
-     偏好控件与导航共用中性悬浮底色：分段控件的强调底板在玻璃页头里像是另一套控件语言。 */
-  --neoverse-control-hover-background: var(--neoverse-effect-quiet-command-hover-wash);
   grid-column: 3;
   grid-row: 1;
   justify-self: end;
@@ -297,7 +292,9 @@ a {
   gap: var(--neoverse-space-4);
 }
 .site-preference-group {
-  --neoverse-control-surface-padding-inline: var(--neoverse-control-surface-padding-block);
+  /* A host tray carrying a segmented control adopts that control's pill shape.
+     承载分段控件的外部托盘采用该控件的胶囊形状。 */
+  --neoverse-control-surface-corner-radius: var(--neoverse-radius-pill);
   display: grid;
   justify-items: start;
   gap: var(--neoverse-space-2);
@@ -415,9 +412,9 @@ a {
   flex: 0 0 auto;
 }
 .site-footer__lockup-divider {
-  width: var(--neoverse-border-width-thin);
-  height: var(--neoverse-space-6);
-  background: var(--neoverse-color-border-default);
+  min-inline-size: var(--neoverse-space-6);
+  margin: 0;
+  align-self: center;
 }
 .site-footer__wordmark {
   width: auto;

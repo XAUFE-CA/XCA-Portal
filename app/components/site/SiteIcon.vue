@@ -17,6 +17,20 @@ const icons = {
   expand: "M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5",
   restore: "M8 3v5H3m18 0h-5V3M3 16h5v5m8 0v-5h5",
   arrowUp: "M12 21V3M5 10l7-7 7 7",
+  system: [
+    ["rect", { x: 3, y: 4, width: 18, height: 12, rx: 2 }],
+    ["path", { d: "M8 20h8M12 16v4" }],
+  ],
+  light: [
+    ["circle", { cx: 12, cy: 12, r: 4 }],
+    [
+      "path",
+      {
+        d: "M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
+      },
+    ],
+  ],
+  dark: "M20.2 14.5A8.5 8.5 0 0 1 9.5 3.8a8.5 8.5 0 1 0 10.7 10.7Z",
   sincerity: [
     ["path", { d: "M12 3 5 6v5.5c0 4.2 2.9 7.6 7 9.5 4.1-1.9 7-5.3 7-9.5V6l-7-3Z" }],
     ["path", { d: "m9 11.5 2 2 4-4" }],

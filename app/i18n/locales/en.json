@@ -136,6 +136,7 @@
   "passkeyQa.email": "Email address",
   "passkeyQa.invitation": "Invitation code (optional)",
   "passkeyQa.code": "Verification code",
+  "passkeyQa.codeDigit": "digit",
   "passkeyQa.requestCode": "Send code",
   "passkeyQa.verifyCode": "Verify and sign in",
   "passkeyQa.otpHint": "Read the code from Mailpit. Invitation activation and existing-account sign-in share this flow.",
@@ -230,6 +231,11 @@
   "summary.find": "Find virtual files by name",
   "summary.xca": "Site navigation, theme and homepage terminal settings",
   "about.loading": "Loading the association introduction",
+  "about.bannerPreview": "Preview banner image",
+  "about.previewClose": "Close preview",
+  "about.previewZoomIn": "Zoom in",
+  "about.previewZoomOut": "Zoom out",
+  "about.previewReset": "Reset zoom",
   "contextMenu.label": "Page actions",
   "contextMenu.terminal": "Terminal actions",
   "contextMenu.title": "Title actions",
@@ -264,5 +270,6 @@
   "contextMenu.imageCopyFailed": "Image copy failed; link copied",
   "contextMenu.reload": "Reload page",
   "contextMenu.showNativeMenu": "Show native menu",
-  "contextMenu.nativeMenuHint": "Right-click, touch and hold, or press Shift+F10 to open the browser menu"
+  "contextMenu.nativeMenuHint": "Right-click, touch and hold, or press Shift+F10 to open the browser menu",
+  "contextMenu.dismiss": "Dismiss notice"
 }

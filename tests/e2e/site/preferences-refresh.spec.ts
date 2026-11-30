@@ -47,9 +47,9 @@ for (const mode of [
             if (!option || !slider) throw new Error("A selected option and plate are required");
             const a = option.getBoundingClientRect();
             const b = slider.getBoundingClientRect();
-            selected.push(option.textContent?.trim() ?? "");
+            selected.push((option.getAttribute("aria-label") ?? option.textContent)?.trim() ?? "");
             delta = Math.max(delta, Math.abs(a.left - b.left), Math.abs(a.width - b.width));
-            if (slider.getAttribute("data-ready") === "false") state.beforeHydration++;
+            if (slider.getAttribute("data-ready") !== "true") state.beforeHydration++;
           }
           state.samples.push({ selected, delta });
         }

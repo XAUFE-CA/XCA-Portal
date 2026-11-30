@@ -30,7 +30,7 @@ test("terminal font uses the shared Maple role for Chinese, Latin and command te
 
     const selectors = [
       ".xca-terminal-window",
-      ".xca-terminal-chrome",
+      ".ui-terminal-surface__header",
       ".xca-terminal-screen",
       ".xca-terminal-banner",
       ".ui-terminal-prompt__editor",
@@ -146,6 +146,9 @@ test("glass material remains translucent and usable in both themes", async ({ pa
       .locator(".xca-terminal-screen")
       .evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(bg).toBe("rgba(0, 0, 0, 0)");
-    await expect(page.locator(".xca-terminal-chrome")).toHaveCSS("font-family", /Maple Mono NF CN/);
+    await expect(page.locator(".ui-terminal-surface__header")).toHaveCSS(
+      "font-family",
+      /Maple Mono NF CN/,
+    );
   }
 });

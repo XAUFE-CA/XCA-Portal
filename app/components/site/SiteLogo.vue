@@ -1,13 +1,14 @@
 <script setup lang="ts">
-const { t } = useSiteLocale();
-
+import { UiDivider } from "@neoverse-ui/vue";
 import { SITE } from "~/config/site";
+
+const { t } = useSiteLocale();
 </script>
 
 <template>
   <NuxtLink :to="SITE.routes.home" class="site-logo" :aria-label="t('brand.home')">
     <img class="site-logo__icon" :src="SITE.brand.mark" alt="">
-    <span class="site-logo__divider" aria-hidden="true" />
+    <UiDivider orientation="vertical" decorative class="site-logo__divider" />
     <span class="site-logo__name">{{ t("brand.name") }}</span>
   </NuxtLink>
 </template>

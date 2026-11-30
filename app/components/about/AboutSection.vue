@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { motionRoles, prefersReducedMotion } from "@neoverse-ui/motion";
-import { UiCard, UiSkeleton, useLayoutWidthMotion } from "@neoverse-ui/vue";
+import { UiCard, UiImagePreview, UiSkeleton, useLayoutWidthMotion } from "@neoverse-ui/vue";
 import type { AboutCollectionItem } from "@nuxt/content";
 import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { ContextMenuHost, type RegionRef, useAboutMenu } from "~/features/context-menu";
@@ -26,6 +26,9 @@ const bindAboutRoot: RegionRef = (element) => {
 const banner = ref<HTMLElement>();
 const stage = ref<HTMLElement>();
 const settledBanners = reactive(new Set<string>());
+const previewOpen = ref(false);
+const previewSource = ref("");
+const previewAlt = ref("");
 
 // A language swap replaces the copy in place — no fade, no crossfade: any overlay of two text
 // layers reads as a flicker while the glyphs blend. Only the box follows the new height, starting
@@ -45,6 +48,7 @@ watch(
   (next, previous) => {
     swapping = Boolean(next) && Boolean(previous);
     fromHeight = swapping ? (stage.value?.parentElement?.getBoundingClientRect().height ?? 0) : 0;
+    previewOpen.value = false;
   },
   { flush: "pre" },
 );
@@ -101,6 +105,19 @@ function hideLeavingLayer(element: Element) {
   element.setAttribute("inert", "");
 }
 
+// The visible theme variant supplies the preview source, so the dialog never shows the other
+// scheme's banner. The trigger keeps each variant's alt text as its accessible name.
+// 当前主题的可见图提供预览源，对话框不会显示另一套主题的横幅。触发按钮保留该变体的替代文本
+// 作为无障碍名称。
+function openBannerPreview(event: MouseEvent) {
+  const images = (event.currentTarget as HTMLElement).querySelectorAll<HTMLImageElement>("img");
+  const image = [...images].find((candidate) => candidate.getClientRects().length > 0);
+  if (!image) return;
+  previewSource.value = image.currentSrc || image.src;
+  previewAlt.value = image.alt;
+  previewOpen.value = true;
+}
+
 function settleBanner(image: HTMLImageElement) {
   const source = image.getAttribute("src");
   if (source) settledBanners.add(source);
@@ -154,28 +171,35 @@ const skeletonBlocks = [
         <Transition name="about-reveal" @before-leave="hideLeavingLayer">
           <div v-if="page && !loading" key="content" class="about-card__layer">
             <div ref="banner" class="about-card__banner">
-              <img
-                class="about-card__banner-light"
-                :src="page.banner.light"
-                :alt="page.banner.alt"
-                :width="page.banner.width"
-                :height="page.banner.height"
-                loading="lazy"
-                decoding="async"
-                @load="handleBannerSettled"
-                @error="handleBannerSettled"
+              <button
+                type="button"
+                class="about-card__banner-trigger"
+                :title="t('about.bannerPreview')"
+                @click="openBannerPreview"
               >
-              <img
-                class="about-card__banner-dark"
-                :src="page.banner.dark"
-                :alt="page.banner.alt"
-                :width="page.banner.width"
-                :height="page.banner.height"
-                loading="lazy"
-                decoding="async"
-                @load="handleBannerSettled"
-                @error="handleBannerSettled"
-              >
+                <img
+                  class="about-card__banner-light"
+                  :src="page.banner.light"
+                  :alt="page.banner.alt"
+                  :width="page.banner.width"
+                  :height="page.banner.height"
+                  loading="lazy"
+                  decoding="async"
+                  @load="handleBannerSettled"
+                  @error="handleBannerSettled"
+                >
+                <img
+                  class="about-card__banner-dark"
+                  :src="page.banner.dark"
+                  :alt="page.banner.alt"
+                  :width="page.banner.width"
+                  :height="page.banner.height"
+                  loading="lazy"
+                  decoding="async"
+                  @load="handleBannerSettled"
+                  @error="handleBannerSettled"
+                >
+              </button>
               <Transition name="about-reveal">
                 <UiSkeleton
                   v-if="!settledBanners.has(page.banner.light)"
@@ -257,6 +281,16 @@ const skeletonBlocks = [
         </Transition>
       </div>
     </UiCard>
+    <UiImagePreview
+      v-if="previewOpen"
+      v-model:open="previewOpen"
+      :src="previewSource"
+      :alt="previewAlt"
+      :close-label="t('about.previewClose')"
+      :zoom-in-label="t('about.previewZoomIn')"
+      :zoom-out-label="t('about.previewZoomOut')"
+      :reset-label="t('about.previewReset')"
+    />
   </div>
 </template>
 
@@ -287,6 +321,15 @@ const skeletonBlocks = [
   position: relative;
   display: block;
 }
+.about-card__banner-trigger {
+  display: block;
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: var(--neoverse-radius-card);
+  cursor: zoom-in;
+}
 .about-card__banner img {
   display: block;
   width: 100%;
@@ -299,6 +342,7 @@ const skeletonBlocks = [
 .about-card__banner-skeleton {
   height: auto;
   aspect-ratio: 3 / 1;
+  pointer-events: none;
 }
 .about-card__banner-skeleton--light,
 .about-card__banner-skeleton--dark {
@@ -307,8 +351,8 @@ const skeletonBlocks = [
   height: 100%;
   aspect-ratio: auto;
 }
-.about-card__banner > .about-card__banner-dark,
-.about-card__banner > .about-card__banner-skeleton--dark,
+.about-card__banner .about-card__banner-dark,
+.about-card__banner .about-card__banner-skeleton--dark,
 :root[data-theme="dark"] .about-card__banner-light,
 :root[data-theme="dark"] .about-card__banner-skeleton--light {
   display: none;
@@ -352,7 +396,6 @@ const skeletonBlocks = [
   width: 9rem;
 }
 .about-card__content {
-  --neoverse-typography-title-md-size: var(--neoverse-font-size-xl);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--neoverse-space-8) var(--neoverse-space-10);
@@ -375,9 +418,6 @@ const skeletonBlocks = [
   margin-block-end: 0;
 }
 .about-card__content :deep(.about-intro) {
-  --neoverse-typography-title-lg-size: var(--neoverse-typography-display-md-size);
-  --neoverse-typography-title-lg-weight: var(--neoverse-font-weight-display);
-  --neoverse-typography-title-lg-letter-spacing: var(--neoverse-letter-spacing-tight);
   max-width: 72ch;
   font-size: var(--neoverse-typography-body-lg-size);
   line-height: var(--neoverse-line-height-relaxed);

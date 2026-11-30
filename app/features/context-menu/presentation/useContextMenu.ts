@@ -34,6 +34,10 @@ export interface ContextMenuState {
   label: ComputedRef<string>;
   /** Transient confirmation text; empty while no action has reported a result. */
   status: Ref<string>;
+  /** Monotonic counter forcing a fresh toast timeout when a confirmation replaces an open one. */
+  statusKey: Ref<number>;
+  /** Keeps the notice open until dismissed explicitly or by opening the native menu. */
+  statusPersistent: Ref<boolean>;
   /**
    * Whether the panel takes focus on open. A pointer open keeps the region's focus so an
    * editor keeps its selection highlight; a keyboard open must move focus into the panel.
@@ -43,13 +47,55 @@ export interface ContextMenuState {
   /** Bind to the region element; the listeners attach and detach with it. */
   regionRef: RegionRef;
   select: (id: string) => void;
-  announce: (text: string) => void;
+  announce: (text: string, persistent?: boolean) => void;
+  dismissStatus: () => void;
 }
 
 /** Template ref shape Vue hands to a function ref on a DOM element. */
 export type RegionRef = (element: Element | object | null) => void;
 
-const STATUS_TIMEOUT = 2400;
+function createStatusFeedback() {
+  const status = ref("");
+  const statusKey = ref(0);
+  const statusPersistent = ref(false);
+  let cancelNativeMenu: (() => void) | undefined;
+
+  function clearNativeMenuGuard() {
+    cancelNativeMenu?.();
+    cancelNativeMenu = undefined;
+  }
+
+  function dismissStatus() {
+    status.value = "";
+    statusPersistent.value = false;
+    clearNativeMenuGuard();
+  }
+
+  function announce(text: string, persistent = false) {
+    if (!persistent) clearNativeMenuGuard();
+    statusKey.value += 1;
+    statusPersistent.value = persistent;
+    status.value = text;
+  }
+
+  function armNativeMenu(hint: string) {
+    clearNativeMenuGuard();
+    announce(hint, true);
+    cancelNativeMenu = requestNativeMenu(document, () => {
+      if (status.value === hint) dismissStatus();
+    });
+  }
+
+  return {
+    status,
+    statusKey,
+    statusPersistent,
+    announce,
+    dismissStatus,
+    armNativeMenu,
+    clearNativeMenuGuard,
+  };
+}
 
 /**
  * One region's context-menu state. The region binds `regionRef` and renders the shared
@@ -66,7 +112,15 @@ export function useContextMenu(config: ContextMenuConfig): ContextMenuState {
   // 保留被点击的元素作为焦点返回目标。指针打开没有触发器。
   const focusReturn = shallowRef<HTMLElement | null>(null);
   const target = shallowRef<Element | null>(null);
-  const status = ref("");
+  const {
+    status,
+    statusKey,
+    statusPersistent,
+    announce,
+    dismissStatus,
+    armNativeMenu,
+    clearNativeMenuGuard,
+  } = createStatusFeedback();
   const autoFocus = ref(true);
   // Bumped on every open so rows reflect the state at open time, not at first mount.
   // 每次打开都递增，使菜单项反映打开时的状态，而不是首次挂载时的状态。
@@ -75,19 +129,7 @@ export function useContextMenu(config: ContextMenuConfig): ContextMenuState {
     openRevision.value;
     return regionMenuEntries(target.value, config.entries, config.sharedEntries, t);
   });
-  let statusTimer: ReturnType<typeof setTimeout> | undefined;
   let detach: (() => void) | undefined;
-  let cancelNativeMenu: (() => void) | undefined;
-
-  /**
-   * Show feedback until its timeout, or until a pending browser-menu gesture finishes.
-   * 显示反馈，直到提示超时或等待中的浏览器菜单操作结束。
-   */
-  function announce(text: string, persistent = false) {
-    status.value = text;
-    clearTimeout(statusTimer);
-    if (!persistent) statusTimer = setTimeout(() => (status.value = ""), STATUS_TIMEOUT);
-  }
 
   function openAt(anchor: MenuPoint, element: Element | null, takeFocus = false) {
     target.value = element;
@@ -114,13 +156,7 @@ export function useContextMenu(config: ContextMenuConfig): ContextMenuState {
   function select(id: string) {
     isOpen.value = false;
     if (id === "native-menu") {
-      cancelNativeMenu?.();
-      const hint = t("contextMenu.nativeMenuHint");
-      announce(hint, true);
-      cancelNativeMenu = requestNativeMenu(document, () => {
-        if (status.value === hint) status.value = "";
-        cancelNativeMenu = undefined;
-      });
+      armNativeMenu(t("contextMenu.nativeMenuHint"));
       return;
     }
     const result = runImageRow(id, imageWithin(target.value), t) ?? config.select(id, target.value);
@@ -131,8 +167,7 @@ export function useContextMenu(config: ContextMenuConfig): ContextMenuState {
   }
 
   onBeforeUnmount(() => {
-    clearTimeout(statusTimer);
-    cancelNativeMenu?.();
+    clearNativeMenuGuard();
     detach?.();
     detach = undefined;
   });
@@ -144,9 +179,12 @@ export function useContextMenu(config: ContextMenuConfig): ContextMenuState {
     entries,
     label: computed(config.label),
     status,
+    statusKey,
+    statusPersistent,
     autoFocus,
     regionRef,
     select,
     announce,
+    dismissStatus,
   };
 }

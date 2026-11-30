@@ -10,8 +10,10 @@ function recordThemeTransitions(page: Page) {
   return page.addInitScript(() => {
     const native = document.startViewTransition.bind(document);
     const observations: {
+      appearanceMotion: string | null;
       duration: string;
       opacity: number[];
+      maskImages: string[];
       finished: boolean;
       rootName: string;
       contentName: string;
@@ -21,8 +23,11 @@ function recordThemeTransitions(page: Page) {
     document.startViewTransition = (update) => {
       const transition = native(update);
       const record = {
+        appearanceMotion: null as string | null,
+        live: false,
         duration: "",
         opacity: [] as number[],
+        maskImages: [] as string[],
         finished: false,
         rootName: "",
         contentName: "",
@@ -31,24 +36,29 @@ function recordThemeTransitions(page: Page) {
       observations.push(record);
       void transition.ready.then(
         () => {
+          record.appearanceMotion = document.documentElement.getAttribute(
+            "data-neoverse-appearance-motion",
+          );
+          record.live = document.documentElement.hasAttribute("data-neoverse-appearance-live");
           record.duration = getComputedStyle(
             document.documentElement,
-            "::view-transition-new(root)",
+            "::view-transition-old(root)",
           ).animationDuration;
-          // A theme change alters the canvas and the chrome too, so the document itself has to
-          // be the snapshot instead of the page body alone.
-          // 主题切换同时改写画布与页头，因此快照必须是整个文档而不是单独正文。
+          // Appearance changes capture the whole document and switch :root to live view once ready,
+          // so the real page updates underneath while ::view-transition-old(root) reveals or fades it.
+          // 外观切换截取整页并在就绪后切为实时视图，让真实页面在旧快照下方直接更新。
           record.rootName = getComputedStyle(document.documentElement).viewTransitionName;
           const content = document.querySelector(".site-main");
           record.contentName = content ? getComputedStyle(content).viewTransitionName : "";
           record.clip = getComputedStyle(document.documentElement, "::view-transition").clipPath;
           const sample = () => {
             if (record.finished) return;
-            record.opacity.push(
-              Number(
-                getComputedStyle(document.documentElement, "::view-transition-new(root)").opacity,
-              ),
+            const oldStyle = getComputedStyle(
+              document.documentElement,
+              "::view-transition-old(root)",
             );
+            record.opacity.push(Number(oldStyle.opacity));
+            record.maskImages.push(oldStyle.maskImage);
             requestAnimationFrame(sample);
           };
           sample();
@@ -80,8 +90,11 @@ async function latestTransition(page: Page) {
   const latest = await page.evaluate(() => {
     const observedWindow = window as unknown as {
       themeTransitions: {
+        appearanceMotion: string | null;
+        live: boolean;
         duration: string;
         opacity: number[];
+        maskImages: string[];
         rootName: string;
         contentName: string;
         clip: string;
@@ -111,6 +124,7 @@ async function openLightPage(page: Page, path = "/") {
 
 async function settled(page: Page, theme: string) {
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+  await expect(page.locator("html")).not.toHaveAttribute("data-neoverse-appearance-motion");
   await expect(page.locator("html")).not.toHaveAttribute("data-neoverse-theme-view-transitioning");
   await expect(page.locator("html")).not.toHaveAttribute("data-neoverse-theme-transitioning");
   expect(
@@ -128,12 +142,11 @@ test("header theme changes crossfade the whole page using shared motion", async 
     await page.getByRole("radio", { name: label, exact: true }).click();
     await settled(page, theme);
     const transition = await latestTransition(page);
+    expect(transition.appearanceMotion).toBe("theme-reveal");
+    expect(transition.live).toBe(true);
     expect(parseFloat(transition.duration)).toBeGreaterThan(0);
-    expect(transition.opacity.some((opacity) => opacity > 0 && opacity < 1)).toBe(true);
-    // Capturing the document is what makes the canvas, the header and the footer fade with the
-    // page instead of hard-cutting around the captured body.
-    // 以整个文档作为快照，画布、页头与页脚才会与正文一同淡化，而不是在正文之外硬切。
-    expect(transition.rootName).toBe("root");
+    expect(transition.maskImages.some((mask) => mask.includes("radial-gradient"))).toBe(true);
+    expect(transition.rootName).toBe("none");
     expect(transition.contentName).toBe("none");
     expect(transition.clip).toBe("none");
   }
@@ -150,13 +163,13 @@ test("theme chosen from the context menu crossfades after its panel closes", asy
   await submenu.getByRole("menuitemradio", { name: "深色" }).click();
   await settled(page, "dark");
   // The row closes its own panel before the palette changes, so the capture no longer has to
-  // skip the top layer: the page crossfades exactly like a header switch.
-  // 该行先关闭自身面板再更换配色，截取因此不必跳过顶层，页面与页头切换一样淡化。
+  // skip the top layer: the page crossfades cleanly via theme-fade.
+  // 该行先关闭自身面板再更换配色，截取因此不必跳过顶层，页面通过 theme-fade 淡化。
   expect(await transitionCount(page)).toBe(1);
   const transition = await latestTransition(page);
+  expect(transition.appearanceMotion).toBe("theme-fade");
   expect(parseFloat(transition.duration)).toBeGreaterThan(0);
   expect(transition.opacity.some((opacity) => opacity > 0 && opacity < 1)).toBe(true);
-  expect(transition.rootName).toBe("root");
 });
 
 test("rapid switches settle on the latest choice and preserve terminal input", async ({ page }) => {
@@ -169,7 +182,7 @@ test("rapid switches settle on the latest choice and preserve terminal input", a
     for (const label of ["深色", "浅色", "深色"]) {
       const control = [
         ...document.querySelectorAll<HTMLElement>(".site-theme-control [role=radio]"),
-      ].find((el) => el.textContent?.trim() === label);
+      ].find((el) => (el.getAttribute("aria-label") ?? el.textContent)?.trim() === label);
       if (!control) throw new Error(`Theme control is missing: ${label}`);
       control.click();
       await new Promise(requestAnimationFrame);
@@ -226,7 +239,7 @@ test("without View Transitions the shared semantic colors interpolate", async ({
     const result = [canvas()];
     const dark = [
       ...document.querySelectorAll<HTMLElement>(".site-theme-control [role=radio]"),
-    ].find((el) => el.textContent?.trim() === "深色");
+    ].find((el) => (el.getAttribute("aria-label") ?? el.textContent)?.trim() === "深色");
     if (!dark) throw new Error("Dark theme control is missing");
     dark.click();
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));

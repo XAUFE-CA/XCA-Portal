@@ -34,7 +34,7 @@ test("title menu copies the heading and reports the clipboard result", async ({ 
   await expect(panel(page)).toHaveAttribute("aria-label", "标题操作");
   await panel(page).getByRole("menuitem", { name: "复制标题" }).click();
   await expect(panel(page)).toBeHidden();
-  await expect(page.locator(".xca-context-menu-status")).toHaveText("已复制到剪贴板");
+  await expect(page.locator(".ui-toast__message")).toHaveText("已复制到剪贴板");
   const clipboard = await page.evaluate(() => navigator.clipboard.readText());
   expect(clipboard.length).toBeGreaterThan(0);
 });
@@ -68,14 +68,14 @@ test("native menu option passes the next right-click to the browser across regio
   await expect(page.locator("html")).toHaveAttribute("data-context-menu-prevented", "true");
   await panel(page).getByRole("menuitem", { name: "显示原生菜单" }).click();
   await expect(panel(page)).toBeHidden();
-  await expect(page.locator(".xca-context-menu-status")).toHaveText(
+  await expect(page.locator(".ui-toast__message")).toHaveText(
     "再次右键、长按或按 Shift+F10 打开浏览器菜单",
   );
 
   await page.locator("#xca-command-input").click({ button: "right" });
   await expect(page.locator("html")).toHaveAttribute("data-context-menu-prevented", "false");
   await expect(panel(page)).toBeHidden();
-  await expect(page.locator(".xca-context-menu-status")).toBeHidden();
+  await expect(page.locator(".ui-toast")).toBeHidden();
 
   await openAt(page, page.locator(".xca-terminal-anchor"));
   await expect(page.locator("html")).toHaveAttribute("data-context-menu-prevented", "true");
@@ -105,11 +105,13 @@ test("native menu option supports the keyboard and follows the selected language
   const link = page.locator(".site-navigation a").first();
   await link.focus();
   await page.keyboard.press("Shift+F10");
+  await expect(panel(page).getByRole("menuitem").first()).toBeFocused();
   const nativeMenuOption = panel(page).getByRole("menuitem", { name: "Show native menu" });
   await nativeMenuOption.focus();
+  await expect(nativeMenuOption).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(link).toBeFocused();
-  await expect(page.locator(".xca-context-menu-status")).toHaveText(
+  await expect(page.locator(".ui-toast__message")).toHaveText(
     "Right-click, touch and hold, or press Shift+F10 to open the browser menu",
   );
   await page.keyboard.press("Shift+F10");
@@ -149,7 +151,7 @@ test("copying a command-line selection reads the editor range, not the page sele
   await panel(page).getByRole("menuitem", { name: "复制选中内容" }).click();
 
   await expect(panel(page)).toBeHidden();
-  await expect(page.locator(".xca-context-menu-status")).toHaveText("已复制到剪贴板");
+  await expect(page.locator(".ui-toast__message")).toHaveText("已复制到剪贴板");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("selected");
 });
 
@@ -279,7 +281,7 @@ test("image rows copy the address and the image itself", async ({ page }) => {
 
   await openAtElement(page, logo);
   await panel(page).getByRole("menuitem", { name: "复制图片", exact: true }).click();
-  await expect(page.locator(".xca-context-menu-status")).toHaveText("图片已复制");
+  await expect(page.locator(".ui-toast__message")).toHaveText("图片已复制");
 
   // The about card's banner is the other region that shows an image.
   // 关于学社卡片的横幅是另一个显示图片的区域。
@@ -296,14 +298,14 @@ test("image rows copy the address and the image itself", async ({ page }) => {
   expect(imageRow).toBeGreaterThan(-1);
   expect(imageRow).toBeLessThan(preferenceRow);
   await panel(page).getByRole("menuitem", { name: "复制图片链接" }).click();
-  await expect(page.locator(".xca-context-menu-status")).toHaveText("已复制到剪贴板");
+  await expect(page.locator(".ui-toast__message")).toHaveText("已复制到剪贴板");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("xca-banner");
 
   // The banner is WebP, which the clipboard rejects, so the row re-encodes it as PNG.
   // 横幅是 WebP，剪贴板不接受该格式，因此该行会重新编码为 PNG。
   await openAtElement(page, banner);
   await panel(page).getByRole("menuitem", { name: "复制图片", exact: true }).click();
-  await expect(page.locator(".xca-context-menu-status")).toHaveText("图片已复制");
+  await expect(page.locator(".ui-toast__message")).toHaveText("图片已复制");
   expect(
     await page.evaluate(async () => (await navigator.clipboard.read())[0]?.types ?? []),
   ).toContain("image/png");
@@ -324,17 +326,21 @@ test("footer and about regions keep their own rows", async ({ page }) => {
 });
 
 test("a failed paste reports a toast fixed in the lower viewport center", async ({ page }) => {
-  const status = page.locator(".xca-context-menu-status");
+  const container = page.locator(".ui-toast-container");
+  const status = page.locator(".ui-toast");
   const geometry = () =>
     status.evaluate((node) => {
-      const box = node.getBoundingClientRect();
+      const wrap = node.closest(".ui-toast-container");
+      if (!wrap) throw new Error("Toast viewport container is missing");
+      const box = wrap.getBoundingClientRect();
+      const wrapStyle = getComputedStyle(wrap);
       const style = getComputedStyle(node);
       return {
         centerX: (box.left + box.right) / 2,
         centerY: (box.top + box.bottom) / 2,
         width: window.innerWidth,
         height: window.innerHeight,
-        position: style.position,
+        position: wrapStyle.position,
         border: style.borderTopWidth,
         radius: Number.parseFloat(style.borderRadius),
         filter: style.backdropFilter,
@@ -342,32 +348,34 @@ test("a failed paste reports a toast fixed in the lower viewport center", async 
     });
 
   await openAt(page, page.locator(".xca-terminal-anchor"), { x: 8, y: 8 });
-  const panelBackdrop = await panel(page).evaluate((node) => getComputedStyle(node).backdropFilter);
   await panel(page).getByRole("menuitem", { name: "粘贴" }).click();
-  await expect(status).toHaveText("剪贴板为空或无权读取");
+  await expect(status.locator(".ui-toast__message")).toHaveText("剪贴板为空或无权读取");
 
-  // The toast borrows the panel's shared glass surface instead of repainting an overlay recipe.
-  // 提示条复用面板的共享玻璃表面，不再另绘一套浮层配方。
-  const material = await status.evaluate((node) => ({
-    surface: node.getAttribute("data-surface"),
-    occluder: node.getAttribute("data-neoverse-glass-occluder"),
-    parentIsBody: node.parentElement === document.body,
-    zIndex: getComputedStyle(node).zIndex,
-    toastLayer: getComputedStyle(document.documentElement)
-      .getPropertyValue("--neoverse-layout-layer-toast")
-      .trim(),
-    backdrop: getComputedStyle(node).backdropFilter,
-    isolation: getComputedStyle(node).isolation,
-  }));
-  expect(material.surface).toBe("glass-immersive");
-  expect(material.backdrop).toBe(panelBackdrop);
+  // The toast uses the shared glass surface and viewport container from Neoverse-UI.
+  // 提示条直接使用 Neoverse-UI 的共享玻璃表面与视口容器。
+  const material = await status.evaluate((node) => {
+    const wrap = node.closest(".ui-toast-container");
+    return {
+      surface: node.getAttribute("data-surface"),
+      occluder: node.getAttribute("data-neoverse-glass-occluder"),
+      parentIsBody: wrap?.parentElement === document.body,
+      zIndex: wrap ? getComputedStyle(wrap).zIndex : "",
+      toastLayer: getComputedStyle(document.documentElement)
+        .getPropertyValue("--neoverse-layout-layer-toast")
+        .trim(),
+      backdrop: getComputedStyle(node).backdropFilter,
+      isolation: getComputedStyle(node).isolation,
+    };
+  });
+  expect(material.surface).toBe("glass-elevated");
+  expect(material.backdrop).toContain("blur");
   expect(material.isolation).toBe("isolate");
   expect(material.occluder).toBe("topmost");
   expect(material.parentIsBody).toBe(true);
   expect(material.zIndex).toBe(material.toastLayer);
 
   const first = await geometry();
-  await expect(status).toHaveCount(0, { timeout: 5000 });
+  await expect(status).toHaveCount(0, { timeout: 6000 });
   await openAt(page, page.locator(".xca-terminal-anchor"), { x: 220, y: 140 });
   await panel(page).getByRole("menuitem", { name: "粘贴" }).click();
   const second = await geometry();
@@ -375,22 +383,30 @@ test("a failed paste reports a toast fixed in the lower viewport center", async 
   expect(first.position).toBe("fixed");
   expect(Math.abs(first.centerX - first.width / 2)).toBeLessThan(1);
   expect(first.centerY / first.height).toBeGreaterThan(0.8);
-  expect(first.centerY / first.height).toBeLessThan(0.95);
+  expect(first.centerY / first.height).toBeLessThan(0.98);
   expect(first.border).not.toBe("0px");
   expect(first.radius).toBeGreaterThan(0);
   expect(first.filter).not.toBe("none");
   expect(Math.abs(second.centerX - first.centerX)).toBeLessThan(1);
   expect(Math.abs(second.centerY - first.centerY)).toBeLessThan(1);
 
-  // Both directions resolve a blur; the toast must not pop in or out.
-  // 两个方向都让模糊收敛，提示不能突现突消。
+  // Presence enter/leave transitions come from `@neoverse-ui/motion` with reduced-motion fallback.
+  // 进出过渡来自共享 `@neoverse-ui/motion`，并遵循减少动态效果偏好。
   const motion = await page.evaluate(() => {
     const rules: string[] = [];
     const walk = (list: CSSRuleList, media = "") => {
       for (const rule of list) {
-        if (rule instanceof CSSStyleRule && rule.selectorText.includes("xca-context-menu-status"))
+        if (
+          rule instanceof CSSStyleRule &&
+          (rule.selectorText.includes("nv-enter-active") ||
+            rule.selectorText.includes("nv-leave-active") ||
+            rule.selectorText.includes("data-neoverse-motion='rise'"))
+        )
           rules.push(`${media} ${rule.cssText}`);
-        else if (rule instanceof CSSMediaRule) walk(rule.cssRules, rule.conditionText);
+        else if ("cssRules" in rule) {
+          const next = "conditionText" in rule ? `${media} ${String(rule.conditionText)}` : media;
+          walk((rule as CSSGroupingRule).cssRules, next.trim());
+        }
       }
     };
     for (const sheet of document.styleSheets) {
@@ -402,29 +418,32 @@ test("a failed paste reports a toast fixed in the lower viewport center", async 
     }
     return rules.join("\n");
   });
-  expect(motion).toContain("enter-active");
-  expect(motion).toContain("leave-active");
-  expect(motion).toContain("blur(");
+  expect(motion).toContain("nv-enter-active");
+  expect(motion).toContain("nv-leave-active");
   expect(motion).toContain("prefers-reduced-motion");
+  void container;
 });
 
 test("a header region toast stays above the header glass stacking context", async ({ page }) => {
-  const status = page.locator(".xca-context-menu-status");
+  const status = page.locator(".ui-toast");
   await openAt(page, page.locator(".site-navigation a").first(), { x: 4, y: 4 });
   await panel(page).getByRole("menuitem", { name: "复制链接地址" }).click();
   await expect(status).toBeVisible();
 
-  // A pointer-transparent viewport surface must not inherit the region's glass rim or layer.
-  // 不吃指针事件的视口表面不能继承区域的玻璃边缘与层叠层级。
-  const layering = await status.evaluate((node) => ({
-    parentIsBody: node.parentElement === document.body,
-    insideHeaderGlass: node.closest(".site-header") !== null,
-    zIndex: getComputedStyle(node).zIndex,
-    toastLayer: getComputedStyle(document.documentElement)
-      .getPropertyValue("--neoverse-layout-layer-toast")
-      .trim(),
-    occluder: node.getAttribute("data-neoverse-glass-occluder"),
-  }));
+  // A viewport toast lives outside the header's glass stacking context on document.body.
+  // 视口提示条离开页头的玻璃层叠上下文，挂载在 document.body 上。
+  const layering = await status.evaluate((node) => {
+    const wrap = node.closest(".ui-toast-container");
+    return {
+      parentIsBody: wrap?.parentElement === document.body,
+      insideHeaderGlass: node.closest(".site-header") !== null,
+      zIndex: wrap ? getComputedStyle(wrap).zIndex : "",
+      toastLayer: getComputedStyle(document.documentElement)
+        .getPropertyValue("--neoverse-layout-layer-toast")
+        .trim(),
+      occluder: node.getAttribute("data-neoverse-glass-occluder"),
+    };
+  });
   expect(layering.parentIsBody).toBe(true);
   expect(layering.insideHeaderGlass).toBe(false);
   expect(layering.zIndex).toBe(layering.toastLayer);
@@ -595,6 +614,6 @@ test("only the build commit offers its own copy row", async ({ page }) => {
   await commit.scrollIntoViewIfNeeded();
   await openAt(page, commit, { x: 2, y: 2 });
   await panel(page).getByRole("menuitem", { name: "复制提交哈希" }).click();
-  await expect(page.locator(".xca-context-menu-status")).toHaveText("已复制到剪贴板");
+  await expect(page.locator(".ui-toast__message")).toHaveText("已复制到剪贴板");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
 });

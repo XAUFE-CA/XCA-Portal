@@ -148,15 +148,22 @@
   --neoverse-material-edge-display: none;
   --neoverse-material-edge-refraction-opacity: 0;
 }
-.xca-terminal-chrome,
+:where(.xca-terminal-window) > header,
 .xca-terminal-screen,
 .xca-terminal-statusbar {
   transition: opacity var(--neoverse-motion-duration-standard)
     var(--neoverse-motion-easing-standard);
 }
-.xca-terminal-window--screen
-  :is(.xca-terminal-chrome, .xca-terminal-screen, .xca-terminal-statusbar) {
+:where(.xca-terminal-window--screen) > header,
+:where(.xca-terminal-window--screen) .xca-terminal-screen,
+:where(.xca-terminal-window--screen) .xca-terminal-statusbar {
   opacity: 0;
+}
+.xca-terminal-directory {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* Keep both chrome destinations in layout so crossfades also reverse without remounting.
    两种终端框架内容始终保留占位，使交叉淡化反向播放时也无需重新挂载。 */

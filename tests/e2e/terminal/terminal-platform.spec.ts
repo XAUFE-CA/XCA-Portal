@@ -6,12 +6,48 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const profile of [
-  { client: "macOS", legacy: "MacIntel", expected: "macos" },
-  { client: "Windows", legacy: "Win32", expected: "windows" },
-  { client: "Linux", legacy: "Linux x86_64", expected: "other" },
-  { client: "iOS", legacy: "iPhone", expected: "macos" },
-  { client: "iOS", legacy: "iPad", expected: "macos" },
-  { client: "", legacy: "MacIntel", expected: "macos" },
+  {
+    client: "macOS",
+    legacy: "MacIntel",
+    ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    expected: "macos",
+  },
+  {
+    client: "Windows",
+    legacy: "Win32",
+    ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+    expected: "windows",
+  },
+  {
+    client: "Linux",
+    legacy: "Linux x86_64",
+    ua: "Mozilla/5.0 (X11; Linux x86_64)",
+    expected: "linux",
+  },
+  {
+    client: "Android",
+    legacy: "Linux armv8l",
+    ua: "Mozilla/5.0 (Linux; Android 14)",
+    expected: "default",
+  },
+  {
+    client: "iOS",
+    legacy: "iPhone",
+    ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+    expected: "macos",
+  },
+  {
+    client: "iOS",
+    legacy: "iPad",
+    ua: "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X)",
+    expected: "macos",
+  },
+  {
+    client: "",
+    legacy: "MacIntel",
+    ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    expected: "macos",
+  },
 ]) {
   test(`${profile.client || "iPadOS desktop"} / ${profile.legacy} window chrome preserves terminal commands and expansion`, async ({
     page,
@@ -32,6 +68,10 @@ for (const profile of [
         configurable: true,
         value: hints.legacy,
       });
+      Object.defineProperty(navigator, "userAgent", {
+        configurable: true,
+        value: hints.ua,
+      });
       Object.defineProperty(navigator, "maxTouchPoints", {
         configurable: true,
         value: hints.client === "iOS" || !hints.client ? 5 : 0,
@@ -39,16 +79,16 @@ for (const profile of [
     }, profile);
     await page.goto("/", { waitUntil: "domcontentloaded" });
     const terminal = page.locator(".xca-terminal-window");
-    const chrome = terminal.locator(".xca-terminal-chrome");
+    const chrome = terminal.locator(".ui-terminal-surface__header");
     const input = page.locator("#xca-command-input");
-    await expect(chrome).toHaveAttribute("data-platform", profile.expected);
-    await expect(chrome.locator(".xca-terminal-chrome__lights")).toHaveCount(
+    await expect(terminal).toHaveAttribute("data-titlebar", profile.expected);
+    await expect(chrome.locator(".ui-terminal-surface__window-controls")).toHaveCount(
       profile.expected === "macos" ? 1 : 0,
     );
     await expect(chrome.getByRole("button")).toHaveCount(1);
     await input.fill("cd /community");
     await input.press("Enter");
-    await expect(chrome.locator(".xca-terminal-chrome__directory")).toHaveText("/community");
+    await expect(chrome.locator(".xca-terminal-directory")).toHaveText("/community");
     await input.fill("echo platform-output");
     await input.press("Enter");
     await expect(terminal.locator(".xca-terminal-line").last()).toHaveText("platform-output");
@@ -64,7 +104,7 @@ for (const profile of [
     await page.keyboard.press("Escape");
     await expect(terminal).not.toHaveClass(/xca-terminal-window--expanded/);
     await expect(input).toHaveValue("preserved draft");
-    await expect(chrome).toHaveAttribute("data-platform", profile.expected);
+    await expect(terminal).toHaveAttribute("data-titlebar", profile.expected);
     expect(errors).toEqual([]);
   });
 }
