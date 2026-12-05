@@ -9,7 +9,8 @@
     audits/              依赖、安全与规范审查快照
     archives/            有保留依据的历史设计
   skills/                可复用的方法与模板
-    repo-conventions/    规范入口：通用方法指向 SkillLoom，此处只列本仓库路径
+    repo-conventions/     规范入口：通用方法指向 SkillLoom，此处只列本仓库路径
+    conventional-commits/ 提交信息、暂存范围与提交前核对流程（提交时直接调用）
 ```
 
 ## notes/
@@ -27,6 +28,7 @@
 
 - 只写可复用的方法与模板。带日期的一次性结论属于 `notes/`。
 - 一个能力一个目录，不按文件类型拆分。
+- 准备提交时直接调用 `conventional-commits/` skill，按其中流程选择暂存范围、生成 Conventional Commits 消息，未获授权时停在暂存阶段。
 - 通用方法与模板维护在 SkillLoom 的 `repo-conventions`，本仓库只保留薄入口与路径索引，不复制第二份。
 - 修改 skill 后核对引用它的入口文件与实际命令是否仍然一致。
 - WorkBuddy 不自动加载本目录，引用时给出相对仓库根的路径。需要在工作区自动加载时，在 `.workbuddy/skills/` 建立同名入口并在其中指向本目录。

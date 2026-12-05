@@ -138,6 +138,6 @@ public/                 静态资产
 - `docs/AGENTS.md` 的空格标点与行文规则、[docs/terminology/](docs/terminology/README.md) 的术语、用词与翻译规则适用于全仓库 Markdown 与产品文案，含根 AGENTS、README 与过程材料。其结构规则仅约束 `docs/` 子树，术语与缩写的全称只在对照表维护。
 - `docs/` 只放当前架构、现行接口、采用的 ADR 及写作规范。审计快照与实施计划归 `.agents/notes/`，命名、更新与归档规则见工程质量规则。`.agents/skills/` 放可复用的方法与模板，其余子目录预留给 commands 等 Agent 资源，不放过程材料。
 - 完成前核对 Diff/status，交付修改原因、文件、实际验证结果、失败和遗留风险。
-- 只有明确请求才提交，提交信息按 [组织协作规范](https://github.com/XAUFE-CA/.github/blob/main/COLLABORATION.md#4-git-commit-message-规范) 使用 Conventional Commits。多 Agent 如被授权，先按模块协调文件所有权，不相互覆盖。
+- 只有明确请求才提交；提交信息按 [组织协作规范](https://github.com/XAUFE-CA/.github/blob/main/COLLABORATION.md#4-git-commit-message-规范) 使用 Conventional Commits，提交前直接调用 `conventional-commits` skill（`.agents/skills/conventional-commits/SKILL.md`）。多 Agent 如被授权，先按模块协调文件所有权，不相互覆盖。
 
 相关测试与实现同笔提交，不另拆测试提交。远端 CI 与 required checks 的配置和结果须分别核验。
