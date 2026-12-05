@@ -56,3 +56,33 @@ Status: open
 | zod | 1 high | 3.25.76 | `^3.25.76`（`@nuxt/content`） | 修复需 4.6.6 以上，属主版本升级 |
 
 本轮只更新直接依赖，未执行 `bun audit fix`；上表中范围内可修复项（`node-forge`、`terser`、`glob` 单条、`tar` 单条）留待单独的安全修复轮次处理，不引入 `overrides` 掩盖其余公告。验证：冻结安装通过，`bun run check` 12 项全过，生产构建成功，`test:ci` 195 通过、2 个 `context-menu` 用例重试后通过。
+
+## 2026-12-05 安全修复轮次
+
+对上一节列出的范围内可修复项执行 `bun update` 与 `bun audit fix`，只做声明范围内的解析升级，不引入 `overrides`。门户审计从 34 项降到 26 项（21 high、5 moderate、0 low）：
+
+| 依赖 | 处理前 | 处理后 | 声明范围（来源） | 结果 |
+| --- | --- | --- | --- | --- |
+| node-forge | 1.4.1，5 项（3 moderate、2 low） | 1.4.4 | `^1.4.0`（`listhen`） | 5 项全部消除 |
+| terser | 5.51.2，1 moderate | 5.51.4 | `^5.49.2`（`@rollup/plugin-terser`） | 已消除 |
+| glob | 13.0.6，3 moderate | 13.0.7 | `^13.0.6`（`js-beautify`） | 消除 1 项，其余 2 项需 14.0.6 以上 |
+| tar | 7.5.22，21 项（20 high、1 moderate） | 7.5.24 | `^7.4.0`（`@vercel/nft` → `@mapbox/node-pre-gyp`） | 消除 1 项，其余需 8.0.0/8.0.2 |
+| ws | 8.22.0，1 high | 8.23.0 | `^8.21.0`（`happy-dom`） | 该实例已消除；剩余公告来自 `engine.io-client` 的 8.21.3 |
+
+剩余 26 项均被上游声明范围阻断，无法在不跨主版本的前提下修复：
+
+| 依赖 | 公告 | 解析版本 | 声明范围（来源） | 阻断原因 |
+| --- | --- | --- | --- | --- |
+| tar | 19 high、1 moderate | 7.5.24 | `^7.4.0`（`@mapbox/node-pre-gyp`） | 修复版本在 8.0.0/8.0.2，`@mapbox/node-pre-gyp` 2.0.3 仅支持 `^7.4.0` |
+| minimatch | 2 moderate | 10.2.6 | `^10.2.2`（`glob`、`readdir-glob`）、`~10.2.4`（`editorconfig`） | 修复版本 11.0.8 属主版本，10.x 无修复 |
+| glob | 2 moderate | 13.0.7 | `^13.0.6`（`js-beautify` 2.0.3） | 修复需 14.0.6 以上，`js-beautify` 尚不支持 glob 14 |
+| ws | 1 high | 8.21.3 | `~8.21.0`（`engine.io-client` 6.6.7） | 修复需 8.23.0 以上；最新 `engine.io-client` 6.6.8 仍为 `~8.21.0` |
+| zod | 1 high | 3.25.76 | `^3.25.76`（`@nuxt/content` 3.17.0） | 修复需 4.6.6 以上，`@nuxt/content` 尚只支持 Zod 3 |
+
+`bun audit fix --latest` 对以上传递依赖同样只能报告被依赖范围阻断，强制升级需引入 zod、tar、minimatch 等不兼容主版本的 `overrides`，按 [依赖维护规则](../../../docs/architecture/engineering-quality.md#工具链与依赖维护) 不采用。待 `@nuxt/content`、`js-beautify`、`@mapbox/node-pre-gyp`、`editorconfig`、`readdir-glob` 或 `engine.io-client` 发布放宽范围的版本后复验。
+
+### 共享库同源项
+
+共享库工作区未在本轮改动。其 `bun audit` 返回 6 项（1 high、5 moderate），全部来自开发依赖：`@neoverse-ui/vue` 的 `@vue/test-utils` → `js-beautify` → `glob@13.0.6` 及其 `minimatch@10.2.6`（glob 3 项、minimatch 2 项），以及 `@neoverse-ui/glass-runtime` 的 `happy-dom` → `ws@8.22.1`（1 high）。门户的 `file:` 接入会把共享库的 `devDependencies` 写入门户锁文件，因此门户审计中的 `glob`、`minimatch` 与 `ws` 项与共享库同源；`tar`、`zod` 和剩余的 `engine.io-client` `ws` 来自 Nuxt 与 `@nuxt/content` 链路。
+
+验证：`bun install --frozen-lockfile`、`bunx nuxt build`、`bun run test` 通过；`bun run test:ci` 194 通过、3 个 `context-menu` 用例重试后通过；`bun run check` 12 项全过；`bun audit` 26 项与上表一致。
