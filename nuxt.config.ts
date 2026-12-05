@@ -69,6 +69,26 @@ export default defineNuxtConfig({
         }
       : {}),
   },
+  // Nuxt 4.7.1 still sets the CSS sourcemap option Vite 8.4 deprecated; move it before Vite reads the config.
+  // Nuxt 4.7.1 仍设置 Vite 8.4 已弃用的 CSS sourcemap 选项；在 Vite 读取配置前迁移它。
+  hooks: {
+    "vite:extendConfig"(config) {
+      const vite = config as {
+        css?: { devSourcemap?: boolean };
+        dev?: { sourcemap?: boolean | { js?: boolean; css?: boolean } };
+      };
+      const css = vite.css;
+      if (!css || css.devSourcemap === undefined) return;
+      vite.dev ??= {};
+      const dev = vite.dev;
+      if (dev.sourcemap && typeof dev.sourcemap === "object") {
+        dev.sourcemap.css = css.devSourcemap;
+      } else {
+        dev.sourcemap = { css: css.devSourcemap };
+      }
+      delete css.devSourcemap;
+    },
+  },
   css: [
     "@neoverse-ui/vue/index.css",
     "@neoverse-ui/tailwind/prose.css",
