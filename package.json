@@ -40,13 +40,13 @@
     "@neoverse-ui/tailwind": "file:../Neoverse-UI/packages/tailwind",
     "@neoverse-ui/tokens": "file:../Neoverse-UI/packages/tokens",
     "@neoverse-ui/vue": "file:../Neoverse-UI/packages/vue",
-    "@nuxt/content": "^3.16.2",
-    "better-sqlite3": "13.0.3",
+    "@nuxt/content": "^3.17.0",
+    "better-sqlite3": "13.2.0",
     "morphicons": "2.0.2",
-    "nuxt": "4.6.3",
+    "nuxt": "4.7.1",
     "three": "0.187.0",
-    "vue": "^3.5.44",
-    "vue-router": "^5.4.0"
+    "vue": "^3.5.47",
+    "vue-router": "^5.6.1"
   },
   "overrides": {
     "@neoverse-ui/glass-runtime": "file:../Neoverse-UI/packages/glass-runtime",
@@ -57,14 +57,14 @@
     "@neoverse-ui/vue": "file:../Neoverse-UI/packages/vue"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.3",
-    "@playwright/test": "^1.64.1",
-    "@types/bun": "^1.4.4",
+    "@biomejs/biome": "2.6.10",
+    "@playwright/test": "^1.65.2",
+    "@types/bun": "^1.4.5",
     "@types/three": "0.187.0",
-    "prettier": "3.9.10",
+    "prettier": "3.10.2",
     "prettier-plugin-markdown-compact-tables": "1.0.0",
     "typescript": "6.0.3",
-    "vue-tsc": "^3.3.13"
+    "vue-tsc": "^3.4.0"
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "bun@1.4.5"
 }

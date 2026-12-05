@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
@@ -56,7 +56,7 @@ jobs:
           node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
       - name: Go checks and race tests
         run: bun tools/check.mjs -race
       - name: Install contract tools
@@ -72,13 +72,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
       - name: PostgreSQL and Mailpit integration tests
         run: bun --cwd=backend test:integration
 
@@ -93,13 +93,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
       - name: Build API, migration and invitation binaries
         run: bun --cwd=backend run build
         env:
@@ -174,7 +174,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: portal-candidate-${{ runner.os }}
           path: ${{ runner.temp }}
@@ -202,11 +202,11 @@ jobs:
           path: XCA-Portal
           persist-credentials: false
       - uses: ./XCA-Portal/.github/actions/setup-portal
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: portal-candidate-Linux
           path: XCA-Portal
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: backend-candidate-Linux
           path: XCA-Portal
@@ -267,7 +267,7 @@ jobs:
           path: XCA-Portal
           persist-credentials: false
       - uses: ./XCA-Portal/.github/actions/setup-portal
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: portal-candidate-Linux
           path: XCA-Portal

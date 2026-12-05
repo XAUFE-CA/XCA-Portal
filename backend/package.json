@@ -13,10 +13,10 @@
     "test:browser:passkey": "bun tools/browser-passkey.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.3",
-    "@redocly/cli": "2.78.0",
+    "@biomejs/biome": "2.6.10",
+    "@redocly/cli": "2.87.0",
     "openapi-typescript": "7.13.0",
     "typescript": "6.0.3"
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "bun@1.4.5"
 }
