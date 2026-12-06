@@ -10,13 +10,13 @@ Status: adopted
 
 页脚内容不随路由变化。路由过渡只截取 `.site-main`，位于快照之外的页脚若按路由改写会在切换时硬切。主题过渡以整个文档为快照，页脚颜色全部取自共享样式变量。语言切换就地替换文案，不做文字动画。页脚引语不跟随站点语言，点击引语切换（见下）。
 
-上半区在 `70rem` 以上把左侧的联合标识区与标语放在同一行并垂直居中。标识区自上而下是 CA 标识与 Neoverse-UI 字标组成的联合标识，以及上下两行的共享库署名 `由 Neoverse-UI 提供界面组件` 与构建行 `本项目代码 已开源 (短 SHA @ 提交时间)`。署名行只把库名做成链接，前后的说明留在链接外，“已开源”用主文本色加粗并链接到项目仓库，括号内的短 SHA 链接到提交页面，时间戳是同一链接的文案。
+上半区在 `70rem` 以上把左侧的联合标识区与标语放在同一行并垂直居中。标识区自上而下是 CA 标识与 Neoverse-UI 字标组成的联合标识，以及上下两行的共享库署名 `由 Neoverse-UI 强力驱动` 与构建行 `本项目代码 已开源 (短 SHA @ 提交时间)`。署名行只把库名做成链接，前后的说明留在链接外，“已开源”用主文本色加粗并链接到项目仓库，括号内的短 SHA 链接到提交页面，时间戳是同一链接的文案。
 
 标语在右，整体靠右而行内左对齐，在文案里按句换行并由 `white-space: pre-line` 保留。`70rem` 以下改为上下排列，标语独占整行宽度，避免自带断行被再次折行而缩成窄栏。`38rem` 以下改为整段自然排列，并按均衡断行避免末行只剩单字。
 
 分割线以下居中收尾两行。第一行是版权 `© yyyy XAUFE-CA | Shenshijun`，组织名链接到 GitHub 组织，作者名链接到个人主页。第二行是许可句，完整写明 `本站源码采用 MIT 许可，文章采用 CC BY-NC-SA 4.0 许可`，两项许可分别链接到仓库 `LICENSE` 与 CC BY-NC-SA 4.0 许可页。
 
-页脚不重复站内导航，入口由顶栏承担。脚注链接悬停或聚焦时浮出圆角底板并转为强调色，按下时变深。底板填满行盒并在下方下移 `0.11em`，使字形墨迹在底板上下留白一致。链接地址统一维护在 [site.ts](../../../app/config/site.ts) 的 `links`，界面文案维护在双语资源，两份资源的键和插值一致。所有外部目标设置 `target="_blank"` 与 `rel="noopener noreferrer"`。
+页脚不重复站内导航，入口由顶栏承担。脚注链接直接复用共享面包屑链接的悬停底板：链接按共享内边距扩大命中区，圆角底板在背后淡入，按下时加深，悬停或键盘聚焦时文字升为主文本色。页脚把共享的横向内边距收到一个间距单位以保持原有词距，并让构建时间戳正常换行。版权与许可行整行读作次要墨色，因此这两行的链接也以同一墨色起步，只在悬停或聚焦时升为主文本色。链接地址统一维护在 [site.ts](../../../app/config/site.ts) 的 `links`，界面文案维护在双语资源，两份资源的键和插值一致。所有外部目标设置 `target="_blank"` 与 `rel="noopener noreferrer"`。
 
 标语上叠加一层火焰余烬：[TaglineFlame.vue](../../../app/features/tagline-flame/components/TaglineFlame.vue) 在与文案相同的 `<p>` 内渲染 `aria-hidden` 且不接收指针事件的画布，余烬从字形升起，配色取自共享 token 的琥珀与浅红。画布只在可见时绘制。主题过渡冻结画布，路由过渡不截取页脚。减少动态效果不渲染。
 
@@ -40,4 +40,4 @@ Neoverse-UI 字标取自共享库 `apps/playground/src/assets/neoverse-wordmark.
 
 首页完整入场期间，[intro-gate.js](../../../public/intro-gate.js) 与 [terminal-intro.css](../../../app/assets/css/terminal-intro.css) 继续隐藏页脚，`revealing` 阶段显现。减少动态效果时不设置首帧门禁，页脚直接可读。
 
-浏览器回归入口为 [site-footer.spec.ts](../../../tests/e2e/site/site-footer.spec.ts)、[site-footer-links.spec.ts](../../../tests/e2e/site/site-footer-links.spec.ts) 与 [mobile-header.spec.ts](../../../tests/e2e/site/mobile-header.spec.ts)，覆盖版权行的组织与作者链接、源码与文章许可、共享库署名、构建行与括号时间戳、链接悬停底板的上下留白与按下反馈、双语切换、窄屏溢出，以及桌面与移动端页脚位于首屏之外、滚动后可见。
+浏览器回归入口为 [site-footer.spec.ts](../../../tests/e2e/site/site-footer.spec.ts)、[site-footer-links.spec.ts](../../../tests/e2e/site/site-footer-links.spec.ts) 与 [mobile-header.spec.ts](../../../tests/e2e/site/mobile-header.spec.ts)，覆盖版权行的组织与作者链接、源码与文章许可、共享库署名、构建行与括号时间戳、链接悬停与键盘聚焦的共享面包屑底板、按下反馈、双语切换、窄屏溢出，以及桌面与移动端页脚位于首屏之外、滚动后可见。

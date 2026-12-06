@@ -93,70 +93,17 @@ export async function markWhite(page: Page, selector: string): Promise<[number, 
   }, selector);
 }
 
-/** Read the decorative plate painted behind a footer link.
- *  读取脚注链接背后绘制的装饰底板。 */
+/** Read the shared breadcrumb plate painted behind a footer link.
+ *  读取脚注链接背后绘制的共享面包屑底板。 */
 export function linkPlate(link: Locator) {
   return link.evaluate((node) => {
-    const style = getComputedStyle(node, "::before");
+    const style = getComputedStyle(node, "::after");
     return {
       opacity: style.opacity,
       radius: style.borderRadius,
       background: style.backgroundColor,
       image: style.backgroundImage,
-    };
-  });
-}
-
-/** Read the painted plate against the link box and the ink it has to hold.
- *  读取底板相对链接盒与墨迹的绘制盒。 */
-export function plateGeometry(link: Locator) {
-  return link.evaluate((node) => {
-    const style = getComputedStyle(node, "::before");
-    const box = node.getBoundingClientRect();
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    const ink = range.getBoundingClientRect();
-    const blockStart = Number.parseFloat(style.top);
-    const blockEnd = Number.parseFloat(style.bottom);
-    return {
-      plateHeight: box.height - blockEnd + blockStart,
-      plateWidth: box.width - Number.parseFloat(style.left) * 2,
-      drop: (blockStart - blockEnd) / 2,
-      boxHeight: box.height,
-      inkWidth: ink.width,
-    };
-  });
-}
-
-/** Measure the clearance the plate leaves above and below the glyph ink.
- *  测量底板在字形墨迹上下的留白。 */
-export function plateClearance(link: Locator) {
-  return link.evaluate(async (node) => {
-    // Measuring against the fallback face would read the wrong ascent, so wait for the webfont.
-    // 用回退字体会读到错误的 ascent，因此先等网页字体就绪。
-    await document.fonts.ready;
-    const plate = getComputedStyle(node, "::before");
-    const text = getComputedStyle(node);
-    const box = node.getBoundingClientRect();
-    const canvas = document.createElement("canvas");
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("The measure canvas must expose a 2D context");
-    context.font = `${text.fontWeight} ${text.fontSize} ${text.fontFamily}`;
-    const metrics = context.measureText(node.textContent ?? "");
-    // The line box centres the font box, so the baseline follows from the half-leading.
-    // 行盒让字体盒居中，基线因此可由半行距推出。
-    const halfLeading =
-      (Number.parseFloat(text.lineHeight) -
-        metrics.fontBoundingBoxAscent -
-        metrics.fontBoundingBoxDescent) /
-      2;
-    const baseline = box.top + halfLeading + metrics.fontBoundingBoxAscent;
-    return {
-      above: baseline - metrics.actualBoundingBoxAscent - (box.top + Number.parseFloat(plate.top)),
-      below:
-        box.bottom -
-        Number.parseFloat(plate.bottom) -
-        (baseline + metrics.actualBoundingBoxDescent),
+      transform: style.transform,
     };
   });
 }

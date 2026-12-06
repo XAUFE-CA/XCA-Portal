@@ -375,59 +375,26 @@ body {
 .site-footer p {
   margin: 0;
 }
-/* Footer links answer hover the way the blog's plain links do: a rounded plate grows from
-   slightly smaller to the link box, drawn in the shared hover field, and presses in on click.
-   脚注链接沿用博客 plain 链接的悬停反馈：圆角底板由略小长到链接盒子大小，
-   使用共享 hover 底色，按下时再向内收一下。 */
-.site-footer a {
-  position: relative;
-  z-index: 0;
+/* Footer links reuse the shared breadcrumb link plate: the link grows its hit box by the
+   shared inset, the plate fades in behind it, deepens on press, and the label rises to the
+   primary text role. The footer keeps its own word gaps by using one shared space unit
+   horizontally, and lets the build stamp wrap instead of truncating.
+   脚注链接复用共享面包屑链接底板：链接按共享内边距扩大命中区，底板在背后淡入，
+   按下时加深，文字升为主文本色。页脚用共享的一个间距单位保持原有词距，
+   并让构建时间戳正常换行而不是被截断。 */
+.site-footer a.ui-breadcrumb__link {
+  padding-inline: var(--neoverse-space-1);
+  margin-inline: calc(var(--neoverse-space-1) * -1);
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
 }
-.site-footer a::before {
-  content: "";
-  position: absolute;
-  /* Fill the row and drop by a hair: the sans keeps more ascent above the capitals than it
-     paints, so a plate that fills the line box reads high around the ink, and the drop splits
-     the difference between capitals and descenders; sideways it runs a little wider than the text.
-     底板填满行盒并略微下移：这款无衬线字体在大写字母上方保留的 ascent 多于实际绘制，
-     填满行盒的底板相对墨迹偏上，下移量取大写与下伸部分的折中；左右比文字略宽。 */
-  inset: 0.11em calc(var(--neoverse-space-1) * -1) -0.11em;
-  z-index: -1;
-  border-radius: var(--neoverse-radius-sm);
-  background: var(--neoverse-effect-hover-field);
-  opacity: 0;
-  transform: scale(0.85);
-}
-.site-footer a:hover::before,
-.site-footer a:focus-visible:not(:where([data-neoverse-focus-origin="pointer"]))::before {
-  opacity: 1;
-  transform: none;
-}
-/* Pressing deepens the plate instead of fading it: a second layer of the same hover field
-   stacks on the first, and the plate pulls in slightly.
-   按下时底板变深而不是变淡：同一种 hover 底色再叠一层，透明度相加，并略微收紧。 */
-.site-footer a:active::before {
-  opacity: 1;
-  background-image: linear-gradient(
-    var(--neoverse-effect-hover-field),
-    var(--neoverse-effect-hover-field)
-  );
-  transform: scale(var(--neoverse-effect-press-scale));
-}
-.site-footer a:hover,
-.site-footer a:focus-visible:not(:where([data-neoverse-focus-origin="pointer"])),
-.site-footer a:active {
-  color: var(--neoverse-color-accent-primary);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .site-footer a {
-    transition: color var(--neoverse-motion-state-duration) var(--neoverse-motion-easing-standard);
-  }
-  .site-footer a::before {
-    transition:
-      opacity var(--neoverse-motion-state-duration) var(--neoverse-motion-easing-standard),
-      transform var(--neoverse-motion-feedback-duration) var(--neoverse-motion-feedback-easing);
-  }
+/* The copyright and license rows read muted, so their links start on that same ink and only
+   rise to the primary role on hover; the shared plate carries the feedback.
+   版权与许可行读作次要墨色，链接因此从同一墨色起步，只在悬停时升为主文本色；
+   反馈由共享底板承担。 */
+.site-footer__bottom a.ui-breadcrumb__link {
+  --neoverse-breadcrumb-link-foreground: var(--neoverse-color-text-muted);
 }
 .site-footer__top {
   display: grid;
@@ -590,9 +557,6 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .site-header {
-    transition: none;
-  }
-  .site-footer a {
     transition: none;
   }
 }

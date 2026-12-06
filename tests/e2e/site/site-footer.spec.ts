@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import en from "../../../app/i18n/locales/en.json" with { type: "json" };
 import zh from "../../../app/i18n/locales/zh-CN.json" with { type: "json" };
 import {
   emberTint,
@@ -34,8 +35,8 @@ test("the about footer carries the copyright, licenses, credits and the build co
   // Code is MIT, articles are CC BY-NC-SA 4.0.
   // 源码为 MIT，文章为 CC BY-NC-SA 4.0。
   const licenses = footer.locator(".site-footer__licenses");
-  await expect(licenses).toContainText("本站源码采用");
-  await expect(licenses).toContainText("文章采用");
+  await expect(licenses).toContainText(zh["footer.licenseCodeLead"]);
+  await expect(licenses).toContainText(zh["footer.licenseContentLead"]);
   await expect(licenses.getByRole("link", { name: "MIT" })).toHaveAttribute(
     "href",
     "https://github.com/XAUFE-CA/XCA-Portal/blob/main/LICENSE",
@@ -44,13 +45,13 @@ test("the about footer carries the copyright, licenses, credits and the build co
     "href",
     "https://creativecommons.org/licenses/by-nc-sa/4.0/",
   );
-  const lockup = footer.getByRole("img", { name: "XCA 与 Neoverse-UI 联合标识" });
+  const lockup = footer.getByRole("img", { name: zh["footer.coBrandLabel"] });
   await expect(lockup.locator("img")).toHaveCount(2);
   // A Git-less build hides the row instead of inventing a commit.
   // 没有 Git 的构建隐藏该行，不伪造提交信息。
   const build = footer.locator(".site-footer__build");
-  await expect(build).toContainText("本项目代码");
-  await expect(build.getByRole("link", { name: "已开源" })).toHaveAttribute(
+  await expect(build).toContainText(zh["footer.buildLabel"]);
+  await expect(build.getByRole("link", { name: zh["footer.buildStatus"] })).toHaveAttribute(
     "href",
     "https://github.com/XAUFE-CA/XCA-Portal",
   );
@@ -228,9 +229,13 @@ test("language switching swaps footer copy without changing the build link", asy
     .click();
   await expect(tagline).toHaveText(TAGLINE_ZH);
   await expect(footer.getByRole("link", { name: "Neoverse-UI", exact: true })).toBeVisible();
-  await expect(footer.locator(".site-footer__shared-ui")).toContainText("Powered by");
-  await expect(footer.locator(".site-footer__licenses")).toContainText("Code is under the");
-  await expect(footer.locator(".site-footer__build-status")).toHaveText("open source");
+  // The English copy comes from the shared resource, so a wording change stays one edit.
+  // 英文文案取自共享资源，改词只需改一处。
+  await expect(footer.locator(".site-footer__shared-ui")).toContainText(en["footer.sharedUiLead"]);
+  await expect(footer.locator(".site-footer__licenses")).toContainText(
+    en["footer.licenseCodeLead"],
+  );
+  await expect(footer.locator(".site-footer__build-status")).toHaveText(en["footer.buildStatus"]);
   await expect(
     footer.locator(".site-footer__copyright").getByRole("link", { name: "Shenshijun" }),
   ).toBeVisible();

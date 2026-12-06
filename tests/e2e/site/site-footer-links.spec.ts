@@ -1,37 +1,26 @@
 import { expect, test } from "@playwright/test";
-import { linkPlate, plateClearance, plateGeometry, useFooterPage } from "../support/footer";
+import { linkPlate, useFooterPage } from "../support/footer";
 import { setThemePreference } from "../support/preferences";
 
 test.beforeEach(async ({ page }) => {
   await useFooterPage(page);
 });
 
-test("footer links answer hover with a rounded plate behind the text", async ({ page }) => {
+test("footer links answer hover with the shared breadcrumb plate", async ({ page }) => {
   await page.goto("/about", { waitUntil: "domcontentloaded" });
   const link = page.getByRole("contentinfo").getByRole("link", { name: "MIT", exact: true });
-  // The plate is painted behind the text, rounded, and invisible until the pointer arrives.
-  // 底板绘制在文字之后，带圆角，指针到达前保持不可见。
+  // The shared plate sits behind the label, is rounded, and stays invisible until hover.
+  // 共享底板位于文字之后，带圆角，悬停前保持不可见。
   const rest = await linkPlate(link);
   expect(rest.opacity).toBe("0");
   expect(rest.radius).not.toBe("0px");
   await expect(link).toHaveCSS("text-decoration-line", "none");
-  // The plate covers the line box, drops a hair below it and runs a little wider than the ink.
-  // 底板盖住行盒、在下方略微溢出，并比墨迹略宽。
-  const plate = await plateGeometry(link);
-  expect(plate.plateHeight).toBeGreaterThanOrEqual(plate.boxHeight);
-  expect(plate.plateHeight).toBeLessThan(plate.boxHeight * 1.2);
-  // The drop stays a hair, so the plate never turns into a control-sized surface.
-  // 下移量只有一丝，底板不会长成控件大小的面。
-  expect(plate.drop).toBeGreaterThan(0);
-  expect(plate.drop).toBeLessThan(plate.boxHeight * 0.1);
-  expect(plate.plateWidth).toBeGreaterThan(plate.inkWidth);
-  // A link with a descender exposes the bias: the plate keeps equal clearance above and below.
-  // 带下伸部分的链接能暴露偏移：底板在墨迹上下保持相同留白。
-  const author = page.getByRole("contentinfo").getByRole("link", { name: "Shenshijun" });
-  const clearance = await plateClearance(author);
-  expect(Math.abs(clearance.above - clearance.below)).toBeLessThan(2);
-  // Painting must not move the text: the plate is decoration, not layout.
-  // 绘制不得挤动文字：底板只是装饰，不参与排版。
+  // The shared link grows its hit box, so the plate reaches past the glyphs.
+  // 共享链接扩大命中盒，底板因此比字形更宽。
+  const padding = await link.evaluate((node) => getComputedStyle(node).paddingInlineStart);
+  expect(Number.parseFloat(padding)).toBeGreaterThan(0);
+  // Hover reveals the plate without moving the text.
+  // 悬停显示底板，且不挤动文字。
   const before = await link.boundingBox();
   await link.hover();
   await expect.poll(async () => (await linkPlate(link)).opacity).toBe("1");
@@ -40,18 +29,16 @@ test("footer links answer hover with a rounded plate behind the text", async ({ 
   expect(Math.abs((after?.x ?? 0) - (before?.x ?? 0))).toBeLessThan(1);
 });
 
-test("footer links press into the plate without fading it", async ({ page }) => {
+test("footer links press into the shared plate without fading it", async ({ page }) => {
   await page.goto("/about", { waitUntil: "domcontentloaded" });
   const link = page.getByRole("contentinfo").getByRole("link", { name: "MIT", exact: true });
   await link.hover();
   const hovered = await linkPlate(link);
-  // Pressing stacks a second layer of the same field, so the plate deepens and pulls in.
-  // 按下时再叠一层同色底板，使底板变深并向内收紧。
+  // Pressing stacks the shared wash and pulls the plate in.
+  // 按下时叠加共享底色并向内收紧。
   await page.mouse.down();
   await expect.poll(async () => (await linkPlate(link)).image).toContain("gradient");
-  await expect
-    .poll(() => link.evaluate((node) => getComputedStyle(node, "::before").transform))
-    .not.toBe("none");
+  await expect.poll(async () => (await linkPlate(link)).transform).not.toBe("none");
   // The base colour must survive the press instead of fading.
   // 底色必须在按下时保持，而不是变淡。
   expect((await linkPlate(link)).background).toBe(hovered.background);
@@ -61,10 +48,44 @@ test("footer links press into the plate without fading it", async ({ page }) => 
   await page.mouse.up();
 });
 
-test("footer hover plate keeps one weight in light and dark", async ({ page }) => {
-  // The accent follows the palette, so compare the resolved plate weight instead of the color.
-  // 强调色随配色变化，因此比较解析后的底板权重，而不是颜色本身。
-  const alpha = (color: string) => Number(color.match(/\/\s*([\d.]+)\s*\)/)?.[1] ?? 0);
+test("footer links show the same plate on keyboard focus", async ({ page }) => {
+  await page.goto("/about", { waitUntil: "domcontentloaded" });
+  const link = page.getByRole("contentinfo").getByRole("link", { name: "MIT", exact: true });
+  // Keyboard focus reveals the plate the same way hover does.
+  // 键盘聚焦与悬停一样显示底板。
+  await page.keyboard.press("Tab");
+  await link.focus();
+  await expect.poll(async () => (await linkPlate(link)).opacity).toBe("1");
+});
+
+test("footer credit links keep the row's muted ink until hover", async ({ page }) => {
+  await page.goto("/about", { waitUntil: "domcontentloaded" });
+  const footer = page.getByRole("contentinfo");
+  const link = footer.getByRole("link", { name: "MIT", exact: true });
+  // The copyright and license rows read muted, so their links start on that ink.
+  // 版权与许可行读作次要墨色，链接从同一墨色起步。
+  const restInk = await link.evaluate((node) => getComputedStyle(node).color);
+  const rowInk = await link.evaluate((node) => {
+    const row = node.parentElement;
+    return row ? getComputedStyle(row).color : "";
+  });
+  expect(restInk).toBe(rowInk);
+  // Hover lifts the label to the primary role while the plate answers.
+  // 悬停时文字升为主文本色，同时显示底板。
+  const expected = await page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--neoverse-breadcrumb-link-hover-foreground)";
+    document.body.append(probe);
+    const resolved = getComputedStyle(probe).color;
+    probe.remove();
+    return resolved;
+  });
+  expect(expected).not.toBe(restInk);
+  await link.hover();
+  await expect.poll(() => link.evaluate((node) => getComputedStyle(node).color)).toBe(expected);
+});
+
+test("footer hover plate stays visible in light and dark", async ({ page }) => {
   const plateFor = async (theme: "light" | "dark") => {
     await setThemePreference(page, theme);
     await page.goto("/about", { waitUntil: "domcontentloaded" });
@@ -76,7 +97,6 @@ test("footer hover plate keeps one weight in light and dark", async ({ page }) =
   };
   const light = await plateFor("light");
   const dark = await plateFor("dark");
-  expect(light).not.toBe(dark);
-  expect(alpha(light)).toBeGreaterThan(0);
-  expect(alpha(dark)).toBeCloseTo(alpha(light), 3);
+  expect(light).not.toBe("rgba(0, 0, 0, 0)");
+  expect(dark).not.toBe("rgba(0, 0, 0, 0)");
 });
