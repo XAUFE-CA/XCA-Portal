@@ -8,7 +8,7 @@ Status: adopted
 
 | 路由 | 内容来源 |
 | --- | --- |
-| `/` | 首页组合；轮播语句来自 `app/data/hero-sentences.json` |
+| `/` | 首页组合；副标题轮播语句来自 `app/data/hero-subtitles.json` |
 | `/about` | [中文 Markdown](../../../content/pages/about/zh-CN.md) 与 [英文 Markdown](../../../content/pages/about/en.md)，含正文、SEO 与横幅元信息 |
 
 导航和终端跳转使用同一份路由配置。路由和数据调整时同步更新此表。

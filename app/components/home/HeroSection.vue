@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { VNodeRef } from "vue";
 import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import heroSentences from "~/data/hero-sentences.json";
+import { SITE } from "~/config/site";
 import { type AuthSnapshot, getAuthClient } from "~/features/auth/session/client";
 import {
   applyPreferenceRow,
@@ -15,148 +15,24 @@ import {
   useContextMenu,
   useTitleMenu,
 } from "~/features/context-menu";
-import {
-  CaIntroMark,
-  HERO_TYPING,
-  INTRO_READING_UNIT_MS,
-  IntroSkipHint,
-  useIntroPresentation,
-} from "~/features/intro";
+import { CaIntroMark, IntroSkipHint, useIntroPresentation } from "~/features/intro";
 import { createTerminalAuth } from "~/features/terminal/client-auth";
 import { useTerminalSession } from "~/features/terminal/client-session";
 import TerminalFocusBackdrop from "~/features/terminal/components/TerminalFocusBackdrop.vue";
 import TerminalHost from "~/features/terminal/components/TerminalHost.vue";
 import type { TerminalServices } from "~/features/terminal/core/types";
-import { locales, translate } from "~/i18n";
-import { parseHeroTitle } from "./hero-title";
-import { useTitleCursor } from "./useTitleCursor";
+import HeroTitle from "./HeroTitle.vue";
+import { useHeroSubtitle } from "./useHeroSubtitle";
 
 const { locale, setLocale, t } = useSiteLocale();
-const sentences = computed(() =>
-  heroSentences[locale.value].map((sentence) => sentence.trim()).filter(Boolean),
-);
-// Each visit, locale change and intro replay starts with the welcome line.
-// 每次访问、语言切换与开场重放都从欢迎语开始。
-const title = ref(sentences.value[0] ?? "");
-// Accent spans come from the sentence markup, never from its punctuation.
-// 强调范围来自语句标注，与标点位置无关。
-const parsedTitle = computed(() => parseHeroTitle(title.value));
-const titleText = computed(() => parsedTitle.value.text);
-const titleLetters = computed(() => parsedTitle.value.letters);
-const titleLength = computed(() => titleLetters.value.length);
-const sentenceTexts = computed(() =>
-  sentences.value.map((sentence) => parseHeroTitle(sentence).text),
-);
-// The subtitle occupies the taller locale, so a language swap cannot move the terminal.
-// 副标题按两种语言中较高的高度占位，切换语言因此不会推动终端。
-const subtitleVariants = locales.map((value) => translate(value, "home.subtitle"));
-// Keep the complete heading in SSR; animation starts after the intro reveals it.
-// SSR 保留完整标题。动画在开场显示后才开始。
-const visibleLetters = ref(titleLength.value);
-const titleElement = ref<HTMLElement | null>(null);
-const titleCursorReady = useTitleCursor(titleElement, title, visibleLetters);
-const titlePaused = ref(true);
 // Do not keep drawing attention away from the terminal once the visitor uses it.
 // 访客一旦使用终端，就不再让标题持续抢走注意力。
 const terminalEngaged = ref(false);
-const titleSettled = computed(
-  () => terminalEngaged.value && visibleLetters.value === titleLength.value,
-);
-let typingTimer: ReturnType<typeof setTimeout> | undefined;
-let motionPreference: MediaQueryList | undefined;
-let stopTitleWatch: (() => void) | undefined;
-
-function stopTyping() {
-  clearTimeout(typingTimer);
-  typingTimer = undefined;
-}
-function engageTerminal() {
-  if (terminalEngaged.value || phase.value !== "ready") return;
-  terminalEngaged.value = true;
-  if (titleSettled.value) {
-    // A fully printed line needs no more animation or blinking cursor.
-    // 已完整打出的整行无需更多动画或闪烁光标。
-    stopTyping();
-    titlePaused.value = true;
-  } else if (typingTimer === undefined) {
-    // Keep the existing line and finish it character by character.
-    // 保留现有整行并逐字补完。
-    typingTimer = setTimeout(typeNextLetter, INTRO_READING_UNIT_MS * HERO_TYPING.letter);
-  }
-}
-function resumeTitleOutsideTerminal(event: PointerEvent) {
-  if (
-    !terminalEngaged.value ||
-    phase.value !== "ready" ||
-    (event.target instanceof Node && anchor.value?.contains(event.target))
-  )
-    return;
-  terminalEngaged.value = false;
-  if (motionPreference?.matches) return;
-
-  if (visibleLetters.value === titleLength.value) {
-    // Resume with the normal reading pause, not an abrupt deletion.
-    // 以正常阅读停顿恢复，而非突然删除。
-    stopTyping();
-    titlePaused.value = true;
-    typingTimer = setTimeout(deleteNextLetter, INTRO_READING_UNIT_MS * HERO_TYPING.hold);
-  } else if (typingTimer === undefined) {
-    // An unfinished line already has a timer; do not create a second one.
-    // 未完成的整行已有定时器，不再创建第二个。
-    typingTimer = setTimeout(typeNextLetter, INTRO_READING_UNIT_MS * HERO_TYPING.letter);
-  }
-}
-function onTerminalKeydown(event: KeyboardEvent) {
-  // Escape skips the intro and Tab traverses the UI; neither signals interest.
-  // Escape 跳过开场，Tab 切换界面焦点。两者都不算开始使用终端。
-  if (event.key !== "Escape" && event.key !== "Tab") engageTerminal();
-}
-function selectSentence() {
-  const choices = sentences.value.filter((sentence) => sentence !== title.value);
-  title.value = choices[Math.floor(Math.random() * choices.length)] ?? title.value;
-}
-function typeNextLetter() {
-  titlePaused.value = false;
-  visibleLetters.value += 1;
-  if (visibleLetters.value === titleLength.value) {
-    titlePaused.value = true;
-    if (terminalEngaged.value) {
-      typingTimer = undefined;
-      return;
-    }
-    typingTimer = setTimeout(deleteNextLetter, INTRO_READING_UNIT_MS * HERO_TYPING.hold);
-    return;
-  }
-  const previousLetter = titleLetters.value[visibleLetters.value - 1]?.letter;
-  typingTimer = setTimeout(
-    typeNextLetter,
-    INTRO_READING_UNIT_MS *
-      (/[，,]/.test(previousLetter ?? "") ? HERO_TYPING.punctuation : HERO_TYPING.letter),
-  );
-}
-function deleteNextLetter() {
-  if (terminalEngaged.value) {
-    // If interaction begins during deletion, type the same sentence back in.
-    // 若删除期间开始交互，则把同一句重新打出。
-    typingTimer = setTimeout(typeNextLetter, INTRO_READING_UNIT_MS * HERO_TYPING.letter);
-    return;
-  }
-  titlePaused.value = false;
-  visibleLetters.value -= 1;
-  if (visibleLetters.value === 0) {
-    titlePaused.value = true;
-    typingTimer = setTimeout(() => {
-      if (!terminalEngaged.value) selectSentence();
-      typeNextLetter();
-    }, INTRO_READING_UNIT_MS * HERO_TYPING.nextSentence);
-    return;
-  }
-  typingTimer = setTimeout(deleteNextLetter, INTRO_READING_UNIT_MS * HERO_TYPING.erase);
-}
-
+const headingSettled = ref(false);
 const { theme, setTheme } = useSiteTheme();
 const {
   phase,
+  fullEntry,
   revealing,
   introScene,
   markStage,
@@ -173,6 +49,29 @@ const {
   skipIntro,
   toggleExpanded,
 } = useIntroPresentation(() => session.registry.list().length);
+const {
+  variants: subtitleVariants,
+  line: subtitleLine,
+  letters: subtitleLetters,
+  visible: subtitleVisibleLetters,
+  paused: subtitlePaused,
+  cursorReady: subtitleCursorReady,
+  settled: subtitleSettled,
+  root: subtitleRoot,
+  engage: engageSubtitle,
+  release: releaseSubtitle,
+} = useHeroSubtitle({
+  active: computed(() => headingSettled.value),
+  engaged: terminalEngaged,
+});
+// An intro replay resets the settled heading so the welcome and particle stages run again.
+// 开场重放会重置已落定的标题，使欢迎语与粒子阶段再次运行。
+watch(
+  () => revealing.value || phase.value === "ready",
+  (visible) => {
+    if (!visible) headingSettled.value = false;
+  },
+);
 const terminalActions = {
   toggleExpanded,
   expanded: () => expanded.value,
@@ -209,8 +108,8 @@ const terminalMenu = useContextMenu({
   },
 });
 const titleMenu = useTitleMenu(
-  () => titleText.value,
-  () => t("home.subtitle"),
+  () => SITE.brand.portalName,
+  () => subtitleLine.value,
 );
 // The anchor feeds the intro presentation, the menu listeners and the focus target.
 // 锚点同时提供入场编排、菜单监听与焦点目标。
@@ -224,6 +123,29 @@ const bindTerminal: VNodeRef = (instance) => {
 const bindIntroMark: VNodeRef = (instance) => {
   markRef.value = instance as InstanceType<typeof CaIntroMark> | null;
 };
+const bindSubtitle: VNodeRef = (instance) => {
+  subtitleRoot.value = instance instanceof HTMLElement ? instance : null;
+};
+function engageTerminal() {
+  if (terminalEngaged.value || phase.value !== "ready") return;
+  terminalEngaged.value = true;
+  engageSubtitle();
+}
+function resumeTitleOutsideTerminal(event: PointerEvent) {
+  if (
+    !terminalEngaged.value ||
+    phase.value !== "ready" ||
+    (event.target instanceof Node && anchor.value?.contains(event.target))
+  )
+    return;
+  terminalEngaged.value = false;
+  releaseSubtitle();
+}
+function onTerminalKeydown(event: KeyboardEvent) {
+  // Escape skips the intro and Tab traverses the UI; neither signals interest.
+  // Escape 跳过开场，Tab 切换界面焦点。两者都不算开始使用终端。
+  if (event.key !== "Escape" && event.key !== "Tab") engageTerminal();
+}
 const services: TerminalServices = {
   getLocale: () => locale.value,
   navigate: async (path) => {
@@ -238,25 +160,6 @@ const services: TerminalServices = {
 const session = markRaw(useTerminalSession(services));
 let stopAuth: (() => void) | undefined;
 let unsubscribeAuth: (() => void) | undefined;
-watch(locale, () => {
-  title.value = sentences.value[0] ?? "";
-  restartTyping();
-});
-
-function restartTyping() {
-  stopTyping();
-  titlePaused.value = true;
-  if (terminalEngaged.value) {
-    visibleLetters.value = titleLength.value;
-    return;
-  }
-  const visible = revealing.value || phase.value === "ready";
-  if (!visible) title.value = sentences.value[0] ?? "";
-  visibleLetters.value = motionPreference?.matches ? titleLength.value : 0;
-  if (visible && !motionPreference?.matches && titleLength.value > 0) {
-    typingTimer = setTimeout(typeNextLetter, INTRO_READING_UNIT_MS * HERO_TYPING.letter);
-  }
-}
 
 onMounted(() => {
   const auth = getAuthClient();
@@ -268,20 +171,12 @@ onMounted(() => {
   unsubscribeAuth = auth.subscribe(syncAuth);
   syncAuth(auth.getSnapshot());
   stopAuth = auth.start();
-  motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
-  motionPreference.addEventListener("change", restartTyping);
   document.addEventListener("pointerdown", resumeTitleOutsideTerminal);
-  stopTitleWatch = watch(() => revealing.value || phase.value === "ready", restartTyping, {
-    immediate: true,
-  });
 });
 onBeforeUnmount(() => {
   unsubscribeAuth?.();
   stopAuth?.();
-  stopTitleWatch?.();
-  stopTyping();
   document.removeEventListener("pointerdown", resumeTitleOutsideTerminal);
-  motionPreference?.removeEventListener("change", restartTyping);
 });
 </script>
 
@@ -314,51 +209,16 @@ onBeforeUnmount(() => {
       @dismiss="toggleExpanded"
     />
     <div class="xca-terminal-hero__heading" :ref="titleMenu.regionRef">
-      <h1
-        ref="titleElement"
-        id="xca-terminal-title"
-        class="xca-terminal-title"
-        :aria-label="titleText"
+      <HeroTitle
+        :active="revealing || phase === 'ready'"
+        :first-entry="fullEntry"
+        :engaged="terminalEngaged"
+        @settled="headingSettled = true"
+      />
+      <p
+        class="xca-terminal-hero__subtitle"
+        :class="{ 'xca-terminal-hero__subtitle--waiting': !headingSettled }"
       >
-        <span class="xca-terminal-sr-only">{{ titleText }}</span>
-        <span
-          v-for="(sentence, index) in sentenceTexts"
-          :key="index"
-          class="xca-terminal-title__sizing"
-          aria-hidden="true"
-          >{{
-            sentence
-          }}</span
-        >
-        <span class="xca-terminal-title__text" aria-hidden="true">
-          <span
-            v-for="{ letter, index, accent } in titleLetters"
-            :key="index"
-            class="xca-terminal-title__letter"
-            :class="{
-              'xca-terminal-title__letter--accent': accent,
-              'xca-terminal-title__letter--visible': index < visibleLetters,
-              'xca-terminal-title__letter--cursor':
-                !titleSettled && index === Math.max(0, visibleLetters - 1),
-              'xca-terminal-title__letter--cursor-before': visibleLetters === 0 && index === 0,
-              'xca-terminal-title__letter--punctuation': /[，,。.!！?？;；:：]/u.test(letter),
-            }"
-            >{{
-              letter
-            }}</span
-          >
-          <span
-            class="xca-terminal-title__caret"
-            :class="{
-              'xca-terminal-title__caret--hidden': titleSettled,
-              'xca-terminal-title__caret--paused': titlePaused,
-              'xca-terminal-title__caret--ready': titleCursorReady,
-            }"
-            aria-hidden="true"
-          />
-        </span>
-      </h1>
-      <p class="xca-terminal-hero__subtitle">
         <span
           v-for="(value, index) in subtitleVariants"
           :key="index"
@@ -368,7 +228,37 @@ onBeforeUnmount(() => {
             value
           }}</span
         >
-        <span>{{ t("home.subtitle") }}</span>
+        <span :ref="bindSubtitle" class="xca-terminal-subtitle">
+          <span class="xca-terminal-sr-only">{{ subtitleLine }}</span>
+          <span class="xca-typewriter__text xca-terminal-subtitle__text" aria-hidden="true">
+            <span
+              v-for="{ letter, index } in subtitleLetters"
+              :key="index"
+              class="xca-typewriter__letter xca-terminal-subtitle__letter"
+              :class="{
+                'xca-typewriter__letter--visible': index < subtitleVisibleLetters,
+                'xca-typewriter__letter--cursor':
+                  !subtitleSettled && index === Math.max(0, subtitleVisibleLetters - 1),
+                'xca-typewriter__letter--cursor-before':
+                  subtitleVisibleLetters === 0 && index === 0,
+                'xca-terminal-subtitle__letter--punctuation': /[，,。.!！?？;；:：]/u.test(letter),
+              }"
+              >{{
+                letter
+              }}</span
+            >
+            <span
+              class="xca-typewriter__caret xca-terminal-subtitle__caret"
+              :class="{
+                'xca-typewriter__caret--hidden':
+                  subtitleSettled || (subtitleVisibleLetters === 0 && subtitlePaused),
+                'xca-typewriter__caret--paused': subtitlePaused,
+                'xca-typewriter__caret--ready': subtitleCursorReady,
+              }"
+              aria-hidden="true"
+            />
+          </span>
+        </span>
       </p>
     </div>
     <ContextMenuHost :menu="terminalMenu" />

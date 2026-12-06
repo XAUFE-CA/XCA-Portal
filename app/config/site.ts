@@ -2,6 +2,7 @@ export const SITE = {
   brand: {
     acronym: "XCA",
     name: "XAUFE Computer Association",
+    portalName: "XCA Portal",
     mark: "/brand/ca-mark.svg",
     sharedUiMark: "/brand/neoverse-wordmark.svg",
   },

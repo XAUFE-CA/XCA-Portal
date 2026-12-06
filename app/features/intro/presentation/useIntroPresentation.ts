@@ -8,6 +8,7 @@ export function useIntroPresentation(getCommandCount: () => number) {
   registerLifecycle(context);
   return {
     phase: context.phase,
+    fullEntry: context.fullEntry,
     revealing: context.revealing,
     introScene: context.introScene,
     markStage: context.markStage,

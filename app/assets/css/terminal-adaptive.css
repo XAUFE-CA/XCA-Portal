@@ -43,6 +43,11 @@
   .xca-terminal-hero--en .xca-terminal-hero__heading h1 {
     font-size: clamp(0.9375rem, 4.9vw, 2rem);
   }
+  .xca-terminal-hero .xca-terminal-title__wordmark-sizer,
+  .xca-terminal-hero .xca-terminal-title__wordmark-fallback {
+    font-size: clamp(2.5rem, 14vw, 3.6rem);
+    line-height: 1.05;
+  }
   .xca-terminal-anchor {
     margin-top: var(--neoverse-space-9);
   }
@@ -63,10 +68,10 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .xca-terminal-title__letter {
+  .xca-typewriter__letter {
     visibility: visible;
   }
-  .xca-terminal-title__caret {
+  .xca-typewriter__caret {
     display: none;
   }
   .xca-terminal-hero__intro-backdrop,

@@ -41,4 +41,6 @@ export const HERO_TYPING = {
   letter: 0.25,
   punctuation: 0.65,
   erase: 0.12,
+  welcomeLetter: 0.18,
+  welcomeHold: 4,
 } as const;

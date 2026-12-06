@@ -114,6 +114,7 @@ export function finishIntro(context: IntroContext): void {
 export function createIntroContext(getCommandCount: () => number) {
   const { $glassRenderer } = useNuxtApp();
   const phase = ref<TerminalPresentationStage>("ready");
+  const fullEntry = ref(false);
   const bootLines = ref<BootLine[]>([]);
   const bootProgress = ref(0);
   const bannerRowsVisible = ref(0);
@@ -153,6 +154,7 @@ export function createIntroContext(getCommandCount: () => number) {
   const journey = createIntroJourney(playback.animate);
   return {
     phase,
+    fullEntry,
     bootLines,
     bootProgress,
     bannerRowsVisible,

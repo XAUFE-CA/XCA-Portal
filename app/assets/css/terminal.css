@@ -16,6 +16,7 @@
    副标题按两种语言中较高的高度占位，切换语言因此不会推动终端。 */
 .xca-terminal-hero__subtitle {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
 }
 .xca-terminal-hero__subtitle > span {
@@ -33,79 +34,79 @@
   letter-spacing: var(--neoverse-typography-display-md-letter-spacing);
   line-height: var(--neoverse-typography-display-md-line-height);
 }
-.xca-terminal-title {
-  display: grid;
+.xca-terminal-subtitle {
+  position: relative;
+  min-width: 0;
 }
-.xca-terminal-title__text,
-.xca-terminal-title__sizing {
-  grid-area: 1 / 1;
-  align-self: center;
-}
-.xca-terminal-title__sizing {
-  visibility: hidden;
-  pointer-events: none;
-}
-.xca-terminal-title__text {
+.xca-terminal-subtitle__text {
   position: relative;
 }
-.xca-terminal-title__letter--accent {
-  color: var(--neoverse-color-accent-primary);
-}
-.xca-terminal-title__letter--punctuation {
+.xca-terminal-subtitle__letter--punctuation {
   letter-spacing: var(--neoverse-letter-spacing-normal);
 }
-.xca-terminal-title__letter {
+.xca-typewriter__letter {
   position: relative;
   visibility: hidden;
 }
-.xca-terminal-title__letter--visible {
+.xca-typewriter__letter--visible {
   visibility: visible;
 }
 @media (prefers-reduced-motion: no-preference) {
   /* Printed characters fade in and out; the caret glides with each new glyph.
      打出的字符淡入淡出，光标随每个字符平滑移动。 */
-  .xca-terminal-title__letter {
+  .xca-typewriter__letter {
     opacity: 0;
     transition:
       opacity var(--neoverse-motion-duration-fast) var(--neoverse-motion-easing-standard),
       visibility 0ms linear var(--neoverse-motion-duration-fast);
   }
-  .xca-terminal-title__letter--visible {
+  .xca-typewriter__letter--visible {
     opacity: 1;
     transition-delay: 0ms;
   }
-  .xca-terminal-title__caret--ready {
-    transition: transform var(--neoverse-motion-duration-fast)
-      var(--neoverse-motion-easing-standard);
-  }
 }
-.xca-terminal-title__caret {
+/* Typewriter copy reuses the shared mirrored-caret glyph geometry from the terminal prompt and
+   text inputs: a two-hairline bar with pill ends and the shared breathing animation.
+   打字机文案复用终端提示与输入框的共享镜像光标字形：双细线宽度、胶囊端点和共享呼吸动画。 */
+.xca-typewriter__caret:not(.xca-typewriter__caret--ready) {
+  visibility: hidden;
+}
+.xca-typewriter__caret {
   position: absolute;
   left: 0;
   top: 0;
-  width: 0;
-  height: var(--xca-title-caret-height, 1em);
-  border-inline-start: var(--neoverse-border-width-thin) solid currentColor;
-  transform: translate(var(--xca-title-caret-x, 0px), calc(var(--xca-title-caret-y, 0px) - 50%));
+  width: calc(var(--neoverse-border-width-thin) * 2);
+  height: var(--xca-typewriter-caret-height, 1.25em);
+  margin-inline-start: var(--neoverse-space-1);
+  border-radius: var(--neoverse-radius-pill);
+  background: currentColor;
+  transform: translate(
+    var(--xca-typewriter-caret-x, 0px),
+    calc(var(--xca-typewriter-caret-y, 0px) - 50%)
+  );
   pointer-events: none;
 }
-.xca-terminal-title__caret--hidden {
+.xca-typewriter__caret--hidden {
   visibility: hidden;
 }
-.xca-terminal-title__caret--paused {
-  animation: xca-terminal-title-cursor calc(var(--neoverse-motion-duration-expressive) * 2.5)
-    step-end infinite;
-}
-@keyframes xca-terminal-title-cursor {
-  50% {
-    opacity: 0;
-  }
+.xca-typewriter__caret--paused {
+  animation: ui-caret-breathe var(--neoverse-motion-caret-duration)
+    var(--neoverse-motion-caret-easing) infinite;
 }
 .xca-terminal-hero__subtitle {
   margin: var(--neoverse-space-6) auto 0;
   color: var(--neoverse-color-text-secondary);
   font-size: var(--neoverse-typography-body-lg-size);
   line-height: var(--neoverse-line-height-relaxed);
+  transition:
+    opacity var(--neoverse-motion-duration-expressive) var(--neoverse-motion-easing-standard),
+    transform var(--neoverse-motion-duration-expressive) var(--neoverse-motion-easing-emphasized);
+}
+.xca-terminal-hero__subtitle--waiting {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(var(--neoverse-motion-distance-mid));
+  pointer-events: none;
 }
 /* The docked card is page content, not chrome: it claims no layer of its own, so the
    sticky header keeps painting above it when a short viewport scrolls the card underneath.

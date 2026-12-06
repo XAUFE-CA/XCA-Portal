@@ -202,7 +202,8 @@ export function registerLifecycle(context: IntroContext): void {
     window.addEventListener("keydown", onKeydown);
     window.addEventListener("resize", onResize);
     document.addEventListener("visibilitychange", context.playback.onVisibilityChange);
-    if (claimHomeIntro()) void startIntro(context);
+    context.fullEntry.value = claimHomeIntro();
+    if (context.fullEntry.value) void startIntro(context);
     else void enterHome(context, true);
   });
   onBeforeUnmount(() => {

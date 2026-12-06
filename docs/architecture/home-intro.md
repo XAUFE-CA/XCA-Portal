@@ -2,15 +2,16 @@
 
 Status: adopted
 
-本文描述首页入场会话、短入场、标题轮播、启动输出与中断流程。空间场景、报告厅与终端投影交接见 [入场场景](intro-scene.md)。命令和会话接口见 [终端扩展接口](terminal-extending.md)，导航、主题与共享玻璃样式接入见 [站点框架](site-shell/README.md)。文档职责独立，源码由首页组件与入场特性模块共同承担。
+本文描述首页入场会话、短入场、主标题粒子字标、副标题轮播、启动输出与中断流程。空间场景、报告厅与终端投影交接见 [入场场景](intro-scene.md)。命令和会话接口见 [终端扩展接口](terminal-extending.md)，导航、主题与共享玻璃样式接入见 [站点框架](site-shell/README.md)。文档职责独立，源码由首页组件与入场特性模块共同承担。
 
 ## 源码职责
 
 | 位置 | 职责 |
 | --- | --- |
-| [HeroSection.vue](../../app/components/home/HeroSection.vue) | 创建并注入会话服务、标题轮播、场景与终端视图 |
-| [hero-title.ts](../../app/components/home/hero-title.ts) | 解析标题强调标注，生成纯文本与逐字序列 |
-| [useTitleCursor.ts](../../app/components/home/useTitleCursor.ts) | 依据字形度量定位唯一标题光标 |
+| [HeroSection.vue](../../app/components/home/HeroSection.vue) | 创建并注入会话服务、标题与副标题组合、场景与终端视图 |
+| [HeroTitle.vue](../../app/components/home/HeroTitle.vue)、[HeroParticleWordmark.vue](../../app/components/home/HeroParticleWordmark.vue) | 欢迎语到粒子字标的分段编排与画布渲染 |
+| [particle-title.ts](../../app/components/home/particle-title.ts) | 采样字标像素、生成粒子并计算汇聚轨迹 |
+| [useHeroSubtitle.ts](../../app/components/home/useHeroSubtitle.ts)、[subtitle-typist.ts](../../app/components/home/subtitle-typist.ts)、[useTypewriterCursor.ts](../../app/components/home/useTypewriterCursor.ts) | 副标题轮播、打字节奏与依据字形度量的光标定位 |
 | [useIntroPresentation.ts](../../app/features/intro/presentation/useIntroPresentation.ts) | 组装运行时与生命周期，公开入场状态和方法 |
 | [intro-runtime.ts](../../app/features/intro/presentation/intro-runtime.ts) | 入场状态容器、共享服务组装与可暂停等待能力 |
 | [intro-sequence.ts](../../app/features/intro/presentation/intro-sequence.ts) | 会话入口、跳过与重播、生命周期、视口与偏好中断 |
@@ -41,7 +42,7 @@ Status: adopted
 
 没有可用 GPU 的设备改播二维入场。它在动态导入渲染模块前探测 WebGL2，要求浏览器不报告重大性能告警；拒绝创建上下文、探测受阻或渲染模块初始化失败都走该路径。二维入场从容描边并填充原版 CA 标识，不绘制下方横线。终端在最终位置淡入并接同一份启动日志与 ASCII，不模拟穿城镜头、不创建替身终端。跳过、减少动画与离开首页的终态与空间入场一致。
 
-首页标题从 `app/data/hero-sentences.json` 读取双语轮播内容，`**...**` 标注使用强调色的文字，由 `app/components/home/hero-title.ts` 解析成纯文本与逐字序列；逗号只影响打字节奏，不决定强调范围。字符显现与删除按共享动效时长淡入淡出，唯一光标按字形度量随每个字符平滑移动；基线取自当前字符的内联盒与字体上伸部，折行后仍对齐其所在行，不依赖可能被排到上一行行末的零宽测量元素。减少动画偏好下不播放过渡并隐藏光标。终端交互开始后，标题完成当前文字单元再暂停并隐藏光标。点击终端外部恢复，不能仅靠 mouseleave 恢复。手机上位标题的行高与副标题高度按两种语言中较高的一侧占位，切换语言不改变标题区高度，也不推动下方终端。
+首页主标题只在完整入场的首次首页入口以打字机形式逐字呈现 `home.heroWelcome` 欢迎语，此时副标题保持隐藏；短入场和从其他页面返回主页直接呈现粒子字标。欢迎语停留一个阅读段落后让位给 `SITE.brand.portalName` 粒子字标。粒子从字标周围的固定散点汇聚，配色复刻终端欢迎字标：`--neoverse-color-accent-primary` 混白到 `--neoverse-color-accent-secondary` 混白的横向渐变，并带同色低透明辉光；字标在汇聚期间略低于最终位置，落定后平滑上移并让副标题淡入显示，减少动画偏好下直接呈现完整字标与副标题。欢迎语、粒子画布与字标占位共用同一网格单元，各阶段切换不改变标题区高度。副标题从 `app/data/hero-subtitles.json` 读取双语轮播语句，原页面副标题作为首条与其余候选文案统一维护，i18n 不再重复保存副标题；文案不使用加粗或强调色标注。字符显现与删除按共享动效时长淡入淡出，唯一光标按字形度量随每个字符平滑移动；基线取自当前字符的内联盒与字体上伸部，折行后仍对齐其所在行，不依赖可能被排到上一行行末的零宽测量元素。减少动画偏好下不播放过渡并隐藏光标。终端交互开始后，副标题完成当前文字单元再暂停并隐藏光标。点击终端外部恢复，不能仅靠 mouseleave 恢复。手机上副标题高度按两种语言中较高的一侧占位，切换语言不改变标题区高度，也不推动下方终端。
 
 ## 启动输出
 
