@@ -24,8 +24,8 @@ export function classifyIntroRenderer(info: string): IntroRendererTier {
 }
 
 /**
- * Bound drawing buffer pixel ratio by GPU tier, pixel budget, and max texture size.
- * 按 GPU 层级、像素预算和最大纹理尺寸限制绘制缓冲像素比。
+ * Keep the mark at device resolution; apply GPU-tier budgets to the larger scene.
+ * 标识沿用设备分辨率；大场景才使用按 GPU 分级的像素预算。
  */
 export function computeIntroPixelRatio(
   width: number,
@@ -33,28 +33,27 @@ export function computeIntroPixelRatio(
   dpr: number,
   maxTextureSize: number,
   tier: IntroRendererTier,
+  shot: "mark" | "scene",
 ): number {
   const safeWidth = Math.max(1, width);
   const safeHeight = Math.max(1, height);
-  const ratioCap = tier === "discrete" ? Math.min(2, dpr || 1) : Math.min(1, dpr || 1);
-  const maxPixels = tier === "discrete" ? DISCRETE_MAX_PIXELS : INTEGRATED_MAX_PIXELS;
-  return Math.min(
-    ratioCap,
-    Math.sqrt(maxPixels / (safeWidth * safeHeight)),
-    maxTextureSize / safeWidth,
-    maxTextureSize / safeHeight,
-  );
+  const nativeRatio = Math.min(dpr || 1, maxTextureSize / safeWidth, maxTextureSize / safeHeight);
+  if (shot === "mark") return nativeRatio;
+  const discrete = tier === "discrete";
+  const maxPixels = discrete ? DISCRETE_MAX_PIXELS : INTEGRATED_MAX_PIXELS;
+  return Math.min(nativeRatio, discrete ? 2 : 1, Math.sqrt(maxPixels / (safeWidth * safeHeight)));
 }
 
 /**
- * Create the scene WebGL2 renderer and bound its drawing buffer pixel budget.
- * 创建场景 WebGL2 渲染器，并限制绘制缓冲像素预算。
+ * Size the main canvas for the mark and return the budget for the city and later shots.
+ * 按标识设置主画布尺寸，并返回城市离屏层与后续分镜的像素预算。
  */
 export function createRenderer(
-  root: HTMLElement,
   canvas: HTMLCanvasElement,
   context: WebGL2RenderingContext,
-): WebGLRenderer {
+  width: number,
+  height: number,
+) {
   const renderer = new WebGLRenderer({ canvas, context, alpha: true });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
@@ -67,21 +66,15 @@ export function createRenderer(
   const info = gl.getExtension("WEBGL_debug_renderer_info");
   const rendererString = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
   const tier = classifyIntroRenderer(rendererString);
-  const width = Math.max(1, root.clientWidth);
-  const height = Math.max(1, root.clientHeight);
-  const ratio = computeIntroPixelRatio(
-    width,
-    height,
-    window.devicePixelRatio || 1,
-    renderer.capabilities.maxTextureSize,
-    tier,
-  );
+  const dpr = window.devicePixelRatio;
+  const { maxTextureSize } = renderer.capabilities;
+  const markRatio = computeIntroPixelRatio(width, height, dpr, maxTextureSize, tier, "mark");
+  const sceneRatio = computeIntroPixelRatio(width, height, dpr, maxTextureSize, tier, "scene");
   // Integrated and software tiers halve transmission pass resolution while keeping original materials.
   // 核显与软件层将透射通道分辨率减半，同时保留全部原始材质。
   if (tier !== "discrete") renderer.transmissionResolutionScale = 0.5;
-  renderer.setPixelRatio(ratio);
-  renderer.setSize(width, height, false);
-  return renderer;
+  renderer.setDrawingBufferSize(width, height, markRatio);
+  return { renderer, sceneRatio };
 }
 
 /**

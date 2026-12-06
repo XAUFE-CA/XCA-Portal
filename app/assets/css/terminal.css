@@ -437,8 +437,6 @@
   position: relative;
   flex-shrink: 0;
   width: 100%;
-  transition: opacity var(--neoverse-motion-duration-standard)
-    var(--neoverse-motion-easing-standard);
 }
 .xca-terminal-prompt__busy {
   position: absolute;

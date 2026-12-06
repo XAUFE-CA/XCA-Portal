@@ -64,7 +64,7 @@ const sessionTitle = computed(() => `${identity.value.user}@${identity.value.hos
 const skipVisible = computed(
   () => props.intro && props.introStage !== "logo" && props.introStage !== "handoff",
 );
-const booting = computed(() => props.intro && props.introStage !== "reveal");
+const introComplete = ref(false);
 const glassScreen = computed(
   () =>
     props.intro &&
@@ -77,7 +77,7 @@ const suggestion = computed(() => {
   // History, cwd and registered candidates always come from the live session.
   // 历史、当前目录和补全候选项始终从当前会话读取。
   sessionRevision.value;
-  if (suggestionDismissed.value || composing.value || booting.value || running.value) return "";
+  if (suggestionDismissed.value || composing.value || props.intro || running.value) return "";
   return props.session.suggest(input.value);
 });
 const historyIndex = ref(-1);
@@ -88,7 +88,7 @@ let unsubscribe: (() => void) | undefined;
 
 function focusInput() {
   if (application.value) appRegion.value?.focus({ preventScroll: true });
-  else if (!interaction.value && !booting.value)
+  else if (!interaction.value && !props.intro)
     screen.value
       ?.querySelector<HTMLInputElement>("#xca-command-input")
       ?.focus({ preventScroll: true });
@@ -135,6 +135,7 @@ watch(appearance, () => {
 watch(
   () => props.intro,
   (intro) => {
+    introComplete.value = !intro;
     if (!intro) void nextTick(scheduleMeasurement);
   },
 );
@@ -161,7 +162,7 @@ onBeforeUnmount(() => {
   props.session.cancel();
 });
 async function submit() {
-  if (composing.value || booting.value || running.value || application.value) return;
+  if (composing.value || props.intro || running.value || application.value) return;
   const value = input.value.trim();
   if (!value) return;
   resetCompletion();
@@ -280,7 +281,7 @@ function keydown(event: KeyboardEvent) {
     // Shift+Tab 可离开编辑器。即使没有候选项，普通 Tab 仍交由 shell 处理。
     if (event.shiftKey) return;
     event.preventDefault();
-    if (!running.value && !booting.value) completeInput();
+    if (!running.value && !props.intro) completeInput();
   }
 }
 function appKeydown(event: KeyboardEvent) {
@@ -330,6 +331,7 @@ defineExpose({
     :style="appearance"
     :class="{
       'xca-terminal-window--intro': intro,
+      'xca-terminal-window--intro-complete': introComplete,
       'xca-terminal-window--screen': glassScreen,
       'xca-terminal-window--projected': projected,
       'xca-terminal-window--expanded': expanded,
@@ -408,7 +410,7 @@ defineExpose({
               id="xca-command-input"
               v-model="input"
               :readonly="running"
-              :disabled="booting"
+              :disabled="intro"
               :identity="identity"
               :suggestion="suggestion"
               :label="running ? t('terminal.inputRunning') : t('terminal.input')"

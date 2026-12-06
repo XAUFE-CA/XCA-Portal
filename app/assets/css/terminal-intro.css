@@ -264,17 +264,28 @@ body:has(.xca-terminal-hero--intro) {
 .xca-terminal-screen--logo .xca-terminal-transcript,
 .xca-terminal-screen--handoff .xca-terminal-transcript,
 .xca-terminal-screen--boot .xca-terminal-transcript,
-.xca-terminal-screen--logo .xca-terminal-prompt,
-.xca-terminal-screen--handoff .xca-terminal-prompt,
-.xca-terminal-screen--boot .xca-terminal-prompt,
-.xca-terminal-screen--brand .xca-terminal-prompt,
-.xca-terminal-screen--dock .xca-terminal-prompt {
+.xca-terminal-window--intro .xca-terminal-prompt {
   opacity: 0;
   visibility: hidden;
 }
-.xca-terminal-screen--reveal .xca-terminal-transcript:not(.xca-terminal-transcript--hidden),
-.xca-terminal-screen--reveal .xca-terminal-prompt {
+.xca-terminal-screen--reveal .xca-terminal-transcript:not(.xca-terminal-transcript--hidden) {
   visibility: visible;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .xca-terminal-prompt {
+    transition:
+      opacity var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-symmetric),
+      transform var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-symmetric);
+  }
+  .xca-terminal-window--intro .xca-terminal-prompt {
+    transform: translateY(var(--neoverse-motion-distance-near));
+  }
+  /* The shared expand action mounts at ready; keep its feedback transitions intact.
+     共享展开控件在就绪时挂载，入场动效不覆盖其交互反馈。 */
+  .xca-terminal-window--intro-complete [data-window-action="maximize"] {
+    animation: xca-terminal-print-line var(--neoverse-motion-duration-standard)
+      var(--neoverse-motion-easing-symmetric);
+  }
 }
 .xca-terminal-hero--focused {
   z-index: var(--neoverse-layout-layer-modal);

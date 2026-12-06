@@ -167,13 +167,19 @@ test("classifyIntroRenderer separates software, integrated, and discrete GPUs", 
   expect(classifyIntroRenderer("")).toBe("discrete");
 });
 
-test("computeIntroPixelRatio bounds buffer size by tier and texture limit", () => {
-  expect(computeIntroPixelRatio(1440, 900, 2, 16384, "discrete")).toBe(2);
+test("the mark uses device pixels even on an integrated GPU", () => {
+  expect(computeIntroPixelRatio(1920, 1080, 1, 16384, "integrated", "mark")).toBe(1);
+  expect(computeIntroPixelRatio(1440, 900, 2.5, 16384, "integrated", "mark")).toBe(2.5);
+  expect(computeIntroPixelRatio(4096, 1024, 2, 4096, "integrated", "mark")).toBe(1);
+});
 
-  const integratedRatio = computeIntroPixelRatio(1440, 900, 2, 16384, "integrated");
-  expect(integratedRatio).toBeLessThanOrEqual(1);
-  expect(1440 * 900 * integratedRatio * integratedRatio).toBeLessThanOrEqual(780_000 + 1e-6);
+test("later shots bound buffer size by tier and texture limit", () => {
+  expect(computeIntroPixelRatio(1440, 900, 2, 16384, "discrete", "scene")).toBe(2);
+  expect(computeIntroPixelRatio(640, 480, 2, 16384, "integrated", "scene")).toBe(1);
 
-  expect(computeIntroPixelRatio(4096, 1024, 2, 4096, "discrete")).toBe(1);
-  expect(computeIntroPixelRatio(8192, 1024, 2, 4096, "discrete")).toBe(0.5);
+  const integratedRatio = computeIntroPixelRatio(1440, 900, 2, 16384, "integrated", "scene");
+  expect(1440 * 900 * integratedRatio * integratedRatio).toBeCloseTo(780_000);
+
+  expect(computeIntroPixelRatio(4096, 1024, 2, 4096, "discrete", "scene")).toBe(1);
+  expect(computeIntroPixelRatio(8192, 1024, 2, 4096, "discrete", "scene")).toBe(0.5);
 });

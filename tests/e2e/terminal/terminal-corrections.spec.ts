@@ -18,6 +18,9 @@ test("xca intro is discoverable and explicitly replays, including with reduced m
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
+  // The reduced-motion page is readable before hydration; wait for the terminal to dock.
+  // 减少动效页面在水合前已可读，等待终端完成归位后再提交。
+  await expect(page.locator(".xca-terminal-window")).toHaveAttribute("style", /transform:/);
   const input = page.locator("#xca-command-input");
   await input.fill("man xca intro");
   await input.press("Enter");
@@ -32,6 +35,10 @@ test("xca intro is discoverable and explicitly replays, including with reduced m
   await expect(page.locator(".xca-terminal-hero--branding")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(input).toBeEnabled();
+  await expect(page.locator(".xca-terminal-prompt")).toHaveCSS("opacity", "1");
+  const expand = page.getByRole("button", { name: "展开终端", exact: true });
+  await expect(expand).toBeVisible();
+  await expect(expand).toHaveCSS("animation-name", "none");
 });
 
 test("xca theme uses shared segments and terminal command input has no form chrome", async ({

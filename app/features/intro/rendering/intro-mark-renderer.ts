@@ -4,6 +4,7 @@ import {
   ARRIVAL_ENTRY,
   arrivalOpacity,
   entryGrowth,
+  JOURNEY,
   journeyPerspective,
   roadGrowth,
   sceneryOpacity,
@@ -36,6 +37,7 @@ const MAX_RESOLUTION_DROPS = 2;
 
 interface Pipeline {
   renderer: WebGLRenderer;
+  sceneRatio: number;
   frame: IntroFrame;
   materials: IntroMaterials;
   scene: IntroScene;
@@ -55,7 +57,9 @@ function createPipeline(
   context: WebGL2RenderingContext,
   paths: SVGPathElement[],
 ): Pipeline {
-  const renderer = createRenderer(root, canvas, context);
+  const width = Math.max(1, root.clientWidth);
+  const height = Math.max(1, root.clientHeight);
+  const { renderer, sceneRatio } = createRenderer(canvas, context, width, height);
   const releases: (() => void)[] = [
     () => {
       renderer.dispose();
@@ -73,26 +77,23 @@ function createPipeline(
     };
     const materials = createIntroMaterials(renderer, frame);
     releases.unshift(() => materials.dispose());
-    const radius = root.clientWidth <= 767 ? 0 : tokenLength(root, "--neoverse-radius-lg");
+    const radius = width <= 767 ? 0 : tokenLength(root, "--neoverse-radius-lg");
     const scene = createIntroScene(createMarkMesh(paths, radius), materials);
     releases.unshift(() => scene.dispose());
     const sky = createIntroSky(renderer);
     releases.unshift(() => sky.dispose());
     const lighting = createIntroLighting(scene.scene, renderer, sky);
     releases.unshift(() => lighting.dispose());
-    const city = createCityLayer(renderer, canvas.width, canvas.height);
+    const city = createCityLayer(renderer, width * sceneRatio, height * sceneRatio);
     releases.unshift(() => city.dispose());
-    const view = createIntroCamera(
-      root.clientWidth,
-      root.clientHeight,
-      journeyPerspective(root.clientWidth),
-    );
+    const view = createIntroCamera(width, height, journeyPerspective(width));
     const palette = createIntroPalette(canvas);
     sky.update(palette);
     const fog = new Fog(palette.haze, 9000, 65000);
     scene.scene.fog = fog;
     return {
       renderer,
+      sceneRatio,
       frame,
       materials,
       scene,
@@ -119,22 +120,16 @@ interface SignState {
   opacity: string;
 }
 
-function draw(
-  state: Pipeline,
-  camera: HTMLElement,
-  front: SVGPathElement,
-  travel: HTMLElement,
-  signs: SignState[],
-  aura: HTMLElement,
-  warm = false,
-) {
-  const { renderer, frame, scene, view, city, sky } = state;
+function readCamera({ view, frame }: Pipeline, camera: HTMLElement) {
   // WAAPI remains the only camera clock, including pauses, replay and interruption.
   // WAAPI 仍是唯一相机时钟，涵盖暂停、重播与中断。
-  const matrix = new DOMMatrixReadOnly(getComputedStyle(camera).transform);
-  view.update(matrix);
+  view.update(new DOMMatrixReadOnly(getComputedStyle(camera).transform));
   const elements = view.camera.matrixWorld.elements;
   frame.eye.value.set(elements[12] ?? 0, -(elements[13] ?? 0), elements[14] ?? 0);
+}
+
+function draw(state: Pipeline, { front, travel, signs, aura }: RenderElements, warm = false) {
+  const { renderer, frame, scene, view, city, sky } = state;
   const movement = new DOMMatrixReadOnly(getComputedStyle(travel).transform).m43;
   const changed = frame.travel.value !== movement;
   frame.travel.value = movement;
@@ -146,7 +141,7 @@ function draw(
   frame.entry.value = entryGrowth(frame.eye.value.z);
   frame.arrival.value = arrivalOpacity(frame.eye.value.z);
   scene.mark.scale.z = Math.max(0.00001, frame.fill.value);
-  scene.mark.visible = frame.fill.value > 0;
+  scene.mark.visible = warm || frame.fill.value > 0;
   scene.world.position.z = movement;
   if (changed) {
     state.lighting.move(movement);
@@ -161,7 +156,6 @@ function draw(
     view.camera.layers.set(INTRO_LAYERS.city);
     state.fog.near = 9000;
     state.fog.far = 65000;
-    city.resize(renderer.domElement.width, renderer.domElement.height);
     renderer.setRenderTarget(city.target);
     renderer.clear();
     renderer.render(scene.scene, view.camera);
@@ -177,12 +171,19 @@ function draw(
       state.palette.daylight >= 0.5
         ? MathUtils.smoothstep(auraOpacity, 0.18, 0.92)
         : Math.min(1, auraOpacity / 0.58);
-    sky.draw(view.camera, reveal);
+    if (warm || reveal > 0) sky.draw(view.camera, reveal);
     if (warm || cityOpacity > 0) city.composite(cityOpacity, state.palette.daylight);
-    view.camera.layers.set(INTRO_LAYERS.exterior);
-    state.fog.near = 6000;
-    state.fog.far = 30000;
-    renderer.render(scene.scene, view.camera);
+    const worldVisible = warm || frame.growth.value > 0 || frame.arrival.value > 0;
+    if (worldVisible || scene.mark.visible) {
+      // Skip geometry that the road and arrival shaders would discard during the mark orbit.
+      // 绕行标识期间不提交尚未显现的道路与到达段几何。
+      scene.world.visible = worldVisible;
+      view.camera.layers.set(INTRO_LAYERS.exterior);
+      state.fog.near = 6000;
+      state.fog.far = 30000;
+      renderer.render(scene.scene, view.camera);
+      scene.world.visible = true;
+    }
   }
   view.camera.layers.set(INTRO_LAYERS.auditorium);
   state.lighting.useAuditorium();
@@ -234,21 +235,15 @@ async function warmPipeline(state: Pipeline, elements: RenderElements, signal: A
   state.view.camera.layers.set(INTRO_LAYERS.auditorium);
   await state.renderer.compileAsync(state.scene.scene, state.view.camera);
   signal.throwIfAborted();
-  draw(
-    state,
-    elements.camera,
-    elements.front,
-    elements.travel,
-    elements.signs,
-    elements.aura,
-    true,
-  );
+  readCamera(state, elements.camera);
+  draw(state, elements, true);
 }
 
 class MarkRenderer {
   private frame = 0;
   private disposed = false;
   private themeDirty = false;
+  private pastMark = false;
   private previousFrameTime: number | undefined;
   private slowFrames = 0;
   private resolutionDrops = 0;
@@ -298,7 +293,17 @@ class MarkRenderer {
     }
   }
 
-  private adaptResolution(now: number, camera: HTMLElement, travel: HTMLElement) {
+  private adaptResolution(now: number | undefined, camera: HTMLElement, travel: HTMLElement) {
+    const { renderer, frame, sceneRatio, city } = this.state;
+    if (!this.pastMark) {
+      // The road begins behind the extruded mark, after the camera has passed through A.
+      // 道路起点在挤出标识后方，此时镜头已穿过 A。
+      if (frame.eye.value.z > JOURNEY.roadStart) return;
+      this.pastMark = true;
+      if (renderer.getPixelRatio() > sceneRatio) renderer.setPixelRatio(sceneRatio);
+      return;
+    }
+    if (now === undefined) return;
     const previous = this.previousFrameTime;
     this.previousFrameTime = now;
     if (previous === undefined || this.resolutionDrops >= MAX_RESOLUTION_DROPS) return;
@@ -315,14 +320,14 @@ class MarkRenderer {
 
     // Change the drawing buffer only; the CSS viewport and all passes stay in place.
     // 只缩小绘制缓冲；CSS 视口和所有可见绘制通道保持不变。
-    const renderer = this.state.renderer;
     renderer.setPixelRatio(renderer.getPixelRatio() * RESOLUTION_STEP);
+    city.resize(renderer.domElement.width, renderer.domElement.height);
     this.resolutionDrops++;
     this.previousFrameTime = undefined;
   }
 
   private paint = (now?: number) => {
-    const { root, canvas, camera, front, travel, signs, aura } = this.elements;
+    const { root, canvas, camera, travel } = this.elements;
     // The remaining terminal work must not redraw an already faded canvas.
     // 终端继续加载时，不再重绘已完全淡出的画布。
     if (root.dataset.journey === "retreat" && Number(getComputedStyle(canvas).opacity) === 0) {
@@ -330,10 +335,11 @@ class MarkRenderer {
       return;
     }
     try {
-      if (root.dataset.journey !== "retreat") this.compositorSync.sync();
-      if (now !== undefined && root.dataset.journey !== "retreat")
-        this.adaptResolution(now, camera, travel);
-      draw(this.state, camera, front, travel, signs, aura);
+      const retreat = root.dataset.journey === "retreat";
+      if (!retreat) this.compositorSync.sync();
+      readCamera(this.state, camera);
+      if (!retreat) this.adaptResolution(now, camera, travel);
+      draw(this.state, this.elements);
       this.frame = requestAnimationFrame(this.paint);
     } catch {
       this.dispose();

@@ -57,6 +57,54 @@ for (const graphics of ["unavailable", "blocked"] as const) {
   });
 }
 
+test("the prompt and expand control fade and rise into the ready terminal", async ({ page }) => {
+  await setGraphics(page, "unavailable");
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page.locator(".xca-terminal-screen--boot")).toBeVisible();
+  const input = page.locator("#xca-command-input");
+  const expand = page.getByRole("button", { name: "展开终端", exact: true });
+  await expect(input).toBeDisabled();
+  await expect(expand).toHaveCount(0);
+
+  const controls = await page.locator(".xca-terminal-window").evaluate(async (terminal) => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const observer = new MutationObserver(check);
+    function check() {
+      if (terminal.classList.contains("xca-terminal-window--intro")) return;
+      observer.disconnect();
+      resolve();
+    }
+    observer.observe(terminal, { attributes: true, attributeFilter: ["class"] });
+    check();
+    await promise;
+
+    return [".xca-terminal-prompt", '[data-window-action="maximize"]'].map((selector) => {
+      const control = terminal.querySelector(selector);
+      if (!control) throw new Error(`Ready control missing: ${selector}`);
+      const animations = control.getAnimations();
+      for (const animation of animations) {
+        animation.pause();
+        animation.currentTime = Number(animation.effect?.getComputedTiming().duration) / 2;
+      }
+      const style = getComputedStyle(control);
+      const midpoint = {
+        opacity: Number(style.opacity),
+        offset: new DOMMatrixReadOnly(style.transform).m42,
+      };
+      for (const animation of animations) animation.finish();
+      return midpoint;
+    });
+  });
+  for (const { opacity, offset } of controls) {
+    expect(opacity).toBeGreaterThan(0);
+    expect(opacity).toBeLessThan(1);
+    expect(offset).toBeGreaterThan(0);
+  }
+  await expect(input).toBeFocused();
+  await expand.click();
+  await expect(page.getByRole("button", { name: "还原终端大小", exact: true })).toBeVisible();
+});
+
 test("skipping the flat entry keeps the welcome screen and its terminal", async ({ page }) => {
   await setGraphics(page, "unavailable");
   await page.goto("/", { waitUntil: "domcontentloaded" });
