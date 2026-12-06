@@ -1,0 +1,599 @@
+.about-page {
+  --about-hero-overlap: clamp(var(--neoverse-space-6), 4.2vw, var(--neoverse-space-14));
+  --about-copy-inset: clamp(var(--neoverse-space-5), 3.6vw, var(--neoverse-space-12));
+  --about-values-overhang: clamp(var(--neoverse-space-4), 5.5vw, var(--neoverse-space-18));
+  --about-topic-inset: clamp(0rem, 2.2vw, var(--neoverse-space-7));
+  --about-dock-overhang-x: clamp(var(--neoverse-space-4), 4vw, var(--neoverse-space-14));
+  --about-dock-overlap: clamp(var(--neoverse-space-4), 2.4vw, var(--neoverse-space-7));
+  --about-chapter-gap: clamp(var(--neoverse-space-18), 14svh, var(--neoverse-space-28));
+  position: relative;
+  padding-block: clamp(var(--neoverse-space-8), 5vw, var(--neoverse-space-14))
+    clamp(var(--neoverse-space-16), 10vw, var(--neoverse-space-28));
+}
+.about-page:has(.about-card) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 12.5rem;
+  align-items: start;
+  gap: clamp(var(--neoverse-space-6), 3vw, var(--neoverse-space-10));
+}
+.about-card {
+  grid-column: 1;
+  grid-row: 1;
+  z-index: 1;
+}
+.about-card,
+.about-chapter,
+.about-hero-banner-stage,
+.about-hero-grid,
+.about-values-grid,
+.about-topics-grid,
+.about-participate-grid {
+  position: relative;
+}
+.about-chapter {
+  scroll-margin-top: calc(
+    var(--xca-site-header-height, var(--neoverse-space-22)) +
+    var(--neoverse-space-8)
+  );
+}
+.about-card__stage {
+  display: grid;
+}
+.about-card__layer {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.about-card__content {
+  display: grid;
+  gap: var(--about-chapter-gap);
+}
+
+/* Sticky chapter outline housed in an Aurora Glass card so it stays readable over the drafting grid.
+   右侧粘性章节目录置于极光玻璃卡片内，全高轨道承载粘性定位以保证从首页切换后稳定跟随滚动。 */
+.about-rail {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: stretch;
+  min-inline-size: 0;
+}
+.about-rail__panel {
+  position: sticky;
+  top: calc(var(--xca-site-header-height, var(--neoverse-space-22)) + var(--neoverse-space-8));
+  z-index: 2;
+  padding: var(--neoverse-space-3);
+}
+.about-rail__panel--skeleton {
+  display: grid;
+  gap: var(--neoverse-space-3);
+  padding: var(--neoverse-space-4) var(--neoverse-space-3);
+}
+.about-rail__skeleton-item {
+  height: var(--neoverse-space-5);
+}
+
+/* Foreground breakout chapter numerals straddle each card's top border without clipping or overlap.
+   前景越界章节编号跨骑各章卡片上沿，完整露出不被卡片遮挡，并与正文标题保持安全间距。 */
+.about-chapter__numeral {
+  position: absolute;
+  inset-block-start: -0.58em;
+  inset-inline-start: var(--about-copy-inset);
+  z-index: 4;
+  font-family: var(--neoverse-font-family-code);
+  font-size: clamp(4.6rem, 8vw, 7.2rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: color-mix(in srgb, var(--neoverse-color-accent-primary) 46%, transparent);
+  pointer-events: none;
+  user-select: none;
+}
+.about-chapter__numeral--values {
+  inset-inline-start: calc(var(--about-values-overhang) + var(--about-copy-inset));
+}
+.about-chapter__numeral--topics {
+  inset-inline-start: calc(var(--about-topic-inset) + var(--about-copy-inset));
+}
+
+/* Separate stacking order across stage cards and foreground breakout planes.
+   明确划分舞台承载层与前景越界层的堆叠顺序。 */
+.about-chapter [data-about-depth="stage"] {
+  position: relative;
+  z-index: 1;
+}
+.about-hero-banner-stage [data-about-depth="foreground"],
+.about-chapter [data-about-depth="foreground"] {
+  position: relative;
+  z-index: 3;
+}
+.about-hero__carrier,
+.about-values__carrier,
+.about-values__breakout,
+.about-participate__carrier {
+  padding: 0;
+}
+
+/* Chapter 1: top-right overhanging banner paired with an editorial glass hero card.
+   第一章：右上悬挑横幅与左偏极光玻璃首章主卡形成跨边张力。 */
+.about-hero-banner-stage {
+  z-index: 3;
+  display: flex;
+  justify-content: flex-end;
+}
+.about-card__banner {
+  inline-size: min(78%, 56rem);
+  padding: var(--neoverse-space-2);
+  border-radius: var(--neoverse-radius-panel);
+}
+.about-card__banner-media {
+  position: relative;
+  display: block;
+}
+.about-card__banner-trigger {
+  display: block;
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: calc(var(--neoverse-radius-panel) - var(--neoverse-space-2));
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.about-card__banner img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: inherit;
+}
+.about-card__banner img:not([data-ready]) {
+  visibility: hidden;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .about-card__banner img {
+    transition: transform var(--neoverse-motion-duration-expressive)
+      var(--neoverse-motion-easing-emphasized);
+  }
+  .about-card__banner-trigger:hover img,
+  .about-card__banner-trigger:focus-visible:not(:where([data-neoverse-focus-origin="pointer"]))
+    img {
+    transform: scale(1.012);
+  }
+}
+.about-card__banner-skeleton {
+  height: auto;
+  aspect-ratio: 3 / 1;
+  pointer-events: none;
+}
+.about-card__banner-skeleton--light,
+.about-card__banner-skeleton--dark {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  aspect-ratio: auto;
+}
+.about-card__banner :is(.about-card__banner-dark, .about-card__banner-skeleton--dark),
+:root[data-theme="dark"] :is(.about-card__banner-light, .about-card__banner-skeleton--light) {
+  display: none;
+}
+:root[data-theme="dark"] :is(.about-card__banner-dark, .about-card__banner-skeleton--dark) {
+  display: block;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="dark"])
+    :is(.about-card__banner-light, .about-card__banner-skeleton--light) {
+    display: none;
+  }
+  :root:not([data-theme="light"]):not([data-theme="dark"])
+    :is(.about-card__banner-dark, .about-card__banner-skeleton--dark) {
+    display: block;
+  }
+}
+.about-chapter--hero {
+  margin-block-start: calc(var(--about-hero-overlap) * -1);
+}
+.about-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  inline-size: min(82%, 58rem);
+}
+.about-hero__content {
+  padding: calc(
+      var(--about-hero-overlap) +
+      clamp(var(--neoverse-space-6), 3.6vw, var(--neoverse-space-12))
+    )
+    var(--about-copy-inset) clamp(var(--neoverse-space-7), 4vw, var(--neoverse-space-12));
+  font-size: var(--neoverse-typography-body-lg-size);
+  line-height: var(--neoverse-line-height-relaxed);
+}
+.about-hero__content > h1 {
+  margin-block: 0 var(--neoverse-space-4);
+  font-size: clamp(var(--neoverse-typography-display-md-size), 4.2vw, 3.25rem);
+  line-height: var(--neoverse-line-height-snug);
+  letter-spacing: var(--neoverse-letter-spacing-tight);
+}
+.about-hero__content > p {
+  max-inline-size: 56ch;
+}
+
+/* Chapter 2: theme-aligned Aurora Glass carrier + accent-tinted cross-border manifesto plate.
+   第二章：跟随明暗主题的极光玻璃主卡搭配微强调色调的跨边宣言浮板。 */
+.about-values-grid {
+  --about-values-rail: clamp(7rem, 20vw, 16rem);
+  display: grid;
+  grid-template-columns:
+    var(--about-values-overhang) minmax(0, 1fr) var(--about-values-rail)
+    var(--about-values-overhang);
+  grid-template-rows: auto auto auto;
+  max-inline-size: var(--neoverse-layout-content-max-width);
+  margin-inline: auto;
+}
+.about-values__carrier {
+  grid-column: 2 / 4;
+  grid-row: 1 / 4;
+  display: grid;
+  grid-template-rows: subgrid;
+  min-inline-size: 0;
+}
+.about-values__head {
+  grid-row: 1;
+  padding: clamp(var(--neoverse-space-9), 4.6vw, var(--neoverse-space-12)) var(--about-copy-inset)
+    var(--neoverse-space-4);
+}
+.about-values__breakout {
+  grid-column: 1 / 3;
+  grid-row: 2;
+  --neoverse-prose-strong-foreground: var(--neoverse-color-accent-primary);
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--neoverse-color-accent-soft) 62%, transparent),
+    transparent 74%
+  );
+}
+.about-values__breakout-quote {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: calc(var(--about-values-overhang) + var(--about-copy-inset));
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, var(--neoverse-color-accent-primary) 62%, transparent);
+  pointer-events: none;
+}
+.about-values__breakout-quote > svg {
+  inline-size: clamp(1.75rem, 2.8vw, 2.45rem);
+  block-size: auto;
+}
+.about-values__breakout-inner {
+  padding-block: clamp(var(--neoverse-space-5), 3vw, var(--neoverse-space-8));
+  padding-inline: calc(var(--about-values-overhang) + var(--about-copy-inset))
+    var(--about-copy-inset);
+}
+.about-values__breakout-inner > p {
+  margin: 0;
+}
+.about-values__breakout-inner strong {
+  display: block;
+  font-size: clamp(var(--neoverse-font-size-2xl), 3.2vw, var(--neoverse-font-size-4xl));
+  line-height: var(--neoverse-line-height-snug);
+  letter-spacing: var(--neoverse-letter-spacing-tight);
+}
+.about-values__body {
+  grid-row: 3;
+  max-inline-size: 70ch;
+  padding: var(--neoverse-space-6) var(--about-copy-inset)
+    clamp(var(--neoverse-space-7), 4vw, var(--neoverse-space-12));
+}
+.about-values__mark[data-about-depth="object"] {
+  grid-column: 3 / 5;
+  grid-row: 1 / 4;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  justify-self: end;
+  align-self: start;
+  inline-size: min(77%, 12.5rem);
+  aspect-ratio: 1;
+  margin-block-start: calc(var(--neoverse-space-7) * -1);
+  margin-inline-end: var(--neoverse-space-4);
+  border-radius: var(--neoverse-radius-panel);
+  color: var(--neoverse-color-text-primary);
+  rotate: -8deg;
+  pointer-events: none;
+}
+.about-values__mark > span {
+  inline-size: 66%;
+  aspect-ratio: 1;
+  background: currentColor;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}
+
+/* Chapter 3: Plan D differential depth + Plan F staggered dual Aurora Glass pillars.
+   第三章：融合方案 D 前后景差速与方案 F 高低错落双柱极光玻璃构图。 */
+.about-topics-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr);
+  gap: clamp(var(--neoverse-space-6), 3.6vw, var(--neoverse-space-12));
+  align-items: start;
+}
+.about-topic {
+  padding: clamp(var(--neoverse-space-6), 3.6vw, var(--neoverse-space-10)) var(--about-copy-inset);
+}
+.about-topic--primary {
+  margin-inline-start: var(--about-topic-inset);
+  padding-block-start: clamp(var(--neoverse-space-9), 4.6vw, var(--neoverse-space-12));
+}
+.about-topic--secondary {
+  margin-block-start: clamp(var(--neoverse-space-10), 6.5vw, var(--neoverse-space-22));
+}
+
+/* Chapter 4: wide closing Aurora Glass card hosting nested UiStepFlow + bottom-right action dock.
+   第四章：宽幅极光玻璃主卡直接承载嵌套 UiStepFlow，右下操作底座跨角越界探出。 */
+.about-participate-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--about-dock-overhang-x);
+  grid-template-rows: auto var(--about-dock-overlap) auto;
+  max-inline-size: var(--neoverse-layout-content-max-width);
+  margin-inline: auto;
+}
+.about-participate__carrier {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  display: grid;
+  grid-template-rows: subgrid;
+}
+.about-participate__body {
+  grid-row: 1;
+  min-inline-size: 0;
+  padding: clamp(var(--neoverse-space-9), 4.8vw, var(--neoverse-space-13)) var(--about-copy-inset)
+    clamp(var(--neoverse-space-6), 3vw, var(--neoverse-space-8));
+}
+.about-participate__prose {
+  max-inline-size: 64ch;
+}
+.about-participate__dock {
+  grid-column: 1 / 3;
+  grid-row: 2 / 4;
+  justify-self: end;
+  align-self: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--neoverse-space-3);
+  max-inline-size: 100%;
+  padding: var(--neoverse-space-3) var(--neoverse-space-4);
+  min-inline-size: 0;
+}
+
+/* Grounded tag clusters and generous step-flow breathing room without redundant horizontal dividers.
+   克制的标签组与充裕的步骤流间距，去掉多余横线避免与步骤连线和圆环冲突。 */
+.about-chip-row,
+.about-card__skeleton-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--neoverse-space-2);
+}
+.about-chip-row {
+  margin: var(--neoverse-space-5) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.about-chip-row > li {
+  display: inline-flex;
+  margin: 0;
+  padding: 0;
+}
+.about-value-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--neoverse-space-1);
+}
+.about-value-chip__icon {
+  inline-size: var(--neoverse-icon-size-sm);
+  block-size: var(--neoverse-icon-size-sm);
+  flex: 0 0 auto;
+  color: var(--neoverse-color-accent-primary);
+}
+.about-participate__steps {
+  margin-block-start: var(--neoverse-space-6);
+  padding: var(--neoverse-space-1);
+}
+.about-actions > p {
+  margin: 0;
+  min-inline-size: 0;
+}
+.about-chapter .neoverse-prose {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.about-chapter :is(h1, h2, h3) {
+  margin-block-start: 0;
+}
+.about-chapter .neoverse-prose > :last-child {
+  margin-block-end: 0;
+}
+.about-card__skeleton-block,
+.about-card__skeleton-column {
+  display: grid;
+  align-content: start;
+  gap: var(--neoverse-space-4);
+  min-width: 0;
+}
+.about-card__skeleton-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--neoverse-space-4);
+}
+.about-card__skeleton-action {
+  width: 9rem;
+  height: var(--neoverse-space-10);
+  border-radius: var(--neoverse-radius-control);
+}
+
+/* Scroll values belong to the painted plane, not its content.
+   滚动帧变量只作用于绘制层，不传入正文。 */
+@property --about-layer-opacity {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --about-layer-y {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --about-layer-scale {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --about-layer-turn {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .about-card__layer[aria-hidden="true"] :is(.about-card__banner, .about-card__content--skeleton),
+  .about-card__banner img[data-ready],
+  .about-card__layer:not([aria-hidden="true"])
+    :is(.about-values-grid, .about-topics-grid, .about-participate-grid) {
+    animation: about-fade-in 320ms var(--neoverse-motion-easing-standard) backwards;
+  }
+  .about-card__layer:not([aria-hidden="true"]) .about-card__banner {
+    animation: about-rise-in 480ms var(--neoverse-motion-easing-emphasized) 30ms backwards;
+  }
+  .about-card__layer:not([aria-hidden="true"]) .about-hero-grid {
+    animation: about-rise-in 520ms var(--neoverse-motion-easing-emphasized) 80ms backwards;
+  }
+  .about-hero__content > * {
+    animation: about-copy-in 420ms var(--neoverse-motion-easing-emphasized) 130ms backwards;
+  }
+  .about-hero__content > :nth-child(2) {
+    animation-delay: 180ms;
+  }
+  .about-hero__content > :nth-child(n + 3) {
+    animation-delay: 230ms;
+  }
+  .about-rail__panel {
+    animation: about-rail-in 480ms var(--neoverse-motion-easing-emphasized) 120ms backwards;
+  }
+  .about-rail__panel .ui-toc__list > li {
+    animation: about-fade-in 340ms var(--neoverse-motion-easing-standard) 150ms backwards;
+  }
+  .about-rail__panel .ui-toc__list > li:nth-child(2) {
+    animation-delay: 195ms;
+  }
+  .about-rail__panel .ui-toc__list > li:nth-child(3) {
+    animation-delay: 240ms;
+  }
+  .about-rail__panel .ui-toc__list > li:nth-child(4) {
+    animation-delay: 285ms;
+  }
+  :is(.about-hero-banner-stage, .about-chapter):not(:focus-within) [data-about-depth],
+  .about-values__mark[data-about-depth="object"] {
+    opacity: var(--about-layer-opacity, 1);
+    translate: 0 var(--about-layer-y, 0px);
+    scale: var(--about-layer-scale, 1);
+  }
+  .about-chapter [data-about-depth="stage"] {
+    transform-origin: center top;
+  }
+  .about-values__mark[data-about-depth="object"] {
+    rotate: calc(-8deg + var(--about-layer-turn, 0deg));
+  }
+  @keyframes about-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes about-rise-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 16px, 0) scale(0.988);
+    }
+  }
+  @keyframes about-copy-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 8px, 0);
+    }
+  }
+  @keyframes about-rail-in {
+    from {
+      opacity: 0;
+      transform: translate3d(12px, 0, 0);
+    }
+  }
+}
+
+@media (max-width: 72rem) {
+  .about-page:has(.about-card) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .about-rail {
+    display: none;
+  }
+}
+@media (max-width: 64rem) {
+  .about-page {
+    --about-values-overhang: clamp(var(--neoverse-space-3), 3.6vw, var(--neoverse-space-10));
+    --about-dock-overhang-x: clamp(var(--neoverse-space-3), 3vw, var(--neoverse-space-8));
+  }
+  .about-card__banner,
+  .about-hero-grid {
+    inline-size: 92%;
+  }
+}
+@media (max-width: 48rem) {
+  .about-page {
+    --about-hero-overlap: var(--neoverse-space-5);
+    --about-values-overhang: var(--neoverse-space-3);
+    --about-topic-inset: 0rem;
+    --about-dock-overhang-x: var(--neoverse-space-3);
+    --about-dock-overlap: var(--neoverse-space-4);
+    --about-chapter-gap: var(--neoverse-space-16);
+  }
+  .about-card__banner,
+  .about-hero-grid {
+    inline-size: 100%;
+  }
+  .about-chapter__numeral,
+  .about-values__breakout-quote,
+  .about-values__mark[data-about-depth="object"] {
+    display: none;
+  }
+  .about-values-grid {
+    --about-values-rail: 0rem;
+  }
+  .about-values__breakout {
+    grid-column: 1 / 5;
+  }
+  .about-topics-grid,
+  .about-card__skeleton-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .about-topic--secondary {
+    margin-block-start: 0;
+  }
+}
+@media (max-width: 38rem) {
+  .about-page {
+    --about-values-overhang: var(--neoverse-space-2);
+    --about-dock-overhang-x: var(--neoverse-space-2);
+    padding-block: var(--neoverse-space-6) var(--neoverse-space-14);
+  }
+  .about-participate__dock {
+    justify-self: stretch;
+    justify-content: flex-start;
+    margin-inline-start: var(--neoverse-space-3);
+  }
+}
+@media (scripting: none) {
+  .about-card__banner img:not([data-ready]) {
+    visibility: visible;
+  }
+  .about-card__banner :is(.about-card__banner-skeleton--light, .about-card__banner-skeleton--dark) {
+    visibility: hidden;
+  }
+}

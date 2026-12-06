@@ -28,6 +28,7 @@ Scope 为仓库相对路径，可含 `*` 通配符。Args 记录该范围固定�
 
 | Scope | Level | Runner | Args | Metadata |
 | --- | --- | --- | --- | --- |
+| app/components/about/*.test.ts | unit | bun-test | — | — |
 | app/components/home/*.test.ts | unit | bun-test | — | — |
 | app/data/terminal/*.test.ts | module | bun-test | — | — |
 | app/features/auth/passkey/*.test.ts | module | bun-test | — | — |

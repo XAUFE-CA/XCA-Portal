@@ -3,8 +3,9 @@ import { nextTick } from "vue";
 import { createTranslator, isSiteLocale, type SiteLocale } from "~/i18n";
 import { hasOpenTopLayerSurface, waitForTopLayerClose } from "~/utils/top-layer";
 
-let request = 0;
-let pending: SiteLocale | undefined;
+// Only the latest browser selection may commit after snapshot or top-layer handoff.
+// 等待快照或顶层交接时，只提交浏览器中最后一次选择。
+let pending: { value: SiteLocale } | undefined;
 
 export function useSiteLocale() {
   // The cookie is available during SSR, so reloads render the selected language immediately.
@@ -13,56 +14,41 @@ export function useSiteLocale() {
   const locale = useState<SiteLocale>("xca-locale", () =>
     isSiteLocale(saved.value) ? saved.value : "zh-CN",
   );
+  const selectedLocale = useState<SiteLocale>("xca-selected-locale", () => locale.value);
   const t = createTranslator(() => locale.value);
-  const { $glassRenderer } = useNuxtApp();
 
   function setLocale(value: string) {
-    if (!isSiteLocale(value) || value === (pending ?? locale.value)) return;
+    if (!isSiteLocale(value) || value === selectedLocale.value) return;
+    selectedLocale.value = value;
     saved.value = value;
-    if (!import.meta.client) {
+    if (import.meta.server) {
       locale.value = value;
       return;
     }
 
-    const version = ++request;
-    pending = value;
-    const apply = () => {
-      if (version !== request) return;
+    const choice = { value };
+    pending = choice;
+    const update = () => {
+      if (pending !== choice) return;
       pending = undefined;
       locale.value = value;
+      document.documentElement.lang = value;
+      return nextTick();
     };
-
-    const startTransition = () => {
-      if (version !== request) return;
-      void animateAppearanceChange(
-        async () => {
-          if (version !== request) return;
-          apply();
-          await nextTick();
-          // Refresh glass bounds after localized labels resize controls under the live view.
-          // 文本替换更新控件尺寸后刷新实时视图中的玻璃边缘。
-          $glassRenderer?.refresh();
-        },
-        { kind: "locale", document },
-      ).finally(() => {
-        if (version === request) pending = undefined;
-      });
-    };
-
-    if (!hasOpenTopLayerSurface()) {
-      startTransition();
-      return;
-    }
-    void waitForTopLayerClose().then((closed) => {
-      if (version !== request) return;
-      if (closed) startTransition();
-      else {
+    const commit = (animate: boolean) => {
+      if (pending !== choice) return;
+      if (!animate || locale.value === value) {
         stopAppearanceTransition(document);
-        apply();
-        $glassRenderer?.refresh();
+        void update();
+      } else {
+        void animateAppearanceChange(update, { kind: "locale", document });
       }
-    });
+    };
+    // A kept-open popover cannot sample glass through a document snapshot.
+    // 持续打开的浮层无法透过文档快照采样玻璃背景。
+    if (hasOpenTopLayerSurface()) void waitForTopLayerClose().then(commit);
+    else commit(true);
   }
 
-  return { locale, t, setLocale };
+  return { locale, selectedLocale, t, setLocale };
 }

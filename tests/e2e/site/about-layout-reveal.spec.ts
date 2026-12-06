@@ -1,0 +1,333 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { useBriefEntry } from "../support/entry";
+
+// Pin the about page's four-chapter breakout geometry, bidirectional scroll motion and fallbacks.
+// 固定关于学社页面的四章破框几何、双向滚动渐入渐出视差与降级行为。
+
+const bannerImage =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="2172" height="724"><rect width="2172" height="724" fill="gray"/></svg>';
+
+test.beforeEach(async ({ page }) => {
+  await useBriefEntry(page);
+  await page.route("**/xca-banner-*.webp", (route) =>
+    route.fulfill({ contentType: "image/svg+xml", body: bannerImage }),
+  );
+});
+
+test("the banner opens from its own thumbnail and regains focus without a pointer ring", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/about");
+  const trigger = page.locator(".about-card__banner-trigger");
+  await trigger.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveCSS("outline-style", "solid");
+  await trigger.locator("img:visible").evaluate((image: HTMLImageElement) => image.decode());
+
+  await trigger.click();
+  const preview = page.getByRole("dialog");
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveAttribute("data-neoverse-image-preview-shared", "");
+  await expect(preview.locator(".ui-image-preview__toolbar")).toHaveCSS(
+    "backdrop-filter",
+    /blur\(/,
+  );
+  const zoomIn = preview.getByRole("button").nth(1);
+  await zoomIn.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(zoomIn).toHaveCSS("outline-style", "solid");
+  await zoomIn.click();
+  await expect(zoomIn).toHaveCSS("outline-style", "none");
+  const image = preview.getByRole("img");
+  await expect(image).toHaveCSS("transform", "matrix(1.5, 0, 0, 1.5, 0, 0)");
+  const photo = await image.boundingBox();
+  if (!photo) throw new Error("The banner must be laid out before dragging");
+  const x = photo.x + photo.width / 2;
+  const y = photo.y + photo.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 32, y + 24, { steps: 5 });
+  await page.mouse.up();
+  await expect(image).toHaveCSS("transform", "matrix(1.5, 0, 0, 1.5, 32, 24)");
+
+  await preview.getByRole("button").last().click();
+  await expect(preview).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveCSS("outline-style", "none");
+});
+
+test("each chapter separates carrier clipping from breakout planes without overflow", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  await page.goto("/about");
+  await expect(page.locator(".about-card")).toHaveAttribute("aria-busy", "false");
+
+  const geometry = await page.evaluate(() => {
+    const banner = document.querySelector<HTMLElement>(".about-card__banner");
+    const heroCarrier = document.querySelector<HTMLElement>(".about-hero__carrier");
+    const heroHeading = document.querySelector<HTMLElement>(".about-hero__content > h1");
+    const valuesCarrier = document.querySelector<HTMLElement>(".about-values__carrier");
+    const valuesBreakout = document.querySelector<HTMLElement>(".about-values__breakout");
+    const valuesMark = document.querySelector<HTMLElement>(".about-values__mark");
+    const topicPrimary = document.querySelector<HTMLElement>(".about-topic--primary");
+    const topicSecondary = document.querySelector<HTMLElement>(".about-topic--secondary");
+    const closeCarrier = document.querySelector<HTMLElement>(".about-participate__carrier");
+    const closeDock = document.querySelector<HTMLElement>(".about-participate__dock");
+    if (
+      !banner ||
+      !heroCarrier ||
+      !heroHeading ||
+      !valuesCarrier ||
+      !valuesBreakout ||
+      !valuesMark ||
+      !topicPrimary ||
+      !topicSecondary ||
+      !closeCarrier ||
+      !closeDock
+    ) {
+      return null;
+    }
+    return {
+      overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      banner: banner.getBoundingClientRect(),
+      heroCarrier: heroCarrier.getBoundingClientRect(),
+      heroHeading: heroHeading.getBoundingClientRect(),
+      valuesCarrier: valuesCarrier.getBoundingClientRect(),
+      valuesBreakout: valuesBreakout.getBoundingClientRect(),
+      valuesMark: valuesMark.getBoundingClientRect(),
+      topicPrimary: topicPrimary.getBoundingClientRect(),
+      topicSecondary: topicSecondary.getBoundingClientRect(),
+      closeCarrier: closeCarrier.getBoundingClientRect(),
+      closeDock: closeDock.getBoundingClientRect(),
+    };
+  });
+
+  if (!geometry) throw new Error("All four about chapters and breakout planes are required");
+  expect(geometry.overflowX).toBeLessThanOrEqual(1);
+  // The banner crosses the hero carrier, but the title stays inside the reading inset.
+  // 横幅越过首章承载卡，标题仍留在阅读内边距。
+  expect(geometry.banner.top).toBeLessThan(geometry.heroCarrier.top - 8);
+  expect(geometry.banner.right).toBeGreaterThan(geometry.heroCarrier.right + 8);
+  expect(geometry.heroHeading.left).toBeGreaterThan(geometry.heroCarrier.left + 16);
+  expect(geometry.heroHeading.right).toBeLessThan(geometry.heroCarrier.right - 16);
+  expect(geometry.valuesBreakout.left).toBeLessThan(geometry.valuesCarrier.left - 8);
+  expect(geometry.valuesMark.top).toBeLessThan(geometry.valuesCarrier.top - 8);
+  expect(geometry.valuesMark.right).toBeGreaterThan(geometry.valuesCarrier.right + 8);
+  expect(geometry.valuesMark.left).toBeGreaterThan(geometry.valuesBreakout.right);
+  // Chapter 3: dual topics stagger vertically on desktop.
+  // 第三章：双栏主题在桌面端形成纵向高低错落。
+  expect(geometry.topicSecondary.top).toBeGreaterThan(geometry.topicPrimary.top + 16);
+  // Chapter 4: action dock extends past the bottom-right corner of the closing carrier.
+  // 第四章：底部操作底座从收束承载卡右下角探出。
+  expect(geometry.closeDock.right).toBeGreaterThan(geometry.closeCarrier.right + 8);
+  expect(geometry.closeDock.bottom).toBeGreaterThan(geometry.closeCarrier.bottom + 8);
+});
+
+test("a native scroll jump settles the last chapter and reversing restores the hero", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "no-preference" });
+  await page.goto("/about");
+  await expect(page.locator(".about-card")).toHaveAttribute("aria-busy", "false");
+  const hero = page.locator(".about-chapter--hero");
+  const closeDock = page.locator(".about-participate__dock");
+  const railLinks = page.locator(".about-rail a");
+  await expect(hero).toHaveAttribute("data-about-phase", "active");
+  await expect(railLinks.first()).toHaveAttribute("aria-current", "location");
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }),
+  );
+  await expect(hero).toHaveAttribute("data-about-phase", "exiting");
+  await expect(closeDock).toHaveCSS("opacity", "1");
+  await expect(closeDock).toHaveCSS("translate", "0px");
+  await expect(railLinks.last()).toHaveAttribute("aria-current", "location");
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(hero).toHaveAttribute("data-about-phase", "active");
+  await expect(railLinks.first()).toHaveAttribute("aria-current", "location");
+});
+
+test("navigating from home keeps the glass TOC rail sticky and synced while scrolling", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
+  await page.goto("/");
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "关于学社", exact: true }).click();
+  await expect(page.locator(".about-card")).toHaveAttribute("aria-busy", "false");
+
+  const railPanel = page.locator(".about-rail__panel");
+  const railLinks = railPanel.locator("a");
+  await expect(railPanel).toHaveAttribute("data-surface", "auto");
+  await expect(railLinks.first()).toHaveAttribute("aria-current", "location");
+
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }),
+  );
+  await expect(railLinks.last()).toHaveAttribute("aria-current", "location");
+  const stuckTop = await railPanel.evaluate((element) => element.getBoundingClientRect().top);
+  expect(stuckTop).toBeGreaterThanOrEqual(60);
+  expect(stuckTop).toBeLessThanOrEqual(220);
+
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(railLinks.first()).toHaveAttribute("aria-current", "location");
+});
+
+test("reduced motion keeps every chapter static and narrow viewports remain free of overflow", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  await page.goto("/about");
+  await expect(page.locator(".about-card")).toHaveAttribute("aria-busy", "false");
+
+  const result = await page.evaluate(() => {
+    const layers = [...document.querySelectorAll<HTMLElement>("[data-about-depth]")];
+    return {
+      count: layers.length,
+      allFullOpacity: layers.every((layer) => Number(getComputedStyle(layer).opacity) === 1),
+      allUntransformed: layers.every((layer) => getComputedStyle(layer).translate === "none"),
+      overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+
+  expect(result.count).toBeGreaterThanOrEqual(8);
+  expect(result.allFullOpacity).toBe(true);
+  expect(result.allUntransformed).toBe(true);
+  expect(result.overflowX).toBeLessThanOrEqual(1);
+});
+
+function moveChapter(chapter: Locator, fraction: number) {
+  return chapter.evaluate((anchor, viewportFraction) => {
+    window.scrollTo({
+      top:
+        window.scrollY + anchor.getBoundingClientRect().top - window.innerHeight * viewportFraction,
+      behavior: "instant",
+    });
+  }, fraction);
+}
+
+function verticalTravel(layer: Locator) {
+  return layer.evaluate((element) =>
+    Number.parseFloat(getComputedStyle(element).translate.split(" ")[1] ?? "0"),
+  );
+}
+
+function overflowingCopy(page: Page) {
+  return page.evaluate(() => {
+    const regions = [
+      [".about-hero__content", ".about-hero__carrier"],
+      [".about-values__head", ".about-values__carrier"],
+      [".about-values__body", ".about-values__carrier"],
+      [".about-values__breakout-inner", ".about-values__breakout"],
+      [".about-topic--primary", ".about-topic--primary"],
+      [".about-topic--secondary", ".about-topic--secondary"],
+      [".about-participate__body", ".about-participate__carrier"],
+      [".about-participate__dock", ".about-participate__dock"],
+    ] as const;
+    return regions
+      .filter(([textSelector, surfaceSelector]) => {
+        const copy = document.querySelector(textSelector);
+        const surface = document.querySelector(surfaceSelector)?.getBoundingClientRect();
+        if (!copy || !surface) return true;
+        const walker = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+        const range = document.createRange();
+        let text = walker.nextNode();
+        while (text) {
+          if (text.textContent?.trim()) {
+            range.selectNodeContents(text);
+            if (
+              [...range.getClientRects()].some(
+                ({ left, right, top, bottom }) =>
+                  left < Math.max(surface.left, 0) - 1 ||
+                  right > Math.min(surface.right, window.innerWidth) + 1 ||
+                  top < surface.top - 1 ||
+                  bottom > surface.bottom + 1,
+              )
+            )
+              return true;
+          }
+          text = walker.nextNode();
+        }
+        return false;
+      })
+      .map(([textSelector]) => textSelector);
+  });
+}
+
+for (const { width, height, locale } of [
+  { width: 320, height: 700, locale: "en" },
+  { width: 1440, height: 900, locale: "zh-CN" },
+]) {
+  test(`reading stays within the surfaces during a visible entrance at ${width}px (${locale})`, async ({
+    page,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({
+      colorScheme: locale === "en" ? "dark" : "light",
+      reducedMotion: "no-preference",
+    });
+    await page
+      .context()
+      .addCookies([{ name: "xca-locale", value: locale, url: baseURL ?? "http://localhost" }]);
+    await page.goto("/about");
+    await expect(page.locator(".about-card")).toHaveAttribute("aria-busy", "false");
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+    const topics = page.locator('[data-about-chapter="topics"]');
+    const primary = topics.locator(".about-topic--primary");
+    await moveChapter(topics, 0.85);
+    await expect.poll(() => verticalTravel(primary)).toBeGreaterThan(20);
+    await expect
+      .poll(() => primary.evaluate((element) => Number(getComputedStyle(element).opacity)))
+      .toBeLessThan(0.85);
+
+    if (width > 1000) {
+      const values = page.locator('[data-about-chapter="values"]');
+      const mark = values.locator(".about-values__mark");
+      await moveChapter(values, 0.85);
+      await expect.poll(() => verticalTravel(mark)).toBeLessThan(-20);
+      await expect
+        .poll(() => verticalTravel(values.locator(".about-values__carrier")))
+        .toBeGreaterThan(20);
+      await moveChapter(values, 0.38);
+      await expect(values.locator(".about-values__carrier")).toHaveCSS("opacity", "1");
+      await expect(values.locator(".about-values__carrier")).toHaveCSS("translate", "0px");
+    }
+    await moveChapter(topics, 0.38);
+    await expect(primary).toHaveCSS("opacity", "1");
+    await expect(primary).toHaveCSS("translate", "0px");
+    expect(
+      await page.evaluate(() => {
+        const card = document.querySelector<HTMLElement>(".about-card");
+        const headerWrap = document.querySelector<HTMLElement>(".site-header-wrap");
+        const surfaces = [
+          ...document.querySelectorAll<HTMLElement>(
+            ".about-card [data-surface='auto'], .site-header",
+          ),
+        ].filter((surface) => surface.getClientRects().length);
+        return (
+          card?.getAttribute("data-neoverse-material") === null &&
+          headerWrap?.getAttribute("data-neoverse-material") === null &&
+          surfaces.length > 0
+        );
+      }),
+    ).toBe(true);
+
+    expect(await overflowingCopy(page)).toEqual([]);
+
+    await moveChapter(topics, 0.85);
+    await expect(topics).toHaveAttribute("data-about-phase", "entering");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(primary).toHaveCSS("opacity", "1");
+    await expect(primary).toHaveCSS("translate", "none");
+  });
+}

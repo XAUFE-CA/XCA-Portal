@@ -1,0 +1,237 @@
+<script setup lang="ts">
+import { type StepFlowItem, UiCard, UiProse, UiStepFlow, UiSurface, UiTag } from "@neoverse-ui/vue";
+import { computed } from "vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
+import { SITE } from "~/config/site";
+
+const { t } = useSiteLocale();
+const mark = `url("${SITE.brand.mark}")`;
+
+const heroPillars = [
+  "about.hero.pillarDiscussion",
+  "about.hero.pillarSharing",
+  "about.hero.pillarProjects",
+] as const;
+
+const communityValues = [
+  { icon: "sincerity", key: "intro.value.sincerity" },
+  { icon: "inclusion", key: "intro.value.inclusion" },
+  { icon: "harmony", key: "intro.value.harmony" },
+  { icon: "passion", key: "intro.value.passion" },
+] as const;
+
+const primaryTopicTags = [
+  "about.topics.primaryTag1",
+  "about.topics.primaryTag2",
+  "about.topics.primaryTag3",
+] as const;
+
+const secondaryTopicTags = [
+  "about.topics.secondaryTag1",
+  "about.topics.secondaryTag2",
+  "about.topics.secondaryTag3",
+] as const;
+
+// Mirror the participation copy as three concrete entry steps without inventing unlaunched flows.
+// 将参与正文映射为三个可落地的起步阶段，不虚构未开放流程。
+const participateSteps = computed<readonly StepFlowItem[]>(() => [
+  {
+    id: "feedback",
+    title: t("about.participate.step1Title"),
+    description: t("about.participate.step1Desc"),
+    status: "current",
+  },
+  {
+    id: "docs",
+    title: t("about.participate.step2Title"),
+    description: t("about.participate.step2Desc"),
+    status: "pending",
+  },
+  {
+    id: "collaborate",
+    title: t("about.participate.step3Title"),
+    description: t("about.participate.step3Desc"),
+    status: "pending",
+  },
+]);
+
+// Compose four Plan D + Plan F chapters on theme-aligned Aurora Glass surfaces.
+// 使用跟随全站明暗主题的极光玻璃原语组合融合方案 D 与 F 的四个章节。
+defineProps<{
+  variant: "hero" | "values" | "topics" | "participate";
+}>();
+</script>
+
+<template>
+  <section
+    v-if="variant === 'hero'"
+    id="about-hero"
+    class="about-chapter about-chapter--hero"
+    data-about-chapter="hero"
+  >
+    <div class="about-hero-grid">
+      <span
+        class="about-chapter__numeral about-chapter__numeral--hero"
+        data-about-depth="object"
+        aria-hidden="true"
+      >
+        01
+      </span>
+      <UiCard as="div" surface="auto" class="about-hero__carrier" data-about-depth="stage">
+        <UiProse as="div" measure="none" class="about-hero__content about-intro">
+          <slot />
+          <ul class="about-chip-row" :aria-label="t('about.hero.pillarsLabel')">
+            <li v-for="key in heroPillars" :key="key">
+              <UiTag size="sm">{{ t(key) }}</UiTag>
+            </li>
+          </ul>
+        </UiProse>
+      </UiCard>
+    </div>
+  </section>
+
+  <section
+    v-else-if="variant === 'values'"
+    id="about-values"
+    class="about-chapter about-chapter--values"
+    data-about-chapter="values"
+  >
+    <div class="about-values-grid">
+      <span
+        class="about-chapter__numeral about-chapter__numeral--values"
+        data-about-depth="object"
+        aria-hidden="true"
+      >
+        02
+      </span>
+      <UiCard as="div" surface="auto" class="about-values__carrier" data-about-depth="stage">
+        <UiProse as="div" measure="none" class="about-values__head">
+          <slot />
+        </UiProse>
+        <UiProse as="div" measure="none" class="about-values__body">
+          <slot name="body" />
+          <ul class="about-chip-row" :aria-label="t('about.rail.values')">
+            <li v-for="item in communityValues" :key="item.icon">
+              <UiTag size="md">
+                <span class="about-value-chip">
+                  <SiteIcon :name="item.icon" class="about-value-chip__icon" aria-hidden="true" />
+                  <span>{{ t(item.key) }}</span>
+                </span>
+              </UiTag>
+            </li>
+          </ul>
+        </UiProse>
+      </UiCard>
+      <UiCard
+        as="div"
+        surface="auto"
+        class="about-values__breakout about-values"
+        data-about-depth="foreground"
+      >
+        <span class="about-values__breakout-quote" aria-hidden="true">
+          <svg viewBox="0 0 36 28" fill="none" aria-hidden="true" focusable="false">
+            <path
+              d="M13.4 3C6.9 5.2 2.8 10.3 2.8 16.9c0 4.6 2.9 7.8 6.8 7.8 3.5 0 6.1-2.5 6.1-5.9 0-3.2-2.3-5.6-5.4-5.6-.7 0-1.4.1-2 .4.6-3.1 2.7-5.8 6.3-7.3L13.4 3Zm17.5 0c-6.5 2.2-10.6 7.3-10.6 13.9 0 4.6 2.9 7.8 6.8 7.8 3.5 0 6.1-2.5 6.1-5.9 0-3.2-2.3-5.6-5.4-5.6-.7 0-1.4.1-2 .4.6-3.1 2.7-5.8 6.3-7.3L30.9 3Z"
+              fill="currentColor"
+            />
+          </svg>
+        </span>
+        <UiProse as="div" measure="none" class="about-values__breakout-inner">
+          <slot name="breakout" />
+        </UiProse>
+      </UiCard>
+      <UiSurface
+        surface="auto"
+        class="about-values__mark"
+        data-about-depth="object"
+        aria-hidden="true"
+      >
+        <span :style="{ maskImage: mark }" />
+      </UiSurface>
+    </div>
+  </section>
+
+  <section
+    v-else-if="variant === 'topics'"
+    id="about-topics"
+    class="about-chapter about-chapter--topics"
+    data-about-chapter="topics"
+  >
+    <div class="about-topics-grid">
+      <span
+        class="about-chapter__numeral about-chapter__numeral--topics"
+        data-about-depth="object"
+        aria-hidden="true"
+      >
+        03
+      </span>
+      <UiCard
+        as="section"
+        surface="auto"
+        class="about-topic about-topic--primary"
+        data-about-depth="stage"
+      >
+        <UiProse as="div" measure="none" class="about-topic__prose">
+          <slot name="primary" />
+        </UiProse>
+        <ul class="about-chip-row" :aria-label="t('about.topics.primaryLabel')">
+          <li v-for="key in primaryTopicTags" :key="key">
+            <UiTag size="sm">{{ t(key) }}</UiTag>
+          </li>
+        </ul>
+      </UiCard>
+      <UiCard
+        as="section"
+        surface="auto"
+        class="about-topic about-topic--secondary"
+        data-about-depth="foreground"
+      >
+        <UiProse as="div" measure="none" class="about-topic__prose">
+          <slot name="secondary" />
+        </UiProse>
+        <ul class="about-chip-row" :aria-label="t('about.topics.secondaryLabel')">
+          <li v-for="key in secondaryTopicTags" :key="key">
+            <UiTag size="sm" variant="info">{{ t(key) }}</UiTag>
+          </li>
+        </ul>
+      </UiCard>
+    </div>
+  </section>
+
+  <section
+    v-else
+    id="about-participate"
+    class="about-chapter about-chapter--participate"
+    data-about-chapter="participate"
+  >
+    <div class="about-participate-grid">
+      <span
+        class="about-chapter__numeral about-chapter__numeral--participate"
+        data-about-depth="object"
+        aria-hidden="true"
+      >
+        04
+      </span>
+      <UiCard as="div" surface="auto" class="about-participate__carrier" data-about-depth="stage">
+        <div class="about-participate__body about-participate">
+          <UiProse as="div" measure="none" class="about-participate__prose">
+            <slot />
+          </UiProse>
+          <UiStepFlow
+            :items="participateSteps"
+            :aria-label="t('about.participate.stepsLabel')"
+            class="about-participate__steps"
+          />
+        </div>
+      </UiCard>
+      <UiCard
+        as="div"
+        surface="auto"
+        class="about-actions about-participate__dock"
+        data-about-depth="foreground"
+      >
+        <slot name="actions" />
+      </UiCard>
+    </div>
+  </section>
+</template>

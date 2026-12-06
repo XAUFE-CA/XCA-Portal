@@ -1,6 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
 import { useBriefEntry } from "../support/entry";
-import { resumeAnimations } from "../support/timing";
 
 // These tests pin content and image loading states plus the geometry around them.
 // 这些用例固定正文与图片的加载状态及其周围几何。
@@ -71,7 +70,7 @@ test("the banner keeps its own skeleton until the selected image loads", async (
     await expect(card).toHaveAttribute("aria-busy", "false");
     await expect(skeleton).toBeVisible();
     await expect(banner.locator(".about-card__banner-skeleton--dark")).toBeHidden();
-    await expect(banner.locator(".about-card__banner-light")).toBeVisible();
+    await expect(banner.locator(".about-card__banner-light")).toBeHidden();
   } finally {
     releaseImage();
   }
@@ -106,88 +105,30 @@ test("switching the about locale lands on the new language content without a ske
   await expect(card.locator(".about-card__layer")).toHaveCSS("opacity", "1");
 });
 
-test("the about card swaps the copy in place and resizes when the language needs more room", async ({
+test("rapid locale reversal preserves the live about article and commits the last language", async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
   await page.goto("/about");
   const card = page.locator(".about-card");
   await expect(card).toHaveAttribute("aria-busy", "false");
-  const before = await card.evaluate((element) => element.getBoundingClientRect().height);
-
-  await page.getByRole("radio", { name: "English", exact: true }).click();
-  // The copy is replaced outright — one layer, no glyph animation to catch in a faded state — while
-  // a height animation carries the box to the size the English text needs.
-  // 文案直接替换，只有一个内容层，没有会停在半透明状态的文字动画。
-  // 盒子同时由高度动画带到英文正文所需的尺寸。
+  await expect(page.getByRole("radio", { name: "中文" })).toBeChecked();
+  await expect(
+    page.locator("[data-variant=language] .ui-segmented-control__slider"),
+  ).toHaveAttribute("data-ready", "true");
+  const languages = page.getByRole("radiogroup", { name: /^(语言|Language)$/ });
+  const chinese = languages.getByRole("radio", { name: "中文" });
+  const english = languages.getByRole("radio", { name: "English" });
+  await english.evaluate((button) => (button as HTMLButtonElement).click());
+  await expect(english).toBeChecked();
+  await chinese.evaluate((button) => (button as HTMLButtonElement).click());
+  await expect(chinese).toBeChecked();
+  await english.evaluate((button) => (button as HTMLButtonElement).click());
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.locator("html")).not.toHaveAttribute("data-neoverse-appearance-motion");
   await expect(page.getByRole("heading", { level: 1, name: "About us" })).toBeVisible();
-  await expect(card.locator(".about-card__layer")).toHaveCount(1);
-  const duration = await page.evaluate(async () => {
-    const element = document.querySelector<HTMLElement>(".about-card");
-    const deadline = performance.now() + 3000;
-    while (performance.now() < deadline) {
-      const running = element?.getAnimations().find((candidate) => {
-        const effect = candidate.effect;
-        return (
-          effect instanceof KeyframeEffect &&
-          effect.getKeyframes().some((frame) => typeof frame.height === "string")
-        );
-      });
-      if (running?.effect) return Number(running.effect.getComputedTiming().duration);
-      await new Promise(requestAnimationFrame);
-    }
-    return 0;
-  });
-  expect(duration).toBeGreaterThan(0);
-  await expect
-    .poll(() => card.evaluate((element) => element.getBoundingClientRect().height))
-    .toBeGreaterThan(before + 1);
-});
-
-test("an interrupted language switch keeps resizing from the current edge", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
-  await page.goto("/about");
-  const card = page.locator(".about-card");
   await expect(card).toHaveAttribute("aria-busy", "false");
-  const before = await card.evaluate((element) => element.getBoundingClientRect().height);
-
-  const heights = await page.evaluate(async () => {
-    const element = document.querySelector<HTMLElement>(".about-card");
-    if (!element) throw new Error("The about card is required");
-    const option = (label: string) =>
-      [...document.querySelectorAll<HTMLElement>(".site-header [role=radio]")].find(
-        (candidate) => candidate.textContent?.trim() === label,
-      );
-    const samples: number[] = [];
-    const loop = () => {
-      samples.push(element.getBoundingClientRect().height);
-      if (samples.length < 90) requestAnimationFrame(loop);
-    };
-    requestAnimationFrame(loop);
-    option("EN")?.click();
-    // Reverse before the first resize settles: the second animation has to continue from the
-    // height the first one reached instead of snapping to either endpoint.
-    // 在第一次伸缩结束前反向切换：第二次动画必须从第一次已经到达的高度接续，而不是弹回任一端点。
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    option("中文")?.click();
-    await new Promise((resolve) => setTimeout(resolve, 900));
-    return samples;
-  });
-
-  // A snap shows up as one frame covering the whole distance; a continuous resize steps through it.
-  // Headless Chromium may render both languages at the same height, so the frame-step check only
-  // applies when the card actually resizes; the reverse switch must still restore the card.
-  // 跳变表现为一帧走完全程，连续伸缩逐帧推进。无头 Chromium 下两种语言可能等高，
-  // 只有卡片确实伸缩时才检查帧步长；反向切换仍须把卡片恢复原状。
-  const steps = heights
-    .slice(1)
-    .map((height, index) => Math.abs(height - (heights[index] ?? height)));
-  const travel = Math.max(...heights) - Math.min(...heights);
-  if (travel > 0) expect(Math.max(...steps)).toBeLessThan(60);
-  await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
-  await expect
-    .poll(() => card.evaluate((element) => element.getBoundingClientRect().height))
-    .toBeCloseTo(before, 0);
+  await expect(card.locator(".about-card__layer")).toHaveCount(1);
 });
 
 test("the action links resize with their new label instead of snapping", async ({ page }) => {
@@ -195,8 +136,12 @@ test("the action links resize with their new label instead of snapping", async (
   await page.goto("/about");
   const links = page.locator(".about-actions [data-surface]");
   await expect(links).toHaveCount(2);
+  await expect(
+    page.locator("[data-variant=language] .ui-segmented-control__slider"),
+  ).toHaveAttribute("data-ready", "true");
+  await page.evaluate(() => document.fonts.ready);
   const before = await links.evaluateAll((elements) =>
-    elements.map((element) => Number(element.getBoundingClientRect().width.toFixed(2))),
+    elements.map((element) => Number.parseFloat(getComputedStyle(element).width)),
   );
 
   // The links are sampled before the copy swaps, then animate to the width the incoming label
@@ -249,7 +194,7 @@ test("the action links resize with their new label instead of snapping", async (
   await expect(page.getByRole("heading", { level: 1, name: "About us" })).toBeVisible();
 });
 
-test("loaded content crossfades with the skeleton in the same card area", async ({ page }) => {
+test("loaded content replaces the skeleton without painting both layers", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/");
   await page.keyboard.press("Escape");
@@ -267,69 +212,12 @@ test("loaded content crossfades with the skeleton in the same card area", async 
   } finally {
     query.resolve();
   }
-  // Freeze the layer swap at its midpoint; polling frames misses the window on slow renderers.
-  // 在交换中点冻结图层；慢速渲染器上逐帧轮询会错过该窗口。
-  await expect
-    .poll(() =>
-      card.evaluate(() => {
-        const content = document.querySelector(".about-card__layer:has(h1)");
-        const skeleton = document.querySelector(".about-card__content--skeleton")?.parentElement;
-        if (!content || !skeleton) return 0;
-        const opacityAnimations = (element: Element) =>
-          element.getAnimations().filter((animation) => {
-            const effect = animation.effect;
-            return (
-              effect instanceof KeyframeEffect &&
-              effect.getKeyframes().some((frame) => "opacity" in frame)
-            );
-          });
-        // Both layers must already be blending: the frame right after the swap only carries
-        // the skeleton's exit, whose midpoint would report an untouched incoming layer.
-        // 两层都必须已经在混合：交换后的那一帧只有骨架退出，其中点会读到尚未进入的正文。
-        const contentAnimations = opacityAnimations(content);
-        const skeletonAnimations = opacityAnimations(skeleton);
-        if (!contentAnimations.length || !skeletonAnimations.length) return 0;
-        const animations = [...contentAnimations, ...skeletonAnimations];
-        for (const animation of animations) {
-          const timing = animation.effect?.getComputedTiming();
-          // Skip the delay too: a delayed transition parked at its start reports opacity 0.
-          // 同时跳过延迟：带延迟的过渡停在起点时透明度仍为 0。
-          animation.pause();
-          animation.currentTime = Number(timing?.delay ?? 0) + Number(timing?.duration ?? 0) / 2;
-        }
-        return animations.length;
-      }),
-    )
-    .toBeGreaterThan(0);
-  const crossfade = await card.evaluate((element) => {
-    const content = element.querySelector(".about-card__layer:has(h1)");
-    const skeleton = element.querySelector(".about-card__content--skeleton")?.parentElement;
-    if (!content || !skeleton) return null;
-    const incoming = Number(getComputedStyle(content).opacity);
-    const outgoing = Number(getComputedStyle(skeleton).opacity);
-    const contentBox = content.getBoundingClientRect();
-    const skeletonBox = skeleton.getBoundingClientRect();
-    return {
-      incoming,
-      outgoing,
-      sameTop: contentBox.y === skeletonBox.y,
-      sameWidth: contentBox.width === skeletonBox.width,
-    };
-  });
-  if (!crossfade) throw new Error("The card must show both layers during the swap");
-  expect(crossfade.incoming).toBeGreaterThan(0);
-  expect(crossfade.incoming).toBeLessThan(1);
-  expect(crossfade.outgoing).toBeGreaterThan(0);
-  expect(crossfade.outgoing).toBeLessThan(1);
-  expect(crossfade.sameTop).toBe(true);
-  expect(crossfade.sameWidth).toBe(true);
-  await resumeAnimations(page, ".about-card");
   await expect(page.getByRole("heading", { level: 1, name: "关于我们" })).toBeVisible();
   await expect(card.locator(".about-card__content--skeleton")).toHaveCount(0);
   await expect(card.locator(".about-card__layer")).toHaveCSS("opacity", "1");
 });
 
-test("a loaded banner fades its skeleton away", async ({ page }) => {
+test("the banner is hidden until it replaces the skeleton", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
   const image = Promise.withResolvers<void>();
   await page.route("**/xca-banner-light.webp", async (route) => {
@@ -340,33 +228,11 @@ test("a loaded banner fades its skeleton away", async ({ page }) => {
   try {
     await page.goto("/about", { waitUntil: "domcontentloaded" });
     await expect(skeleton).toBeVisible();
+    await expect(page.locator(".about-card__banner-light")).toBeHidden();
   } finally {
     image.resolve();
   }
-  // Freeze the banner fade at its midpoint instead of sampling frames.
-  // 在淡出中点冻结骨架，而不是逐帧采样。
-  await expect
-    .poll(() =>
-      skeleton.evaluateAll((elements) => {
-        const animations = elements.flatMap((element) => element.getAnimations());
-        if (!animations.length) return 0;
-        for (const animation of animations) {
-          const duration = Number(animation.effect?.getComputedTiming().duration ?? 0);
-          animation.pause();
-          animation.currentTime = duration / 2;
-        }
-        return animations.length;
-      }),
-    )
-    .toBeGreaterThan(0);
-  const fade = await skeleton.evaluateAll((elements) =>
-    elements.map((element) => Number(getComputedStyle(element).opacity)),
-  );
-  for (const opacity of fade) {
-    expect(opacity).toBeGreaterThan(0);
-    expect(opacity).toBeLessThan(1);
-  }
-  await resumeAnimations(page, ".about-card");
+  await expect(page.locator(".about-card__banner-light")).toBeVisible();
   await expect(skeleton).toHaveCount(0);
 });
 

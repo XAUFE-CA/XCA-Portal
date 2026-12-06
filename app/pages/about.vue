@@ -11,7 +11,10 @@ const {
   data: pages,
   status,
   error,
-} = await useAsyncData("about", () => queryCollection("about").all(), { lazy: true });
+} = await useAsyncData("about", () => queryCollection("about").all(), {
+  lazy: true,
+  getCachedData: (key, nuxtApp) => nuxtApp.payload.data[key] ?? nuxtApp.static.data[key],
+});
 const page = computed(() => pages.value?.find((entry) => entry.locale === locale.value) ?? null);
 
 // A failed content query keeps the site shell and its navigation; only the card is replaced.
@@ -42,5 +45,9 @@ useSeoMeta({
 </script>
 
 <template>
-  <AboutSection :page="page ?? null" :pending="status !== 'success'" :error-text="errorText" />
+  <AboutSection
+    :page="page ?? null"
+    :pending="status !== 'success' && !page"
+    :error-text="errorText"
+  />
 </template>

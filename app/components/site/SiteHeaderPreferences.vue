@@ -7,7 +7,7 @@ import { locales } from "~/i18n";
 import SiteIcon from "./SiteIcon.vue";
 
 const props = defineProps<{ labelled?: boolean }>();
-const { locale, t, setLocale } = useSiteLocale();
+const { selectedLocale, t, setLocale } = useSiteLocale();
 const { theme, setTheme } = useSiteTheme();
 
 // Keep the standard mode shapes: selection motion is a spring pop on the current segment, so
@@ -60,7 +60,7 @@ function selectTheme(value: string) {
           shape="pill"
           variant="language"
           :options="localeOptions"
-          :model-value="locale"
+          :model-value="selectedLocale"
           :aria-label="t('locale.label')"
           @update:model-value="setLocale"
         />
