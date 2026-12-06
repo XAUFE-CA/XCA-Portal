@@ -194,6 +194,63 @@ test("the action links resize with their new label instead of snapping", async (
   await expect(page.getByRole("heading", { level: 1, name: "About us" })).toBeVisible();
 });
 
+const aboutCardSelectors = [
+  ".about-hero__carrier",
+  ".about-values__carrier",
+  ".about-values__breakout",
+  ".about-topic--primary",
+  ".about-topic--secondary",
+  ".about-participate__carrier",
+  ".about-participate__dock",
+];
+
+async function observeCardSizeMotion(selectors: readonly string[]) {
+  const hasSizeAnimation = (element: HTMLElement | null) =>
+    (element?.getAnimations() ?? []).some((animation) => {
+      const effect = animation.effect;
+      return (
+        effect instanceof KeyframeEffect &&
+        effect
+          .getKeyframes()
+          .some((frame) => typeof frame.height === "string" || typeof frame.width === "string")
+      );
+    });
+  const option = [...document.querySelectorAll<HTMLElement>(".site-header [role=radio]")].find(
+    (candidate) => candidate.textContent?.trim() === "EN",
+  );
+  option?.click();
+  const seen = new Set<string>();
+  const deadline = performance.now() + 3000;
+  while (performance.now() < deadline && seen.size < 3) {
+    for (const selector of selectors) {
+      if (hasSizeAnimation(document.querySelector<HTMLElement>(selector))) seen.add(selector);
+    }
+    if (seen.size < 3) await new Promise(requestAnimationFrame);
+  }
+  return [...seen];
+}
+
+test("about chapter cards animate smoothly with shared size motion on locale switch", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
+  await page.goto("/");
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "关于学社", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "关于我们" })).toBeVisible();
+  await expect(page.locator("[data-about-chapter]")).toHaveCount(4);
+  await expect(
+    page.locator("[data-variant=language] .ui-segmented-control__slider"),
+  ).toHaveAttribute("data-ready", "true");
+  await page.evaluate(() => document.fonts.ready);
+
+  // Switching locale after client navigation must animate chapter cards, not only action buttons.
+  // 客户端导航后切换语言必须让各章卡片同步播放尺寸动效，而不是只动操作按钮。
+  const seen = await page.evaluate(observeCardSizeMotion, aboutCardSelectors);
+  await expect(page.getByRole("heading", { level: 1, name: "About us" })).toBeVisible();
+  expect(seen.length).toBeGreaterThanOrEqual(3);
+});
+
 test("loaded content replaces the skeleton without painting both layers", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/");
@@ -205,16 +262,54 @@ test("loaded content replaces the skeleton without painting both layers", async 
     await route.fulfill({ response: await route.fetch() });
   });
   const card = page.locator(".about-card");
+  const values = card.locator(".about-chapter--values");
+  const carrier = values.locator(".about-values__carrier");
+  const opacity = () => carrier.evaluate((element) => Number(getComputedStyle(element).opacity));
+  let skeletonTop = 0;
+  let minHeightDuringHandoff = Number.POSITIVE_INFINITY;
   try {
     await page.getByRole("link", { name: "关于学社", exact: true }).click();
     await expect(card).toHaveAttribute("aria-busy", "true");
     await expect(card.locator(".about-card__layer:has(h1)")).toHaveCount(0);
+    await expect(page.locator("html")).not.toHaveAttribute("data-xca-route-capture");
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await expect.poll(opacity).toBeLessThan(0.1);
+    skeletonTop = await values.evaluate((element) => element.getBoundingClientRect().top);
+    await values.evaluate((element) => element.scrollIntoView({ behavior: "instant" }));
+    await expect(carrier).toHaveCSS("opacity", "1");
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await expect.poll(opacity).toBeLessThan(0.1);
+    // Track minimum card height across the skeleton-to-content handoff so MDCRenderer never
+    // collapses the article and pulls the footer upward for a frame.
+    // 在骨架切入正文期间记录卡片最小高度，确保 MDCRenderer 不会使文章塌陷并把页脚顶上来。
+    await page.evaluate(() => {
+      const target = document.querySelector<HTMLElement>(".about-card");
+      if (!target) return;
+      let min = target.getBoundingClientRect().height;
+      const sample = () => {
+        if (!target.isConnected) return;
+        min = Math.min(min, target.getBoundingClientRect().height);
+        Object.assign(window, { __aboutMinHeight: min });
+        if (target.getAttribute("aria-busy") === "true" || !target.querySelector("h1")) {
+          requestAnimationFrame(sample);
+        }
+      };
+      requestAnimationFrame(sample);
+    });
   } finally {
     query.resolve();
   }
   await expect(page.getByRole("heading", { level: 1, name: "关于我们" })).toBeVisible();
+  await expect(card).toHaveAttribute("aria-busy", "false");
   await expect(card.locator(".about-card__content--skeleton")).toHaveCount(0);
   await expect(card.locator(".about-card__layer")).toHaveCSS("opacity", "1");
+  await expect.poll(opacity).toBeLessThan(0.1);
+  const contentTop = await values.evaluate((element) => element.getBoundingClientRect().top);
+  expect(Math.abs(contentTop - skeletonTop)).toBeLessThan(8);
+  minHeightDuringHandoff = await page.evaluate(
+    () => (window as unknown as { __aboutMinHeight?: number }).__aboutMinHeight ?? 0,
+  );
+  expect(minHeightDuringHandoff).toBeGreaterThan(600);
 });
 
 test("the banner is hidden until it replaces the skeleton", async ({ page }) => {

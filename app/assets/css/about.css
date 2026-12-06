@@ -6,6 +6,8 @@
   --about-dock-overhang-x: clamp(var(--neoverse-space-4), 4vw, var(--neoverse-space-14));
   --about-dock-overlap: clamp(var(--neoverse-space-4), 2.4vw, var(--neoverse-space-7));
   --about-chapter-gap: clamp(var(--neoverse-space-18), 14svh, var(--neoverse-space-28));
+  --about-numeral-size: clamp(4.6rem, 8vw, 7.2rem);
+  --about-numeral-overhang: calc(var(--about-numeral-size) * 0.58);
   position: relative;
   padding-block: clamp(var(--neoverse-space-8), 5vw, var(--neoverse-space-14))
     clamp(var(--neoverse-space-16), 10vw, var(--neoverse-space-28));
@@ -31,9 +33,12 @@
   position: relative;
 }
 .about-chapter {
-  scroll-margin-top: calc(
+  /* Leave room for the numeral above the chapter, not just its layout box.
+     锚点为章节框上方探出的编号也保留空间。 */
+  scroll-margin-block-start: calc(
     var(--xca-site-header-height, var(--neoverse-space-22)) +
-    var(--neoverse-space-8)
+    var(--neoverse-space-8) +
+    var(--about-numeral-overhang)
   );
 }
 .about-card__stage {
@@ -75,17 +80,17 @@
    前景越界章节编号跨骑各章卡片上沿，完整露出不被卡片遮挡，并与正文标题保持安全间距。 */
 .about-chapter__numeral {
   position: absolute;
-  inset-block-start: -0.58em;
+  inset-block-start: calc(-1 * var(--about-numeral-overhang));
   inset-inline-start: var(--about-copy-inset);
   z-index: 4;
-  font-family: var(--neoverse-font-family-code);
-  font-size: clamp(4.6rem, 8vw, 7.2rem);
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.04em;
+  inline-size: calc(var(--about-numeral-size) * 1.12);
+  block-size: var(--about-numeral-size);
   color: color-mix(in srgb, var(--neoverse-color-accent-primary) 46%, transparent);
   pointer-events: none;
   user-select: none;
+}
+.about-chapter__numeral > svg {
+  display: block;
 }
 .about-chapter__numeral--values {
   inset-inline-start: calc(var(--about-values-overhang) + var(--about-copy-inset));
@@ -129,6 +134,8 @@
   display: block;
 }
 .about-card__banner-trigger {
+  position: relative;
+  z-index: 1;
   display: block;
   inline-size: 100%;
   padding: 0;
@@ -204,7 +211,7 @@
   font-size: var(--neoverse-typography-body-lg-size);
   line-height: var(--neoverse-line-height-relaxed);
 }
-.about-hero__content > h1 {
+.about-hero__content > :is(h1, .about-hero__skeleton-title) {
   margin-block: 0 var(--neoverse-space-4);
   font-size: clamp(var(--neoverse-typography-display-md-size), 4.2vw, 3.25rem);
   line-height: var(--neoverse-line-height-snug);
@@ -395,10 +402,6 @@
   flex: 0 0 auto;
   color: var(--neoverse-color-accent-primary);
 }
-.about-participate__steps {
-  margin-block-start: var(--neoverse-space-6);
-  padding: var(--neoverse-space-1);
-}
 .about-actions > p {
   margin: 0;
   min-inline-size: 0;
@@ -453,42 +456,27 @@
   inherits: false;
   initial-value: 0deg;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .about-card__layer[aria-hidden="true"] :is(.about-card__banner, .about-card__content--skeleton),
-  .about-card__banner img[data-ready],
-  .about-card__layer:not([aria-hidden="true"])
-    :is(.about-values-grid, .about-topics-grid, .about-participate-grid) {
-    animation: about-fade-in 320ms var(--neoverse-motion-easing-standard) backwards;
+@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  /* Let the browser restore its scroll offset before anchoring to the chapter layout.
+     在章节布局可用前，保留浏览器恢复的滚动偏移，不提前重新锚定。 */
+  :root:has(.about-chapter--hero:not([data-about-phase])) {
+    overflow-anchor: none;
   }
-  .about-card__layer:not([aria-hidden="true"]) .about-card__banner {
-    animation: about-rise-in 480ms var(--neoverse-motion-easing-emphasized) 30ms backwards;
+  .about-card__banner img[data-ready]:not([data-instant]) {
+    animation: about-fade-in 260ms var(--neoverse-motion-easing-standard) backwards;
   }
-  .about-card__layer:not([aria-hidden="true"]) .about-hero-grid {
-    animation: about-rise-in 520ms var(--neoverse-motion-easing-emphasized) 80ms backwards;
+  .about-chapter:not(.about-chapter--hero, [data-about-phase], :focus-within) {
+    visibility: hidden;
+    /* An already restored reading position must not wait for hydration to paint its chapter.
+       浏览器已恢复到阅读区时，章节无需等待水合即可绘制。 */
+    @supports (animation-timeline: view()) {
+      animation: about-initial-reading-frame 1ms step-end both;
+      animation-timeline: view(block 0px 58dvh);
+      animation-range: entry-crossing 0px entry-crossing 1px;
+    }
   }
-  .about-hero__content > * {
-    animation: about-copy-in 420ms var(--neoverse-motion-easing-emphasized) 130ms backwards;
-  }
-  .about-hero__content > :nth-child(2) {
-    animation-delay: 180ms;
-  }
-  .about-hero__content > :nth-child(n + 3) {
-    animation-delay: 230ms;
-  }
-  .about-rail__panel {
-    animation: about-rail-in 480ms var(--neoverse-motion-easing-emphasized) 120ms backwards;
-  }
-  .about-rail__panel .ui-toc__list > li {
-    animation: about-fade-in 340ms var(--neoverse-motion-easing-standard) 150ms backwards;
-  }
-  .about-rail__panel .ui-toc__list > li:nth-child(2) {
-    animation-delay: 195ms;
-  }
-  .about-rail__panel .ui-toc__list > li:nth-child(3) {
-    animation-delay: 240ms;
-  }
-  .about-rail__panel .ui-toc__list > li:nth-child(4) {
-    animation-delay: 285ms;
+  [data-about-from-skeleton] :is(.about-hero__content > :not([inert] *), .about-rail__panel li) {
+    animation: about-fade-in 220ms var(--neoverse-motion-easing-standard) backwards;
   }
   :is(.about-hero-banner-stage, .about-chapter):not(:focus-within) [data-about-depth],
   .about-values__mark[data-about-depth="object"] {
@@ -507,22 +495,9 @@
       opacity: 0;
     }
   }
-  @keyframes about-rise-in {
-    from {
-      opacity: 0;
-      transform: translate3d(0, 16px, 0) scale(0.988);
-    }
-  }
-  @keyframes about-copy-in {
-    from {
-      opacity: 0;
-      transform: translate3d(0, 8px, 0);
-    }
-  }
-  @keyframes about-rail-in {
-    from {
-      opacity: 0;
-      transform: translate3d(12px, 0, 0);
+  @keyframes about-initial-reading-frame {
+    to {
+      visibility: visible;
     }
   }
 }
@@ -553,6 +528,7 @@
     --about-dock-overhang-x: var(--neoverse-space-3);
     --about-dock-overlap: var(--neoverse-space-4);
     --about-chapter-gap: var(--neoverse-space-16);
+    --about-numeral-overhang: 0px;
   }
   .about-card__banner,
   .about-hero-grid {

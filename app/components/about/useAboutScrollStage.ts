@@ -157,6 +157,19 @@ function settledPlateau({ top, height, role }: ChapterMetrics, config: ScrollMot
   return 0;
 }
 
+function observeStageResize(
+  observer: ResizeObserver,
+  container: HTMLElement,
+  chapters: readonly BoundChapter[],
+) {
+  observer.disconnect();
+  observer.observe(container);
+  for (const { anchor, banner } of chapters) {
+    observer.observe(anchor);
+    if (banner) observer.observe(banner);
+  }
+}
+
 function observeChapterPlanes(container: HTMLElement, syncChapters: () => void) {
   const selector = `[data-about-chapter], .about-hero-banner-stage, ${planeSelector}`;
   const includesChapter = (nodes: NodeList) => {
@@ -251,14 +264,14 @@ function mountScrollStage(container: HTMLElement, onActiveChange: (index: number
   const syncChapters = () => {
     const discovered = discoverChapters(container);
     if (sameChapterNodes(chapters, discovered)) return;
+    // Paint the replacement stage before its first frame, not a frame after the skeleton leaves.
+    // 骨架被替换时立即绘制正文章节的首帧，不等到下一帧。
+    const replacesChapter = chapters.some(({ anchor }) => !container.contains(anchor));
     chapters = discovered;
-    resizeObserver.disconnect();
-    resizeObserver.observe(container);
-    for (const { anchor, banner } of chapters) {
-      resizeObserver.observe(anchor);
-      if (banner) resizeObserver.observe(banner);
-    }
-    if (chapterMetrics.length === 0) {
+    observeStageResize(resizeObserver, container, chapters);
+    if (replacesChapter || chapterMetrics.length === 0) {
+      if (frameId !== 0) window.cancelAnimationFrame(frameId);
+      frameId = 0;
       measure();
       paint();
     } else scheduleMeasure();

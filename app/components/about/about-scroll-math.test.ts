@@ -21,6 +21,9 @@ describe("about scroll motion math", () => {
   it("keeps the first chapter readable at the top and fades it out when leaving", () => {
     const hero: ChapterMetrics = { top: 80, height: 640, role: "first" };
     const read = (scrollY: number) => evaluateChapterMotion(hero, { ...baseConfig, scrollY });
+    expect(
+      evaluateChapterMotion(hero, { ...baseConfig, viewportHeight: 1000, scrollY: 0 }).foregroundY,
+    ).toBe(0);
     for (const y of [0, 260, 440]) {
       expect(read(y)).toMatchObject({ phase: "active", stageOpacity: 1, stageY: 0, stageScale: 1 });
     }

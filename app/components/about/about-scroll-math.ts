@@ -110,12 +110,16 @@ export function evaluateChapterMotion(
   const stageOpacity = clamp(stageIn * (1 - exitOut * 0.76), 0, 1);
   const stageScale = 1 - (1 - stageIn) * 0.075 * parallaxScale - exitOut * 0.045 * parallaxScale;
 
-  const viewportCenter = scrollY + viewportHeight * 0.5;
-  const chapterCenter = chapter.top + chapter.height * 0.5;
+  // Anchor the hero's parallax to its server-rendered position at the top.
+  // 首章以页面顶部的服务端首帧位置作为视差起点。
+  const centerOffset =
+    chapter.role === "first"
+      ? -scrollY
+      : chapter.top + chapter.height * 0.5 - (scrollY + viewportHeight * 0.5);
   const driftRatio =
     chapter.role === "last" && config.maxScrollY > 0 && scrollY >= config.maxScrollY - 2
       ? 0
-      : clamp((chapterCenter - viewportCenter) / Math.max(1, viewportHeight), -1, 1);
+      : clamp(centerOffset / Math.max(1, viewportHeight), -1, 1);
   const fgDrift = driftRatio * midDistance * 1.2 * parallaxScale;
   const fgStaggerLift = (farDistance * 2.15 + midDistance * 1.4) * parallaxScale;
   const foregroundY =

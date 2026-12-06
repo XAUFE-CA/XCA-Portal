@@ -308,16 +308,6 @@
   inset-inline-start: -1rem;
   inline-size: clamp(18rem, 30vw, 26rem);
 }
-@media (prefers-reduced-motion: no-preference) {
-  .about-backdrop {
-    animation: about-backdrop-bloom 520ms var(--neoverse-motion-easing-standard) backwards;
-  }
-  @keyframes about-backdrop-bloom {
-    from {
-      opacity: 0;
-    }
-  }
-}
 @media (max-width: 48rem) {
   .about-backdrop__motif {
     opacity: 0.45;

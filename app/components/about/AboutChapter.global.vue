@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { type StepFlowItem, UiCard, UiProse, UiStepFlow, UiSurface, UiTag } from "@neoverse-ui/vue";
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import { SITE } from "~/config/site";
+import AboutChapterNumeral from "./AboutChapterNumeral.vue";
 
 const { t } = useSiteLocale();
 const mark = `url("${SITE.brand.mark}")`;
@@ -39,21 +40,39 @@ const participateSteps = computed<readonly StepFlowItem[]>(() => [
     id: "feedback",
     title: t("about.participate.step1Title"),
     description: t("about.participate.step1Desc"),
-    status: "current",
   },
   {
     id: "docs",
     title: t("about.participate.step2Title"),
     description: t("about.participate.step2Desc"),
-    status: "pending",
   },
   {
     id: "collaborate",
     title: t("about.participate.step3Title"),
     description: t("about.participate.step3Desc"),
-    status: "pending",
   },
 ]);
+
+const stepFlow = ref<HTMLElement>();
+watch(
+  stepFlow,
+  (element, _, onCleanup) => {
+    if (!element || !window.matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
+    // Reveal the example once as it enters view, without replaying on scroll or locale changes.
+    // 示例首次进入视口时播放一次，滚动或切换语言时不重播。
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return;
+        element.dataset.aboutStepReveal = "";
+        observer.disconnect();
+      },
+      { rootMargin: "0px 0px -15% 0px" },
+    );
+    observer.observe(element);
+    onCleanup(() => observer.disconnect());
+  },
+  { flush: "post" },
+);
 
 // Compose four Plan D + Plan F chapters on theme-aligned Aurora Glass surfaces.
 // 使用跟随全站明暗主题的极光玻璃原语组合融合方案 D 与 F 的四个章节。
@@ -70,13 +89,7 @@ defineProps<{
     data-about-chapter="hero"
   >
     <div class="about-hero-grid">
-      <span
-        class="about-chapter__numeral about-chapter__numeral--hero"
-        data-about-depth="object"
-        aria-hidden="true"
-      >
-        01
-      </span>
+      <AboutChapterNumeral class="about-chapter__numeral--hero" :digit="1" />
       <UiCard as="div" surface="auto" class="about-hero__carrier" data-about-depth="stage">
         <UiProse as="div" measure="none" class="about-hero__content about-intro">
           <slot />
@@ -97,18 +110,12 @@ defineProps<{
     data-about-chapter="values"
   >
     <div class="about-values-grid">
-      <span
-        class="about-chapter__numeral about-chapter__numeral--values"
-        data-about-depth="object"
-        aria-hidden="true"
-      >
-        02
-      </span>
+      <AboutChapterNumeral class="about-chapter__numeral--values" :digit="2" />
       <UiCard as="div" surface="auto" class="about-values__carrier" data-about-depth="stage">
         <UiProse as="div" measure="none" class="about-values__head">
           <slot />
         </UiProse>
-        <UiProse as="div" measure="none" class="about-values__body">
+        <UiProse as="div" measure="none" class="about-values__body" data-neoverse-size-motion>
           <slot name="body" />
           <ul class="about-chip-row" :aria-label="t('about.rail.values')">
             <li v-for="item in communityValues" :key="item.icon">
@@ -158,13 +165,7 @@ defineProps<{
     data-about-chapter="topics"
   >
     <div class="about-topics-grid">
-      <span
-        class="about-chapter__numeral about-chapter__numeral--topics"
-        data-about-depth="object"
-        aria-hidden="true"
-      >
-        03
-      </span>
+      <AboutChapterNumeral class="about-chapter__numeral--topics" :digit="3" />
       <UiCard
         as="section"
         surface="auto"
@@ -205,23 +206,15 @@ defineProps<{
     data-about-chapter="participate"
   >
     <div class="about-participate-grid">
-      <span
-        class="about-chapter__numeral about-chapter__numeral--participate"
-        data-about-depth="object"
-        aria-hidden="true"
-      >
-        04
-      </span>
+      <AboutChapterNumeral class="about-chapter__numeral--participate" :digit="4" />
       <UiCard as="div" surface="auto" class="about-participate__carrier" data-about-depth="stage">
-        <div class="about-participate__body about-participate">
+        <div class="about-participate__body about-participate" data-neoverse-size-motion>
           <UiProse as="div" measure="none" class="about-participate__prose">
             <slot />
           </UiProse>
-          <UiStepFlow
-            :items="participateSteps"
-            :aria-label="t('about.participate.stepsLabel')"
-            class="about-participate__steps"
-          />
+          <div ref="stepFlow" class="about-participate__steps">
+            <UiStepFlow :items="participateSteps" :aria-label="t('about.participate.stepsLabel')" />
+          </div>
         </div>
       </UiCard>
       <UiCard
@@ -235,3 +228,25 @@ defineProps<{
     </div>
   </section>
 </template>
+
+<style scoped>
+.about-participate__steps {
+  margin-block-start: var(--neoverse-space-6);
+  padding: var(--neoverse-space-1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .about-participate__steps[data-about-step-reveal] :deep(.ui-step-flow__item:nth-child(2)) {
+    --about-step-delay: var(--neoverse-motion-duration-fast);
+  }
+  .about-participate__steps[data-about-step-reveal]
+    :deep(.ui-step-flow__item:not(:last-child))::after {
+    animation: about-step-reveal var(--neoverse-motion-duration-standard)
+      var(--neoverse-motion-easing-standard) var(--about-step-delay, 0ms) backwards;
+  }
+  @keyframes about-step-reveal {
+    from {
+      opacity: 0;
+    }
+  }
+}
+</style>

@@ -116,6 +116,11 @@ body {
   flex: 1;
   min-width: 0;
 }
+/* Include the canvas under About's glass in the captured subtree, just as in the live page.
+   把关于学社玻璃卡片下的画布纳入正文快照，使快照与实时页面采样同一底色。 */
+.site-main:has(> .about-page) {
+  background-color: var(--neoverse-color-surface-canvas);
+}
 /* Keep the home terminal immersive: the footer starts below the first viewport on
    desktop and mobile, so reaching it always requires a deliberate scroll.
    首页终端保持沉浸式：桌面与移动端的页脚都在首屏之外，需要滚动才能看到。 */

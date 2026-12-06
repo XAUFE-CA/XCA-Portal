@@ -60,6 +60,55 @@ test("the banner opens from its own thumbnail and regains focus without a pointe
   await expect(trigger).toHaveCSS("outline-style", "none");
 });
 
+test("opening the banner preview keeps the thumbnail rim behind the sticky header", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  await page.goto("/about");
+  const banner = page.locator(".about-card__banner");
+  const trigger = banner.getByRole("button");
+  await trigger.locator("img:visible").evaluate((image: HTMLImageElement) => image.decode());
+  const rimIsPainted = () =>
+    banner.evaluate(async (card) => {
+      // The shared edge pass redraws on the next frame, after the dialog changes the hit stack.
+      // 对话框改变命中栈后，共享描边在下一帧重绘。
+      const { promise, resolve } = Promise.withResolvers<void>();
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      await promise;
+      const canvas = document.querySelector<HTMLCanvasElement>(
+        "[data-neoverse-glass-chroma-canvas]",
+      );
+      const context = canvas?.getContext("2d");
+      if (!canvas || !context) throw new Error("Missing light glass edge canvas");
+      const { left, top } = card.getBoundingClientRect();
+      const scale = canvas.width / canvas.clientWidth;
+      const pixels = context.getImageData(
+        Math.round((left + 32) * scale),
+        Math.round(top * scale),
+        Math.ceil(160 * scale),
+        Math.ceil(7 * scale),
+      ).data;
+      return pixels.some((alpha, index) => index % 4 === 3 && alpha > 0);
+    });
+
+  await expect.poll(rimIsPainted).toBe(true);
+  await banner.evaluate((card) =>
+    window.scrollTo({ top: scrollY + card.getBoundingClientRect().top - 29, behavior: "instant" }),
+  );
+  await expect.poll(rimIsPainted).toBe(false);
+
+  await trigger.click();
+  const preview = page.getByRole("dialog");
+  await expect(preview).toBeVisible();
+  expect(await rimIsPainted()).toBe(false);
+
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
+  expect(await rimIsPainted()).toBe(false);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect.poll(rimIsPainted).toBe(true);
+});
+
 test("each chapter separates carrier clipping from breakout planes without overflow", async ({
   page,
 }) => {

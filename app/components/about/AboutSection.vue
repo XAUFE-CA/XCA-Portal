@@ -9,12 +9,40 @@ import {
   UiTableOfContents,
 } from "@neoverse-ui/vue";
 import type { AboutCollectionItem } from "@nuxt/content";
-import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from "vue";
+import {
+  type Component,
+  computed,
+  defineComponent,
+  h,
+  onBeforeUnmount,
+  reactive,
+  ref,
+  shallowRef,
+  watch,
+} from "vue";
 import "~/assets/css/about.css";
+import SiteActionLink from "~/components/site/SiteActionLink.vue";
 import { ContextMenuHost, type RegionRef, useAboutMenu } from "~/features/context-menu";
 import AboutBackdrop from "./AboutBackdrop.vue";
+import AboutChapter from "./AboutChapter.global.vue";
 import AboutSectionSkeleton from "./AboutSectionSkeleton.vue";
 import { useAboutScrollStage } from "./useAboutScrollStage";
+
+// Wrap MDC components with an explicit render hook so ContentRenderer mounts them synchronously.
+// 为 MDC 组件提供显式 render 包装，使 ContentRenderer 同步挂载章节与按钮而不再二次异步闪烁。
+function asSyncContentComponent(component: Component) {
+  return defineComponent({
+    inheritAttrs: false,
+    render() {
+      return h(component, this.$attrs, this.$slots);
+    },
+  });
+}
+
+const contentComponents = {
+  "about-chapter": asSyncContentComponent(AboutChapter),
+  "site-action-link": asSyncContentComponent(SiteActionLink),
+};
 
 const chapterOrder = [
   { id: "about-hero", key: "about.rail.hero" },
@@ -29,6 +57,14 @@ const props = withDefaults(
 );
 const { t } = useSiteLocale();
 const loading = computed(() => props.pending || !props.page);
+// Keep the mounted skeleton alive across MDCRenderer's async setup on cold client navigation.
+// 冷加载客户端跳转在 MDCRenderer 异步 setup 期间继续保留骨架，避免章节塌陷导致页脚上跳。
+const enteredWithSkeleton = loading.value;
+const contentReady = ref(!enteredWithSkeleton);
+const busy = computed(() => loading.value || !contentReady.value);
+function handleContentResolve() {
+  if (!loading.value) contentReady.value = true;
+}
 const pageRoot = ref<HTMLElement>();
 const menu = useAboutMenu(
   () => props.page?.title,
@@ -42,7 +78,9 @@ const bindAboutRoot: RegionRef = (element) => {
 };
 const banner = ref<HTMLElement>();
 const contentLayer = ref<HTMLElement>();
+const loadedBanners = reactive(new Set<string>());
 const settledBanners = reactive(new Set<string>());
+const bannerTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const previewOpen = ref(false);
 const previewOrigin = shallowRef<HTMLImageElement | null>(null);
 const previewSource = ref("");
@@ -61,18 +99,44 @@ const tocItems = computed<readonly TableOfContentsItem[]>(() =>
 const activeChapterId = computed(() => chapterOrder[activeIndex.value]?.id ?? chapterOrder[0].id);
 
 let stopControlMotion: (() => void) | undefined;
+let chapterMotionObserver: MutationObserver | undefined;
+
+function clearControlMotion() {
+  chapterMotionObserver?.disconnect();
+  chapterMotionObserver = undefined;
+  stopControlMotion?.();
+  stopControlMotion = undefined;
+}
 
 watch(
-  [pageRoot, loading],
-  ([root, isLoading]) => {
-    stopControlMotion?.();
-    stopControlMotion = undefined;
-    if (!root || isLoading) return;
-    stopControlMotion = attachLayoutSizeMotion(root, {
-      targets: ":is(.about-actions, .about-chip-row) [data-neoverse-size-motion]",
-      attributes: ["data-about-locale"],
-      rootAttributesOnly: true,
-    });
+  [pageRoot, contentLayer, busy],
+  ([root, layer, isBusy]) => {
+    clearControlMotion();
+    if (!root || !layer || isBusy) return;
+    // Reuse Neoverse-UI's default size-motion opt-ins so cards, steps, tags and actions glide together.
+    // 复用 Neoverse-UI 默认尺寸动效标记，使卡片、步骤流、标签与操作按钮一起平滑伸缩。
+    let attachedChapters = 0;
+    const syncMotion = () => {
+      const count = layer.querySelectorAll("[data-about-chapter]").length;
+      if (stopControlMotion && count === attachedChapters) return;
+      attachedChapters = count;
+      stopControlMotion?.();
+      stopControlMotion = attachLayoutSizeMotion(root, {
+        attributes: ["data-about-locale"],
+        rootAttributesOnly: true,
+      });
+      if (count >= chapterOrder.length) {
+        chapterMotionObserver?.disconnect();
+        chapterMotionObserver = undefined;
+      }
+    };
+    syncMotion();
+    if (attachedChapters < chapterOrder.length && typeof MutationObserver !== "undefined") {
+      // Async MDC chapters mount after client navigation; re-attach once all chapters are present.
+      // 客户端导航后异步 MDC 章节延后挂载，待全部章节就位后重新绑定尺寸观察。
+      chapterMotionObserver = new MutationObserver(syncMotion);
+      chapterMotionObserver.observe(layer, { childList: true, subtree: true });
+    }
   },
   { flush: "post", immediate: true },
 );
@@ -84,7 +148,11 @@ watch(
   },
 );
 
-onBeforeUnmount(() => stopControlMotion?.());
+onBeforeUnmount(() => {
+  clearControlMotion();
+  for (const timer of bannerTimers.values()) clearTimeout(timer);
+  bannerTimers.clear();
+});
 
 // The visible theme variant supplies the preview source so the dialog never opens the hidden theme.
 // 当前主题的可见图提供预览源，对话框不会展示另一套主题的横幅。
@@ -98,13 +166,56 @@ function openBannerPreview(event: MouseEvent) {
   previewOpen.value = true;
 }
 
-function settleBanner(image: HTMLImageElement) {
-  const source = image.getAttribute("src");
-  if (source) settledBanners.add(source);
+function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 }
 
-function handleBannerSettled(event: Event) {
-  if (event.currentTarget instanceof HTMLImageElement) settleBanner(event.currentTarget);
+function finishBannerSkeleton(source: string) {
+  const timer = bannerTimers.get(source);
+  if (timer !== undefined) {
+    clearTimeout(timer);
+    bannerTimers.delete(source);
+  }
+  settledBanners.add(source);
+}
+
+function markBannerLoaded(image: HTMLImageElement, instant: boolean) {
+  const source = image.getAttribute("src");
+  if (!source) return;
+  loadedBanners.add(source);
+  if (instant || prefersReducedMotion()) {
+    finishBannerSkeleton(source);
+    return;
+  }
+  if (settledBanners.has(source) || bannerTimers.has(source)) return;
+  // Unmount the underlying skeleton even if a backgrounded tab skips animationend.
+  // 即使标签页切到后台未触发 animationend，兜底定时仍会移除横幅骨架。
+  bannerTimers.set(
+    source,
+    setTimeout(() => finishBannerSkeleton(source), 360),
+  );
+}
+
+function handleBannerLoad(event: Event) {
+  if (event.currentTarget instanceof HTMLImageElement) markBannerLoaded(event.currentTarget, false);
+}
+
+function handleBannerError(event: Event) {
+  const source =
+    event.currentTarget instanceof HTMLImageElement
+      ? event.currentTarget.getAttribute("src")
+      : null;
+  if (source) finishBannerSkeleton(source);
+}
+
+function handleBannerAnimationEnd(event: Event) {
+  const source =
+    event.currentTarget instanceof HTMLImageElement
+      ? event.currentTarget.getAttribute("src")
+      : null;
+  if (source && loadedBanners.has(source)) finishBannerSkeleton(source);
 }
 
 // Cached images may finish before hydration or mount after lazy content resolves.
@@ -113,7 +224,7 @@ watch(
   banner,
   (element) => {
     for (const image of element?.querySelectorAll("img") ?? []) {
-      if (image.complete) settleBanner(image);
+      if (image.complete) markBannerLoaded(image, true);
     }
   },
   { flush: "post" },
@@ -131,17 +242,14 @@ watch(
     :ref="bindAboutRoot"
     class="about-page page-container"
     :data-about-locale="page?.locale"
+    :data-about-from-skeleton="enteredWithSkeleton || undefined"
     data-neoverse-glass-occlusion="surfaces"
   >
     <AboutBackdrop />
     <ContextMenuHost :menu="menu" />
-    <article
-      class="about-card"
-      :aria-label="page?.title ?? t('about.loading')"
-      :aria-busy="loading"
-    >
+    <article class="about-card" :aria-label="page?.title ?? t('about.loading')" :aria-busy="busy">
       <div class="about-card__stage">
-        <div v-if="page && !loading" ref="contentLayer" key="content" class="about-card__layer">
+        <div ref="contentLayer" class="about-card__layer">
           <div class="about-hero-banner-stage">
             <UiCard
               as="div"
@@ -149,7 +257,7 @@ watch(
               class="about-card__banner"
               data-about-depth="foreground"
             >
-              <div ref="banner" class="about-card__banner-media">
+              <div v-if="page && !busy" ref="banner" class="about-card__banner-media">
                 <button
                   type="button"
                   class="about-card__banner-trigger"
@@ -159,27 +267,31 @@ watch(
                 >
                   <img
                     class="about-card__banner-light"
-                    :data-ready="settledBanners.has(page.banner.light) || undefined"
+                    :data-ready="loadedBanners.has(page.banner.light) || undefined"
+                    :data-instant="settledBanners.has(page.banner.light) || undefined"
                     :src="page.banner.light"
                     :alt="page.banner.alt"
                     :width="page.banner.width"
                     :height="page.banner.height"
                     loading="lazy"
                     decoding="async"
-                    @load="handleBannerSettled"
-                    @error="handleBannerSettled"
+                    @load="handleBannerLoad"
+                    @error="handleBannerError"
+                    @animationend="handleBannerAnimationEnd"
                   >
                   <img
                     class="about-card__banner-dark"
-                    :data-ready="settledBanners.has(page.banner.dark) || undefined"
+                    :data-ready="loadedBanners.has(page.banner.dark) || undefined"
+                    :data-instant="settledBanners.has(page.banner.dark) || undefined"
                     :src="page.banner.dark"
                     :alt="page.banner.alt"
                     :width="page.banner.width"
                     :height="page.banner.height"
                     loading="lazy"
                     decoding="async"
-                    @load="handleBannerSettled"
-                    @error="handleBannerSettled"
+                    @load="handleBannerLoad"
+                    @error="handleBannerError"
+                    @animationend="handleBannerAnimationEnd"
                   >
                 </button>
                 <UiSkeleton
@@ -195,44 +307,73 @@ watch(
                   radius="calc(var(--neoverse-radius-panel) - var(--neoverse-space-2))"
                 />
               </div>
+              <UiSkeleton
+                v-else
+                variant="rect"
+                class="about-card__banner-skeleton"
+                radius="calc(var(--neoverse-radius-panel) - var(--neoverse-space-2))"
+              />
             </UiCard>
           </div>
-          <ContentRenderer :value="page" :prose="false" class="about-card__content" />
+          <Suspense v-if="enteredWithSkeleton" @resolve="handleContentResolve">
+            <ContentRenderer
+              v-if="page && !loading"
+              :value="page"
+              :prose="false"
+              :components="contentComponents"
+              class="about-card__content"
+            />
+            <AboutSectionSkeleton v-else />
+            <template #fallback>
+              <AboutSectionSkeleton />
+            </template>
+          </Suspense>
+          <ContentRenderer
+            v-else-if="page && !loading"
+            :value="page"
+            :prose="false"
+            :components="contentComponents"
+            class="about-card__content"
+          />
+          <AboutSectionSkeleton v-else />
         </div>
-        <AboutSectionSkeleton v-else key="skeleton" />
       </div>
     </article>
     <aside class="about-rail">
-      <UiCard v-if="page && !loading" as="div" surface="auto" class="about-rail__panel">
+      <UiCard
+        as="div"
+        surface="auto"
+        class="about-rail__panel"
+        :class="{ 'about-rail__panel--skeleton': busy }"
+        :aria-hidden="busy || undefined"
+        :inert="busy || undefined"
+      >
         <UiTableOfContents
+          v-if="page && !busy"
           :items="tocItems"
           :active-id="activeChapterId"
           :ariaLabel="t('about.rail.label')"
           appearance="rail"
         />
-      </UiCard>
-      <UiCard
-        v-else
-        as="div"
-        surface="auto"
-        class="about-rail__panel about-rail__panel--skeleton"
-        aria-hidden="true"
-        inert
-      >
-        <UiSkeleton
-          v-for="item in chapterOrder"
-          :key="item.id"
-          variant="text"
-          class="about-rail__skeleton-item"
-        />
+        <template v-else>
+          <UiSkeleton
+            v-for="item in chapterOrder"
+            :key="item.id"
+            variant="text"
+            class="about-rail__skeleton-item"
+          />
+        </template>
       </UiCard>
     </aside>
+    <!-- A native modal excludes the page from hit testing; register its full-viewport occlusion.
+         原生模态框会让背景页面退出命中检测，因此显式登记全屏遮挡。 -->
     <UiImagePreview
       v-if="previewSource"
       v-model:open="previewOpen"
       :src="previewSource"
       :origin="previewOrigin"
       :alt="previewAlt"
+      data-neoverse-glass-occluder="topmost"
       :close-label="t('about.previewClose')"
       :zoom-in-label="t('about.previewZoomIn')"
       :zoom-out-label="t('about.previewZoomOut')"
@@ -240,3 +381,12 @@ watch(
     />
   </div>
 </template>
+
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+  .about-rail__panel :deep(.ui-navigation-selection) {
+    --neoverse-motion-spatial-duration: var(--neoverse-motion-state-duration);
+    --neoverse-motion-spatial-easing: var(--neoverse-motion-easing-spring-soft);
+  }
+}
+</style>
