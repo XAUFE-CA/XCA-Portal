@@ -14,6 +14,7 @@ function recordThemeTransitions(page: Page) {
       duration: string;
       opacity: number[];
       maskImages: string[];
+      revealCenter: string;
       finished: boolean;
       rootName: string;
       contentName: string;
@@ -28,6 +29,7 @@ function recordThemeTransitions(page: Page) {
         duration: "",
         opacity: [] as number[],
         maskImages: [] as string[],
+        revealCenter: "",
         finished: false,
         rootName: "",
         contentName: "",
@@ -44,6 +46,9 @@ function recordThemeTransitions(page: Page) {
             document.documentElement,
             "::view-transition-old(root)",
           ).animationDuration;
+          record.revealCenter = document.documentElement.style.getPropertyValue(
+            "--neoverse-appearance-reveal-center",
+          );
           // Appearance changes capture the whole document and switch :root to live view once ready,
           // so the real page updates underneath while ::view-transition-old(root) reveals or fades it.
           // 外观切换截取整页并在就绪后切为实时视图，让真实页面在旧快照下方直接更新。
@@ -95,6 +100,7 @@ async function latestTransition(page: Page) {
         duration: string;
         opacity: number[];
         maskImages: string[];
+        revealCenter: string;
         rootName: string;
         contentName: string;
         clip: string;
@@ -152,7 +158,9 @@ test("header theme changes crossfade the whole page using shared motion", async 
   }
 });
 
-test("theme chosen from the context menu crossfades after its panel closes", async ({ page }) => {
+test("theme chosen from the context menu reveals from the header segment after its panel closes", async ({
+  page,
+}) => {
   await openLightPage(page);
   await page.locator(".xca-terminal-hero__heading").click({ button: "right" });
   const panel = page.locator(".ui-context-menu:visible");
@@ -162,14 +170,26 @@ test("theme chosen from the context menu crossfades after its panel closes", asy
   await expect(submenu).toBeVisible();
   await submenu.getByRole("menuitemradio", { name: "深色" }).click();
   await settled(page, "dark");
-  // The row closes its own panel before the palette changes, so the capture no longer has to
-  // skip the top layer: the page crossfades cleanly via theme-fade.
-  // 该行先关闭自身面板再更换配色，截取因此不必跳过顶层，页面通过 theme-fade 淡化。
+  // The row closes its own panel before the palette changes. With no row origin, the shared
+  // appearance call falls back to the header's selected theme segment and still reveals softly.
+  // 该行先关闭自身面板再更换配色。未传行原点时，共享外观调用改用页头当前主题选项，
+  // 因此仍按柔边径向揭示展开。
   expect(await transitionCount(page)).toBe(1);
   const transition = await latestTransition(page);
-  expect(transition.appearanceMotion).toBe("theme-fade");
+  expect(transition.appearanceMotion).toBe("theme-reveal");
   expect(parseFloat(transition.duration)).toBeGreaterThan(0);
-  expect(transition.opacity.some((opacity) => opacity > 0 && opacity < 1)).toBe(true);
+  expect(transition.maskImages.some((mask) => mask.includes("radial-gradient"))).toBe(true);
+  const [centerX, centerY] = transition.revealCenter
+    .split(" ")
+    .map((value) => Number.parseFloat(value));
+  const themeCenter = await page
+    .getByRole("radio", { name: "深色", exact: true })
+    .evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return [box.left + box.width / 2, box.top + box.height / 2];
+    });
+  expect(centerX ?? 0).toBeCloseTo(themeCenter[0] ?? 0, 0);
+  expect(centerY ?? 0).toBeCloseTo(themeCenter[1] ?? 0, 0);
 });
 
 test("rapid switches settle on the latest choice and preserve terminal input", async ({ page }) => {

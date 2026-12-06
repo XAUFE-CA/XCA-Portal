@@ -13,6 +13,8 @@
   "theme.dark": "Dark",
   "theme.system": "System",
   "locale.label": "Language",
+  "locale.short.zh-CN": "中文",
+  "locale.short.en": "EN",
   "locale.zh-CN": "中文",
   "locale.en": "English",
   "footer.tagline": "Twenty years from now you will be more disappointed by the things\nthat you didn't do than by the ones you did do.\nSo throw off the bowlines. Sail away from the safe harbor.\nCatch the trade winds in your sails. Explore. Dream. Discover.",

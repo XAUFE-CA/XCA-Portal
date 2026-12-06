@@ -164,7 +164,7 @@ test("an interrupted language switch keeps resizing from the current edge", asyn
       if (samples.length < 90) requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
-    option("English")?.click();
+    option("EN")?.click();
     // Reverse before the first resize settles: the second animation has to continue from the
     // height the first one reached instead of snapping to either endpoint.
     // 在第一次伸缩结束前反向切换：第二次动画必须从第一次已经到达的高度接续，而不是弹回任一端点。
@@ -215,7 +215,7 @@ test("the action links resize with their new label instead of snapping", async (
         }),
       );
     const option = [...document.querySelectorAll<HTMLElement>(".site-header [role=radio]")].find(
-      (candidate) => candidate.textContent?.trim() === "English",
+      (candidate) => candidate.textContent?.trim() === "EN",
     );
     option?.click();
     const deadline = performance.now() + 3000;

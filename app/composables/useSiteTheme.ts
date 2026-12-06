@@ -13,10 +13,31 @@ export interface SetThemeOptions {
 type Glass = Pick<GlassRenderer, "refresh"> | undefined;
 
 const COOKIE_KEY = "xca-theme";
+const THEME_ORIGIN_SELECTOR = "[data-xca-theme-origin]";
 
 // Client document only; all callers (header and terminal) share interruption state.
 // 仅限客户端文档。所有调用方（页头与终端）共享中断状态。
 let request = 0;
+
+/** Fall back to the header's current theme segment so menu and terminal changes spread too. */
+function isVisibleOrigin(element: Element | null | undefined): element is Element {
+  if (!element?.isConnected) return false;
+  const box = element.getBoundingClientRect();
+  return box.width > 0 && box.height > 0;
+}
+
+function visibleOrigin(selector: string): Element | undefined {
+  const element = document.querySelector<HTMLElement>(selector);
+  return isVisibleOrigin(element) ? element : undefined;
+}
+
+function defaultThemeOrigin(): Element | undefined {
+  return (
+    visibleOrigin(`${THEME_ORIGIN_SELECTOR} [role=radio][aria-checked='true']`) ??
+    visibleOrigin(THEME_ORIGIN_SELECTOR) ??
+    visibleOrigin("[data-xca-theme-anchor]")
+  );
+}
 
 function resolvePalette(mode: string | undefined): "light" | "dark" {
   if (mode === "light" || mode === "dark") return mode;
@@ -58,6 +79,11 @@ export function useSiteTheme() {
     const startTransition = () => {
       if (version !== request) return;
       const next = resolvePalette(value);
+      // A compact popover may unmount its clicked segment as it closes; use the persistent
+      // menu anchor instead of handing the capture a detached or zero-sized origin.
+      // 紧凑浮层关闭时可能一并卸载被点的分段；此时改用常驻菜单锚点，
+      // 而不是把已脱离或尺寸为零的节点交给截取。
+      const origin = isVisibleOrigin(options.origin) ? options.origin : defaultThemeOrigin();
       void animateAppearanceChange(
         async () => {
           if (version !== request) return;
@@ -68,8 +94,8 @@ export function useSiteTheme() {
           $glassRenderer?.refresh();
         },
         {
-          kind: options.origin ? "theme-reveal" : "theme-fade",
-          origin: options.origin,
+          kind: origin ? "theme-reveal" : "theme-fade",
+          origin,
           document,
           theme: {
             current: () => resolvePalette(root.dataset.theme),

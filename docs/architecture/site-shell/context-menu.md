@@ -20,7 +20,7 @@ Status: adopted
 
 提示条复用共享 `UiToast`：容器锚定视口下部并水平居中，不跟随指针，位置不随锚点或文案宽度变化。
 
-确认提示直接传入消息文本并由共享组件的 `UiPresence`（`rise`）与自动关闭计时器管理；等待“显示原生菜单”操作时通过 `duration: 0` 展示带关闭按钮的常驻提示，点击关闭按钮同样清理原生菜单监听。组件自带 `glass-elevated` 表面、`data-neoverse-glass-occluder="topmost"` 与 `toast` 层级，门户不再维护额外的状态条样式表与超时器。
+确认提示直接传入消息文本并由共享组件的 `UiPresence`（`rise`）与自动关闭计时器管理；等待“显示原生菜单”操作时通过 `duration: 0` 展示带关闭按钮的常驻提示，点击关闭按钮同样清理原生菜单监听。组件自带自动材质表面（默认解析为极光玻璃）、`data-neoverse-glass-occluder="topmost"` 与 `toast` 层级，门户不再维护额外的状态条样式表与超时器。
 
 链接区域在新标签页打开时使用真实链接点击，避免面板获得焦点后 `window.open` 被当作弹窗拦截。
 

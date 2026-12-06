@@ -320,7 +320,7 @@ defineExpose({
     :aria-hidden="glassScreen || undefined"
     :inert="glassScreen"
     :data-neoverse-glass-edge-pass="projected ? 'css' : undefined"
-    surface="glass-elevated"
+    surface="auto"
     titlebar="auto"
     :maximized="expanded"
     :show-expand="!intro"

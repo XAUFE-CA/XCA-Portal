@@ -75,7 +75,7 @@ test("native menu option passes the next right-click to the browser across regio
   await page.locator("#xca-command-input").click({ button: "right" });
   await expect(page.locator("html")).toHaveAttribute("data-context-menu-prevented", "false");
   await expect(panel(page)).toBeHidden();
-  await expect(page.locator(".ui-toast")).toBeHidden();
+  await expect(page.locator(".ui-toast__message")).toHaveCount(0);
 
   await openAt(page, page.locator(".xca-terminal-anchor"));
   await expect(page.locator("html")).toHaveAttribute("data-context-menu-prevented", "true");
@@ -325,16 +325,38 @@ test("footer and about regions keep their own rows", async ({ page }) => {
   await expect(panel(page).getByRole("menuitem", { name: "复制选中内容" })).toBeDisabled();
 });
 
+function readToastMaterial(status: Locator) {
+  return status.evaluate((node) => {
+    const wrap = node.closest(".ui-toast-container");
+    const surface = node.querySelector<HTMLElement>(".ui-toast__surface");
+    if (!surface) throw new Error("Toast surface is required");
+    return {
+      surface: surface.getAttribute("data-surface"),
+      occluder: surface.getAttribute("data-neoverse-glass-occluder"),
+      parentIsBody: wrap?.parentElement === document.body,
+      zIndex: wrap ? getComputedStyle(wrap).zIndex : "",
+      toastLayer: getComputedStyle(document.documentElement)
+        .getPropertyValue("--neoverse-layout-layer-toast")
+        .trim(),
+      backdrop: getComputedStyle(surface).backdropFilter,
+      isolation: getComputedStyle(surface).isolation,
+    };
+  });
+}
+
 test("a failed paste reports a toast fixed in the lower viewport center", async ({ page }) => {
   const container = page.locator(".ui-toast-container");
-  const status = page.locator(".ui-toast");
+  // Every menu region mounts its own toast wrapper, so only the open one is visible.
+  // 每个菜单区域各挂载一个提示条外壳，因此只取可见的那一个。
+  const status = page.locator(".ui-toast:visible");
   const geometry = () =>
     status.evaluate((node) => {
       const wrap = node.closest(".ui-toast-container");
-      if (!wrap) throw new Error("Toast viewport container is missing");
+      const surface = node.querySelector<HTMLElement>(".ui-toast__surface");
+      if (!wrap || !surface) throw new Error("Toast viewport container or surface is missing");
       const box = wrap.getBoundingClientRect();
       const wrapStyle = getComputedStyle(wrap);
-      const style = getComputedStyle(node);
+      const style = getComputedStyle(surface);
       return {
         centerX: (box.left + box.right) / 2,
         centerY: (box.top + box.bottom) / 2,
@@ -351,23 +373,10 @@ test("a failed paste reports a toast fixed in the lower viewport center", async 
   await panel(page).getByRole("menuitem", { name: "粘贴" }).click();
   await expect(status.locator(".ui-toast__message")).toHaveText("剪贴板为空或无权读取");
 
-  // The toast uses the shared glass surface and viewport container from Neoverse-UI.
-  // 提示条直接使用 Neoverse-UI 的共享玻璃表面与视口容器。
-  const material = await status.evaluate((node) => {
-    const wrap = node.closest(".ui-toast-container");
-    return {
-      surface: node.getAttribute("data-surface"),
-      occluder: node.getAttribute("data-neoverse-glass-occluder"),
-      parentIsBody: wrap?.parentElement === document.body,
-      zIndex: wrap ? getComputedStyle(wrap).zIndex : "",
-      toastLayer: getComputedStyle(document.documentElement)
-        .getPropertyValue("--neoverse-layout-layer-toast")
-        .trim(),
-      backdrop: getComputedStyle(node).backdropFilter,
-      isolation: getComputedStyle(node).isolation,
-    };
-  });
-  expect(material.surface).toBe("glass-elevated");
+  // The toast uses the shared automatic material surface and viewport container from Neoverse-UI.
+  // 提示条直接使用 Neoverse-UI 的共享自动材质表面与视口容器。
+  const material = await readToastMaterial(status);
+  expect(material.surface).toBe("auto");
   expect(material.backdrop).toContain("blur");
   expect(material.isolation).toBe("isolate");
   expect(material.occluder).toBe("topmost");
@@ -425,7 +434,9 @@ test("a failed paste reports a toast fixed in the lower viewport center", async 
 });
 
 test("a header region toast stays above the header glass stacking context", async ({ page }) => {
-  const status = page.locator(".ui-toast");
+  // Every menu region mounts its own toast wrapper, so only the open one is visible.
+  // 每个菜单区域各挂载一个提示条外壳，因此只取可见的那一个。
+  const status = page.locator(".ui-toast:visible");
   await openAt(page, page.locator(".site-navigation a").first(), { x: 4, y: 4 });
   await panel(page).getByRole("menuitem", { name: "复制链接地址" }).click();
   await expect(status).toBeVisible();
@@ -434,6 +445,8 @@ test("a header region toast stays above the header glass stacking context", asyn
   // 视口提示条离开页头的玻璃层叠上下文，挂载在 document.body 上。
   const layering = await status.evaluate((node) => {
     const wrap = node.closest(".ui-toast-container");
+    const surface = node.querySelector<HTMLElement>(".ui-toast__surface");
+    if (!surface) throw new Error("Toast surface is required");
     return {
       parentIsBody: wrap?.parentElement === document.body,
       insideHeaderGlass: node.closest(".site-header") !== null,
@@ -441,7 +454,7 @@ test("a header region toast stays above the header glass stacking context", asyn
       toastLayer: getComputedStyle(document.documentElement)
         .getPropertyValue("--neoverse-layout-layer-toast")
         .trim(),
-      occluder: node.getAttribute("data-neoverse-glass-occluder"),
+      occluder: surface.getAttribute("data-neoverse-glass-occluder"),
     };
   });
   expect(layering.parentIsBody).toBe(true);

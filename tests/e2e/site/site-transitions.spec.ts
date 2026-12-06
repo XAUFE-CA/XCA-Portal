@@ -143,10 +143,12 @@ test("switching the language uses shared locale appearance motion and keeps live
   await skipIntro(page);
   const materials = () =>
     page.evaluate(() =>
-      [...document.querySelectorAll(".site-main .material-glass-elevated")].map((element) => {
-        const style = getComputedStyle(element);
-        return [style.backdropFilter, style.backgroundColor, style.borderColor].join("|");
-      }),
+      [...document.querySelectorAll('.site-main .ui-terminal-surface[data-surface="auto"]')].map(
+        (element) => {
+          const style = getComputedStyle(element);
+          return [style.backdropFilter, style.backgroundColor, style.borderColor].join("|");
+        },
+      ),
     );
   const before = await materials();
   expect(before.length).toBeGreaterThan(0);
@@ -288,7 +290,7 @@ test("a header width animation pauses glass sampling only for the route capture"
       ),
     ];
     (
-      radios.find((radio) => radio.textContent?.trim() === "English") as HTMLElement | undefined
+      radios.find((radio) => radio.textContent?.trim() === "EN") as HTMLElement | undefined
     )?.click();
   });
   await expect(page.locator("html")).toHaveAttribute("lang", "en");

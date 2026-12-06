@@ -133,11 +133,12 @@ test("glass material remains translucent and usable in both themes", async ({ pa
   await openHome(page);
   const shell = page.locator(".xca-terminal-window");
   const header = page.locator(".site-header");
+  await expect(page.locator("html")).toHaveAttribute("data-neoverse-material", "glass");
   for (const theme of ["light", "dark"]) {
     await page.getByRole("radio", { name: theme === "light" ? "浅色" : "深色" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     for (const component of [shell, header]) {
-      await expect(component).toHaveClass(/material-glass-elevated/);
+      await expect(component).toHaveAttribute("data-surface", "auto");
       expect(await component.getAttribute("data-neoverse-glass-edge-pass")).toBeNull();
       const filter = await component.evaluate((el) => getComputedStyle(el).backdropFilter);
       expect(filter).toContain("blur(");

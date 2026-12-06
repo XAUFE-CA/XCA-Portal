@@ -8,6 +8,38 @@
   font-synthesis: none;
   view-transition-name: none;
 }
+/* A wider, slower feather turns the palette reveal into a soft wash instead of a drawn circle.
+   Snapshot capture, masking and reduced-motion fallbacks stay owned by shared motion.
+   更宽、更缓的羽化把配色揭示变成柔光铺开，而不是画出圆形边界；截取、遮罩与降级仍归共享动效。 */
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --neoverse-motion-theme-reveal-duration: 760ms;
+    --neoverse-motion-theme-reveal-feather: clamp(4rem, 11vmin, 8rem);
+  }
+}
+/* The selected mode icon answers a theme change with a spring pop; the shape itself stays
+   canonical so the sun, moon and monitor never flip or trade silhouettes.
+   选中的模式图标以弹簧回弹回应主题切换；图形本身保持标准形状，
+   太阳、月亮与显示器不会翻转或互换轮廓。 */
+@keyframes xca-theme-icon-pop {
+  0% {
+    transform: scale(0.78);
+  }
+
+  55% {
+    transform: scale(1.06);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .site-theme-control--animated .ui-segmented-control__option--active .ui-segmented-control__icon {
+    animation: xca-theme-icon-pop var(--neoverse-motion-duration-expressive)
+      var(--neoverse-motion-easing-spring);
+  }
+}
 * {
   box-sizing: border-box;
 }
@@ -169,7 +201,13 @@ body {
    Chrome 在截取进入路由快照时可能把实时页头玻璃重新采样为一帧白色，语言宽度动画进行中尤甚。
    只在该截取窗口暂停背景采样，并以共享回退底面保持不透明，页面文字不会透出；绘制描边与
    布局不变，随后立即恢复实时采样。 */
-:where(:root[data-xca-route-glass-pause]) .site-header {
+/* The pause only replaces Aurora Glass sampling; Solid and Frosted keep their own paint.
+   暂停只替换极光玻璃采样；实体与磨砂保持各自的涂装。 */
+:where(
+    :root:not([data-neoverse-material])[data-xca-route-glass-pause],
+    :root[data-neoverse-material="glass"][data-xca-route-glass-pause]
+  )
+  .site-header {
   /* The shared reduced-transparency plane stays opaque while sampling is paused.
      采样暂停期间使用共享的降透明底面，保持不透明。 */
   background-color: var(--neoverse-material-background-fallback);

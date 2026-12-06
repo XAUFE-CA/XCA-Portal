@@ -229,12 +229,7 @@ useSeoMeta({
     class="passkey-qa page-container"
     :data-web-authn="supported ? 'supported' : 'unsupported'"
   >
-    <UiCard
-      as="article"
-      surface="glass-elevated"
-      class="passkey-qa__card"
-      aria-labelledby="passkey-qa-title"
-    >
+    <UiCard as="article" surface="auto" class="passkey-qa__card" aria-labelledby="passkey-qa-title">
       <header class="passkey-qa__header">
         <p class="passkey-qa__flag">{{ t("passkeyQa.testOnly") }}</p>
         <h1 id="passkey-qa-title">{{ t("passkeyQa.title") }}</h1>
@@ -400,29 +395,29 @@ useSeoMeta({
 
 <style scoped>
 .passkey-qa {
-  padding-block: clamp(5rem, 12vh, 8rem);
+  padding-block: clamp(var(--neoverse-space-20), 12vh, var(--neoverse-space-32));
 }
 .passkey-qa__card {
   display: grid;
   gap: var(--neoverse-layout-gutter-inline);
   max-width: 52rem;
-  padding: clamp(1.25rem, 3vw, 2.5rem);
+  padding: clamp(var(--neoverse-space-5), 3vw, var(--neoverse-space-10));
 }
 .passkey-qa__header,
 .passkey-qa__section {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--neoverse-space-3);
 }
 .passkey-qa__section {
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--neoverse-color-border-subtle);
+  padding-top: var(--neoverse-space-5);
+  border-top: var(--neoverse-border-width-thin) solid var(--neoverse-color-border-subtle);
 }
 .passkey-qa__section-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: var(--neoverse-space-3);
 }
 .passkey-qa__hint {
   color: var(--neoverse-color-text-muted);
@@ -434,13 +429,13 @@ useSeoMeta({
 }
 .passkey-qa__grid {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--neoverse-space-3);
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
 }
 .passkey-qa__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: var(--neoverse-space-3);
   align-items: center;
 }
 </style>

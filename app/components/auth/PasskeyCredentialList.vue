@@ -76,7 +76,7 @@ function format(value: string | null): string {
 }
 .passkey-qa__credentials {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--neoverse-space-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -84,12 +84,12 @@ function format(value: string | null): string {
 .passkey-qa__credential {
   display: flex;
   flex-wrap: wrap;
-  gap: 1rem;
+  gap: var(--neoverse-space-4);
   align-items: flex-start;
   justify-content: space-between;
   overflow-wrap: anywhere;
-  padding: 0.9rem;
-  border: 1px solid var(--neoverse-color-border-default);
-  border-radius: var(--neoverse-radius-md, 0.75rem);
+  padding: var(--neoverse-space-3);
+  border: var(--neoverse-border-width-thin) solid var(--neoverse-color-border-default);
+  border-radius: var(--neoverse-radius-md);
 }
 </style>

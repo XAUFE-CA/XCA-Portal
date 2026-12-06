@@ -14,19 +14,19 @@ Status: adopted
 
 断点定义见 `SiteHeader.vue` 与 `app/assets/css/main.css`，修改时同步核对脚本和样式。
 
-菜单使用共享 `UiPopover`，从四宫格按钮下方靠右弹出，不撑高顶栏。浮层定位、极光玻璃材质、进出动效、外部点击关闭及 Escape 焦点恢复由共享 UI 提供。菜单内语言与主题分组纵向排列，页面跳转或跨响应式断点后收起。宽屏与菜单复用同一组导航和设置组件。
+菜单使用共享 `UiPopover`，从菜单按钮下方靠右弹出，不撑高顶栏。浮层定位、共享 UI 材质、进出动效、外部点击关闭及 Escape 焦点恢复由共享 UI 提供。菜单内语言与主题分组纵向排列，页面跳转或跨响应式断点后收起。宽屏与菜单复用同一组导航和设置组件。
 
 主导航选中标记沿用共享 `spatial` 时长与减速缓动，不使用线性位移或弹性过冲。
 
 顶栏在页顶铺开，滚动超过共享 `space-4` 对应距离后收成悬浮形态。
 
-顶栏轮廓在两种状态下都保留底部的共享卡片圆角，收拢只改变宽度、上移量与顶部圆角，形变按共享时长线性推进，避免轮廓在数帧内跳到位。顶栏贴着窗口，页顶背后没有可折射的内容，因此通过共享 UI 的 `data-neoverse-glass-edge-stroke` 启用材质自带的绘制描边，描边取自 `--neoverse-material-edge-stroke`，门户不写自己的边缘实现。
+顶栏轮廓在两种状态下都保留底部的共享卡片圆角，收拢只改变宽度、上移量与顶部圆角，形变按共享时长线性推进，避免轮廓在数帧内跳到位。顶栏作为自动材质表面跟随文档材质作用域，默认解析为极光玻璃。贴着窗口时，页顶背后没有可折射的内容，因此通过共享 UI 的 `data-neoverse-glass-edge-stroke` 启用极光玻璃自带的绘制描边，描边取自 `--neoverse-material-edge-stroke`，门户不写自己的边缘实现。
 
 包裹区域随实际内容计算高度，文档滚动条按实际顶栏高度避让。标识与菜单容器使用 Flex 居中，避免内联基线影响垂直位置。文档滚动条由布局直接服务端渲染并经 Teleport 移到 `body`，共享样式表据 `data-hide-native` 在首帧即隐藏原生条，刷新时不出现原生条与沉浸式轨道的替换和横向重排。`ClientOnly` 包裹会退回挂载后才隐藏的旧行为。
 
 ## 主题、语言与共享 UI
 
-导航复用 `UiNavigationItem`，主题与语言复用 `UiSegmentedControl`。三组控件分别由共享 `UiControlSurface` 提供默认的 `auto` 外观（在默认材质作用域解析为 `glass-subtle`），并通过 `edge-mode="local"` 使用相同的边缘绘制方式。内层导航项和分段控件使用 `surface="none"`，避免叠加独立背景与阴影，保留各自的选中样式与键盘操作。语言与主题外壳沿用共享 `UiControlSurface` 的默认内边距，横向与纵向都取 `--neoverse-control-surface-padding`；承载分段控件的外壳通过公开 `--neoverse-control-surface-corner-radius` 采用 `--neoverse-radius-pill`，两个分段控件声明 `shape="pill"`，与外壳保持同一胶囊几何，不再混用圆角矩形托盘。主题分段控件采用 `variant="icon"` 显示等宽图标并附双语无障碍名称，语言分段控件采用 `variant="language"`；门户不覆盖字号、点击区域、材质、滑块、悬浮底色或焦点样式，静默与选中交互 feedback 均由共享库统一提供。
+导航复用 `UiNavigationItem`，主题与语言复用 `UiSegmentedControl`。三组控件分别由共享 `UiControlSurface` 提供默认的 `auto` 外观（在默认材质作用域解析为 `glass-subtle`），并通过 `edge-mode="local"` 使用相同的边缘绘制方式。内层导航项和分段控件使用 `surface="none"`，避免叠加独立背景与阴影，保留各自的选中样式与键盘操作。语言与主题外壳沿用共享 `UiControlSurface` 的默认内边距，横向与纵向都取 `--neoverse-control-surface-padding`；承载分段控件的外壳通过公开 `--neoverse-control-surface-corner-radius` 采用 `--neoverse-radius-pill`，两个分段控件声明 `shape="pill"`，与外壳保持同一胶囊几何，不再混用圆角矩形托盘。主题分段控件采用 `variant="icon"` 显示等宽图标并附双语无障碍名称，语言分段控件采用 `variant="language"` 并显示短标签「中文」「EN」，无障碍名称保留完整语言名；门户不覆盖字号、点击区域、材质、滑块、悬浮底色或焦点样式，静默与选中交互 feedback 均由共享库统一提供。
 
 主题控件与 `xca theme` 共用 `useSiteTheme`，语言控件与终端服务共用 `useSiteLocale`。切换不重建会话。
 
@@ -48,9 +48,9 @@ Status: adopted
 
 ## 图标
 
-门户自有的菜单、主题模式（系统／浅色／深色）、终端、展开／还原与入场路牌箭头统一通过 `SiteIcon` 渲染。组件集中维护现有的 24 单位圆角线性图形，不为 CA 标识与共享库字标套用图标变形。运行时依赖使用 [morphicons](https://www.morphicons.com/) 的 Vue 入口，版本以 `package.json` 与锁文件为准。不另装图标集或复制变形算法。
+门户自有的菜单、主题模式（系统／浅色／深色）与入场价值路牌图标统一通过 `SiteIcon` 渲染。组件集中维护 24 单位圆角线性图形，菜单与主题采用 [morphicons](https://www.morphicons.com/) 支持的 Heroicons outline 形状（MIT），包容、和谐等概念图形保留门户自定义路径，不为 CA 标识与共享库字标套用图标变形。运行时依赖使用 morphicons 的 Vue 入口，版本以 `package.json` 与锁文件为准。不另装图标集或复制变形算法。
 
-菜单在打开时从四宫格变为关闭图形，Escape、外部点击和导航关闭时变回四宫格。终端展开与还原在同一个 SVG 路径上变形，不以条件路径、组件重建或交叉淡化替换图形。两处都直接读取原有展开状态，采用库提供的无过冲 `smooth` 弹簧，快速反向操作由库从当前图形接续。
+菜单在打开时从三条横线收拢为关闭交叉，Escape、外部点击和导航关闭时展开回横线，由 morphicons 在 `smooth` 弹簧上原位重绘。主题的每个模式保持标准线框外形，选中变化只对当前分段图标播放一次由共享 `expressive` 时长与弹簧缓动控制的缩放回弹，不翻转月亮、改变太阳光线或给显示器追加符号占位。菜单开合直接读取原有展开状态，快速反向操作由库从当前图形接续。
 
 首次渲染直接输出目标 SVG，不补播放水合动画。`reduced-motion="user"` 跟随系统偏好，减少动态效果时直接切换，卸载由 Vue 适配清理绘制任务。
 
