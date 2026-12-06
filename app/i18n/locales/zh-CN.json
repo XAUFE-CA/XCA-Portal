@@ -42,6 +42,7 @@
   "intro.preparing": "Loading...",
   "intro.skipHint": "按 Esc 或连按三次空格跳过动画",
   "intro.skipTap": "跳过动画",
+  "intro.dismissHint": "关闭提示",
   "intro.value.sincerity": "真诚",
   "intro.value.sincerity.alt": "SINCERITY",
   "intro.value.inclusion": "包容",

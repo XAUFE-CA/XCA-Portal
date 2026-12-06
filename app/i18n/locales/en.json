@@ -42,6 +42,7 @@
   "intro.preparing": "Loading...",
   "intro.skipHint": "Press Esc or Space three times to skip the animation",
   "intro.skipTap": "Skip animation",
+  "intro.dismissHint": "Dismiss hint",
   "intro.value.sincerity": "Sincerity",
   "intro.value.sincerity.alt": "真诚",
   "intro.value.inclusion": "Inclusion",

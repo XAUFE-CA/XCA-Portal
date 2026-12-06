@@ -15,7 +15,7 @@ Status: adopted
 | [intro-runtime.ts](../../app/features/intro/presentation/intro-runtime.ts) | 入场状态容器、共享服务组装与可暂停等待能力 |
 | [intro-sequence.ts](../../app/features/intro/presentation/intro-sequence.ts) | 会话入口、跳过与重播、生命周期、视口与偏好中断 |
 | [intro-scene-entry.ts](../../app/features/intro/presentation/intro-scene-entry.ts) | 场景分镜选择、启动输出、逐行横幅与终端归位 |
-| [IntroSkipHint.vue](../../app/features/intro/components/IntroSkipHint.vue) | CA 阶段的跳过提示条 |
+| [IntroSkipHint.vue](../../app/features/intro/components/IntroSkipHint.vue) | CA 阶段的跳过提示条，复用共享 `UiToast` |
 | [intro-entry.ts](../../app/features/intro/core/intro-entry.ts)、[intro-playback.ts](../../app/features/intro/core/intro-playback.ts) | 会话入口判定、快捷键、短入场及动画冻结、取消与暂停 |
 | [intro-graphics.ts](../../app/features/intro/core/intro-graphics.ts)、[intro-flat.ts](../../app/features/intro/presentation/intro-flat.ts) | 硬件渲染能力探测与上下文释放，以及无 GPU 设备的二维标识分镜 |
 | [timing.ts](../../app/features/intro/core/timing.ts)、[boot-script.ts](../../app/features/intro/presentation/boot-script.ts) | 节奏倍率、交接进度与启动日志顺序 |
@@ -55,7 +55,7 @@ Status: adopted
 
 入场期间在 700 毫秒内连续独立按下三次空格可跳过动画，长按重复、组合键、IME 和可编辑控件中的空格不计数，其他按键会重置计数。Escape 和跳过按钮共用平滑跳过流程。该流程冻结现有场景，取消后续输出，再从终端当前投影过渡到正常布局，同时淡出场景。终端尚不可见时直接在最终位置淡入。减少动画偏好下直接恢复可读布局。
 
-渲染器准备期间场景中央显示载入状态，标识开始描边后由 CA 动画取代。CA 描边结束、镜头进入城市场景时，视口下部才显示提示条，说明 Escape 与连续三次空格两种跳过方式，构造沿用 [上下文菜单](site-shell/context-menu.md) 的视口提示条。触控设备没有键盘快捷键，提示条改为可点击的跳过按钮。进入启动输出后提示条随阶段切换退出，由终端标题栏的跳过按钮接替。
+渲染器准备期间场景中央显示载入状态，标识开始描边后由 CA 动画取代。CA 描边结束、镜头进入城市场景时，视口下部才显示提示条，说明 Escape 与连续三次空格两种跳过方式，复用共享 `UiToast` 的容器、材质与关闭控件。触控设备没有键盘快捷键，提示文案本身作为点击跳过的控件；提示条的关闭控件只收起通知，不跳过入场动画。进入启动输出后提示条随阶段切换退出，由终端标题栏的跳过按钮接替。
 
 CA 绘制阶段被打断时，空间场景随归位过渡淡出，但终端不跳到完成态。场景淡出完成后先卸载渲染器，再播放文字，避免软件渲染器继续绘制已隐藏的 WebGL 场景。
 

@@ -52,36 +52,17 @@ body:has(.xca-terminal-hero--focused) > .xca-document-scrollbar {
 .xca-terminal-hero--intro .xca-terminal-anchor {
   z-index: 1;
 }
-/* The skip hint is a viewport surface over the running scene, so it leaves the hero stacking
-   context and occupies the shared toast layer.
-   跳过提示是覆盖运行中场景的视口表面，因此离开首页层叠上下文并占用共享 toast 层。 */
-.xca-intro-skip-hint {
-  position: fixed;
-  z-index: var(--neoverse-layout-layer-toast);
-  bottom: max(var(--neoverse-space-6), 6svh);
-  inset-inline: 0;
-  width: max-content;
-  max-width: min(90vw, 30rem);
-  margin-inline: auto;
-  pointer-events: none;
-}
-.xca-intro-skip-hint__keys,
-.xca-intro-skip-hint__tap {
-  margin: 0;
-  padding: var(--neoverse-space-3) var(--neoverse-space-6);
-  border-radius: var(--neoverse-overlay-radius);
-  font-size: var(--neoverse-font-size-md);
-  line-height: var(--neoverse-line-height-snug);
-  letter-spacing: var(--neoverse-letter-spacing-wide);
-  text-align: center;
-}
-/* A touch screen has no keyboard shortcut, so the hint itself becomes the exit control.
-   触摸屏没有键盘快捷键，提示条因此直接成为退出控件。 */
+/* A touch screen has no keyboard shortcut, so the hint copy becomes the skip control while
+   the toast's dismiss control only closes the notice.
+   触摸屏没有键盘快捷键，提示文案因此作为跳过控件；提示条的关闭控件只收起通知。 */
 .xca-intro-skip-hint__tap {
   display: none;
-  pointer-events: auto;
-  font-family: var(--neoverse-font-family-sans);
+  padding: 0;
+  border: 0;
+  background: none;
   color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
   cursor: pointer;
 }
 @media (pointer: coarse) {
@@ -89,7 +70,7 @@ body:has(.xca-terminal-hero--focused) > .xca-document-scrollbar {
     display: none;
   }
   .xca-intro-skip-hint__tap {
-    display: block;
+    display: inline;
   }
 }
 .xca-terminal-hero--intro:not(.xca-terminal-hero--revealing) .xca-terminal-hero__heading {

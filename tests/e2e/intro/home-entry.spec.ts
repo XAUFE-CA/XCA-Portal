@@ -557,3 +557,25 @@ test("a touch screen taps the skip hint to leave the CA stage", async ({ browser
   await expect(page.locator("#xca-command-input")).toBeEnabled();
   await context.close();
 });
+
+test("closing the skip hint keeps the intro playing", async ({ browser, baseURL }) => {
+  if (!baseURL) throw new Error("The touch context needs the test origin");
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  await page.goto(`${baseURL}/`, { waitUntil: "domcontentloaded" });
+  const hint = page.locator(".xca-intro-skip-hint");
+  await expect(page.locator(".xca-intro-skip-hint__tap")).toBeVisible({ timeout: SCENE_TIMEOUT });
+  await hint.locator(".ui-toast__dismiss").tap();
+  await expect(hint).toHaveCount(0);
+  // The toast is only a notice: closing it must not start the docking handoff.
+  // 提示条只是通知：关闭它不得启动归位交接。
+  await page.waitForTimeout(1000);
+  await expect(page.locator(".xca-terminal-hero--docking")).toHaveCount(0);
+  await expect(page.locator(".xca-ca-intro")).toBeVisible();
+  await expect(page.locator(".xca-terminal-hero--intro")).toHaveCount(1);
+  await context.close();
+});

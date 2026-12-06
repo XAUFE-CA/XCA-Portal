@@ -1,36 +1,42 @@
 <script setup lang="ts">
-import { UiPresence, UiSurface } from "@neoverse-ui/vue";
+import { UiToast } from "@neoverse-ui/vue";
+import { computed, ref, watch } from "vue";
 
-defineProps<{ visible: boolean }>();
+const props = defineProps<{ visible: boolean }>();
 const emit = defineEmits<{ skip: [] }>();
 const { t } = useSiteLocale();
+// The toast is only a notice: dismissing it hides the hint and leaves the intro playing.
+// 提示条只负责告知：关闭仅收起通知，入场动画继续播放。
+const dismissed = ref(false);
+const open = computed(() => props.visible && !dismissed.value);
+watch(
+  () => props.visible,
+  (visible) => {
+    if (visible) dismissed.value = false;
+  },
+);
+
+function dismiss() {
+  dismissed.value = true;
+}
 </script>
 
 <template>
-  <!-- A viewport hint must leave the hero's glass stacking context, and a surface over the scene
-       has to declare itself topmost for the shared edge canvas.
-       视口提示必须离开首页的玻璃层叠上下文。覆盖场景的表面须向共享边缘画布声明最上层。 -->
-  <Teleport to="body">
-    <UiPresence :show="visible" variant="veil" class="xca-intro-skip-hint">
-      <UiSurface
-        as="p"
-        surface="glass-immersive"
-        class="xca-intro-skip-hint__keys"
-        data-neoverse-glass-occluder="topmost"
-        role="status"
-      >
-        {{ t("intro.skipHint") }}
-      </UiSurface>
-      <UiSurface
-        as="button"
-        type="button"
-        surface="glass-immersive"
-        class="xca-intro-skip-hint__tap"
-        data-neoverse-glass-occluder="topmost"
-        @click="emit('skip')"
-      >
-        {{ t("intro.skipTap") }}
-      </UiSurface>
-    </UiPresence>
-  </Teleport>
+  <!-- The skip notice is a viewport toast, so it reuses the shared container, material, layer,
+       presence and dismiss control instead of owning a second bottom-centre overlay.
+       跳过提示属于视口提示条，复用共享容器、材质、层级、出现动效与关闭控件，
+       不再维护第二套底部居中浮层。 -->
+  <UiToast
+    :class="{ 'xca-intro-skip-hint': open }"
+    :open="open"
+    :message="t('intro.skipHint')"
+    :dismiss-label="t('intro.dismissHint')"
+    :duration="0"
+    @update:open="!$event && dismiss()"
+  >
+    <span class="xca-intro-skip-hint__keys">{{ t("intro.skipHint") }}</span>
+    <button type="button" class="xca-intro-skip-hint__tap" @click="emit('skip')">
+      {{ t("intro.skipTap") }}
+    </button>
+  </UiToast>
 </template>

@@ -10,6 +10,10 @@
       "ceiling": 1177,
       "reason": "2026-11-22: The generated authentication contract adds test-only Passkey management and discoverable login endpoints, their public schemas, and cancellation outcomes. Keep one generated source with the exact line count; remove this exception if generation returns under the hard limit."
     },
+    "app/features/intro/rendering/auditorium/intro-auditorium-pass.ts:createAuditoriumPass#1": {
+      "ceiling": 106,
+      "reason": "2026-12-05: The auditorium pass keeps camera cloning, coverage rays and cropped-aperture projection in one factory closure so viewport, camera matrices and the restored renderer viewport stay consistent; extracting the crop step would thread the same mutable resources through a second function without removing that invariant."
+    },
     "tests/e2e/visual/terminal-visual-acceptance.spec.ts:verifyTerminalThemes#1": {
       "ceiling": 111,
       "reason": "2026-11-17: Retains the existing terminal theme regression and adds reviewed narrow-screen glyph-raster tolerance documentation; layout, scrolling and all desktop screenshots remain independently asserted."
