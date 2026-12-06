@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { attachLayoutSizeMotion } from "@neoverse-ui/motion";
+import { attachLayoutSizeMotion, viewTransitionAttribute } from "@neoverse-ui/motion";
 import {
   type TableOfContentsItem,
   UiCard,
@@ -21,6 +21,7 @@ import {
   watch,
 } from "vue";
 import "~/assets/css/about.css";
+import "~/assets/css/about-responsive.css";
 import SiteActionLink from "~/components/site/SiteActionLink.vue";
 import { ContextMenuHost, type RegionRef, useAboutMenu } from "~/features/context-menu";
 import AboutBackdrop from "./AboutBackdrop.vue";
@@ -56,6 +57,13 @@ const props = withDefaults(
   { pending: false, errorText: "" },
 );
 const { t } = useSiteLocale();
+const nuxtApp = useNuxtApp();
+// Client navigations without a View Transition play the staged entrance; SSR reloads stay settled.
+// 无视图过渡快照覆盖的客户端导航播放分层入场，服务端首屏与刷新保持落定态。
+const clientEntry =
+  import.meta.client &&
+  !nuxtApp.isHydrating &&
+  !document.documentElement.hasAttribute(viewTransitionAttribute);
 const loading = computed(() => props.pending || !props.page);
 // Keep the mounted skeleton alive across MDCRenderer's async setup on cold client navigation.
 // 冷加载客户端跳转在 MDCRenderer 异步 setup 期间继续保留骨架，避免章节塌陷导致页脚上跳。
@@ -66,6 +74,7 @@ function handleContentResolve() {
   if (!loading.value) contentReady.value = true;
 }
 const pageRoot = ref<HTMLElement>();
+const rail = ref<HTMLElement>();
 const menu = useAboutMenu(
   () => props.page?.title,
   () => pageRoot.value ?? null,
@@ -86,7 +95,7 @@ const previewOrigin = shallowRef<HTMLImageElement | null>(null);
 const previewSource = ref("");
 const previewAlt = ref("");
 
-const { activeIndex } = useAboutScrollStage(contentLayer);
+const { activeIndex } = useAboutScrollStage(contentLayer, rail);
 
 const tocItems = computed<readonly TableOfContentsItem[]>(() =>
   chapterOrder.map((item) => ({
@@ -242,11 +251,38 @@ watch(
     :ref="bindAboutRoot"
     class="about-page page-container"
     :data-about-locale="page?.locale"
+    :data-about-enter="clientEntry || undefined"
     :data-about-from-skeleton="enteredWithSkeleton || undefined"
     data-neoverse-glass-occlusion="surfaces"
   >
     <AboutBackdrop />
     <ContextMenuHost :menu="menu" />
+    <aside ref="rail" class="about-rail">
+      <UiCard
+        as="div"
+        surface="auto"
+        class="about-rail__panel"
+        :class="{ 'about-rail__panel--skeleton': busy }"
+        :aria-hidden="busy || undefined"
+        :inert="busy || undefined"
+      >
+        <UiTableOfContents
+          v-if="page && !busy"
+          :items="tocItems"
+          :active-id="activeChapterId"
+          :aria-label="t('about.rail.label')"
+          appearance="rail"
+        />
+        <template v-else>
+          <UiSkeleton
+            v-for="item in chapterOrder"
+            :key="item.id"
+            variant="text"
+            class="about-rail__skeleton-item"
+          />
+        </template>
+      </UiCard>
+    </aside>
     <article class="about-card" :aria-label="page?.title ?? t('about.loading')" :aria-busy="busy">
       <div class="about-card__stage">
         <div ref="contentLayer" class="about-card__layer">
@@ -339,32 +375,6 @@ watch(
         </div>
       </div>
     </article>
-    <aside class="about-rail">
-      <UiCard
-        as="div"
-        surface="auto"
-        class="about-rail__panel"
-        :class="{ 'about-rail__panel--skeleton': busy }"
-        :aria-hidden="busy || undefined"
-        :inert="busy || undefined"
-      >
-        <UiTableOfContents
-          v-if="page && !busy"
-          :items="tocItems"
-          :active-id="activeChapterId"
-          :ariaLabel="t('about.rail.label')"
-          appearance="rail"
-        />
-        <template v-else>
-          <UiSkeleton
-            v-for="item in chapterOrder"
-            :key="item.id"
-            variant="text"
-            class="about-rail__skeleton-item"
-          />
-        </template>
-      </UiCard>
-    </aside>
     <!-- A native modal excludes the page from hit testing; register its full-viewport occlusion.
          原生模态框会让背景页面退出命中检测，因此显式登记全屏遮挡。 -->
     <UiImagePreview

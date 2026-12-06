@@ -157,13 +157,91 @@ function settledPlateau({ top, height, role }: ChapterMetrics, config: ScrollMot
   return 0;
 }
 
+function sameChapterMetrics(
+  previous: readonly ChapterMetrics[],
+  next: readonly ChapterMetrics[],
+): boolean {
+  return (
+    previous.length === next.length &&
+    previous.every((metric, index) => {
+      const candidate = next[index];
+      return (
+        candidate !== undefined &&
+        metric.role === candidate.role &&
+        Math.abs(metric.top - candidate.top) < 0.5 &&
+        Math.abs(metric.height - candidate.height) < 0.5
+      );
+    })
+  );
+}
+
+interface MutableScrollMotionConfig {
+  midDistance: number;
+  farDistance: number;
+  easing: string;
+  scrollY: number;
+  maxScrollY: number;
+  viewportHeight: number;
+  anchorInset: number;
+  parallaxScale: number;
+}
+
+function syncStickyRailInset(
+  container: HTMLElement,
+  rail: HTMLElement,
+  firstAnchor: HTMLElement | undefined,
+): number {
+  if (getComputedStyle(rail).position !== "sticky") return 0;
+  const height = `${rail.offsetHeight}px`;
+  if (container.style.getPropertyValue("--about-rail-height") !== height) {
+    container.style.setProperty("--about-rail-height", height);
+  }
+  if (!firstAnchor) return 0;
+  const offset = Number.parseFloat(getComputedStyle(firstAnchor).scrollMarginBlockStart);
+  return Math.min(window.innerHeight, Math.ceil(offset) + 1);
+}
+
+function measureStageChapters(
+  chapters: readonly BoundChapter[],
+  previousMetrics: readonly ChapterMetrics[],
+  anchorInset: number,
+  config: MutableScrollMotionConfig,
+): ChapterMetrics[] | undefined {
+  if (!chapters.length) return undefined;
+  const scrollY = window.scrollY;
+  const viewportHeight = window.innerHeight;
+  const maxScrollY = Math.max(0, document.documentElement.scrollHeight - viewportHeight);
+  const parallaxScale = resolveParallaxScale(window.innerWidth);
+  const nextMetrics = chapters.map((chapter) => readChapterMetrics(chapter, scrollY));
+  if (
+    viewportHeight === config.viewportHeight &&
+    anchorInset === config.anchorInset &&
+    maxScrollY === config.maxScrollY &&
+    parallaxScale === config.parallaxScale &&
+    sameChapterMetrics(previousMetrics, nextMetrics)
+  ) {
+    return undefined;
+  }
+  config.viewportHeight = viewportHeight;
+  config.anchorInset = anchorInset;
+  config.maxScrollY = maxScrollY;
+  config.parallaxScale = parallaxScale;
+  return chapters.map((chapter, index) => {
+    chapter.plateau = 0;
+    chapter.metrics = nextMetrics[index] ?? chapter.metrics;
+    return chapter.metrics;
+  });
+}
+
 function observeStageResize(
   observer: ResizeObserver,
   container: HTMLElement,
+  rail: HTMLElement,
   chapters: readonly BoundChapter[],
 ) {
   observer.disconnect();
   observer.observe(container);
+  observer.observe(rail, { box: "border-box" });
   for (const { anchor, banner } of chapters) {
     observer.observe(anchor);
     if (banner) observer.observe(banner);
@@ -194,7 +272,29 @@ function observeChapterPlanes(container: HTMLElement, syncChapters: () => void) 
   return observer;
 }
 
-function mountScrollStage(container: HTMLElement, onActiveChange: (index: number) => void) {
+function paintStageChapters(
+  chapters: readonly BoundChapter[],
+  config: MutableScrollMotionConfig,
+  reduced: boolean,
+): void {
+  for (const chapter of chapters) {
+    if (reduced) {
+      chapter.plateau = 0;
+      applyFrame(chapter);
+      continue;
+    }
+    const plateau = settledPlateau(chapter.metrics, config);
+    if (plateau !== 0 && plateau === chapter.plateau) continue;
+    chapter.plateau = plateau;
+    applyFrame(chapter, evaluateChapterMotion(chapter.metrics, config));
+  }
+}
+
+function mountScrollStage(
+  container: HTMLElement,
+  rail: HTMLElement,
+  onActiveChange: (index: number) => void,
+) {
   let chapters: BoundChapter[] = [];
   let chapterMetrics: ChapterMetrics[] = [];
   let frameId = 0;
@@ -203,6 +303,7 @@ function mountScrollStage(container: HTMLElement, onActiveChange: (index: number
     scrollY: 0,
     maxScrollY: 0,
     viewportHeight: 0,
+    anchorInset: 0,
     parallaxScale: 1,
   };
   const reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -210,43 +311,31 @@ function mountScrollStage(container: HTMLElement, onActiveChange: (index: number
   const paint = () => {
     if (!chapters.length) return;
     config.scrollY = window.scrollY;
-    const reduced = reducedQuery.matches;
-    for (const chapter of chapters) {
-      if (reduced) {
-        chapter.plateau = 0;
-        applyFrame(chapter);
-        continue;
-      }
-      const plateau = settledPlateau(chapter.metrics, config);
-      if (plateau !== 0 && plateau === chapter.plateau) continue;
-      chapter.plateau = plateau;
-      applyFrame(chapter, evaluateChapterMotion(chapter.metrics, config));
-    }
+    paintStageChapters(chapters, config, reducedQuery.matches);
     onActiveChange(
       resolveActiveChapterIndex(
         chapterMetrics,
         config.scrollY,
         config.viewportHeight,
         config.maxScrollY,
+        config.anchorInset,
       ),
     );
   };
-  const measure = () => {
-    if (!chapters.length) return;
-    const scrollY = window.scrollY;
-    config.viewportHeight = window.innerHeight;
-    config.maxScrollY = Math.max(0, document.documentElement.scrollHeight - config.viewportHeight);
-    config.parallaxScale = resolveParallaxScale(window.innerWidth);
-    chapterMetrics = chapters.map((chapter) => {
-      chapter.plateau = 0;
-      chapter.metrics = readChapterMetrics(chapter, scrollY);
-      return chapter.metrics;
-    });
+  const measure = (): boolean => {
+    const anchorInset = syncStickyRailInset(container, rail, chapters[0]?.anchor);
+    const next = measureStageChapters(chapters, chapterMetrics, anchorInset, config);
+    if (!next) return false;
+    chapterMetrics = next;
+    return true;
   };
   const scheduleMeasure = () => {
     if (frameId !== 0) return;
     frameId = window.requestAnimationFrame(() => {
       frameId = 0;
+      // Paint even when geometry is unchanged: a scroll that arrived while this frame was
+      // pending was skipped, so settling the measure must repaint the current scroll state.
+      // 即使几何未变也重绘：排帧期间到达的滚动被跳过，落定测量后必须补画当前滚动状态。
       measure();
       paint();
     });
@@ -268,7 +357,7 @@ function mountScrollStage(container: HTMLElement, onActiveChange: (index: number
     // 骨架被替换时立即绘制正文章节的首帧，不等到下一帧。
     const replacesChapter = chapters.some(({ anchor }) => !container.contains(anchor));
     chapters = discovered;
-    observeStageResize(resizeObserver, container, chapters);
+    observeStageResize(resizeObserver, container, rail, chapters);
     if (replacesChapter || chapterMetrics.length === 0) {
       if (frameId !== 0) window.cancelAnimationFrame(frameId);
       frameId = 0;
@@ -290,6 +379,7 @@ function mountScrollStage(container: HTMLElement, onActiveChange: (index: number
     window.removeEventListener("resize", handleResize);
     reducedQuery.removeEventListener("change", paint);
     resizeObserver.disconnect();
+    container.style.removeProperty("--about-rail-height");
     chapterObserver.disconnect();
     stopTransitionWatch?.();
   };
@@ -297,21 +387,23 @@ function mountScrollStage(container: HTMLElement, onActiveChange: (index: number
 
 // One coalesced paint loop tracks async MDC chapters and keeps the TOC rail synced on scroll.
 // 统一合并帧循环追踪异步挂载的 MDC 章节，并在滚动时同步右侧目录与各章景深状态。
-export function useAboutScrollStage(root: Ref<HTMLElement | undefined>) {
+export function useAboutScrollStage(
+  root: Ref<HTMLElement | undefined>,
+  outline: Ref<HTMLElement | undefined>,
+) {
   const activeIndex = ref(0);
   let stopStage: (() => void) | undefined;
 
-  const setup = () => {
+  const setup = ([container, rail]: [HTMLElement | undefined, HTMLElement | undefined]) => {
     stopStage?.();
     stopStage = undefined;
-    const container = root.value;
-    if (typeof window === "undefined" || !container) return;
-    stopStage = mountScrollStage(container, (index) => {
+    if (!container || !rail) return;
+    stopStage = mountScrollStage(container, rail, (index) => {
       activeIndex.value = index;
     });
   };
 
-  watch(root, setup, {
+  watch([root, outline], setup, {
     flush: "post",
     immediate: true,
   });

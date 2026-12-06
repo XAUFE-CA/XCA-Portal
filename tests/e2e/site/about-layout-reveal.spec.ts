@@ -60,6 +60,63 @@ test("the banner opens from its own thumbnail and regains focus without a pointe
   await expect(trigger).toHaveCSS("outline-style", "none");
 });
 
+test("closing a scrolled banner preview clips the returning image below the sticky header", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "no-preference" });
+  await page.goto("/about");
+  const banner = page.locator(".about-card__banner");
+  const trigger = banner.locator(".about-card__banner-trigger");
+  await trigger.locator("img:visible").evaluate((image: HTMLImageElement) => image.decode());
+
+  await banner.evaluate((card) =>
+    window.scrollTo({ top: scrollY + card.getBoundingClientRect().top - 10, behavior: "instant" }),
+  );
+  await expect(page.locator(".site-header-wrap")).toHaveClass(/site-header-wrap--floating/);
+  const headerBottom = await page
+    .locator(".site-header")
+    .evaluate((header) => header.getBoundingClientRect().bottom);
+  const bannerTopBeforeClick = await banner.evaluate((card) => card.getBoundingClientRect().top);
+
+  await trigger.click({ position: { x: 40, y: 180 } });
+  const preview = page.getByRole("dialog");
+  await expect(preview).toBeVisible();
+  const image = preview.getByRole("img");
+  await image.evaluate((element: HTMLElement) => {
+    const animate = element.animate.bind(element);
+    element.animate = (...args) => {
+      const animation = animate(...args);
+      animation.pause();
+      return animation;
+    };
+  });
+
+  await preview.getByRole("button").last().click();
+  const visibleReturnTop = await image.evaluate((element: HTMLElement) => {
+    const motion = element
+      .getAnimations()
+      .find((candidate) => !(candidate instanceof CSSTransition));
+    if (!motion) throw new Error("The closing banner preview must animate");
+    motion.currentTime = Number(motion.effect?.getComputedTiming().endTime ?? 0);
+    const rect = element.getBoundingClientRect();
+    const inset = Number.parseFloat(
+      getComputedStyle(element).clipPath.match(/inset\(([\d.-]+)px/)?.[1] ?? "0",
+    );
+    return rect.top + inset * (rect.height / Math.max(1, element.offsetHeight));
+  });
+  expect(visibleReturnTop).toBeGreaterThanOrEqual(headerBottom - 1);
+
+  await image.evaluate((element) => {
+    for (const motion of element.getAnimations()) motion.finish();
+  });
+  await expect(preview).toBeHidden();
+  expect(
+    Math.abs(
+      (await banner.evaluate((card) => card.getBoundingClientRect().top)) - bannerTopBeforeClick,
+    ),
+  ).toBeLessThan(1.5);
+});
+
 test("opening the banner preview keeps the thumbnail rim behind the sticky header", async ({
   page,
 }) => {

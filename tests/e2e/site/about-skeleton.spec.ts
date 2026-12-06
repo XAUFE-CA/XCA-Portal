@@ -312,6 +312,57 @@ test("loaded content replaces the skeleton without painting both layers", async 
   expect(minHeightDuringHandoff).toBeGreaterThan(600);
 });
 
+for (const [width, locale, aboutLabel] of [
+  [320, "en", "About"],
+  [390, "zh-CN", "关于学社"],
+] as const) {
+  test(`the ${width}px outline and first two numerals stay in place when content loads`, async ({
+    page,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page
+      .context()
+      .addCookies([{ name: "xca-locale", value: locale, url: baseURL ?? "http://localhost" }]);
+    await page.goto("/");
+    await page.keyboard.press("Escape");
+    const query = Promise.withResolvers<void>();
+    await page.route(contentQuery, async (route) => {
+      await query.promise;
+      await route.continue();
+    });
+    const card = page.locator(".about-card");
+    const positions = () =>
+      page.evaluate(() => {
+        const bounds = (selector: string) =>
+          document.querySelector(selector)?.getBoundingClientRect();
+        return {
+          outline: bounds(".about-rail__panel")?.height ?? 0,
+          first: bounds(".about-chapter__numeral--hero")?.top ?? 0,
+          second: bounds(".about-chapter__numeral--values")?.top ?? 0,
+        };
+      });
+    let skeleton: { outline: number; first: number; second: number };
+    try {
+      await page.locator(".site-menu > button").click();
+      await page.getByRole("link", { name: aboutLabel, exact: true }).click();
+      await expect(card).toHaveAttribute("aria-busy", "true");
+      await expect(card.locator(".about-chapter__numeral--hero")).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      skeleton = await positions();
+    } finally {
+      query.resolve();
+    }
+    await expect(card).toHaveAttribute("aria-busy", "false");
+    await expect(page.locator(".about-rail nav")).toBeVisible();
+    const content = await positions();
+    expect(content.outline).toBeCloseTo(skeleton.outline, 0);
+    expect(content.first).toBeCloseTo(skeleton.first, 0);
+    expect(Math.abs(content.second - skeleton.second)).toBeLessThan(12);
+  });
+}
+
 test("the banner is hidden until it replaces the skeleton", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
   const image = Promise.withResolvers<void>();

@@ -9,6 +9,7 @@ import {
 
 const baseConfig: Omit<ScrollMotionConfig, "scrollY"> = {
   viewportHeight: 800,
+  anchorInset: 0,
   maxScrollY: 2200,
   midDistance: 16,
   farDistance: 32,

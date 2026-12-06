@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { UiCard, UiProse, UiSkeleton, UiSurface } from "@neoverse-ui/vue";
+import AboutChapterNumeral from "./AboutChapterNumeral.vue";
 
-const introLines = [88, 64] as const;
+const introLines = [88, 64, 92, 78, 89, 68, 90, 62] as const;
 const valuesLines = [82, 60] as const;
 const topicColumns = [
   [90, 66],
@@ -19,6 +20,7 @@ const stepPlaceholders = [0, 1, 2] as const;
   <div class="about-card__content about-card__content--skeleton" aria-hidden="true" inert>
     <section class="about-chapter about-chapter--hero" data-about-chapter="hero">
       <div class="about-hero-grid">
+        <AboutChapterNumeral class="about-chapter__numeral--hero" :digit="1" />
         <UiCard as="div" surface="auto" class="about-hero__carrier" data-about-depth="stage">
           <UiProse as="div" measure="none" class="about-hero__content">
             <div class="about-hero__skeleton-title">
@@ -53,6 +55,7 @@ const stepPlaceholders = [0, 1, 2] as const;
 
     <section class="about-chapter about-chapter--values" data-about-chapter="values">
       <div class="about-values-grid">
+        <AboutChapterNumeral class="about-chapter__numeral--values" :digit="2" />
         <UiCard as="div" surface="auto" class="about-values__carrier" data-about-depth="stage">
           <div class="about-values__head about-card__skeleton-block">
             <UiSkeleton variant="title" width="28%" />
@@ -103,6 +106,7 @@ const stepPlaceholders = [0, 1, 2] as const;
 
     <section class="about-chapter about-chapter--topics" data-about-chapter="topics">
       <div class="about-topics-grid">
+        <AboutChapterNumeral class="about-chapter__numeral--topics" :digit="3" />
         <UiCard
           as="div"
           surface="auto"
@@ -154,6 +158,7 @@ const stepPlaceholders = [0, 1, 2] as const;
 
     <section class="about-chapter about-chapter--participate" data-about-chapter="participate">
       <div class="about-participate-grid">
+        <AboutChapterNumeral class="about-chapter__numeral--participate" :digit="4" />
         <UiCard as="div" surface="auto" class="about-participate__carrier" data-about-depth="stage">
           <div class="about-participate__body about-card__skeleton-block">
             <UiSkeleton variant="title" width="36%" />
@@ -193,5 +198,9 @@ const stepPlaceholders = [0, 1, 2] as const;
   display: grid;
   grid-auto-rows: 1lh;
   align-items: center;
+}
+.about-hero__skeleton-copy {
+  block-size: calc(var(--about-hero-skeleton-lines, 2) * 1lh);
+  overflow: clip;
 }
 </style>

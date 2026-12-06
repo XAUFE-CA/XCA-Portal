@@ -1,0 +1,196 @@
+/* Keep the outline pinned under the site header where a sidebar no longer fits.
+   放不下侧栏时，将章节目录吸附在站点顶栏下方。 */
+@media (max-width: 72rem) {
+  .about-page:has(.about-card) {
+    --about-rail-gap: var(--neoverse-space-1);
+    --about-rail-top: calc(
+      var(--xca-site-header-height, var(--neoverse-space-22)) -
+      var(--neoverse-space-2)
+    );
+    --about-outline-rows: 1;
+    --about-touch-target: var(--neoverse-space-12);
+    --about-rail-estimate: calc(
+      var(--about-outline-rows) *
+      var(--about-touch-target) +
+      (var(--about-outline-rows) + 1) *
+      var(--about-rail-gap) +
+      2 *
+      var(--neoverse-border-width-thin)
+    );
+    display: block;
+    padding-block-start: 0;
+  }
+  .about-chapter {
+    --about-chapter-clearance: calc(
+      var(--about-rail-top) +
+      var(--about-rail-height, var(--about-rail-estimate)) +
+      var(--neoverse-space-4)
+    );
+    --about-initial-inset: clamp(0px, 100dvh - var(--about-anchor-offset) - 2px, 58dvh);
+  }
+  /* Paint the band behind the pinned outline so page copy cannot show in the gap.
+     目录吸附时以同一底色承接顶栏，滚动正文不会从缝隙透出。 */
+  .about-rail {
+    position: sticky;
+    inset-block-start: var(--about-rail-top);
+    z-index: 2;
+    padding-block: var(--about-rail-gap);
+    margin-block-end: var(--neoverse-space-5);
+    background-color: var(--neoverse-color-surface-canvas);
+  }
+  .about-rail__panel {
+    --about-outline-columns: 4;
+    position: relative;
+    top: auto;
+    padding: var(--about-rail-gap);
+  }
+  .about-rail__panel .ui-toc__list,
+  .about-rail__panel--skeleton {
+    grid-template-columns: repeat(var(--about-outline-columns), minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+    gap: var(--about-rail-gap);
+  }
+  .about-rail__panel--skeleton {
+    align-items: center;
+    grid-auto-rows: var(--about-touch-target);
+  }
+  .about-rail__skeleton-item {
+    inline-size: 70%;
+    justify-self: center;
+  }
+  .about-rail__panel .ui-toc__link {
+    block-size: 100%;
+    min-block-size: var(--about-touch-target);
+    justify-content: center;
+    padding: var(--neoverse-space-1) var(--neoverse-space-2);
+    text-align: center;
+  }
+  .about-hero__skeleton-copy:lang(en) {
+    --about-hero-skeleton-lines: 3;
+  }
+  .about-participate__dock :is(a, .about-card__skeleton-action) {
+    min-block-size: var(--neoverse-space-12);
+  }
+}
+
+@media (max-width: 64rem) {
+  .about-page {
+    --about-values-overhang: clamp(var(--neoverse-space-3), 3.6vw, var(--neoverse-space-10));
+    --about-dock-overhang-x: clamp(var(--neoverse-space-3), 3vw, var(--neoverse-space-8));
+  }
+  .about-card__banner {
+    inline-size: 82%;
+  }
+  .about-hero-grid {
+    inline-size: 92%;
+  }
+}
+
+@media (max-width: 48rem) {
+  .about-page {
+    --about-hero-overlap: 0px;
+    --about-values-overhang: var(--neoverse-space-3);
+    --about-topic-inset: 0px;
+    --about-dock-overhang-x: var(--neoverse-space-3);
+    --about-dock-overlap: var(--neoverse-space-4);
+    --about-chapter-gap: var(--neoverse-space-12);
+    --about-numeral-size: clamp(3rem, 8vw, 4.25rem);
+    --about-quote-inset: var(--neoverse-space-9);
+  }
+  .about-card__banner,
+  .about-hero-grid {
+    inline-size: 100%;
+  }
+  .about-chapter--hero {
+    margin-block-start: calc(var(--about-numeral-overhang) + var(--neoverse-space-3));
+  }
+  .about-chapter__numeral {
+    color: color-mix(in srgb, var(--neoverse-color-accent-primary) 65%, transparent);
+  }
+  .about-values-grid {
+    --about-values-rail: 0px;
+  }
+  .about-values__breakout {
+    grid-column: 1 / -1;
+  }
+  .about-values__breakout-quote > svg {
+    inline-size: var(--neoverse-space-4);
+  }
+  .about-values__mark[data-about-depth="object"] {
+    position: absolute;
+    grid-area: auto;
+    inset-block-start: calc(var(--about-numeral-overhang) * -0.75);
+    inset-inline-end: calc(var(--about-values-overhang) + var(--about-copy-inset));
+    inline-size: clamp(2.75rem, 9vw, 3.5rem);
+    margin: 0;
+  }
+  .about-topics-grid,
+  .about-card__skeleton-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .about-topic--secondary {
+    margin-block-start: 0;
+  }
+}
+
+/* Reserve the additional wrapping of the short Chinese and longer English intros.
+   为中文和较长的英文导语按可用宽度预留换行空间。 */
+@media (32rem < width <= 40rem) {
+  .about-hero__skeleton-copy:lang(en) {
+    --about-hero-skeleton-lines: 4;
+  }
+}
+@media (max-width: 32rem) {
+  .about-hero__skeleton-copy:lang(en) {
+    --about-hero-skeleton-lines: 5;
+  }
+}
+@media (max-width: 27rem) {
+  .about-hero__skeleton-copy {
+    --about-hero-skeleton-lines: 3;
+  }
+  .about-hero__skeleton-copy:lang(en) {
+    --about-hero-skeleton-lines: 6;
+  }
+}
+@media (max-width: 24rem) {
+  .about-hero__skeleton-copy:lang(en) {
+    --about-hero-skeleton-lines: 7;
+  }
+}
+@media (max-width: 22rem) {
+  .about-hero__skeleton-copy {
+    --about-hero-skeleton-lines: 4;
+  }
+  .about-hero__skeleton-copy:lang(en) {
+    --about-hero-skeleton-lines: 8;
+  }
+}
+
+@media (max-width: 38rem) {
+  .about-page {
+    --about-values-overhang: var(--neoverse-space-2);
+    padding-block: var(--neoverse-space-4) var(--neoverse-space-14);
+  }
+  .about-page:has(.about-card) {
+    --about-outline-rows: 2;
+  }
+  .about-rail__panel {
+    --about-outline-columns: 2;
+  }
+  .about-participate-grid {
+    --about-dock-overlap: 0px;
+    --about-dock-overhang-x: 0px;
+  }
+  .about-participate__dock {
+    grid-row: 3;
+    justify-self: stretch;
+    display: grid;
+    gap: var(--neoverse-space-2);
+    margin-block-start: var(--neoverse-space-3);
+    padding: var(--neoverse-space-3);
+  }
+  .about-participate__dock :is(a, .about-card__skeleton-action) {
+    inline-size: 100%;
+  }
+}

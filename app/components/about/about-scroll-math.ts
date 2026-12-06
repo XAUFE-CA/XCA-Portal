@@ -11,6 +11,7 @@ export interface ChapterMetrics {
 
 export interface ScrollMotionConfig {
   readonly viewportHeight: number;
+  readonly anchorInset: number;
   readonly scrollY: number;
   readonly maxScrollY: number;
   readonly midDistance: number;
@@ -53,10 +54,11 @@ function enterProgress(
   endLine: number,
 ): number {
   if (chapter.role === "first") return 1;
-  const { viewportHeight, scrollY, maxScrollY } = config;
-  const end = chapter.top - viewportHeight * endLine;
+  const { viewportHeight, anchorInset, scrollY, maxScrollY } = config;
+  const settleLine = Math.max(viewportHeight * endLine, anchorInset);
+  const end = chapter.top - settleLine;
   const reachableEnd = chapter.role === "last" ? Math.min(end, maxScrollY) : end;
-  const travel = (startLine - endLine) * viewportHeight;
+  const travel = Math.max(0, viewportHeight * startLine - settleLine);
   return ramp(scrollY, reachableEnd - travel, reachableEnd);
 }
 
@@ -67,14 +69,18 @@ export function resolveActiveChapterIndex(
   scrollY: number,
   viewportHeight: number,
   maxScrollY: number,
+  anchorInset = 0,
 ): number {
   if (chapters.length <= 1) return 0;
   if (scrollY <= 8) return 0;
   if (maxScrollY > 0 && scrollY >= maxScrollY - 8) return chapters.length - 1;
-  const focus = scrollY + viewportHeight * 0.44;
+  const focus = scrollY + Math.max(viewportHeight * 0.44, anchorInset);
   let bestIndex = 0;
   let bestDistance = Number.POSITIVE_INFINITY;
   for (const [index, chapter] of chapters.entries()) {
+    if (anchorInset > 0 && focus >= chapter.top && focus < chapter.top + chapter.height) {
+      return index;
+    }
     const center = chapter.top + chapter.height * 0.45;
     const distance = Math.abs(center - focus);
     if (distance < bestDistance) {

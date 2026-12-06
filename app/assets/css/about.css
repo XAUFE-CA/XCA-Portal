@@ -1,13 +1,22 @@
 .about-page {
+  /* Let the Aurora washes and drafting motifs read more clearly through About's glass cards.
+     适当降低关于学社玻璃卡片的着色占比与模糊半径，让背后的极光光晕与制图元素更通透。 */
+  --neoverse-material-glass-elevated-transparency: var(--neoverse-material-transparency-subtle);
+  --neoverse-material-glass-elevated-blur: var(--neoverse-material-blur-sm);
   --about-hero-overlap: clamp(var(--neoverse-space-6), 4.2vw, var(--neoverse-space-14));
   --about-copy-inset: clamp(var(--neoverse-space-5), 3.6vw, var(--neoverse-space-12));
   --about-values-overhang: clamp(var(--neoverse-space-4), 5.5vw, var(--neoverse-space-18));
+  --about-quote-inset: calc(var(--about-values-overhang) + var(--about-copy-inset));
   --about-topic-inset: clamp(0rem, 2.2vw, var(--neoverse-space-7));
   --about-dock-overhang-x: clamp(var(--neoverse-space-4), 4vw, var(--neoverse-space-14));
   --about-dock-overlap: clamp(var(--neoverse-space-4), 2.4vw, var(--neoverse-space-7));
   --about-chapter-gap: clamp(var(--neoverse-space-18), 14svh, var(--neoverse-space-28));
   --about-numeral-size: clamp(4.6rem, 8vw, 7.2rem);
   --about-numeral-overhang: calc(var(--about-numeral-size) * 0.58);
+  --about-chapter-clearance: calc(
+    var(--xca-site-header-height, var(--neoverse-space-22)) +
+    var(--neoverse-space-8)
+  );
   position: relative;
   padding-block: clamp(var(--neoverse-space-8), 5vw, var(--neoverse-space-14))
     clamp(var(--neoverse-space-16), 10vw, var(--neoverse-space-28));
@@ -35,11 +44,8 @@
 .about-chapter {
   /* Leave room for the numeral above the chapter, not just its layout box.
      锚点为章节框上方探出的编号也保留空间。 */
-  scroll-margin-block-start: calc(
-    var(--xca-site-header-height, var(--neoverse-space-22)) +
-    var(--neoverse-space-8) +
-    var(--about-numeral-overhang)
-  );
+  --about-anchor-offset: calc(var(--about-chapter-clearance) + var(--about-numeral-overhang));
+  scroll-margin-block-start: var(--about-anchor-offset);
 }
 .about-card__stage {
   display: grid;
@@ -259,7 +265,7 @@
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
-  inline-size: calc(var(--about-values-overhang) + var(--about-copy-inset));
+  inline-size: var(--about-quote-inset);
   display: grid;
   place-items: center;
   color: color-mix(in srgb, var(--neoverse-color-accent-primary) 62%, transparent);
@@ -271,8 +277,7 @@
 }
 .about-values__breakout-inner {
   padding-block: clamp(var(--neoverse-space-5), 3vw, var(--neoverse-space-8));
-  padding-inline: calc(var(--about-values-overhang) + var(--about-copy-inset))
-    var(--about-copy-inset);
+  padding-inline: var(--about-quote-inset) var(--about-copy-inset);
 }
 .about-values__breakout-inner > p {
   margin: 0;
@@ -471,14 +476,46 @@
        浏览器已恢复到阅读区时，章节无需等待水合即可绘制。 */
     @supports (animation-timeline: view()) {
       animation: about-initial-reading-frame 1ms step-end both;
-      animation-timeline: view(block 0px 58dvh);
+      animation-timeline: view(block 0px var(--about-initial-inset, 58dvh));
       animation-range: entry-crossing 0px entry-crossing 1px;
     }
   }
   [data-about-from-skeleton] :is(.about-hero__content > :not([inert] *), .about-rail__panel li) {
-    animation: about-fade-in 220ms var(--neoverse-motion-easing-standard) backwards;
+    animation: about-copy-in 320ms var(--neoverse-motion-easing-emphasized) backwards;
   }
-  :is(.about-hero-banner-stage, .about-chapter):not(:focus-within) [data-about-depth],
+  /* Animate glass surfaces with transform only and never put opacity on their ancestors, so
+     backdrop-filter keeps sampling the canvas and Aurora washes without turning transparent.
+     仅对玻璃卡片自身做位移入场且不对祖先施加透明度，避免触发背景隔离导致玻璃变透明。 */
+  [data-about-enter] :is(.about-card__banner, .about-hero__carrier) {
+    animation: about-surface-rise 420ms var(--neoverse-motion-easing-emphasized) 40ms backwards;
+  }
+  [data-about-enter] .about-hero__carrier {
+    animation-delay: 80ms;
+  }
+  [data-about-enter] .about-chapter__numeral--hero {
+    animation: about-copy-in 420ms var(--neoverse-motion-easing-emphasized) 80ms backwards;
+  }
+  [data-about-enter] .about-hero__content > :not([inert] *) {
+    animation: about-copy-in 420ms var(--neoverse-motion-easing-emphasized) 120ms backwards;
+  }
+  [data-about-enter] .about-rail__panel {
+    animation: about-rail-in 420ms var(--neoverse-motion-easing-emphasized) 100ms backwards;
+  }
+  [data-about-enter] .about-rail__panel li {
+    animation: about-copy-in 360ms var(--neoverse-motion-easing-emphasized) 140ms backwards;
+  }
+  :is([data-about-from-skeleton], [data-about-enter]) .about-hero__content > :nth-child(2) {
+    animation-delay: 160ms;
+  }
+  :is([data-about-from-skeleton], [data-about-enter]) .about-hero__content > :nth-child(n + 3) {
+    animation-delay: 200ms;
+  }
+  /* Keep keyboard-focused sections static without snapping scroll parallax on pointer clicks.
+     键盘聚焦章节保持静止，同时避免指针点击横幅或控件时滚动视差突跳。 */
+  :is(.about-hero-banner-stage, .about-chapter):not(
+      :has(:focus-visible:not([data-neoverse-focus-origin="pointer"]))
+    )
+    [data-about-depth],
   .about-values__mark[data-about-depth="object"] {
     opacity: var(--about-layer-opacity, 1);
     translate: 0 var(--about-layer-y, 0px);
@@ -495,6 +532,22 @@
       opacity: 0;
     }
   }
+  @keyframes about-surface-rise {
+    from {
+      transform: translate3d(0, var(--neoverse-motion-distance-mid), 0);
+    }
+  }
+  @keyframes about-copy-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, var(--neoverse-motion-distance-near), 0);
+    }
+  }
+  @keyframes about-rail-in {
+    from {
+      transform: translate3d(var(--neoverse-motion-distance-near), 0, 0);
+    }
+  }
   @keyframes about-initial-reading-frame {
     to {
       visibility: visible;
@@ -502,69 +555,6 @@
   }
 }
 
-@media (max-width: 72rem) {
-  .about-page:has(.about-card) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .about-rail {
-    display: none;
-  }
-}
-@media (max-width: 64rem) {
-  .about-page {
-    --about-values-overhang: clamp(var(--neoverse-space-3), 3.6vw, var(--neoverse-space-10));
-    --about-dock-overhang-x: clamp(var(--neoverse-space-3), 3vw, var(--neoverse-space-8));
-  }
-  .about-card__banner,
-  .about-hero-grid {
-    inline-size: 92%;
-  }
-}
-@media (max-width: 48rem) {
-  .about-page {
-    --about-hero-overlap: var(--neoverse-space-5);
-    --about-values-overhang: var(--neoverse-space-3);
-    --about-topic-inset: 0rem;
-    --about-dock-overhang-x: var(--neoverse-space-3);
-    --about-dock-overlap: var(--neoverse-space-4);
-    --about-chapter-gap: var(--neoverse-space-16);
-    --about-numeral-overhang: 0px;
-  }
-  .about-card__banner,
-  .about-hero-grid {
-    inline-size: 100%;
-  }
-  .about-chapter__numeral,
-  .about-values__breakout-quote,
-  .about-values__mark[data-about-depth="object"] {
-    display: none;
-  }
-  .about-values-grid {
-    --about-values-rail: 0rem;
-  }
-  .about-values__breakout {
-    grid-column: 1 / 5;
-  }
-  .about-topics-grid,
-  .about-card__skeleton-steps {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .about-topic--secondary {
-    margin-block-start: 0;
-  }
-}
-@media (max-width: 38rem) {
-  .about-page {
-    --about-values-overhang: var(--neoverse-space-2);
-    --about-dock-overhang-x: var(--neoverse-space-2);
-    padding-block: var(--neoverse-space-6) var(--neoverse-space-14);
-  }
-  .about-participate__dock {
-    justify-self: stretch;
-    justify-content: flex-start;
-    margin-inline-start: var(--neoverse-space-3);
-  }
-}
 @media (scripting: none) {
   .about-card__banner img:not([data-ready]) {
     visibility: visible;

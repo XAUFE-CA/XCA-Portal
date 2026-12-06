@@ -1,4 +1,4 @@
-import { expect, type Locator, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { useBriefEntry } from "../support/entry";
 
 test.beforeEach(async ({ page }) => {
@@ -107,6 +107,26 @@ test("chapter numerals paint the same glyphs with and without the webfont", asyn
   expect((await capture("values")).equals(fallbackTwo), "02 changes with the font").toBe(true);
 });
 
+function waitForChapterJump(page: Page, id: string) {
+  return page.waitForFunction(
+    (id) => {
+      const target = document.getElementById(id);
+      if (!target || location.hash !== `#${id}`) return false;
+      const margin = Number.parseFloat(getComputedStyle(target).scrollMarginBlockStart);
+      const destination = Math.max(
+        0,
+        Math.min(
+          scrollY + target.getBoundingClientRect().top - margin,
+          document.documentElement.scrollHeight - innerHeight,
+        ),
+      );
+      return Math.abs(scrollY - destination) < 2;
+    },
+    id,
+    { timeout: 5_000 },
+  );
+}
+
 test("chapter links settle below the sticky header with their numerals visible", async ({
   page,
 }) => {
@@ -119,20 +139,7 @@ test("chapter links settle below the sticky header with their numerals visible",
     const id = `about-${chapter}`;
     const link = page.locator(`.about-rail__panel a[href="#${id}"]`);
     await link.click();
-    await page.waitForFunction(
-      (id) => {
-        const target = document.getElementById(id);
-        if (!target || location.hash !== `#${id}`) return false;
-        const margin = Number.parseFloat(getComputedStyle(target).scrollMarginBlockStart);
-        const destination = Math.min(
-          scrollY + target.getBoundingClientRect().top - margin,
-          document.documentElement.scrollHeight - innerHeight,
-        );
-        return Math.abs(scrollY - destination) < 2;
-      },
-      id,
-      { timeout: 5_000 },
-    );
+    await waitForChapterJump(page, id);
     await expect(link).toHaveAttribute("aria-current", "location");
 
     const gap = await page.locator(`#${id} .about-chapter__numeral`).evaluate((numeral) => {
@@ -141,6 +148,100 @@ test("chapter links settle below the sticky header with their numerals visible",
       return numeral.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
     });
     expect(gap, `header clearance for ${chapter}`).toBeGreaterThanOrEqual(8);
+  }
+});
+
+test.describe("compact chapter navigation", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  for (const [width, height, locale, colorScheme] of [
+    [320, 568, "en", "dark"],
+    [390, 844, "zh-CN", "light"],
+    [820, 540, "en", "light"],
+    [844, 390, "en", "dark"],
+  ] as const) {
+    test(`${width}px keeps the outline pinned during consecutive chapter jumps`, async ({
+      page,
+      baseURL,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ colorScheme, reducedMotion: "no-preference" });
+      await page
+        .context()
+        .addCookies([{ name: "xca-locale", value: locale, url: baseURL ?? "http://localhost" }]);
+      await page.goto("/about");
+      await expect(page.locator(".about-card")).toHaveAttribute("aria-busy", "false");
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+      const outline = page.locator(".about-rail nav");
+      for (const chapter of ["values", "topics", "participate", "hero"]) {
+        const link = outline.locator(`a[href="#about-${chapter}"]`);
+        await expect(link).toBeInViewport();
+        expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+        await link.tap();
+        await waitForChapterJump(page, `about-${chapter}`);
+        await expect(link).toHaveAttribute("aria-current", "location");
+        const numeral = page.locator(`#about-${chapter} .about-chapter__numeral`);
+        await expect(numeral).toHaveCSS("opacity", "1");
+        await expect
+          .poll(() =>
+            numeral.evaluate((number) => {
+              const header = document.querySelector(".site-header")?.getBoundingClientRect();
+              const rail = document.querySelector(".about-rail__panel")?.getBoundingClientRect();
+              const heading = number
+                .closest(".about-chapter")
+                ?.querySelector("h1, h2, h3")
+                ?.getBoundingClientRect();
+              const box = number.getBoundingClientRect();
+              const banner = document.querySelector(".about-card__banner")?.getBoundingClientRect();
+              const overlapsBanner =
+                number.classList.contains("about-chapter__numeral--hero") &&
+                banner &&
+                box.top < banner.bottom &&
+                box.bottom > banner.top &&
+                box.right > banner.left &&
+                box.left < banner.right;
+              return (
+                !!header &&
+                !!rail &&
+                !!heading &&
+                !overlapsBanner &&
+                box.width > 0 &&
+                rail.top >= header.bottom &&
+                rail.top <= header.bottom + 24 &&
+                box.top >= rail.bottom + 4 &&
+                box.bottom <= heading.top + 1 &&
+                box.left >= 0 &&
+                box.right <= innerWidth
+              );
+            }),
+          )
+          .toBe(true);
+        await expect(link).toBeInViewport();
+      }
+
+      if (width < 608) {
+        await expect(page.locator(".about-values__breakout-quote > svg")).toBeVisible();
+        await expect(page.locator(".about-values__mark")).toBeVisible();
+        const actions = await page.locator(".about-participate__dock a").evaluateAll((links) =>
+          links.map((link) => {
+            const { x, y, width, height } = link.getBoundingClientRect();
+            return { x, y, width, height };
+          }),
+        );
+        expect(actions).toHaveLength(2);
+        expect(actions[0]?.x).toBe(actions[1]?.x);
+        expect(actions[0]?.width).toBe(actions[1]?.width);
+        expect(actions.every(({ height }) => height >= 44)).toBe(true);
+        expect(actions[1]?.y).toBeGreaterThan((actions[0]?.y ?? 0) + (actions[0]?.height ?? 0));
+      }
+
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(1);
+    });
   }
 });
 
