@@ -21,6 +21,7 @@ interface BoundPlane {
   element: HTMLElement;
   properties: readonly PlaneProperty[];
   values: string[];
+  initialOpacity?: number;
 }
 
 interface BoundChapter {
@@ -68,17 +69,22 @@ function bindPlanes(root: HTMLElement) {
 
 // Non-inheriting properties keep prose, links and icons out of scroll-frame style invalidation.
 // 非继承属性只更新绘制层，避免滚动时重新计算正文、链接与图标的样式。
-function applyFrame(chapter: BoundChapter, frame?: ChapterMotionFrame) {
+function applyFrame(chapter: BoundChapter, frame?: ChapterMotionFrame, blend = 1) {
   const phase = frame?.phase ?? "active";
   if (chapter.phase !== phase) {
     chapter.phase = phase;
     chapter.anchor.dataset.aboutPhase = phase;
   }
   if (!frame) return;
-  for (const { element, properties, values } of chapter.planes) {
+  for (const { element, properties, values, initialOpacity } of chapter.planes) {
     let index = 0;
     for (const [key, property, unit, digits] of properties) {
-      const raw = frame[key];
+      let raw = frame[key];
+      if (blend < 1) {
+        const rest = property === "--about-layer-scale" ? 1 : 0;
+        const initial = property === "--about-layer-opacity" ? (initialOpacity ?? raw) : rest;
+        raw = initial + (raw - initial) * blend;
+      }
       const value = (Math.abs(raw) < 0.0005 ? 0 : raw).toFixed(digits) + unit;
       if (values[index] !== value) {
         values[index] = value;
@@ -276,6 +282,7 @@ function paintStageChapters(
   chapters: readonly BoundChapter[],
   config: MutableScrollMotionConfig,
   reduced: boolean,
+  blend: number,
 ): void {
   for (const chapter of chapters) {
     if (reduced) {
@@ -283,16 +290,82 @@ function paintStageChapters(
       applyFrame(chapter);
       continue;
     }
-    const plateau = settledPlateau(chapter.metrics, config);
+    const plateau = blend === 1 ? settledPlateau(chapter.metrics, config) : 0;
     if (plateau !== 0 && plateau === chapter.plateau) continue;
     chapter.plateau = plateau;
-    applyFrame(chapter, evaluateChapterMotion(chapter.metrics, config));
+    applyFrame(chapter, evaluateChapterMotion(chapter.metrics, config), blend);
   }
+}
+
+function createStagePaint(
+  config: MutableScrollMotionConfig,
+  hydrating: boolean,
+  getChapters: () => readonly BoundChapter[],
+) {
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const navigation = hydrating ? performance.getEntriesByType("navigation")[0] : undefined;
+  const restoring =
+    navigation instanceof PerformanceNavigationTiming &&
+    (navigation.type === "reload" || navigation.type === "back_forward");
+  let waitingForRestore =
+    restoring && !reduced.matches && CSS.supports("animation-timeline: view()");
+  let origin: number | undefined;
+  let frame = 0;
+
+  const paint = () => {
+    if (waitingForRestore && !reduced.matches) return;
+    const blend =
+      origin === undefined
+        ? 1
+        : Math.min(
+            1,
+            Math.abs(config.scrollY - origin) / (config.farDistance + config.midDistance),
+          );
+    if (blend === 1 || reduced.matches) origin = undefined;
+    paintStageChapters(getChapters(), config, reduced.matches, blend);
+  };
+
+  const settle = () => {
+    // Sample the restored CSS frame before replacing it with the live scroll stage.
+    // 先读取恢复后的 CSS 绘制帧，再交给实时滚动阶段。
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        waitingForRestore = false;
+        config.scrollY = window.scrollY;
+        if (config.scrollY > 0 && !reduced.matches) {
+          origin = config.scrollY;
+          for (const chapter of getChapters()) {
+            for (const plane of chapter.planes) {
+              plane.initialOpacity = Number(
+                getComputedStyle(plane.element).getPropertyValue("--about-layer-opacity"),
+              );
+            }
+          }
+        }
+        paint();
+      });
+    });
+  };
+
+  if (waitingForRestore) {
+    if (document.readyState === "complete") settle();
+    else window.addEventListener("load", settle, { once: true });
+  }
+  reduced.addEventListener("change", paint);
+  return {
+    paint,
+    dispose() {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("load", settle);
+      reduced.removeEventListener("change", paint);
+    },
+  };
 }
 
 function mountScrollStage(
   container: HTMLElement,
   rail: HTMLElement,
+  hydrating: boolean,
   onActiveChange: (index: number) => void,
 ) {
   let chapters: BoundChapter[] = [];
@@ -306,12 +379,12 @@ function mountScrollStage(
     anchorInset: 0,
     parallaxScale: 1,
   };
-  const reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const stage = createStagePaint(config, hydrating, () => chapters);
 
   const paint = () => {
     if (!chapters.length) return;
     config.scrollY = window.scrollY;
-    paintStageChapters(chapters, config, reducedQuery.matches);
+    stage.paint();
     onActiveChange(
       resolveActiveChapterIndex(
         chapterMetrics,
@@ -366,7 +439,6 @@ function mountScrollStage(
     } else scheduleMeasure();
   };
 
-  reducedQuery.addEventListener("change", paint);
   window.addEventListener("scroll", handleScroll, { passive: true });
   window.addEventListener("resize", handleResize, { passive: true });
   const chapterObserver = observeChapterPlanes(container, syncChapters);
@@ -377,7 +449,7 @@ function mountScrollStage(
     if (frameId !== 0) window.cancelAnimationFrame(frameId);
     window.removeEventListener("scroll", handleScroll);
     window.removeEventListener("resize", handleResize);
-    reducedQuery.removeEventListener("change", paint);
+    stage.dispose();
     resizeObserver.disconnect();
     container.style.removeProperty("--about-rail-height");
     chapterObserver.disconnect();
@@ -391,6 +463,7 @@ export function useAboutScrollStage(
   root: Ref<HTMLElement | undefined>,
   outline: Ref<HTMLElement | undefined>,
 ) {
+  const hydrating = useNuxtApp().isHydrating === true;
   const activeIndex = ref(0);
   let stopStage: (() => void) | undefined;
 
@@ -398,7 +471,7 @@ export function useAboutScrollStage(
     stopStage?.();
     stopStage = undefined;
     if (!container || !rail) return;
-    stopStage = mountScrollStage(container, rail, (index) => {
+    stopStage = mountScrollStage(container, rail, hydrating, (index) => {
       activeIndex.value = index;
     });
   };

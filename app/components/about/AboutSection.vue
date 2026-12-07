@@ -262,7 +262,6 @@ watch(
         as="div"
         surface="auto"
         class="about-rail__panel"
-        :class="{ 'about-rail__panel--skeleton': busy }"
         :aria-hidden="busy || undefined"
         :inert="busy || undefined"
       >
@@ -273,14 +272,14 @@ watch(
           :ariaLabel="t('about.rail.label')"
           appearance="rail"
         />
-        <template v-else>
+        <div v-else class="about-rail__skeleton">
           <UiSkeleton
             v-for="item in chapterOrder"
             :key="item.id"
             variant="text"
             class="about-rail__skeleton-item"
           />
-        </template>
+        </div>
       </UiCard>
     </aside>
     <article class="about-card" :aria-label="page?.title ?? t('about.loading')" :aria-busy="busy">

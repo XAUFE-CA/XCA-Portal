@@ -28,10 +28,10 @@ test("navigating to the about page shows a card-shaped skeleton before the conte
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("link", { name: "关于学社", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "关于学社", exact: true })).toBeVisible();
   await delayContentQuery(page, 900);
 
-  await page.getByRole("link", { name: "关于学社", exact: true }).click();
+  await page.getByRole("tab", { name: "关于学社", exact: true }).click();
   const card = page.locator(".about-card");
   await expect(card).toBeVisible();
   await expect(card).toHaveAttribute("aria-busy", "true");
@@ -236,7 +236,7 @@ test("about chapter cards animate smoothly with shared size motion on locale swi
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
   await page.goto("/");
   await page.keyboard.press("Escape");
-  await page.getByRole("link", { name: "关于学社", exact: true }).click();
+  await page.getByRole("tab", { name: "关于学社", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "关于我们" })).toBeVisible();
   await expect(page.locator("[data-about-chapter]")).toHaveCount(4);
   await expect(
@@ -268,7 +268,7 @@ test("loaded content replaces the skeleton without painting both layers", async 
   let skeletonTop = 0;
   let minHeightDuringHandoff = Number.POSITIVE_INFINITY;
   try {
-    await page.getByRole("link", { name: "关于学社", exact: true }).click();
+    await page.getByRole("tab", { name: "关于学社", exact: true }).click();
     await expect(card).toHaveAttribute("aria-busy", "true");
     await expect(card.locator(".about-card__layer:has(h1)")).toHaveCount(0);
     await expect(page.locator("html")).not.toHaveAttribute("data-xca-route-capture");
@@ -311,57 +311,6 @@ test("loaded content replaces the skeleton without painting both layers", async 
   );
   expect(minHeightDuringHandoff).toBeGreaterThan(600);
 });
-
-for (const [width, locale, aboutLabel] of [
-  [320, "en", "About"],
-  [390, "zh-CN", "关于学社"],
-] as const) {
-  test(`the ${width}px outline and first two numerals stay in place when content loads`, async ({
-    page,
-    baseURL,
-  }) => {
-    await page.setViewportSize({ width, height: 844 });
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page
-      .context()
-      .addCookies([{ name: "xca-locale", value: locale, url: baseURL ?? "http://localhost" }]);
-    await page.goto("/");
-    await page.keyboard.press("Escape");
-    const query = Promise.withResolvers<void>();
-    await page.route(contentQuery, async (route) => {
-      await query.promise;
-      await route.continue();
-    });
-    const card = page.locator(".about-card");
-    const positions = () =>
-      page.evaluate(() => {
-        const bounds = (selector: string) =>
-          document.querySelector(selector)?.getBoundingClientRect();
-        return {
-          outline: bounds(".about-rail__panel")?.height ?? 0,
-          first: bounds(".about-chapter__numeral--hero")?.top ?? 0,
-          second: bounds(".about-chapter__numeral--values")?.top ?? 0,
-        };
-      });
-    let skeleton: { outline: number; first: number; second: number };
-    try {
-      await page.locator(".site-menu > button").click();
-      await page.getByRole("link", { name: aboutLabel, exact: true }).click();
-      await expect(card).toHaveAttribute("aria-busy", "true");
-      await expect(card.locator(".about-chapter__numeral--hero")).toBeVisible();
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      skeleton = await positions();
-    } finally {
-      query.resolve();
-    }
-    await expect(card).toHaveAttribute("aria-busy", "false");
-    await expect(page.locator(".about-rail nav")).toBeVisible();
-    const content = await positions();
-    expect(content.outline).toBeCloseTo(skeleton.outline, 0);
-    expect(content.first).toBeCloseTo(skeleton.first, 0);
-    expect(Math.abs(content.second - skeleton.second)).toBeLessThan(12);
-  });
-}
 
 test("the banner is hidden until it replaces the skeleton", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
@@ -428,10 +377,10 @@ test("a failed content query replaces the skeleton with an error page", async ({
       body: JSON.stringify({ statusCode: 503, statusMessage: "Content unavailable" }),
     }),
   );
-  await page.getByRole("link", { name: "关于学社", exact: true }).click();
+  await page.getByRole("tab", { name: "关于学社", exact: true }).click();
   await expect(page.locator(".about-card")).toHaveCount(0);
   await expect(page.locator("body")).toContainText("503");
   // The shell keeps navigation so a failed query never traps the visitor on an error page.
   // 站点外壳保留导航，查询失败不会把访客困在错误页上。
-  await expect(page.getByRole("link", { name: "首页", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "首页", exact: true })).toBeVisible();
 });

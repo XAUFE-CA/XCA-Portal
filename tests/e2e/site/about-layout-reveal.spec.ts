@@ -266,7 +266,7 @@ test("navigating from home keeps the glass TOC rail sticky and synced while scro
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
   await page.goto("/");
   await page.keyboard.press("Escape");
-  await page.getByRole("link", { name: "关于学社", exact: true }).click();
+  await page.getByRole("tab", { name: "关于学社", exact: true }).click();
   await expect(page.locator(".about-card")).toHaveAttribute("aria-busy", "false");
 
   const railPanel = page.locator(".about-rail__panel");
@@ -284,6 +284,58 @@ test("navigating from home keeps the glass TOC rail sticky and synced while scro
 
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   await expect(railLinks.first()).toHaveAttribute("aria-current", "location");
+});
+
+test("the rail selection plate stays on its active row after entering from a scrolled home", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
+  await page.goto("/");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }),
+  );
+  await expect(page.locator(".site-header-wrap")).toHaveClass(/site-header-wrap--floating/);
+  await page.getByRole("tab", { name: "关于学社", exact: true }).click();
+  await expect(page.locator(".about-card")).toHaveAttribute("aria-busy", "false");
+
+  // The entrance rises each label; the plate must remain on the stationary row that contains it.
+  // 入场只上浮标签，选中底板必须留在承载它的静止行上。
+  await page.evaluate(async () => {
+    const rail = document.querySelector(".about-rail");
+    if (!rail) throw new Error("The chapter rail is required");
+    for (let frame = 0; frame < 240; frame += 1) {
+      const moving = [...rail.querySelectorAll(".ui-navigation-item__label")].some(
+        (label) => label.getAnimations().length > 0,
+      );
+      if (!moving) return;
+      const { promise, resolve } = Promise.withResolvers<void>();
+      requestAnimationFrame(() => resolve());
+      await promise;
+    }
+    throw new Error("The rail entrance motion did not settle");
+  });
+
+  const offset = await page.evaluate(() => {
+    const active = document.querySelector<HTMLElement>(".about-rail .ui-navigation-item--active");
+    const plate = document.querySelector<HTMLElement>(".about-rail .ui-navigation-selection");
+    if (!active || !plate) {
+      throw new Error("The active rail row and its selection plate are required");
+    }
+    const row = active.getBoundingClientRect();
+    const selection = plate.getBoundingClientRect();
+    return {
+      x: selection.left - row.left,
+      y: selection.top - row.top,
+      width: selection.width - row.width,
+      height: selection.height - row.height,
+    };
+  });
+  expect(Math.abs(offset.x)).toBeLessThan(1);
+  expect(Math.abs(offset.y)).toBeLessThan(1);
+  expect(Math.abs(offset.width)).toBeLessThan(1);
+  expect(Math.abs(offset.height)).toBeLessThan(1);
 });
 
 test("reduced motion keeps every chapter static and narrow viewports remain free of overflow", async ({

@@ -73,10 +73,9 @@
   z-index: 2;
   padding: var(--neoverse-space-3);
 }
-.about-rail__panel--skeleton {
+.about-rail__skeleton {
   display: grid;
   gap: var(--neoverse-space-3);
-  padding: var(--neoverse-space-4) var(--neoverse-space-3);
 }
 .about-rail__skeleton-item {
   height: var(--neoverse-space-5);
@@ -470,17 +469,36 @@
   .about-card__banner img[data-ready]:not([data-instant]) {
     animation: about-fade-in 260ms var(--neoverse-motion-easing-standard) backwards;
   }
-  .about-chapter:not(.about-chapter--hero, [data-about-phase], :focus-within) {
-    visibility: hidden;
-    /* An already restored reading position must not wait for hydration to paint its chapter.
-       浏览器已恢复到阅读区时，章节无需等待水合即可绘制。 */
-    @supports (animation-timeline: view()) {
-      animation: about-initial-reading-frame 1ms step-end both;
-      animation-timeline: view(block 0px var(--about-initial-inset, 58dvh));
-      animation-range: entry-crossing 0px entry-crossing 1px;
+  @supports (animation-timeline: view()) {
+    .about-chapter:not(.about-chapter--hero, [data-about-phase]) {
+      view-timeline-name: --about-chapter-entry;
+      view-timeline-inset: 0;
+    }
+    /* Match the scroll stage's entry ramps without moving hydrated controls into place.
+       首屏沿用滚动阶段的渐入区间，水合时不再移动控件。 */
+    .about-chapter:not(.about-chapter--hero, [data-about-phase]) [data-about-depth] {
+      --about-entry-start: 10dvh;
+      --about-entry-end: 58dvh;
+      animation: about-initial-reading-frame 1ms var(--neoverse-motion-easing-symmetric) both;
+      animation-timeline: --about-chapter-entry;
+      animation-range: entry-crossing var(--about-entry-start) entry-crossing
+        max(
+          var(--about-entry-start),
+          min(var(--about-entry-end), 100dvh - var(--about-initial-settle-line, 0px))
+        );
+    }
+    .about-chapter:not(.about-chapter--hero, [data-about-phase]) [data-about-depth="stage"] {
+      --about-entry-start: 2dvh;
+      --about-entry-end: 50dvh;
     }
   }
-  [data-about-from-skeleton] :is(.about-hero__content > :not([inert] *), .about-rail__panel li) {
+  [data-about-from-skeleton] .about-hero__content > :not([inert] *) {
+    animation: about-copy-in 320ms var(--neoverse-motion-easing-emphasized) backwards;
+  }
+  /* Rise the rail label itself, not its list row: the shared selection plate measures the active
+     row and cannot follow a transform that ends after its single measurement.
+     上浮目录标签本身而非列表行：共享选中底板只量一次当前行，行本身的位移结束后不会再被跟踪。 */
+  [data-about-from-skeleton] .about-rail__panel .ui-navigation-item__label {
     animation: about-copy-in 320ms var(--neoverse-motion-easing-emphasized) backwards;
   }
   /* Animate glass surfaces with transform only and never put opacity on their ancestors, so
@@ -501,7 +519,7 @@
   [data-about-enter] .about-rail__panel {
     animation: about-rail-in 420ms var(--neoverse-motion-easing-emphasized) 100ms backwards;
   }
-  [data-about-enter] .about-rail__panel li {
+  [data-about-enter] .about-rail__panel .ui-navigation-item__label {
     animation: about-copy-in 360ms var(--neoverse-motion-easing-emphasized) 140ms backwards;
   }
   :is([data-about-from-skeleton], [data-about-enter]) .about-hero__content > :nth-child(2) {
@@ -549,8 +567,8 @@
     }
   }
   @keyframes about-initial-reading-frame {
-    to {
-      visibility: visible;
+    from {
+      --about-layer-opacity: 0;
     }
   }
 }
