@@ -319,6 +319,7 @@ for (const width of [1440, 390]) {
       await expect(echoes.first().locator("[data-tone='host']")).toHaveText("guest@xca");
       await expect(echoes.first().locator("[data-tone='path']")).toHaveText("~");
       await expect(live.locator("[data-tone='path']")).toHaveText("/community");
+      await expect(live.locator("[data-tone='path'] svg")).toHaveCount(0);
       await run("echo selectable");
       const recorded = echoes.nth(1);
       await expect(recorded.locator("[data-tone='host']")).toHaveText("guest@xca");

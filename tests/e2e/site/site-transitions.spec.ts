@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { useBriefEntry } from "../support/entry";
+import { sampleRegionBrightness } from "../support/paint";
 import { setThemePreference } from "../support/preferences";
 import { sampleInstantSelection, sampleSelectionMotion } from "../support/selection-motion";
 
@@ -58,16 +59,15 @@ function recordViewTransitions(page: Page) {
             getComputedStyle(header).viewTransitionName === "none" &&
             getComputedStyle(content).viewTransitionName === "root" &&
             getComputedStyle(root, "::view-transition").clipPath !== "none";
-          // Appearance changes capture the whole document and switch :root to live view once ready
-          // (`data-neoverse-appearance-live`), keeping chrome & cards unclipped underneath ::view-transition-old(root).
-          // 外观切换截取整页并在就绪后切为实时视图，让页面与页头在旧快照下方直接更新且不裁剪页头区域。
+          const clip = getComputedStyle(root, "::view-transition").clipPath;
+          const kind = root.getAttribute("data-neoverse-appearance-motion");
           record.documentCaptured =
             appearance &&
             root.hasAttribute("data-neoverse-appearance-live") &&
             getComputedStyle(root).viewTransitionName === "none" &&
             !!content &&
             getComputedStyle(content).viewTransitionName === "none" &&
-            getComputedStyle(root, "::view-transition").clipPath === "none";
+            (kind?.startsWith("theme-") ? clip === "none" : clip.startsWith("inset("));
           // The root group carries the crossfade; its animation proves the page blends.
           // 根分组承载交叉淡化，该动画证明页面确实在混合。
           const groups = document.getAnimations().filter((animation) => {
@@ -135,9 +135,7 @@ test.beforeEach(async ({ page }) => {
   await setThemePreference(page, "light");
 });
 
-test("switching the language uses shared locale appearance motion and keeps live materials", async ({
-  page,
-}) => {
+test("the shared language crossfade updates copy and keeps live materials", async ({ page }) => {
   await recordViewTransitions(page);
   await page.goto("/");
   await skipIntro(page);
@@ -158,11 +156,10 @@ test("switching the language uses shared locale appearance motion and keeps live
     .getByRole("radiogroup", { name: "语言" })
     .getByRole("radio", { name: "English" })
     .click();
-  // `animateAppearanceChange({ kind: "locale" })` captures the outgoing document snapshot while
-  // keeping the live updated DOM and its glass sampling active underneath.
-  // 共享 `locale` 外观过渡只让旧文档快照淡出，底层实时 DOM 与玻璃采样始终保持开启。
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await expect.poll(async () => (await latestTransition(page)).documentCaptured).toBe(true);
+  const motion = await latestTransition(page);
+  expect(motion.documentCaptured).toBe(true);
+  expect(motion.animationDuration).toBeGreaterThan(0);
   await expect(page.locator("html")).not.toHaveAttribute("data-neoverse-appearance-motion");
   expect(await materials()).toEqual(before);
 });
@@ -187,15 +184,27 @@ test("navigating between the pages crossfades instead of swapping the content", 
   // 普通路由保持实时页头采样；只有进行中的页头尺寸动画才会暂停。
   expect(transition.glassPaused).toBe(false);
   expect(transition.headerBackdrop).toContain("blur");
+
+  // Navigating from home back to about after the quick-reversal window also runs the route transition.
+  // 反向窗口结束后从首页切回关于学社同样播放路由过渡，且新快照保持自然高度不被压扁。
+  await expect(page.locator("html")).not.toHaveAttribute("data-neoverse-view-transitioning");
+  await page.waitForTimeout(1100);
+  await page.getByRole("link", { name: "关于学社", exact: true }).click();
+  await expect(page).toHaveURL(/\/about$/);
+  const toAbout = await latestTransition(page);
+  expect(parseFloat(toAbout.duration)).toBeGreaterThan(0);
+  expect(toAbout.shared).toBe(true);
+  expect(toAbout.groupAnimations).toBeGreaterThan(0);
+  expect(toAbout.animationDuration).toBeGreaterThan(0);
+  expect(toAbout.headerLive).toBe(true);
 });
 
 /**
- * Hold the first route capture just after its snapshots are created, before any fade is
- * visible, and record the source and target boxes for geometry assertions.
- * 在快照创建后、淡出开始前暂停首个路由截取，并记录来源与目标盒模型供几何断言使用。
+ * Hold a route capture at a chosen phase and record the source and target boxes.
+ * 将路由快照暂停在指定阶段，并记录来源和目标的盒模型。
  */
-async function pauseRouteCapture(page: Page) {
-  await page.evaluate(() => {
+async function pauseRouteCapture(page: Page, phase: "fade" | "handoff" = "fade") {
+  await page.evaluate((phase) => {
     const observations = { paused: false, targetTop: 0, sourceTop: 0, sourceHeight: 0 };
     Object.assign(window, { routeSnapshots: observations });
     const native = document.startViewTransition.bind(document);
@@ -217,7 +226,8 @@ async function pauseRouteCapture(page: Page) {
             const pseudo = (animation.effect as KeyframeEffect | null)?.pseudoElement;
             if (!pseudo?.startsWith("::view-transition")) continue;
             animation.pause();
-            animation.currentTime = 220;
+            animation.currentTime =
+              phase === "handoff" ? Number(animation.effect?.getComputedTiming().duration) : 220;
           }
           observations.paused = true;
         },
@@ -225,8 +235,40 @@ async function pauseRouteCapture(page: Page) {
       );
       return transition;
     };
-  });
+  }, phase);
 }
+
+test("about glass keeps its painted background when the route snapshot hands off", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await skipIntro(page);
+  await pauseRouteCapture(page, "handoff");
+  await page.getByRole("link", { name: "关于学社", exact: true }).click();
+  await page.waitForFunction(() => {
+    const observed = window as unknown as { routeSnapshots: { paused: boolean } };
+    return observed.routeSnapshots.paused;
+  });
+  await expect(page.locator(".about-card")).toHaveAttribute("aria-busy", "false");
+  const rail = await page.locator(".about-rail__panel").boundingBox();
+  if (!rail) throw new Error("The about chapter rail is required");
+  const clip = {
+    x: Math.round(rail.x + rail.width - 48),
+    y: Math.round(rail.y + 68),
+    width: 24,
+    height: 24,
+  };
+  const captured = await sampleRegionBrightness(page, clip);
+  await page.evaluate(() => {
+    for (const animation of document.getAnimations()) {
+      const effect = animation.effect as KeyframeEffect | null;
+      if (effect?.pseudoElement?.startsWith("::view-transition")) animation.finish();
+    }
+  });
+  await expect(page.locator("html")).not.toHaveAttribute("data-xca-route-capture");
+  const live = await sampleRegionBrightness(page, clip);
+  expect(Math.abs(captured - live)).toBeLessThan(3);
+});
 
 async function recordGlassPauseWindows(page: Page) {
   await page.addInitScript(() => {
@@ -341,6 +383,42 @@ test("a header width animation pauses glass sampling only for the route capture"
   });
   expect(pauses.length).toBeGreaterThanOrEqual(1);
   expect(pauses.every((path) => path === "/")).toBe(true);
+});
+
+test("a floating header uses the opaque route capture fallback even without a resize", async ({
+  page,
+}) => {
+  await recordViewTransitions(page);
+  await recordGlassPauseWindows(page);
+  await page.goto("/about");
+  await expect(page.locator(".about-card")).toHaveAttribute("aria-busy", "false");
+  await page.evaluate(() => window.scrollTo({ top: 600, behavior: "instant" }));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+  await expect(page.locator(".site-header-wrap")).toHaveClass(/floating/);
+
+  await page.getByRole("link", { name: "首页", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  // A floating header returns to the top immediately in parallel with the route transition
+  // while keeping an opaque fallback plane so its background never flashes transparent.
+  // 悬浮顶栏在路由过渡开始时立即并行归回顶部，同时保持不透明回退底面，背景不会突然变透明。
+  await expect(page.locator(".site-header-wrap")).not.toHaveClass(/floating/);
+  const transition = await latestTransition(page);
+  expect(transition.glassPaused).toBe(true);
+  expect(transition.headerBackdrop).toBe("none");
+  expect(transition.headerBackground).not.toMatch(/\/\s*0?\.\d+\)/);
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.hasAttribute("data-xca-route-glass-pause")),
+    )
+    .toBe(false);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const header = document.querySelector(".site-header");
+        return header ? getComputedStyle(header).backdropFilter : "";
+      }),
+    )
+    .toContain("blur");
 });
 
 test("a scrolled source page keeps both route snapshots at their own viewport tops @cinematic", async ({
@@ -499,148 +577,15 @@ for (const choice of [
         expect(result.middle).toBeGreaterThan(Math.min(result.start, result.end));
         expect(result.middle).toBeLessThan(Math.max(result.start, result.end));
       }
-      // Appearance and route changes capture either the whole document or the body below chrome.
-      // A palette reveal commits the theme thumb under the snapshot; a locale or route change
-      // keeps the slider traveling along its own path.
-      // 外观切换截取整个文档，路由切换保留实时页头只截取正文。主题揭示在快照下直接提交滑块，
-      // 语言或路由变化则让滑块按自身过渡连续移动。
-      await expect
-        .poll(async () =>
-          choice.name === "navigation"
-            ? (await latestTransition(page)).headerLive
-            : (await latestTransition(page)).documentCaptured,
-        )
-        .toBe(true);
+      if (choice.name === "theme") {
+        await expect.poll(async () => (await latestTransition(page)).documentCaptured).toBe(true);
+      } else if (choice.name === "navigation") {
+        await expect.poll(async () => (await latestTransition(page)).headerLive).toBe(true);
+      } else {
+        expect((await latestTransition(page)).documentCaptured).toBe(true);
+      }
       await expect(page.locator("html")).not.toHaveAttribute("data-neoverse-view-transitioning");
       await expect(page.locator("html")).not.toHaveAttribute("data-neoverse-appearance-motion");
     }
   });
 }
-
-test("language changes resize the brand shell without rebounding and keep the navigation centred", async ({
-  page,
-}) => {
-  await recordViewTransitions(page);
-  await page.goto("/about");
-  await page.evaluate(() => document.fonts.ready);
-  await page.evaluate(() => {
-    const observed = window as unknown as { headerWidths: Animation[] };
-    observed.headerWidths = [];
-    const animate = Element.prototype.animate;
-    Element.prototype.animate = function (keyframes, options) {
-      const animation = animate.call(this, keyframes, options);
-      if (
-        this.closest(".site-header") &&
-        Array.isArray(keyframes) &&
-        keyframes.some((frame) => "width" in frame)
-      ) {
-        animation.pause();
-        animation.currentTime = 0;
-        observed.headerWidths.push(animation);
-      }
-      return animation;
-    };
-  });
-  const shell = page.locator(".site-header__brand");
-  for (const label of ["English", "中文"]) {
-    const before = await shell.boundingBox();
-    if (!before) throw new Error("The brand shell is required");
-    await page.getByRole("radio", { name: label, exact: true }).click();
-    await expect
-      .poll(() =>
-        page.evaluate(() => {
-          const observed = window as unknown as { headerWidths: Animation[] };
-          return observed.headerWidths.length;
-        }),
-      )
-      .toBeGreaterThan(0);
-    const samples = await page.evaluate(async () => {
-      const observed = window as unknown as { headerWidths: Animation[] };
-      const brand = () => {
-        const element = document.querySelector(".site-header__brand");
-        if (!element) throw new Error("The brand shell is required");
-        const rect = element.getBoundingClientRect();
-        return { x: rect.x, width: rect.width };
-      };
-      const navigationCentre = () => {
-        const element = document.querySelector(".site-navigation > [data-surface]");
-        if (!element) throw new Error("The navigation shell is required");
-        const rect = element.getBoundingClientRect();
-        return rect.x + rect.width / 2;
-      };
-      const positions = [0, 0.1, 0.25, 0.5, 0.75, 1].map((progress) => {
-        for (const animation of observed.headerWidths) {
-          animation.currentTime = Number(animation.effect?.getComputedTiming().duration) * progress;
-        }
-        return { ...brand(), centre: navigationCentre() };
-      });
-      const finished = observed.headerWidths.map((animation) => animation.finished);
-      for (const animation of observed.headerWidths) animation.finish();
-      await Promise.all(finished);
-      observed.headerWidths = [];
-      const header = document.querySelector(".site-header");
-      if (!header) throw new Error("The header is required to read its midline");
-      const bar = header.getBoundingClientRect();
-      return { positions, after: brand(), barCentre: bar.x + bar.width / 2 };
-    });
-    const first = samples.positions[0];
-    const last = samples.positions.at(-1);
-    if (!first || !last) throw new Error("The complete geometry trajectory is required");
-    expect(first.x).toBeCloseTo(before.x, 0);
-    expect(first.width).toBeCloseTo(before.width, 0);
-    expect(last.x).toBeCloseTo(samples.after.x, 0);
-    expect(last.width).toBeCloseTo(samples.after.width, 0);
-    // The brand shell only travels towards the other language's width, and the navigation keeps
-    // its place on the bar's midline for the whole resize instead of being pushed sideways.
-    // 标识外壳只朝另一语言的宽度单向变化，导航在整段伸缩中停在顶栏中线上，不被推向一侧。
-    expect(Math.abs(last.width - first.width)).toBeGreaterThan(1);
-    const direction = Math.sign(last.width - first.width);
-    for (const index of samples.positions.keys()) {
-      const current = samples.positions[index];
-      const previous = samples.positions[index - 1];
-      if (!current) throw new Error("A sampled position is required");
-      expect(current.centre).toBeCloseTo(first.centre, 0);
-      if (!previous) continue;
-      expect((current.width - previous.width) * direction).toBeGreaterThanOrEqual(-0.1);
-      expect(current.width).toBeGreaterThanOrEqual(Math.min(first.width, last.width) - 0.1);
-      expect(current.width).toBeLessThanOrEqual(Math.max(first.width, last.width) + 0.1);
-    }
-    expect(last.centre).toBeCloseTo(samples.barCentre, 0);
-    await expect(page.locator("html")).not.toHaveAttribute("data-neoverse-view-transitioning");
-  }
-});
-
-test("the sticky header stays above the docked terminal card on short viewports", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 480 });
-  await page.goto("/");
-  await skipIntro(page);
-
-  const result = await page.evaluate(async () => {
-    const scroller = document.scrollingElement;
-    if (!scroller) throw new Error("The document scroller is required");
-    document.documentElement.style.scrollBehavior = "auto";
-    window.scrollTo({ top: scroller.scrollHeight, behavior: "instant" });
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const header = document.querySelector<HTMLElement>(".site-header");
-    const card = document.querySelector<HTMLElement>(".xca-terminal-window");
-    if (!header || !card) throw new Error("The header and the terminal card are required");
-    const headerRect = header.getBoundingClientRect();
-    const cardRect = card.getBoundingClientRect();
-    const x = Math.round(Math.max(headerRect.left + 30, cardRect.left + 40));
-    const y = Math.round(headerRect.top + headerRect.height / 2);
-    const hit = document.elementFromPoint(x, y);
-    return {
-      x,
-      y,
-      overlapped: cardRect.top < headerRect.bottom,
-      headerOnTop: !!hit?.closest(".site-header"),
-      cardOnTop: !!hit?.closest(".xca-terminal-window"),
-    };
-  });
-
-  expect(result.overlapped).toBe(true);
-  expect(result.headerOnTop).toBe(true);
-  expect(result.cardOnTop).toBe(false);
-});

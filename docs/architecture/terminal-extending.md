@@ -10,7 +10,7 @@ Status: adopted
 - `core/`：Parser、Registry、Session、VirtualWorkspace、AppearanceRegistry，不依赖 Vue 或 DOM。
 - `commands/`：由注册入口组合文件、会话、站点与模拟系统命令。命令通过 CommandContext 获取能力。
 - `presentation/`：终端展开、系统识别与字宽测量，与命令状态分开。首页入场的展示编排位于 `app/features/intro/`，终端不反向依赖该模块。
-- `components/`：Host、Transcript、CommandInput、Interaction。容器、输出滚动区、文本行和命令行分别复用 Neoverse-UI 的 `UiTerminalSurface`、`UiTerminalTranscript`、`UiTerminalLine`、`UiTerminalPrompt`。CommandInput 将会话身份映射为带 `icon: "auto"` 的 host/path 分段，由共享组件自动解析系统、终端宿主或目录图标；原生编辑、材质、光标和状态也由共享组件负责。
+- `components/`：Host、Transcript、CommandInput、Interaction。容器、输出滚动区、文本行和命令行分别复用 Neoverse-UI 的 `UiTerminalSurface`、`UiTerminalTranscript`、`UiTerminalLine`、`UiTerminalPrompt`。CommandInput 将会话身份映射为 host/path 分段，仅为 host 分段启用 `icon: "auto"` 由共享组件自动解析系统或终端宿主图标，path 分段直接显示路径文本以保持基线对齐并与历史回显一致；原生编辑、材质、光标和状态也由共享组件负责。
 
   共享命令行在聚焦且无选区时绘制呼吸式光标，选区、中文合成、密码遮罩、只读、禁用与 forced-colors 回退原生 caret。节奏取自共享 motion token，reduced-motion 下保持静止。历史命令的身份作为共享命令行文本记录，不另建提示符组件。启动消息、说明和底部状态也使用共享文本行。
 

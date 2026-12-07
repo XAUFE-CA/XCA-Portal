@@ -27,6 +27,22 @@ test("terminal menu runs the registered commands instead of a second state path"
   await expect(page.locator(".xca-terminal-history")).not.toContainText("context menu");
 });
 
+test("a second region replaces the open menu instead of stacking another panel", async ({
+  page,
+}) => {
+  await openAt(page, page.locator(".xca-terminal-hero__heading"));
+  await expect(panel(page)).toHaveAttribute("aria-label", "标题操作");
+
+  const navigation = page.locator(".site-navigation a").first();
+  await navigation.focus();
+  await page.keyboard.press("Shift+F10");
+  const navigationMenu = page.locator('.ui-context-menu[aria-label="导航操作"]');
+  const titleMenu = page.locator('.ui-context-menu[aria-label="标题操作"]');
+  await expect(navigationMenu).toBeVisible();
+  await expect(titleMenu).toBeHidden();
+  await expect(page.locator(".ui-context-menu:visible")).toHaveCount(1);
+});
+
 test("title menu copies the heading and reports the clipboard result", async ({ page }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await openAt(page, page.locator(".xca-terminal-hero__heading"));

@@ -1,3 +1,4 @@
+import type { GlassRenderer } from "@neoverse-ui/glass-runtime";
 import { viewTransitionAttribute } from "@neoverse-ui/motion";
 import type { RouteLocationNormalized } from "vue-router";
 
@@ -10,7 +11,7 @@ const PAGE_SELECTOR = ".site-main";
 const CAPTURE_ATTRIBUTE = "data-xca-route-capture";
 const GLASS_PAUSE_ATTRIBUTE = "data-xca-route-glass-pause";
 const HEADER_RESIZE_TARGETS =
-  ".site-header__brand, .site-navigation > [data-surface], .site-preference-group > [data-surface]";
+  ".site-header__brand, .site-navigation [data-neoverse-size-motion], .site-preference-group:first-child [data-neoverse-size-motion]";
 let glassPauses = 0;
 
 // Chrome can resample the live header glass as white while it captures the incoming route
@@ -58,9 +59,59 @@ function resumeHeaderGlassAfterPaint(resume: () => void): void {
   requestAnimationFrame(() => requestAnimationFrame(resume));
 }
 
-function resumeHeaderGlassAfterCapture(transition: ViewTransition, resume: () => void): void {
-  void transition.ready.then(() => resumeHeaderGlassAfterPaint(resume), resume);
-  void transition.finished.then(resume, resume);
+function headerMorphAnimations(): Animation[] {
+  const header = document.querySelector<HTMLElement>(".site-header");
+  if (!header) return [];
+  return header
+    .getAnimations()
+    .filter(
+      (animation) =>
+        animation instanceof CSSTransition &&
+        (animation.transitionProperty === "width" || animation.transitionProperty === "transform"),
+    );
+}
+
+// Wait for both the incoming snapshot paint and any floating-header return morph to settle,
+// then restore live header glass and its WebGL edge rim without waiting for the full route fade.
+// 等待进入快照绘制与悬浮顶栏归位形变都完成后立即恢复实时页头玻璃与 WebGL 边缘，
+// 不再拖到整段路由淡出结束。
+function waitForHeaderMorph(onSettle: () => void): void {
+  const animations = headerMorphAnimations();
+  if (animations.length === 0) {
+    onSettle();
+    return;
+  }
+  void Promise.all(animations.map((animation) => animation.finished.catch(() => undefined))).then(
+    onSettle,
+  );
+}
+
+function resumeHeaderGlassAfterCapture(
+  transition: ViewTransition,
+  resume: () => void,
+  waitForMorph: boolean,
+  onMorphSettled?: () => void,
+): void {
+  let settled = false;
+  const finish = (restoreEdge: boolean) => {
+    if (settled) return;
+    settled = true;
+    resume();
+    if (restoreEdge) onMorphSettled?.();
+  };
+  void transition.ready.then(
+    () => {
+      resumeHeaderGlassAfterPaint(() => {
+        if (waitForMorph) waitForHeaderMorph(() => finish(true));
+        else finish(false);
+      });
+    },
+    () => finish(false),
+  );
+  void transition.finished.then(
+    () => finish(false),
+    () => finish(false),
+  );
 }
 const SNAPSHOT_PROPERTIES = {
   top: "--xca-route-snapshot-top",
@@ -74,13 +125,23 @@ const SNAPSHOT_PROPERTIES = {
 // box and move the incoming snapshot back to its own top; each side then stays still.
 // 命名页面高于视口，默认分组几何会携带滚动偏移，使两张快照在淡出期间一起滑动。把分组
 // 固定到截取时的盒模型，再把进入快照移回自身顶部，两侧画面便保持静止。
+type RouteGlass = Pick<GlassRenderer, "suspend" | "resume"> | undefined;
+
 function keepRouteSnapshotsStill(
   transition: ViewTransition,
   isCurrent: () => boolean,
   onSettle: () => void,
+  glass: RouteGlass,
+  suspendHeaderGlass: boolean,
 ): void {
   const root = document.documentElement;
-  const sourceRect = document.querySelector<HTMLElement>(PAGE_SELECTOR)?.getBoundingClientRect();
+  const page = document.querySelector<HTMLElement>(PAGE_SELECTOR);
+  const sourceRect = page?.getBoundingClientRect();
+  // Suspend all WebGL edge passes while a floating header morphs back to top so resize ticks
+  // do not stall the transition; a stationary header keeps its live edge rim.
+  // 悬浮顶栏归位期间暂停整页 WebGL 边缘渲染，避免宽度过渡逐帧重绘卡顿；静止顶栏保留实时边缘。
+  if (suspendHeaderGlass) glass?.suspend();
+  else glass?.suspend({ exclude: page });
   let syncFrame = 0;
   let listening = false;
   let retired = false;
@@ -118,6 +179,7 @@ function keepRouteSnapshotsStill(
         root.removeAttribute(CAPTURE_ATTRIBUTE);
         for (const property of Object.values(SNAPSHOT_PROPERTIES))
           root.style.removeProperty(property);
+        glass?.resume();
       });
     });
   };
@@ -146,6 +208,73 @@ function keepRouteSnapshotsStill(
   void transition.finished.then(retire, retire);
 }
 
+function headerIsFloating(): boolean {
+  return document.querySelector(".site-header-wrap--floating") !== null;
+}
+
+function headerIsMorphing(): boolean {
+  return headerMorphAnimations().length > 0;
+}
+
+function pauseHeaderForTransition(
+  active: ViewTransition | undefined,
+  waitForMorph: boolean,
+  glass: RouteGlass,
+  isCurrent: () => boolean,
+): void {
+  // Resolve immediately before the incoming snapshot is taken, not after its promise resolves.
+  // 在进入快照截取前立即暂停，而不是等其 Promise 解析后才切换。
+  const resume = pauseHeaderGlass(true);
+  if (!resume) return;
+  if (!active) {
+    resume();
+    return;
+  }
+  resumeHeaderGlassAfterCapture(active, resume, waitForMorph, () => {
+    if (!isCurrent()) return;
+    const page = document.querySelector<HTMLElement>(PAGE_SELECTOR);
+    if (page) glass?.suspend({ exclude: page });
+  });
+}
+
+function beginRouteTransition(
+  transition: ViewTransition,
+  isCurrent: () => boolean,
+  origin: string | undefined,
+  refreshOrigin: (origin: string) => void,
+  onSettle: () => void,
+  glass: RouteGlass,
+  suspendHeaderGlass: boolean,
+): void {
+  document.documentElement.setAttribute(viewTransitionAttribute, "");
+  watchSettledOrigin(transition, isCurrent, origin, refreshOrigin);
+  keepRouteSnapshotsStill(transition, isCurrent, onSettle, glass, suspendHeaderGlass);
+}
+
+function watchSettledOrigin(
+  transition: ViewTransition,
+  isCurrent: () => boolean,
+  origin: string | undefined,
+  refresh: (origin: string) => void,
+): void {
+  // The reversal window starts where the fade ends, not at route commit.
+  // 反向窗口从淡出结束起算而非路由提交。
+  void transition.finished.then(
+    () => {
+      if (isCurrent() && origin !== undefined) refresh(origin);
+    },
+    () => undefined,
+  );
+}
+
+function isQuickReversal(last: { from: string; at: number } | undefined, target: string): boolean {
+  return (
+    last !== undefined &&
+    target === last.from &&
+    performance.now() - last.at <= QUICK_REVERSAL_WINDOW_MS
+  );
+}
+
 // Nuxt owns the route choreography; the shared attribute hands the capture the shared spatial
 // timing instead of the user agent's own crossfade. Only the newest capture removes it, so an
 // interrupted navigation cannot strip the marker from the one still on screen.
@@ -158,8 +287,22 @@ export default defineNuxtPlugin((nuxtApp) => {
   let lastRouteChange: { from: string; at: number } | undefined;
   let captureSequence = 0;
   let captureNeedsGlass = false;
+  let captureHeaderMorphing = false;
   const suppressed = new WeakSet<RouteLocationNormalized>();
   const router = useRouter();
+
+  const applyHeaderGlassPause = () => {
+    if (!captureNeedsGlass) return;
+    captureNeedsGlass = false;
+    const transition = active;
+    const sequence = captureSequence;
+    pauseHeaderForTransition(
+      transition,
+      captureHeaderMorphing,
+      nuxtApp.$glassRenderer as RouteGlass,
+      () => active === transition && sequence === captureSequence,
+    );
+  };
 
   router.beforeEach((to, from) => {
     currentNavigation = to;
@@ -174,43 +317,34 @@ export default defineNuxtPlugin((nuxtApp) => {
     // A quick reversal must not capture the page it is leaving: that snapshot would fade in
     // over the destination and read as the old page flashing on the new one.
     // 快速反向导航不得截取正在离开的页面：该快照会在目的页上淡入，被看成旧页在新页上闪一下。
-    const quickReturn =
-      lastRouteChange !== undefined &&
-      to.fullPath === lastRouteChange.from &&
-      performance.now() - lastRouteChange.at <= QUICK_REVERSAL_WINDOW_MS;
-    if (!active && !quickReturn) {
-      // Remember the resize that preceded the navigation; it may end before the incoming
-      // capture, but it is still the reason that capture can resample the glass white.
-      // 记下导航前正在进行的尺寸变化；它可能在进入截取前结束，但仍是该次截取可能把玻璃
-      // 重新采样成白色的原因。
-      captureNeedsGlass = headerIsResizing();
+    if (!active && !isQuickReversal(lastRouteChange, to.fullPath)) {
+      captureHeaderMorphing = headerIsFloating() || headerIsMorphing();
+      captureNeedsGlass = captureHeaderMorphing || headerIsResizing();
       return;
     }
     captureNeedsGlass = false;
+    captureHeaderMorphing = false;
     suppressed.add(to);
     active?.skipTransition();
   });
 
   router.afterEach((to, from, failure) => {
-    if (failure) captureNeedsGlass = false;
+    if (failure) {
+      captureNeedsGlass = false;
+      captureHeaderMorphing = false;
+    }
     suppressed.delete(to);
     if (failure || from.matched.length === 0 || to.fullPath === from.fullPath) return;
+    // Pause floating-header backdrop sampling as soon as the destination commits so no frame
+    // paints a transparent glass bar over the clipped View Transition backdrop.
+    // 目标路由提交时立即暂停悬浮顶栏背景采样，避免裁剪后的视图过渡背景上出现透明闪烁帧。
+    if (captureHeaderMorphing && active) applyHeaderGlassPause();
     // Only settled client navigations set the reversal origin; a canceled one never arrived.
     // 只有落定的客户端导航记录反向起点；被取消的导航从未到达。
     lastRouteChange = { from: from.fullPath, at: performance.now() };
   });
 
-  nuxtApp.hook("page:finish", () => {
-    if (!captureNeedsGlass) return;
-    captureNeedsGlass = false;
-    // Resolve immediately before the incoming snapshot is taken, not after its promise
-    // resolves: the capture has already happened by then.
-    // 在进入快照截取前立即暂停，而不是等其 Promise 解析后：那时截取已经完成。
-    const resume = pauseHeaderGlass(true);
-    if (!resume) return;
-    if (active) resumeHeaderGlassAfterCapture(active, resume);
-    else resume();
-  });
+  nuxtApp.hook("page:finish", applyHeaderGlassPause);
 
   nuxtApp.hook("page:view-transition:start", (transition) => {
     // An interrupted or quickly reversed navigation commits without a snapshot; the capture
@@ -224,26 +358,23 @@ export default defineNuxtPlugin((nuxtApp) => {
     active = transition;
     const sequence = ++captureSequence;
     const origin = currentOrigin;
-    document.documentElement.setAttribute(viewTransitionAttribute, "");
-    // The reversal window starts where the fade ends, not at route commit: a slow renderer
-    // commits seconds before the settled capture, and a tap right after the fade would
-    // otherwise get the snapshot the window exists to prevent.
-    // 反向窗口从淡出结束起算而非路由提交：慢速渲染器会早于落定快照数秒提交，淡出刚结束的
-    // 点击否则会得到本应由窗口挡下的快照。
-    void transition.finished.then(
-      () => {
-        if (sequence !== captureSequence) return;
-        if (origin === undefined || lastRouteChange?.from !== origin) return;
-        lastRouteChange = { from: origin, at: performance.now() };
-      },
-      () => undefined,
-    );
-    keepRouteSnapshotsStill(
+    const refreshOrigin = (settled: string) => {
+      if (lastRouteChange?.from === settled)
+        lastRouteChange = { from: settled, at: performance.now() };
+    };
+    const clearActive = () => {
+      if (active !== transition) return;
+      active = undefined;
+      captureHeaderMorphing = false;
+    };
+    beginRouteTransition(
       transition,
       () => sequence === captureSequence,
-      () => {
-        if (active === transition) active = undefined;
-      },
+      origin,
+      refreshOrigin,
+      clearActive,
+      nuxtApp.$glassRenderer as RouteGlass,
+      captureHeaderMorphing,
     );
   });
 });

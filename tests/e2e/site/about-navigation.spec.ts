@@ -70,6 +70,13 @@ test("refresh keeps the painted chapter while scroll motion initializes", async 
     "location",
   );
   await expect(numeral).toHaveCSS("opacity", "1");
+  await expect(page.locator(".site-header-wrap")).toHaveClass(/site-header-wrap--floating/);
+  const headerMorphingOnReload = await page.evaluate(() =>
+    (document.querySelector(".site-header")?.getAnimations() ?? []).some(
+      (animation) => animation instanceof CSSTransition && animation.transitionProperty === "width",
+    ),
+  );
+  expect(headerMorphingOnReload).toBe(false);
 });
 
 test("chapter numerals paint the same glyphs with and without the webfont", async ({ page }) => {

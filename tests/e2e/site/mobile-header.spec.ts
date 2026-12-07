@@ -18,38 +18,48 @@ function sampleNavigationResize(page: Page, label: "English" | "中文") {
     const shell = document.querySelector<HTMLElement>(".site-navigation > [data-surface]");
     const option = [
       ...document.querySelectorAll<HTMLButtonElement>(".site-controls [role=radio]"),
-    ].find((button) => button.textContent?.trim() === nextLabel);
+    ].find((button) => button.getAttribute("aria-label") === nextLabel);
     if (!shell || !option) throw new Error("Navigation shell and language option are required");
     const width = () => Number.parseFloat(getComputedStyle(shell).width);
     const before = width();
     option.click();
     const deadline = performance.now() + 5000;
-    let animation: Animation | undefined;
+    const widthMotions = () =>
+      shell.getAnimations({ subtree: true }).filter((candidate) => {
+        const effect = candidate.effect;
+        return (
+          effect instanceof KeyframeEffect &&
+          effect.getKeyframes().some((frame) => typeof frame.width === "string")
+        );
+      });
+    let motions: Animation[];
     do {
       await new Promise(requestAnimationFrame);
-      animation = shell
-        .getAnimations()
-        .find(
-          (candidate) =>
-            candidate.effect instanceof KeyframeEffect &&
-            candidate.effect.getKeyframes().some((frame) => typeof frame.width === "string"),
-        );
-      if (animation || option.getAttribute("aria-checked") === "true") break;
+      motions = widthMotions();
+      if (
+        motions.length > 0 ||
+        document.documentElement.lang === (nextLabel === "English" ? "en" : "zh-CN")
+      ) {
+        break;
+      }
     } while (performance.now() < deadline);
-    if (!animation || !(animation.effect instanceof KeyframeEffect)) {
+    if (motions.length === 0) {
       return { before, start: null, middle: null, after: width(), settled: true };
     }
-    const duration = animation.effect.getComputedTiming().duration;
-    if (typeof duration !== "number") throw new Error("Resize animation needs a finite duration");
-    animation.pause();
-    animation.currentTime = 0;
-    const start = width();
-    animation.currentTime = duration / 2;
-    const middle = width();
-    animation.finish();
-    await animation.finished;
+    for (const motion of motions) motion.pause();
+    const sample = (progress: number) => {
+      for (const motion of motions) {
+        motion.currentTime = Number(motion.effect?.getComputedTiming().duration) * progress;
+      }
+      return width();
+    };
+    const start = sample(0);
+    const middle = sample(0.5);
+    const finished = motions.map((motion) => motion.finished);
+    for (const motion of motions) motion.finish();
+    await Promise.all(finished);
     await new Promise(requestAnimationFrame);
-    return { before, start, middle, after: width(), settled: shell.getAnimations().length === 0 };
+    return { before, start, middle, after: width(), settled: widthMotions().length === 0 };
   }, label);
 }
 
@@ -211,6 +221,9 @@ for (const width of [1440, 900]) {
       await page.goto("/about");
       if (width === 900) await page.locator(".site-menu").getByRole("button").click();
       await page.evaluate(() => document.fonts.ready);
+      await expect(
+        page.locator("[data-variant=language] .ui-segmented-control__slider"),
+      ).toHaveAttribute("data-ready", "true");
       for (const label of ["English", "中文"] as const) {
         const result = await sampleNavigationResize(page, label);
         expect(Math.abs(result.after - result.before)).toBeGreaterThan(1);
@@ -237,6 +250,9 @@ test("rapid language reversals continue from the visible width and resize restor
   await disableViewTransitions(page);
   await page.goto("/about");
   await page.evaluate(() => document.fonts.ready);
+  await expect(
+    page.locator("[data-variant=language] .ui-segmented-control__slider"),
+  ).toHaveAttribute("data-ready", "true");
   const result = await page.evaluate(async () => {
     const shell = document.querySelector<HTMLElement>(".site-navigation > [data-surface]");
     if (!shell) throw new Error("The navigation shell is required");
@@ -245,7 +261,7 @@ test("rapid language reversals continue from the visible width and resize restor
     const switchLanguage = (label: string) => {
       const option = [
         ...document.querySelectorAll<HTMLButtonElement>(".site-controls [role=radio]"),
-      ].find((button) => button.textContent?.trim() === label);
+      ].find((button) => button.getAttribute("aria-label") === label);
       if (!option) throw new Error("The language option is required");
       option.click();
     };
@@ -334,9 +350,8 @@ test("an open menu keeps its glass while the language changes", async ({ page })
   await page.getByRole("radio", { name: "English", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
 
-  // Language changes never start a capture, so the open panel keeps its own material and the
-  // menu stays usable for a follow-up theme choice.
-  // 语言切换从不启动快照，因此打开的浮层保留自身材质，可继续在同一菜单里切换主题。
+  // A kept-open top-layer panel cannot sample through a document snapshot.
+  // 保持打开的顶层浮层无法透过文档快照采样背景。
   expect(
     await page.evaluate(
       () => (window as unknown as { menuTransitions: number[] }).menuTransitions.length,
@@ -438,12 +453,11 @@ test("interacting with the terminal settles the heading while preserving command
   await expect(page.locator(".xca-terminal-line").last()).toHaveText("hello");
 
   const heading = page.locator("#xca-terminal-title");
-  const title = await heading.getAttribute("aria-label");
-  if (title === null) throw new Error("The terminal heading must have an accessible title");
+  await expect(heading).toHaveAttribute("data-title-phase", "settled", { timeout: 15000 });
+  await expect(heading).toHaveAttribute("aria-label", "XCA Portal");
   await page.clock.fastForward(20000);
-  await expect(heading).toHaveAttribute("aria-label", title);
   await expect(
-    page.locator(".xca-terminal-title__letter:not(.xca-terminal-title__letter--visible)"),
+    page.locator(".xca-typewriter__letter:not(.xca-typewriter__letter--visible)"),
   ).toHaveCount(0);
 });
 

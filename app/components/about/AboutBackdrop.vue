@@ -109,8 +109,8 @@
         />
       </svg>
 
-      <!-- Zone 3: open-source branching spline threading diagonally between the staggered topic pillars.
-           第三章区：开源分支拓扑曲线，自然串联左右错落的双专题玻璃卡片。 -->
+      <!-- Zone 3: open-source branching spline placed to the right of the right topic pillar.
+           第三章区：开源分支拓扑曲线置于右侧项目实践玻璃卡片外侧。 -->
       <svg
         class="about-backdrop__motif about-backdrop__motif--topics"
         viewBox="0 0 380 420"
@@ -118,7 +118,6 @@
         aria-hidden="true"
         focusable="false"
       >
-        <path d="M110 24v372" stroke="currentColor" stroke-width="1.5" opacity="0.24" />
         <path
           d="M110 92c0 54 140 44 140 112v56c0 56-140 48-140 104"
           stroke="var(--neoverse-color-accent-primary)"
@@ -258,20 +257,12 @@
 .about-backdrop__grid {
   position: absolute;
   inset: 0;
-  background-image:
-    radial-gradient(
-      circle,
-      color-mix(in srgb, var(--neoverse-color-text-muted) 22%, transparent) 1px,
-      transparent 1px
-    ),
-    linear-gradient(
-      to right,
-      color-mix(in srgb, var(--neoverse-color-border-default) 18%, transparent) 1px,
-      transparent 1px
-    );
-  background-size:
-    24px 24px,
-    120px 120px;
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--neoverse-color-text-muted) 22%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
 }
 .about-backdrop__motifs {
   position: relative;
@@ -300,7 +291,7 @@
 }
 .about-backdrop__motif--topics {
   inset-block-start: 82rem;
-  inset-inline-start: 34%;
+  inset-inline-end: 0;
   inline-size: clamp(15rem, 26vw, 23rem);
 }
 .about-backdrop__motif--participate {

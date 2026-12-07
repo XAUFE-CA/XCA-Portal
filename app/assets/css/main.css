@@ -17,29 +17,6 @@
     --neoverse-motion-theme-reveal-feather: clamp(4rem, 11vmin, 8rem);
   }
 }
-/* The selected mode icon answers a theme change with a spring pop; the shape itself stays
-   canonical so the sun, moon and monitor never flip or trade silhouettes.
-   选中的模式图标以弹簧回弹回应主题切换；图形本身保持标准形状，
-   太阳、月亮与显示器不会翻转或互换轮廓。 */
-@keyframes xca-theme-icon-pop {
-  0% {
-    transform: scale(0.78);
-  }
-
-  55% {
-    transform: scale(1.06);
-  }
-
-  100% {
-    transform: scale(1);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .site-theme-control--animated .ui-segmented-control__option--active .ui-segmented-control__icon {
-    animation: xca-theme-icon-pop var(--neoverse-motion-duration-expressive)
-      var(--neoverse-motion-easing-spring);
-  }
-}
 * {
   box-sizing: border-box;
 }
@@ -83,7 +60,10 @@ body {
 /* Keep the reference's graphite blue-black depth within the home canvas alone.
    仅在首页画布保留参考图的石墨蓝黑色纵深。 */
 .site-shell--home {
-  --xca-home-canvas: light-dark(#f5f9fc, #060b13);
+  --xca-home-canvas: light-dark(
+    var(--neoverse-color-neutral-50),
+    var(--neoverse-color-neutral-950)
+  );
   --xca-home-canvas-blue: light-dark(
     color-mix(in srgb, var(--neoverse-color-accent-primary) 8%, transparent),
     transparent
@@ -133,13 +113,10 @@ body {
 :root[data-neoverse-view-transitioning]:not([data-neoverse-appearance-motion]) .site-main {
   view-transition-name: root;
 }
-/* Appearance changes repaint the whole document, so the root snapshot takes over until settled.
-   外观切换会重绘整页，因此由文档根部快照接管并解除页头下方的裁剪直到落定。 */
+/* Appearance owns the document snapshot; theme reveals include the header palette.
+   外观过渡接管文档快照，主题揭示同时覆盖页头与正文。 */
 :root[data-neoverse-appearance-motion] {
   view-transition-name: root;
-}
-:root[data-neoverse-appearance-motion]::view-transition {
-  clip-path: none;
 }
 /* Route captures keep both snapshots still: the group stays on the scrolling page's capture
    box while the incoming snapshot is moved back to its own top.
@@ -153,16 +130,49 @@ body {
 :root[data-neoverse-view-transitioning][data-xca-route-capture]::view-transition-new(root) {
   transform: translateY(var(--xca-route-snapshot-offset, 0px));
 }
-/* The user-agent fade declares no end fill; without one the outgoing snapshot returns to
-   full opacity for the frame before the capture tree is removed. Keeping its final zero
-   holds the fade through that frame.
-   UA 淡出没有结束填充；若不保留末帧，旧快照会在截取树移除前的一帧恢复为完全不透明。
-   保留其终点零值即可让淡出覆盖该帧。 */
-:root[data-neoverse-view-transitioning]::view-transition-old(root) {
-  animation-fill-mode: forwards;
+/* Sequential fade-through avoids muddy double exposure while keeping shared spatial timing.
+   顺序淡出再淡入可避免双页文字与玻璃叠加发糊，同时沿用共享 spatial 时长与缓动。 */
+:root[data-neoverse-view-transitioning]:not([data-neoverse-appearance-motion])::view-transition-old(
+  root
+) {
+  height: auto;
+  mix-blend-mode: normal;
+  animation-name: xca-route-fade-out;
+  animation-fill-mode: both;
+}
+:root[data-neoverse-view-transitioning]:not([data-neoverse-appearance-motion])::view-transition-new(
+  root
+) {
+  height: auto;
+  mix-blend-mode: normal;
+  animation-name: xca-route-fade-in;
+  animation-fill-mode: both;
+}
+@keyframes xca-route-fade-out {
+  0% {
+    opacity: 1;
+  }
+  42%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes xca-route-fade-in {
+  0%,
+  24% {
+    opacity: 0;
+    translate: 0 var(--neoverse-motion-distance-mid);
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+  }
 }
 ::view-transition {
   clip-path: inset(var(--xca-site-header-height, var(--neoverse-space-22)) 0 0);
+}
+:root[data-neoverse-appearance-motion^="theme-"]::view-transition {
+  clip-path: none;
 }
 
 .site-header-wrap {
@@ -190,34 +200,31 @@ body {
   border-radius: var(--neoverse-radius-none) var(--neoverse-radius-none) var(--neoverse-radius-card)
     var(--neoverse-radius-card);
   transform: translateY(0);
-  /* The silhouette carries the rim, so the morph itself has to travel the whole
-     duration; the shared ease-out curves finish in a few frames and read as a snap. */
-  /* 亮边贴在轮廓上，形变必须走完整段时长；共享的 ease-out 曲线几帧内就结束，观感等同跳变。 */
-  transition:
-    width var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-linear),
-    transform var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-linear),
-    border-radius var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-linear),
-    padding var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-linear);
+  /* Keep the glass bar on one composited layer across tab visibility changes; otherwise Chrome
+     can wake the page with the bar painted behind the content for one frame.
+     让玻璃页头在标签页可见性变化时保持同一合成层；否则 Chrome 唤醒页面时页头可能被内容
+     压住一帧。 */
+  will-change: transform;
 }
-/* Chrome can resample the live header glass as white while it captures the incoming route
-   snapshot, especially with a language width animation in flight. Pause only the backdrop
-   sampling for that capture window and keep the shared fallback plane opaque, so page text
-   cannot show through; the painted edge and layout stay, and the live sample returns at once.
-   Chrome 在截取进入路由快照时可能把实时页头玻璃重新采样为一帧白色，语言宽度动画进行中尤甚。
-   只在该截取窗口暂停背景采样，并以共享回退底面保持不透明，页面文字不会透出；绘制描边与
-   布局不变，随后立即恢复实时采样。 */
-/* The pause only replaces Aurora Glass sampling; Solid and Frosted keep their own paint.
-   暂停只替换极光玻璃采样；实体与磨砂保持各自的涂装。 */
+/* Pause Aurora Glass backdrop sampling with the opaque fallback plane during route capture or header return.
+   路由截取或悬浮顶栏归位期间暂停极光玻璃背景采样，改用共享不透明底面避免变透明或闪白。 */
 :where(
     :root:not([data-neoverse-material])[data-xca-route-glass-pause],
     :root[data-neoverse-material="glass"][data-xca-route-glass-pause]
   )
   .site-header {
-  /* The shared reduced-transparency plane stays opaque while sampling is paused.
-     采样暂停期间使用共享的降透明底面，保持不透明。 */
   background-color: var(--neoverse-material-background-fallback);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+/* Enable header morph transitions only after hydration settles so scrolled reloads do not reflow.
+   仅在水合落定后启用顶栏形变过渡，避免非顶部刷新时触发整栏重排动画。 */
+.site-header-wrap--animated .site-header {
+  transition:
+    width var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-linear),
+    transform var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-linear),
+    border-radius var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-linear),
+    padding var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-linear);
 }
 .site-header-wrap--floating .site-header {
   width: min(
@@ -504,15 +511,11 @@ body {
   .site-footer__tagline {
     justify-self: start;
   }
-}
-
-@media (max-width: 70rem) {
   .site-logo__name,
-  .site-logo__divider {
+  .site-logo__divider,
+  .site-header > .site-controls {
     display: none;
   }
-}
-@media (max-width: 70rem) {
   .site-header {
     gap: var(--neoverse-space-3);
     padding: var(--neoverse-space-3);
@@ -521,9 +524,6 @@ body {
     width: calc(100% - 2 * var(--neoverse-space-3));
     padding-inline: var(--neoverse-space-3);
     transform: translateY(var(--neoverse-space-2));
-  }
-  .site-header > .site-controls {
-    display: none;
   }
 }
 @media (max-width: 38rem) {
@@ -553,9 +553,6 @@ body {
   :root {
     scroll-behavior: auto;
   }
-}
-
-@media (prefers-reduced-motion: reduce) {
   .site-header {
     transition: none;
   }

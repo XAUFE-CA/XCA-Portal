@@ -68,6 +68,9 @@ async function sampleSelectionMotion(page: Page, choice: SelectionSample) {
   }, choice);
 }
 
+export type { SelectionSample };
+export { sampleInstantSelection, sampleSelectionMotion };
+
 async function sampleInstantSelection(page: Page, choice: SelectionSample) {
   return page.evaluate(async ({ selector, label }) => {
     const indicator = document.querySelector<HTMLElement>(selector);
@@ -96,6 +99,3 @@ async function sampleInstantSelection(page: Page, choice: SelectionSample) {
     };
   }, choice);
 }
-
-export type { SelectionSample };
-export { sampleInstantSelection, sampleSelectionMotion };

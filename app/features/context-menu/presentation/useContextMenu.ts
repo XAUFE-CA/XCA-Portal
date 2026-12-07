@@ -1,5 +1,5 @@
 import type { ContextMenuEntry } from "@neoverse-ui/vue";
-import { type ComputedRef, computed, onBeforeUnmount, type Ref, ref, shallowRef } from "vue";
+import { type ComputedRef, computed, onBeforeUnmount, type Ref, ref, shallowRef, watch } from "vue";
 import type { MenuPoint } from "../core/menu-model";
 import { regionMenuEntries } from "./actions/entries";
 import { imageWithin, runImageRow } from "./actions/image-menu";
@@ -53,6 +53,18 @@ export interface ContextMenuState {
 
 /** Template ref shape Vue hands to a function ref on a DOM element. */
 export type RegionRef = (element: Element | object | null) => void;
+
+// Every region owns its own panel state; this registry keeps only the last opened one visible.
+// 每个区域持有自己的面板状态；此登记表保证只有最后打开的一个面板保持可见。
+const openMenuClosers = new Set<() => void>();
+
+function claimOpenMenu(closeSelf: () => void) {
+  for (const close of openMenuClosers) {
+    if (close !== closeSelf) close();
+  }
+  openMenuClosers.clear();
+  openMenuClosers.add(closeSelf);
+}
 
 function createStatusFeedback() {
   const status = ref("");
@@ -131,7 +143,18 @@ export function useContextMenu(config: ContextMenuConfig): ContextMenuState {
   });
   let detach: (() => void) | undefined;
 
+  function closeSelf() {
+    isOpen.value = false;
+  }
+  watch(isOpen, (open) => {
+    if (!open) openMenuClosers.delete(closeSelf);
+  });
+
   function openAt(anchor: MenuPoint, element: Element | null, takeFocus = false) {
+    // A right-click on another region must replace the previous panel instead of stacking a
+    // second floating menu over the page.
+    // 在另一区域右键时必须替换前一个面板，而不是在页面上叠出第二个浮层菜单。
+    claimOpenMenu(closeSelf);
     target.value = element;
     focusReturn.value = element instanceof HTMLElement ? element : null;
     point.value = anchor;
@@ -167,6 +190,7 @@ export function useContextMenu(config: ContextMenuConfig): ContextMenuState {
   }
 
   onBeforeUnmount(() => {
+    openMenuClosers.delete(closeSelf);
     clearNativeMenuGuard();
     detach?.();
     detach = undefined;

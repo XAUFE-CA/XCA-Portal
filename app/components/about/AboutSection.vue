@@ -270,7 +270,7 @@ watch(
           v-if="page && !busy"
           :items="tocItems"
           :active-id="activeChapterId"
-          :aria-label="t('about.rail.label')"
+          :ariaLabel="t('about.rail.label')"
           appearance="rail"
         />
         <template v-else>

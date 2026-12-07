@@ -68,7 +68,7 @@ export function useSiteTheme() {
     const version = ++request;
     const apply = () => {
       if (version !== request) return;
-      root.dataset.theme = value;
+      if (root.dataset.theme !== value) root.dataset.theme = value;
     };
 
     if (options.animate === false) {
@@ -79,6 +79,14 @@ export function useSiteTheme() {
     const startTransition = () => {
       if (version !== request) return;
       const next = resolvePalette(value);
+      // During a reveal the DOM already uses the incoming palette. Let Neoverse-UI
+      // retarget that same snapshot instead of mistaking the live palette for a settled one.
+      // 揭示期间 DOM 已使用新色板；让共享动效继续使用同一快照，不视为已落定。
+      const revealing = root.getAttribute("data-neoverse-appearance-motion")?.startsWith("theme-");
+      if (!revealing && resolvePalette(root.dataset.theme) === next) {
+        apply();
+        return;
+      }
       // A compact popover may unmount its clicked segment as it closes; use the persistent
       // menu anchor instead of handing the capture a detached or zero-sized origin.
       // 紧凑浮层关闭时可能一并卸载被点的分段；此时改用常驻菜单锚点，

@@ -16,6 +16,7 @@ export function useSiteLocale() {
   );
   const selectedLocale = useState<SiteLocale>("xca-selected-locale", () => locale.value);
   const t = createTranslator(() => locale.value);
+  const { $glassRenderer } = useNuxtApp();
 
   function setLocale(value: string) {
     if (!isSiteLocale(value) || value === selectedLocale.value) return;
@@ -28,12 +29,15 @@ export function useSiteLocale() {
 
     const choice = { value };
     pending = choice;
-    const update = () => {
+    const update = async () => {
       if (pending !== choice) return;
       pending = undefined;
       locale.value = value;
       document.documentElement.lang = value;
-      return nextTick();
+      await nextTick();
+      // Repaint the shared WebGL glass canvas after capture unhides it so header rims never blank.
+      // 截取解除画布隐藏后立即重绘共享 WebGL 玻璃边缘，避免顶栏边缘在语言切换期间发空。
+      $glassRenderer?.refresh();
     };
     const commit = (animate: boolean) => {
       if (pending !== choice) return;

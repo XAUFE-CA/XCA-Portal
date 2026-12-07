@@ -6,6 +6,9 @@ test.beforeEach(async ({ page }) => {
   await useBriefEntry(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(
+    page.locator("[data-variant=language] .ui-segmented-control__slider"),
+  ).toHaveAttribute("data-ready", "true");
 });
 
 test("language switching preserves the terminal and persists through SSR and reload", async ({
@@ -43,6 +46,9 @@ test("language switching preserves the terminal and persists through SSR and rel
   const html = await response.text();
   expect(html).toContain('lang="en"');
   expect(html).toContain("XCA · Computer Association");
+  await expect(
+    page.locator("[data-variant=language] .ui-segmented-control__slider"),
+  ).toHaveAttribute("data-ready", "true");
   await page
     .getByRole("radiogroup", { name: "Language" })
     .getByRole("radio", { name: "中文" })
@@ -133,4 +139,43 @@ test("header navigation stays centred and settings remain reachable without over
       expect(differences, `${language}, ${width}px`).toEqual([]);
     }
   }
+});
+
+test("locale switching keeps the header glass backdrop without chrome view-transition isolation", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
+  await page.goto("/about", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { level: 1, name: "关于我们" })).toBeVisible();
+  await expect(page.locator(".site-header-wrap")).not.toHaveAttribute(
+    "data-neoverse-appearance-chrome",
+  );
+  await expect(
+    page.locator("[data-variant=language] .ui-segmented-control__slider"),
+  ).toHaveAttribute("data-ready", "true");
+
+  await page.getByRole("radio", { name: "English", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.locator("html")).not.toHaveAttribute("data-neoverse-appearance-motion");
+
+  // Header blur and background tint must stay intact rather than disappearing on locale swap.
+  // 切换语言后页头的背景模糊与底色必须保持完整，不能消失。
+  const headerSurface = await page.evaluate(() => {
+    const wrap = document.querySelector<HTMLElement>(".site-header-wrap");
+    const header = document.querySelector<HTMLElement>(".site-header");
+    if (!wrap || !header) return null;
+    const style = getComputedStyle(header);
+    return {
+      wrapHasChromeAttr: wrap.hasAttribute("data-neoverse-appearance-chrome"),
+      wrapViewTransitionName: getComputedStyle(wrap).viewTransitionName,
+      backdropFilter: style.backdropFilter,
+      backgroundColor: style.backgroundColor,
+    };
+  });
+
+  expect(headerSurface).not.toBeNull();
+  expect(headerSurface?.wrapHasChromeAttr).toBe(false);
+  expect(headerSurface?.wrapViewTransitionName).toBe("none");
+  expect(headerSurface?.backdropFilter).toContain("blur(");
+  expect(headerSurface?.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
 });

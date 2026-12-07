@@ -12,7 +12,9 @@ const segments = computed<TerminalPromptSegment[]>(() => [
     tone: "host",
     icon: "auto",
   },
-  { id: "path", label: props.identity.directory, tone: "path", icon: "auto" },
+  // Omit the folder glyph so the path text stays optically aligned with the host segment.
+  // 省略路径前的文件夹图标，使路径文本与主机分段保持视觉对齐。
+  { id: "path", label: props.identity.directory, tone: "path" },
 ]);
 </script>
 

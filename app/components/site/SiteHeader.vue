@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { UiPopover, UiSurface, useLayoutWidthMotion } from "@neoverse-ui/vue";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { attachLayoutSizeMotion } from "@neoverse-ui/motion";
+import { UiPopover, UiSurface } from "@neoverse-ui/vue";
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { tokenLength } from "~/utils/cssTokens";
 import SiteHeaderNavigation from "./SiteHeaderNavigation.vue";
 import SiteHeaderPreferences from "./SiteHeaderPreferences.vue";
@@ -8,8 +9,9 @@ import SiteIcon from "./SiteIcon.vue";
 import SiteLogo from "./SiteLogo.vue";
 
 const route = useRoute();
+const router = useRouter();
+const nuxtApp = useNuxtApp();
 const { locale, t } = useSiteLocale();
-const { theme } = useSiteTheme();
 const compactHeader = ref(false);
 const compactNavigation = ref(false);
 let headerQuery: MediaQueryList | undefined;
@@ -20,24 +22,25 @@ function updateResponsiveLayout() {
   mobileMenuOpen.value = false;
 }
 const floating = ref(false);
+const headerAnimated = ref(false);
 const mobileMenuOpen = ref(false);
 const headerWrap = ref<HTMLElement | null>(null);
-// The brand shares the bar with the menu trigger. Animating its width in the compact header
-// moves the popover anchor frame by frame, which reads as jitter over the open menu.
-// 标识与菜单触发按钮同处一行。紧凑页头下动画其宽度会逐帧移动浮层锚点，在展开的菜单上表现为抖动。
-useLayoutWidthMotion({
-  root: computed(() => (compactHeader.value ? null : headerWrap.value)),
-  targets: ".site-header__brand",
-  trigger: () => [locale.value, theme.value],
-});
-// Navigation and preference surfaces reconcile their widths at every breakpoint. In the compact
-// header they live inside the popover, away from its anchor, so animating them is jitter-free.
-// 导航与偏好表面在所有断点都协调宽度。紧凑页头下它们位于浮层内部、远离锚点，动画不会产生抖动。
-useLayoutWidthMotion({
-  root: headerWrap,
-  targets: ".site-navigation > [data-surface], .site-preference-group > [data-surface]",
-  trigger: () => [locale.value, theme.value],
-});
+let stopControlMotion: (() => void) | undefined;
+watch(
+  [headerWrap, compactHeader, compactNavigation, mobileMenuOpen],
+  ([root]) => {
+    stopControlMotion?.();
+    stopControlMotion = root
+      ? attachLayoutSizeMotion(root, {
+          targets:
+            ".site-header__brand, .site-navigation [data-neoverse-size-motion], .site-preference-group:first-child [data-neoverse-size-motion]",
+          attributes: ["data-xca-locale"],
+          rootAttributesOnly: true,
+        })
+      : undefined;
+  },
+  { flush: "post" },
+);
 watch(
   () => route.path,
   () => {
@@ -45,10 +48,31 @@ watch(
   },
 );
 let headerObserver: ResizeObserver | undefined;
+let lastHeaderHeight = 0;
 let threshold = 0;
 let scrollFrame = 0;
+let animateFrame = 0;
+let releaseFrame = 0;
+let unfloatLocked = false;
+let unfloatToken = 0;
+let stopBeforeEach: (() => void) | undefined;
+let stopAfterEach: (() => void) | undefined;
+let stopRouteError: (() => void) | undefined;
+let stopPageLoadEnd: (() => void) | undefined;
 function updatePosition() {
+  // A hidden document can receive a transient scroll event while Chrome restores tab state;
+  // applying it would expand the bar and let page content paint into its settled area.
+  // 隐藏文档在 Chrome 恢复标签页状态时可能收到瞬态滚动事件；若直接应用，页头会先展开，
+  // 页面内容随即画进它本应覆盖的区域。
+  if (document.visibilityState === "hidden" || unfloatLocked) return;
   floating.value = window.scrollY > threshold;
+}
+function unlockRouteUnfloat() {
+  if (!unfloatLocked) return;
+  unfloatLocked = false;
+  cancelAnimationFrame(releaseFrame);
+  releaseFrame = 0;
+  updatePosition();
 }
 function onScroll() {
   cancelAnimationFrame(scrollFrame);
@@ -62,25 +86,68 @@ onMounted(() => {
   navigationQuery.addEventListener("change", updateResponsiveLayout);
   if (headerWrap.value) {
     headerObserver = new ResizeObserver(() => {
-      if (headerWrap.value)
-        document.documentElement.style.setProperty(
-          "--xca-site-header-height",
-          `${headerWrap.value.offsetHeight}px`,
-        );
+      const height = headerWrap.value?.offsetHeight ?? 0;
+      if (!height || height === lastHeaderHeight) return;
+      lastHeaderHeight = height;
+      document.documentElement.style.setProperty("--xca-site-header-height", `${height}px`);
     });
     headerObserver.observe(headerWrap.value);
   }
   threshold = tokenLength(document.documentElement, "--neoverse-space-4");
   updatePosition();
+  // Enable morph transitions after the initial scroll state paints so scrolled reloads stay still.
+  // 首帧按当前滚动位置落定后再启用形变过渡，避免非顶部刷新触发重排动画。
+  void nextTick().then(() => {
+    animateFrame = requestAnimationFrame(() => {
+      headerAnimated.value = true;
+    });
+  });
+  // Return a floating header to the top as soon as a cross-page navigation starts in parallel.
+  // 跨页导航开始时立即将悬浮顶栏归回顶部，与页面过渡同步进行。
+  stopBeforeEach = router.beforeEach((to, from) => {
+    if (to.path === from.path || !floating.value) return;
+    floating.value = false;
+    unfloatLocked = true;
+    unfloatToken += 1;
+    cancelAnimationFrame(releaseFrame);
+    releaseFrame = 0;
+  });
+  stopAfterEach = router.afterEach((_, __, failure) => {
+    if (failure) unlockRouteUnfloat();
+  });
+  stopRouteError = router.onError(unlockRouteUnfloat);
+  stopPageLoadEnd = nuxtApp.hook("page:loading:end", () => {
+    if (!unfloatLocked) return;
+    const token = unfloatToken;
+    cancelAnimationFrame(releaseFrame);
+    releaseFrame = requestAnimationFrame(() => {
+      releaseFrame = requestAnimationFrame(() => {
+        if (token === unfloatToken) unlockRouteUnfloat();
+      });
+    });
+  });
   window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("wheel", unlockRouteUnfloat, { passive: true });
+  window.addEventListener("touchmove", unlockRouteUnfloat, { passive: true });
+  document.addEventListener("visibilitychange", updatePosition);
 });
 onBeforeUnmount(() => {
   headerQuery?.removeEventListener("change", updateResponsiveLayout);
   navigationQuery?.removeEventListener("change", updateResponsiveLayout);
+  stopControlMotion?.();
+  stopBeforeEach?.();
+  stopAfterEach?.();
+  stopRouteError?.();
+  stopPageLoadEnd?.();
   headerObserver?.disconnect();
   document.documentElement.style.removeProperty("--xca-site-header-height");
   window.removeEventListener("scroll", onScroll);
+  window.removeEventListener("wheel", unlockRouteUnfloat);
+  window.removeEventListener("touchmove", unlockRouteUnfloat);
+  document.removeEventListener("visibilitychange", updatePosition);
   cancelAnimationFrame(scrollFrame);
+  cancelAnimationFrame(animateFrame);
+  cancelAnimationFrame(releaseFrame);
 });
 </script>
 
@@ -88,7 +155,11 @@ onBeforeUnmount(() => {
   <div
     ref="headerWrap"
     class="site-header-wrap"
-    :class="{ 'site-header-wrap--floating': floating }"
+    :class="{
+      'site-header-wrap--floating': floating,
+      'site-header-wrap--animated': headerAnimated,
+    }"
+    :data-xca-locale="locale"
   >
     <a class="skip-link" href="#main-content">{{ t("nav.skip") }}</a>
     <!-- Fallback popovers stay inside this layout surface instead of the native top layer.
