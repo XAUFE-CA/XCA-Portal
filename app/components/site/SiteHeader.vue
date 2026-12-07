@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { attachLayoutSizeMotion } from "@neoverse-ui/motion";
 import { UiPopover, UiSurface } from "@neoverse-ui/vue";
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { tokenLength } from "~/utils/cssTokens";
 import SiteHeaderNavigation from "./SiteHeaderNavigation.vue";
 import SiteHeaderPreferences from "./SiteHeaderPreferences.vue";
@@ -13,12 +13,9 @@ const router = useRouter();
 const nuxtApp = useNuxtApp();
 const { locale, t } = useSiteLocale();
 const compactHeader = ref(false);
-const compactNavigation = ref(false);
 let headerQuery: MediaQueryList | undefined;
-let navigationQuery: MediaQueryList | undefined;
 function updateResponsiveLayout() {
   compactHeader.value = headerQuery?.matches ?? false;
-  compactNavigation.value = navigationQuery?.matches ?? false;
   mobileMenuOpen.value = false;
 }
 const floating = ref(false);
@@ -27,7 +24,7 @@ const mobileMenuOpen = ref(false);
 const headerWrap = ref<HTMLElement | null>(null);
 let stopControlMotion: (() => void) | undefined;
 watch(
-  [headerWrap, compactHeader, compactNavigation, mobileMenuOpen],
+  [headerWrap, compactHeader, mobileMenuOpen],
   ([root]) => {
     stopControlMotion?.();
     stopControlMotion = root
@@ -75,15 +72,26 @@ function unlockRouteUnfloat() {
   updatePosition();
 }
 function onScroll() {
-  cancelAnimationFrame(scrollFrame);
-  scrollFrame = requestAnimationFrame(updatePosition);
+  if (scrollFrame !== 0) return;
+  scrollFrame = requestAnimationFrame(() => {
+    scrollFrame = 0;
+    updatePosition();
+  });
+}
+function enableHeaderMotion() {
+  // Let native restoration paint before handing the header off from the scroll timeline.
+  // 等浏览器绘制恢复后的滚动位置，再由脚本接管顶栏。
+  animateFrame = requestAnimationFrame(() => {
+    animateFrame = requestAnimationFrame(() => {
+      updatePosition();
+      headerAnimated.value = true;
+    });
+  });
 }
 onMounted(() => {
   headerQuery = window.matchMedia("(max-width: 70rem)");
-  navigationQuery = window.matchMedia("(max-width: 38rem)");
   updateResponsiveLayout();
   headerQuery.addEventListener("change", updateResponsiveLayout);
-  navigationQuery.addEventListener("change", updateResponsiveLayout);
   if (headerWrap.value) {
     headerObserver = new ResizeObserver(() => {
       const height = headerWrap.value?.offsetHeight ?? 0;
@@ -95,13 +103,8 @@ onMounted(() => {
   }
   threshold = tokenLength(document.documentElement, "--neoverse-space-4");
   updatePosition();
-  // Enable morph transitions after the initial scroll state paints so scrolled reloads stay still.
-  // 首帧按当前滚动位置落定后再启用形变过渡，避免非顶部刷新触发重排动画。
-  void nextTick().then(() => {
-    animateFrame = requestAnimationFrame(() => {
-      headerAnimated.value = true;
-    });
-  });
+  if (document.readyState === "complete") enableHeaderMotion();
+  else window.addEventListener("load", enableHeaderMotion, { once: true });
   // Return a floating header to the top as soon as a cross-page navigation starts in parallel.
   // 跨页导航开始时立即将悬浮顶栏归回顶部，与页面过渡同步进行。
   stopBeforeEach = router.beforeEach((to, from) => {
@@ -133,7 +136,6 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   headerQuery?.removeEventListener("change", updateResponsiveLayout);
-  navigationQuery?.removeEventListener("change", updateResponsiveLayout);
   stopControlMotion?.();
   stopBeforeEach?.();
   stopAfterEach?.();
@@ -142,6 +144,7 @@ onBeforeUnmount(() => {
   headerObserver?.disconnect();
   document.documentElement.style.removeProperty("--xca-site-header-height");
   window.removeEventListener("scroll", onScroll);
+  window.removeEventListener("load", enableHeaderMotion);
   window.removeEventListener("wheel", unlockRouteUnfloat);
   window.removeEventListener("touchmove", unlockRouteUnfloat);
   document.removeEventListener("visibilitychange", updatePosition);
@@ -178,7 +181,7 @@ onBeforeUnmount(() => {
         <SiteLogo />
       </div>
 
-      <SiteHeaderNavigation v-if="!compactNavigation" />
+      <SiteHeaderNavigation @navigate="mobileMenuOpen = false" />
       <UiPopover
         v-if="compactHeader"
         v-model:open="mobileMenuOpen"
@@ -194,11 +197,6 @@ onBeforeUnmount(() => {
           </span>
         </template>
         <div class="site-menu-content">
-          <SiteHeaderNavigation
-            v-if="compactNavigation"
-            class="site-menu-navigation"
-            @navigate="mobileMenuOpen = false"
-          />
           <SiteHeaderPreferences class="site-menu-preferences" labelled />
         </div>
       </UiPopover>

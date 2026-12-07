@@ -15,13 +15,25 @@ function hashScrollOffset(hash: string): number {
 // 跨页切换立即定位目标滚动位置，避免在视图过渡与顶栏归位期间触发持续数十帧的平滑滚动。
 export default {
   scrollBehavior(to, from, savedPosition) {
-    const nuxtApp = useNuxtApp();
-    const router = useRouter();
-    if (from === START_LOCATION && !savedPosition && !to.hash) return false;
+    const initial = from === START_LOCATION;
+    // A reload restores the browser's reading position, even if the URL still names a chapter.
+    // 刷新由浏览器恢复阅读位置，即使地址仍带有章节锚点也不重新定位。
+    if (initial && !savedPosition) {
+      if (!to.hash) return false;
+      const [navigation] = performance.getEntriesByType(
+        "navigation",
+      ) as PerformanceNavigationTiming[];
+      if (navigation?.type === "reload") return false;
+    }
     if (to.path.replace(/\/$/, "") === from.path.replace(/\/$/, "")) {
-      if (from.hash && !to.hash) return savedPosition ?? { left: 0, top: 0 };
-      if (to.hash) return { el: to.hash, top: hashScrollOffset(to.hash) };
-      return false;
+      if (!to.hash && !from.hash) return false;
+      if (!to.hash && savedPosition) return { ...savedPosition, behavior: "instant" };
+      const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth";
+      return to.hash
+        ? { el: to.hash, top: hashScrollOffset(to.hash), behavior }
+        : { left: 0, top: 0, behavior };
     }
     const scrollToTop =
       typeof to.meta.scrollToTop === "function"
@@ -36,7 +48,9 @@ export default {
       }
       return { left: 0, top: 0, behavior: "instant" as const };
     };
-    if (from === START_LOCATION) return destination();
+    if (initial) return destination();
+    const nuxtApp = useNuxtApp();
+    const router = useRouter();
 
     return new Promise((resolve) => {
       const doScroll = () => {

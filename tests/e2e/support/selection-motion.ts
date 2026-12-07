@@ -6,7 +6,9 @@ async function sampleSelectionMotion(page: Page, choice: SelectionSample) {
   return page.evaluate(async ({ selector, label }) => {
     const indicator = document.querySelector<HTMLElement>(selector);
     const option = [
-      ...document.querySelectorAll<HTMLElement>(".site-header a, .site-header [role=radio]"),
+      ...document.querySelectorAll<HTMLElement>(
+        ".site-header a, .site-header [role=radio], .site-header [role=tab]",
+      ),
     ].find(
       (element) => (element.getAttribute("aria-label") ?? element.textContent)?.trim() === label,
     );
@@ -75,7 +77,9 @@ async function sampleInstantSelection(page: Page, choice: SelectionSample) {
   return page.evaluate(async ({ selector, label }) => {
     const indicator = document.querySelector<HTMLElement>(selector);
     const option = [
-      ...document.querySelectorAll<HTMLElement>(".site-header a, .site-header [role=radio]"),
+      ...document.querySelectorAll<HTMLElement>(
+        ".site-header a, .site-header [role=radio], .site-header [role=tab]",
+      ),
     ].find(
       (element) => (element.getAttribute("aria-label") ?? element.textContent)?.trim() === label,
     );

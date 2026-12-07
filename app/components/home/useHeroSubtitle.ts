@@ -20,7 +20,7 @@ export function useHeroSubtitle({ active, engaged }: HeroSubtitleOptions) {
     heroSubtitles[locale.value].map((line) => line.trim()).filter(Boolean),
   );
   const line = ref(variants.value[0] ?? "");
-  const letters = computed(() => Array.from(line.value, (letter, index) => ({ letter, index })));
+  const letters = computed(() => Array.from(line.value));
   const visible = ref(letters.value.length);
   const paused = ref(true);
   const root = ref<HTMLElement | null>(null);
@@ -31,6 +31,7 @@ export function useHeroSubtitle({ active, engaged }: HeroSubtitleOptions) {
   let motionPreference: MediaQueryList | undefined;
   const typist = new SubtitleTypist({
     line,
+    letters,
     visible,
     paused,
     variants,
@@ -61,7 +62,5 @@ export function useHeroSubtitle({ active, engaged }: HeroSubtitleOptions) {
     cursorReady,
     settled,
     root,
-    engage: typist.engage,
-    release: typist.release,
   };
 }

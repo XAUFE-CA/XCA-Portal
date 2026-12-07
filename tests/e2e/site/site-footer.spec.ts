@@ -62,9 +62,24 @@ test("the about footer carries the copyright, licenses, credits and the build co
     /^https:\/\/github\.com\/XAUFE-CA\/XCA-Portal\/commit\/[0-9a-f]{40}$/,
   );
   await expect(commit).toHaveText(/^\([0-9a-f]{7,}( @ \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})?\)$/);
-  // Organization, author, two licenses, repository, shared UI and commit.
-  // 组织、作者、两项许可、项目仓库、共享库与提交。
-  await expect(footer.locator("a")).toHaveCount(7);
+  // Organization, author, two licenses, repository, shared UI, commit and the ICP filing.
+  // 组织、作者、两项许可、项目仓库、共享库、提交与备案号。
+  await expect(footer.locator("a")).toHaveCount(8);
+  // The filing number closes the footer on its own line, led by its visible label.
+  // 备案号在末尾独占一行，行首是可读的文字标签。
+  const filing = footer.locator(".site-footer__filing");
+  const filingLink = filing.getByRole("link");
+  await expect(filing).toContainText(zh["footer.icpLead"]);
+  await expect(filingLink).toHaveText("陕ICP备2026036816号-1");
+  await expect(filingLink).toHaveAttribute("href", "https://beian.miit.gov.cn/");
+  await expect(filing).toHaveCSS("display", "flex");
+  const [copyrightBox, licensesBox, filingBox] = await Promise.all([
+    copyright.boundingBox(),
+    licenses.boundingBox(),
+    filing.boundingBox(),
+  ]);
+  expect(filingBox?.y ?? 0).toBeGreaterThan((licensesBox?.y ?? 0) + (licensesBox?.height ?? 0) - 1);
+  expect(copyrightBox?.y ?? 0).toBeLessThan(licensesBox?.y ?? 0);
   for (const link of await footer.locator("a[target='_blank']").all()) {
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
   }

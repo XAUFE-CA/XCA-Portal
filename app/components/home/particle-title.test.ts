@@ -38,11 +38,11 @@ describe("particle title geometry", () => {
     expect(particles).toHaveLength(2);
     const first = particles[0];
     if (!first) throw new Error("A target must produce a particle");
-    expect(particlePosition(first, 0).alpha).toBe(0);
-    const landed = particlePosition(first, particleDuration(particles) + 1);
-    expect(landed.x).toBeCloseTo(first.x, 5);
-    expect(landed.y).toBeCloseTo(first.y, 5);
-    expect(landed.alpha).toBe(1);
+    const point = { x: 0, y: 0, alpha: 0 };
+    particlePosition(first, 0, point);
+    expect(point.alpha).toBe(0);
+    particlePosition(first, particleDuration(particles) + 1, point);
+    expect(point).toEqual({ x: first.x, y: first.y, alpha: 1 });
   });
 
   test("the same targets produce the same cloud", () => {

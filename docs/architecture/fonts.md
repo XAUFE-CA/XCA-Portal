@@ -10,6 +10,9 @@ Status: adopted
 | --- | --- | --- |
 | 页面标题、正文、站点文字、导航与控件 | `Noto Sans SC Variable` | 公开的 `--neoverse-font-family-sans` |
 | 终端与代码 | `Maple Mono NF CN` | 公开的 `code`、`mono` 字体角色 |
+| 页脚引语 | `EB Garamond`（英文斜体）与 `LXGW WenKai TC`（中文楷体） | 按文案字符子集化的 Google Fonts 样式表 |
+
+页脚引语使用衬线斜体与楷体：英文取自 EB Garamond 的 Italic，中文取自 LXGW WenKai。两款字体均为 SIL OFL 1.1。其余文字保持无衬线。
 
 无衬线字体复用共享库的 OFL 字体声明，从 jsDelivr 加载 `@fontsource-variable/noto-sans-sc` 的子集与可变字重，失败时回退系统字体。具体版本由共享库的字体声明维护。
 
@@ -44,3 +47,7 @@ python scripts/build/fonts/build-font-subsets.py
 ```
 
 字体输出到 `app/assets/fonts/`，覆盖清单写入 `scripts/build/fonts/glyph-coverage.json`。新增可渲染中文时更新子集和清单，核对生成差异、字宽与 Italic 字形。工程文档不属于生成器的扫描范围，调整本文不触发字体重建。
+
+页脚引语不走本地子集，而是在构建期读取两份 locale 的 `footer.tagline`，把两份文案的字符拼成 `text` 参数，向 Google Fonts 请求 `EB Garamond` 的 Italic 与 `LXGW WenKai TC`。返回的样式表按请求字符裁剪，每款字体只有一个数 KB 的 WOFF2 文件，请求地址由 [nuxt.config.ts](../../nuxt.config.ts) 的 `taglineFontHref` 生成，并在 `app.head.link` 中预连接与引入。
+
+引语改词后无需重新生成字体，构建读取新文案即可；新字符若超出该字体覆盖范围，由回退的无衬线字体显示。两款字体均为 SIL OFL 1.1，不声明保留字体名，来源为 Google Fonts。

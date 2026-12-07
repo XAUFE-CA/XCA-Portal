@@ -33,7 +33,7 @@ test("a second region replaces the open menu instead of stacking another panel",
   await openAt(page, page.locator(".xca-terminal-hero__heading"));
   await expect(panel(page)).toHaveAttribute("aria-label", "标题操作");
 
-  const navigation = page.locator(".site-navigation a").first();
+  const navigation = page.locator(".site-navigation [role=tab]").first();
   await navigation.focus();
   await page.keyboard.press("Shift+F10");
   const navigationMenu = page.locator('.ui-context-menu[aria-label="导航操作"]');
@@ -58,7 +58,7 @@ test("title menu copies the heading and reports the clipboard result", async ({ 
 test("keyboard opens the menu at the focused element and restores focus on Escape", async ({
   page,
 }) => {
-  const link = page.locator(".site-navigation a").first();
+  const link = page.locator(".site-navigation [role=tab]").first();
   await link.focus();
   await page.keyboard.press("Shift+F10");
 
@@ -125,7 +125,7 @@ test("native menu option supports the keyboard and follows the selected language
   // 选择后父面板关闭，下一次打开不能与它的退场过渡竞争。
   await expect(panel(page)).toBeHidden();
 
-  const link = page.locator(".site-navigation a").first();
+  const link = page.locator(".site-navigation [role=tab]").first();
   await link.focus();
   await page.keyboard.press("Shift+F10");
   await expect(panel(page).getByRole("menuitem").first()).toBeFocused();
@@ -500,8 +500,8 @@ test("a header region toast stays above the header glass stacking context", asyn
   // Every menu region mounts its own toast wrapper, so only the open one is visible.
   // 每个菜单区域各挂载一个提示条外壳，因此只取可见的那一个。
   const status = page.locator(".ui-toast:visible");
-  await openAt(page, page.locator(".site-navigation a").first(), { x: 4, y: 4 });
-  await panel(page).getByRole("menuitem", { name: "复制链接地址" }).click();
+  await openAt(page, page.locator(".site-navigation [role=tab]").first(), { x: 4, y: 4 });
+  await panel(page).getByRole("menuitem", { name: "复制页面地址" }).click();
   await expect(status).toBeVisible();
 
   // A viewport toast lives outside the header's glass stacking context on document.body.
@@ -610,7 +610,7 @@ test("reduced motion removes the row transitions", async ({ page }) => {
 
 test("forced colors keeps the system separator and focus ring", async ({ page }) => {
   await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
-  const link = page.locator(".site-navigation a").first();
+  const link = page.locator(".site-navigation [role=tab]").first();
   await link.focus();
   await page.keyboard.press("Shift+F10");
   await expect(panel(page)).toBeVisible();
@@ -673,7 +673,7 @@ test("only the build commit offers its own copy row", async ({ page }) => {
   const expected = (await commit.textContent())?.match(/\(([0-9a-f]+)/)?.[1];
   expect(expected).toBeTruthy();
 
-  await openAt(page, page.locator(".site-navigation a").first());
+  await openAt(page, page.locator(".site-navigation [role=tab]").first());
   await expect(panel(page).getByRole("menuitem", { name: "复制提交哈希" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(panel(page)).toBeHidden();

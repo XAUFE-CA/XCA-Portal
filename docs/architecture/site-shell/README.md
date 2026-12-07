@@ -28,7 +28,7 @@ Status: adopted
 | [glass.client.ts](../../../app/plugins/glass.client.ts) | 唯一共享 Glass Renderer 的挂载、刷新与销毁 |
 | [view-transition.client.ts](../../../app/plugins/view-transition.client.ts) | 路由视图过渡的共享节奏标记 |
 | [content.config.ts](../../../content.config.ts) | `about` 内容集合与 frontmatter Schema |
-| [SiteFooter.vue](../../../app/components/site/SiteFooter.vue) | 全站页脚：联合标识与标语、版权与作者署名、源码与文章许可、共享库署名与构建提交链接 |
+| [SiteFooter.vue](../../../app/components/site/SiteFooter.vue) | 全站页脚：联合标识与标语、版权与作者署名、源码与文章许可、ICP 备案号、共享库署名与构建提交链接 |
 | [build-info.ts](../../../scripts/build/build-info.ts) | 构建期读取 Git 提交并生成 commit 链接，无 Git 时按 CI 环境变量降级 |
 | [copyright.ts](../../../app/utils/copyright.ts) | 版权年份区间规则 |
 | [context-menu/](../../../app/features/context-menu/index.ts) | 上下文菜单负责区域监听、菜单项内容与复制反馈。面板由共享 `UiContextMenu` 绘制 |

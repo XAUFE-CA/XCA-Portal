@@ -61,6 +61,29 @@ export function useLinkMenu(label?: () => string, extras?: LinkMenuExtras) {
 }
 
 /**
+ * Navigation rows for the tab-style header: copy the current page address, then the shared
+ * site preferences. Tabs carry no href, so link rows would only appear disabled.
+ * 标签式页头的导航行：复制当前页面地址与共用站点偏好。标签没有链接地址，链接行只会禁用。
+ */
+export function useNavigationMenu() {
+  const { t, locale, setLocale } = useSiteLocale();
+  const { theme, setTheme } = useSiteTheme();
+  const pageUrl = () => (typeof window === "undefined" ? SITE.routes.home : window.location.href);
+  const preferences = { setTheme, setLocale };
+
+  return useContextMenu({
+    label: () => t("contextMenu.navigation"),
+    entries: () => [{ id: "copy-page-url", label: t("contextMenu.copyPageUrl") }],
+    sharedEntries: () => preferenceMenuEntries(t, theme.value, locale.value),
+    select: (id) => {
+      if (applyPreferenceRow(id, preferences)) return undefined;
+      if (id === "copy-page-url") return copyResult(pageUrl(), t);
+      return undefined;
+    },
+  });
+}
+
+/**
  * About-page rows: copy the current selection, the page title or the canonical address, then
  * the site preferences shared with the other menus.
  * 关于学社的行：复制当前选区、页面标题或规范地址，随后是与其他菜单共用的站点偏好。
@@ -101,7 +124,7 @@ export function useAboutMenu(title: () => string | undefined, root: () => Elemen
  * open a submenu so the current value stays visible as a checked row.
  * 首页标题行：复制两行文案，然后提供共用页面操作。主题与语言展开二级菜单，当前值以勾选行显示。
  */
-export function useTitleMenu(title: () => string, subtitle: () => string) {
+export function useTitleMenu(title: () => string, subtitle: () => string, replayIntro: () => void) {
   const { t, locale, setLocale } = useSiteLocale();
   const { theme, setTheme } = useSiteTheme();
   const preferences = { setTheme, setLocale };
@@ -122,6 +145,7 @@ export function useTitleMenu(title: () => string, subtitle: () => string) {
         if (typeof window !== "undefined") window.location.reload();
         return undefined;
       }
+      if (id === "replay-intro") replayIntro();
       if (id === "copy-title") return copyResult(title(), t);
       if (id === "copy-subtitle") return copyResult(subtitle(), t);
       return undefined;

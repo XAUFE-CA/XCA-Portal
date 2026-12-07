@@ -4,14 +4,52 @@
  * reuse them without opening a panel.
  * 各挂载区域共用的操作：复制文本与读取当前选区。与菜单状态分开，区域无需打开面板也能复用。
  */
-export async function copyText(text: string): Promise<boolean> {
-  if (typeof navigator === "undefined" || !navigator.clipboard) return false;
+// Touch browsers can lose the gesture when an asynchronous write is refused.
+// 触屏浏览器拒绝异步写入后可能丢失手势授权，因此先尝试同步复制。
+function copyFromSelection(text: string): boolean {
+  if (typeof document.execCommand !== "function") return false;
+  const active = document.activeElement;
+  const selection = document.getSelection();
+  const anchor = selection?.anchorNode;
+  const focus = selection?.focusNode;
+  const anchorOffset = selection?.anchorOffset ?? 0;
+  const focusOffset = selection?.focusOffset ?? 0;
+  const input = document.createElement("textarea");
+  input.value = text;
+  input.readOnly = true;
+  input.tabIndex = -1;
+  input.style.cssText =
+    "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;font-size:16px";
+  document.body.append(input);
   try {
-    await navigator.clipboard.writeText(text);
-    return true;
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(0, text.length);
+    return document.execCommand("copy");
   } catch {
     return false;
+  } finally {
+    input.remove();
+    if (active instanceof HTMLElement) active.focus({ preventScroll: true });
+    if (selection && anchor?.isConnected && focus?.isConnected) {
+      selection.setBaseAndExtent(anchor, anchorOffset, focus, focusOffset);
+    }
   }
+}
+
+export async function copyText(text: string): Promise<boolean> {
+  if (!text || typeof navigator === "undefined") return false;
+  const touch = navigator.maxTouchPoints > 0;
+  if (touch && copyFromSelection(text)) return true;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Desktop can still use the selection path if asynchronous clipboard access is blocked.
+    // 桌面浏览器无法异步写入时，仍可尝试通过选区复制。
+  }
+  return !touch && copyFromSelection(text);
 }
 
 /**
@@ -61,61 +99,56 @@ export async function readClipboard(): Promise<string> {
 }
 
 /**
- * Copy an image element to the clipboard. The clipboard API accepts a `ClipboardItem`, which
- * only Chromium-family browsers expose, and it takes PNG as its image type, so a WebP or JPEG
- * source is re-encoded from the fetched bytes. Callers fall back to the address when this
- * returns false.
- * 把图片元素写入剪贴板。剪贴板接口需要 ClipboardItem，仅 Chromium 系浏览器提供，且图片类型只接受
- * PNG，因此 WebP 或 JPEG 源会用取回的字节重新编码。返回 false 时调用方回退到图片地址。
+ * Initiate the PNG write inside the click; only the item data waits for fetch and decoding.
+ * 在点击事件内发起 PNG 写入，只有图片数据等待读取和解码。
  */
-export async function copyImage(element: HTMLImageElement): Promise<boolean> {
-  if (typeof navigator === "undefined" || !navigator.clipboard?.write) return false;
-  if (typeof ClipboardItem === "undefined") return false;
+export function copyImage(element: HTMLImageElement): Promise<boolean> | undefined {
+  if (
+    typeof navigator === "undefined" ||
+    !navigator.clipboard?.write ||
+    typeof ClipboardItem === "undefined"
+  ) {
+    return undefined;
+  }
+  const png = imagePng(element.currentSrc || element.src);
+  // A browser can refuse the write without reading the item's data.
+  // 浏览器可能在读取图片数据前就拒绝写入。
+  void png.catch(() => undefined);
   try {
-    // A cross-origin image without CORS headers taints the canvas, so the fetch path is
-    // tried first: it yields the original bytes instead of a re-encoded canvas.
-    // 没有 CORS 头的跨域图片会污染画布，因此先尝试 fetch：它返回原始字节，而不是重新编码的画布。
-    const response = await fetch(element.currentSrc || element.src);
-    if (!response.ok) return false;
-    const blob = await response.blob();
-    // Keep the original bytes when the browser accepts the type, and re-encode otherwise:
-    // a source image can be WebP while the clipboard only takes PNG.
-    // 浏览器接受该类型时保留原始字节，否则重新编码：源图片可能是 WebP，而剪贴板只接受 PNG。
-    return (await writeImage(blob.type, blob)) || (await writePng(blob));
+    const item = new ClipboardItem({ "image/png": png });
+    return navigator.clipboard.write([item]).then(
+      () => true,
+      () => false,
+    );
   } catch {
-    return false;
+    return undefined;
   }
 }
 
-/** Write one clipboard image; an unsupported type reports false instead of throwing. */
-async function writeImage(type: string, blob: Blob): Promise<boolean> {
-  try {
-    await navigator.clipboard.write([new ClipboardItem({ [type]: blob })]);
-    return true;
-  } catch {
-    return false;
-  }
-}
+async function imagePng(source: string): Promise<Blob> {
+  const response = await fetch(source);
+  if (!response.ok) throw new Error("Image request failed");
+  const blob = await response.blob();
+  if (blob.type === "image/png") return blob;
 
-/**
- * Re-encode fetched bytes as PNG and write them. Decoding the fetched blob rather than the
- * `<img>` element keeps the canvas untainted when the source is cross-origin.
- * 把取回的字节重新编码为 PNG 并写入。解码取回的 Blob 而不是 <img> 元素，使跨域源不会污染画布。
- */
-async function writePng(blob: Blob): Promise<boolean> {
-  if (typeof createImageBitmap !== "function" || typeof document === "undefined") return false;
+  const image = new Image();
+  const url = URL.createObjectURL(blob);
+  const canvas = document.createElement("canvas");
   try {
-    const bitmap = await createImageBitmap(blob);
-    const canvas = document.createElement("canvas");
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
+    image.src = url;
+    await image.decode();
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
     const context = canvas.getContext("2d");
-    if (context === null) return false;
-    context.drawImage(bitmap, 0, 0);
-    bitmap.close();
-    const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-    return png !== null && (await writeImage("image/png", png));
-  } catch {
-    return false;
+    if (!context) throw new Error("Image encoding canvas is unavailable");
+    context.drawImage(image, 0, 0);
+  } finally {
+    URL.revokeObjectURL(url);
   }
+  const { promise, resolve, reject } = Promise.withResolvers<Blob>();
+  canvas.toBlob((png) => {
+    if (png) resolve(png);
+    else reject(new Error("PNG encoding failed"));
+  }, "image/png");
+  return promise;
 }

@@ -151,7 +151,7 @@ async function expectSubsequentRouteCapture(page: Page) {
   // The quick-reversal window must expire before recovery is expected to capture again.
   // 快速反向窗口须先过期，之后恢复截取才符合预期。
   await page.waitForTimeout(1100);
-  await page.getByRole("link", { name: "关于学社", exact: true }).click();
+  await page.getByRole("tab", { name: "关于学社", exact: true }).click();
   await expect
     .poll(() =>
       page.evaluate(() => (window as unknown as { routeCaptures: unknown[] }).routeCaptures.length),
@@ -179,7 +179,7 @@ for (const mode of [
 
     await page.goto("/");
     await skipIntro(page);
-    await page.getByRole("link", { name: "关于学社", exact: true }).click();
+    await page.getByRole("tab", { name: "关于学社", exact: true }).click();
     await page.waitForFunction(
       () =>
         (window as unknown as { routeCaptures: { paused: boolean }[] }).routeCaptures[0]?.paused,
@@ -191,7 +191,7 @@ for (const mode of [
       true,
     );
 
-    await page.getByRole("link", { name: "首页", exact: true }).click();
+    await page.getByRole("tab", { name: "首页", exact: true }).click();
     await page.waitForFunction(
       () => location.pathname === "/" && !!document.querySelector(".xca-terminal-hero"),
     );
@@ -214,7 +214,7 @@ test("a quick return after the forward transition settles commits without a snap
 }) => {
   await page.goto("/");
   await skipIntro(page);
-  await page.getByRole("link", { name: "关于学社", exact: true }).click();
+  await page.getByRole("tab", { name: "关于学社", exact: true }).click();
   await expect(page.locator(".about-card")).toHaveAttribute("aria-busy", "false");
   // Finish the forward capture by animation time; waiting out its wall clock on a software
   // renderer exhausts the product's quick-reversal window before the return can be clicked.
@@ -229,7 +229,7 @@ test("a quick return after the forward transition settles commits without a snap
   await expect(page.locator("html")).not.toHaveAttribute("data-neoverse-view-transitioning");
 
   await startReturnSnapshotSampling(page);
-  await page.getByRole("link", { name: "首页", exact: true }).click();
+  await page.getByRole("tab", { name: "首页", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   // A quick return must not animate a snapshot of the page it leaves behind.
   // 快速返回不得播放所离开页面的快照。
@@ -253,10 +253,10 @@ test("a pending about query cannot restore the page after returning home", async
   try {
     await page.goto("/");
     await skipIntro(page);
-    await page.getByRole("link", { name: "关于学社", exact: true }).click();
+    await page.getByRole("tab", { name: "关于学社", exact: true }).click();
     await started.promise;
     await expect(page.locator(".about-card")).toHaveAttribute("aria-busy", "true");
-    await page.getByRole("link", { name: "首页", exact: true }).click();
+    await page.getByRole("tab", { name: "首页", exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
   } finally {
     query.resolve();
@@ -293,13 +293,13 @@ test("a canceled capture releases its marker before a delayed update finishes", 
   await page.goto("/");
   await skipIntro(page);
   await page.evaluate(() =>
-    document.querySelector<HTMLAnchorElement>('.site-navigation a[href="/about"]')?.click(),
+    document.querySelectorAll<HTMLElement>(".site-navigation [role=tab]")[1]?.click(),
   );
   await page.waitForFunction(
     () => (window as unknown as { routeGate: { waiting: boolean } }).routeGate.waiting,
   );
   await page.evaluate(() =>
-    document.querySelector<HTMLAnchorElement>('.site-navigation a[href="/"]')?.click(),
+    document.querySelectorAll<HTMLElement>(".site-navigation [role=tab]")[0]?.click(),
   );
   await page.waitForFunction(
     () => (window as unknown as { routeGate: { skipped: boolean } }).routeGate.skipped,
@@ -309,7 +309,7 @@ test("a canceled capture releases its marker before a delayed update finishes", 
     (window as unknown as { routeGate: { release: () => void } }).routeGate.release(),
   );
   await expect(page.locator(".xca-terminal-hero")).toBeVisible();
-  await page.getByRole("link", { name: "关于学社", exact: true }).click();
+  await page.getByRole("tab", { name: "关于学社", exact: true }).click();
   await expect(page.locator(".about-card")).toBeVisible();
   await expect(page.locator("html")).not.toHaveAttribute("data-neoverse-view-transitioning");
 });
@@ -335,14 +335,14 @@ test("narrow-screen navigation respects reduced motion and preserves the termina
   await input.fill("echo draft");
   const menu = page.getByRole("button", { name: "菜单", exact: true });
   await menu.click();
-  await page.getByRole("link", { name: "关于学社", exact: true }).click();
+  await page.getByRole("tab", { name: "关于学社", exact: true }).click();
   await expect(page.getByRole("heading", { name: "关于我们", level: 1 })).toBeVisible();
   await page.evaluate(() =>
     window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
   );
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   await menu.click();
-  await page.getByRole("link", { name: "首页", exact: true }).click();
+  await page.getByRole("tab", { name: "首页", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(input).toHaveValue("echo draft");
   await expect(page.locator(".about-card")).toHaveCount(0);

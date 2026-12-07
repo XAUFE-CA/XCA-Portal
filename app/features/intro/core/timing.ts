@@ -32,15 +32,10 @@ export const INTRO_HANDOFF = {
   arrival: 0.9,
 } as const;
 /**
- * Hero typewriter rhythm, measured in reading intervals.
- * 首页标题打字节奏，以阅读间隔计量。
+ * Welcome title rhythm, measured in reading intervals.
+ * 欢迎语打字节奏，以阅读间隔计量。
  */
 export const HERO_TYPING = {
-  hold: 8,
-  nextSentence: 5,
-  letter: 0.25,
-  punctuation: 0.65,
-  erase: 0.12,
   welcomeLetter: 0.18,
   welcomeHold: 4,
 } as const;

@@ -25,8 +25,8 @@ import HeroTitle from "./HeroTitle.vue";
 import { useHeroSubtitle } from "./useHeroSubtitle";
 
 const { locale, setLocale, t } = useSiteLocale();
-// Do not keep drawing attention away from the terminal once the visitor uses it.
-// 访客一旦使用终端，就不再让标题持续抢走注意力。
+// Finish the current subtitle before pausing it while the terminal is in use.
+// 使用终端时，副标题打完当前句再暂停。
 const terminalEngaged = ref(false);
 const headingSettled = ref(false);
 const { theme, setTheme } = useSiteTheme();
@@ -58,20 +58,18 @@ const {
   cursorReady: subtitleCursorReady,
   settled: subtitleSettled,
   root: subtitleRoot,
-  engage: engageSubtitle,
-  release: releaseSubtitle,
 } = useHeroSubtitle({
   active: computed(() => headingSettled.value),
   engaged: terminalEngaged,
 });
-// An intro replay resets the settled heading so the welcome and particle stages run again.
-// 开场重放会重置已落定的标题，使欢迎语与粒子阶段再次运行。
-watch(
-  () => revealing.value || phase.value === "ready",
-  (visible) => {
-    if (!visible) headingSettled.value = false;
-  },
-);
+// Start typing once the terminal is ready, not while the intro is still revealing the heading.
+// 终端就绪后才开始打字，不在入场仍在显现标题时提前打印。
+const headingActive = computed(() => phase.value === "ready");
+watch(headingActive, (active) => {
+  if (active) return;
+  headingSettled.value = false;
+  terminalEngaged.value = false;
+});
 const terminalActions = {
   toggleExpanded,
   expanded: () => expanded.value,
@@ -82,6 +80,9 @@ const terminalActions = {
 const caPreparing = computed(() => phase.value === "logo" && markStage.value === "preparing");
 const skipHintVisible = computed(
   () => phase.value === "logo" && (introScene.value === "flat" || markStage.value === "journey"),
+);
+const touchSkipVisible = computed(
+  () => phase.value === "logo" || (phase.value === "handoff" && !revealing.value),
 );
 // The terminal menu owns the command-line field: it offers paste, which is the browser
 // command a custom menu has to replace rather than drop.
@@ -110,6 +111,7 @@ const terminalMenu = useContextMenu({
 const titleMenu = useTitleMenu(
   () => SITE.brand.portalName,
   () => subtitleLine.value,
+  () => void session.execute("xca intro"),
 );
 // The anchor feeds the intro presentation, the menu listeners and the focus target.
 // 锚点同时提供入场编排、菜单监听与焦点目标。
@@ -129,7 +131,6 @@ const bindSubtitle: VNodeRef = (instance) => {
 function engageTerminal() {
   if (terminalEngaged.value || phase.value !== "ready") return;
   terminalEngaged.value = true;
-  engageSubtitle();
 }
 function resumeTitleOutsideTerminal(event: PointerEvent) {
   if (
@@ -139,7 +140,6 @@ function resumeTitleOutsideTerminal(event: PointerEvent) {
   )
     return;
   terminalEngaged.value = false;
-  releaseSubtitle();
 }
 function onTerminalKeydown(event: KeyboardEvent) {
   // Escape skips the intro and Tab traverses the UI; neither signals interest.
@@ -196,7 +196,7 @@ onBeforeUnmount(() => {
     aria-labelledby="xca-terminal-title"
   >
     <div v-if="phase !== 'ready'" class="xca-terminal-hero__intro-backdrop" aria-hidden="true" />
-    <IntroSkipHint :visible="skipHintVisible" @skip="skipIntro" />
+    <IntroSkipHint :visible="skipHintVisible" :touch-visible="touchSkipVisible" @skip="skipIntro" />
     <CaIntroMark
       v-if="introScene"
       :ref="bindIntroMark"
@@ -210,9 +210,8 @@ onBeforeUnmount(() => {
     />
     <div class="xca-terminal-hero__heading" :ref="titleMenu.regionRef">
       <HeroTitle
-        :active="revealing || phase === 'ready'"
+        :active="headingActive"
         :first-entry="fullEntry"
-        :engaged="terminalEngaged"
         @settled="headingSettled = true"
       />
       <p
@@ -232,7 +231,7 @@ onBeforeUnmount(() => {
           <span class="xca-terminal-sr-only">{{ subtitleLine }}</span>
           <span class="xca-typewriter__text xca-terminal-subtitle__text" aria-hidden="true">
             <span
-              v-for="{ letter, index } in subtitleLetters"
+              v-for="(letter, index) in subtitleLetters"
               :key="index"
               class="xca-typewriter__letter xca-terminal-subtitle__letter"
               :class="{

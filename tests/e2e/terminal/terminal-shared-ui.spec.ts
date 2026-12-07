@@ -30,9 +30,7 @@ test("focused terminal editor has no outline box and retains the shared prompt f
   }
 });
 
-test("focused command line draws the shared breathing caret and yields to the native one", async ({
-  page,
-}) => {
+test("focused command line draws the shared breathing caret", async ({ page }) => {
   const input = page.locator("#xca-command-input");
   const prompt = page.locator(".ui-terminal-prompt");
   const glyph = page.locator(".ui-terminal-prompt__caret-glyph");
@@ -75,6 +73,21 @@ test("focused command line draws the shared breathing caret and yields to the na
     Number.parseFloat(getComputedStyle(element).transitionDuration),
   );
   expect(glide).toBeGreaterThan(0);
+});
+
+test("terminal caret glides while editing and yields to the native one", async ({ page }) => {
+  const input = page.locator("#xca-command-input");
+  const prompt = page.locator(".ui-terminal-prompt");
+  const glyph = page.locator(".ui-terminal-prompt__caret-glyph");
+  const caretLayer = page.locator(".ui-terminal-prompt__caret");
+
+  await input.fill("echo caret");
+  await input.focus();
+  await input.evaluate((element) => (element as HTMLInputElement).setSelectionRange(5, 5));
+  await input.press("Shift");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(prompt).toHaveAttribute("data-caret", "overlay");
+  await expect(glyph).toHaveCSS("transition-property", "transform");
 
   // A travelling bar stays solid; the blink resumes once it settles.
   // 滑动中的竖条保持常亮，落位后恢复闪烁。
@@ -89,18 +102,58 @@ test("focused command line draws the shared breathing caret and yields to the na
   });
   expect(travelling).toBe("none");
 
-  // Editing moves the bar with the text instead of sliding behind it.
-  // 编辑时竖条随文本瞬时移动，不会滞后滑动。
+  // Editing glides the bar smoothly when inserting or deleting text, without flashing back after multi-character deletes.
+  // 输入与删除文本时竖条平滑滑动，一次删除多个字符后再输入也不会闪回旧位置。
   const editing = await page.evaluate(async () => {
     const field = document.querySelector<HTMLInputElement>("#xca-command-input");
     const bar = document.querySelector<HTMLElement>(".ui-terminal-prompt__caret-glyph");
     if (!field || !bar) throw new Error("caret targets are missing");
-    field.setRangeText("x", 2, 2, "end");
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-    await new Promise((done) => requestAnimationFrame(() => done(null)));
-    return bar.getAnimations().filter((entry) => "transitionProperty" in entry).length;
+    const runEdit = async (apply: () => void) => {
+      for (const animation of bar.getAnimations()) {
+        if ("transitionProperty" in animation) animation.finish();
+      }
+      let transitions = 0;
+      const samples: number[] = [];
+      const onRun = (event: TransitionEvent) => {
+        if (event.propertyName === "transform") {
+          transitions += 1;
+          samples.push(bar.getBoundingClientRect().left);
+        }
+      };
+      bar.addEventListener("transitionrun", onRun);
+      apply();
+      await new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => done(null))),
+      );
+      bar.removeEventListener("transitionrun", onRun);
+      for (const animation of bar.getAnimations()) {
+        if ("transitionProperty" in animation) animation.finish();
+      }
+      return { transitions, samples, settled: bar.getBoundingClientRect().left };
+    };
+
+    const insert = await runEdit(() => {
+      field.setRangeText("x", 2, 2, "end");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const removeMany = await runEdit(() => {
+      field.setRangeText("", 1, field.value.length, "end");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const afterDelete = await runEdit(() => {
+      field.setRangeText("y", 1, 1, "end");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    return { insert, removeMany, afterDelete };
   });
-  expect(editing).toBe(0);
+  expect(editing.insert.transitions).toBeGreaterThan(0);
+  expect(editing.removeMany.transitions).toBeGreaterThan(0);
+  expect(editing.afterDelete.transitions).toBeGreaterThan(0);
+  expect(editing.afterDelete.settled).toBeGreaterThan(editing.removeMany.settled);
+  for (const sample of editing.afterDelete.samples) {
+    expect(sample).toBeGreaterThanOrEqual(editing.removeMany.settled - 1);
+    expect(sample).toBeLessThanOrEqual(editing.afterDelete.settled + 1);
+  }
 
   // Typing holds the bar solid and the breath resumes after the pause.
   // 输入期间竖条保持常亮，停顿后恢复呼吸。

@@ -107,6 +107,29 @@ onBeforeUnmount(() => {
 .xca-tagline-flame {
   position: relative;
   isolation: isolate;
+  /* The quotation is display copy: a serif italic for English and a Kai face for Chinese,
+     both loaded from the font CDN, with the UI sans as the fallback.
+     引语属于展示文案：英文用衬线斜体，中文用楷体，两者都从字体 CDN 加载，
+     界面无衬线体作为回退。 */
+  font-family: "EB Garamond", "LXGW WenKai TC", var(--neoverse-font-family-sans);
+  font-size: var(--neoverse-font-size-lg);
+  /* Tighter leading keeps the block from growing the footer.
+     收紧行距，使整块不会撑高页脚。 */
+  line-height: var(--neoverse-line-height-snug);
+}
+/* Only the English copy slants; the Kai face keeps Chinese upright.
+   只有英文文案倾斜，楷体中文保持直立。 */
+.xca-tagline-flame__quote[lang="en"],
+.xca-tagline-flame__ghost {
+  font-style: italic;
+}
+/* On a phone the quotation steps down to the footer's own scale, so it no longer towers
+   over the credits.
+   手机上引语降到与页脚同级的字号，不再压过署名。 */
+@media (max-width: 38rem) {
+  .xca-tagline-flame {
+    font-size: var(--neoverse-font-size-sm);
+  }
 }
 /* Both copies share one grid cell, so the frame keeps the taller English height while the visible
    copy changes; the footer below never moves with the line count.

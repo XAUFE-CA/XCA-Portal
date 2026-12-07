@@ -40,6 +40,7 @@
 }
 .xca-terminal-subtitle__text {
   position: relative;
+  --xca-typewriter-fade: calc(var(--neoverse-motion-duration-fast) / 4);
 }
 .xca-terminal-subtitle__letter--punctuation {
   letter-spacing: var(--neoverse-letter-spacing-normal);
@@ -57,8 +58,9 @@
   .xca-typewriter__letter {
     opacity: 0;
     transition:
-      opacity var(--neoverse-motion-duration-fast) var(--neoverse-motion-easing-standard),
-      visibility 0ms linear var(--neoverse-motion-duration-fast);
+      opacity var(--xca-typewriter-fade, var(--neoverse-motion-duration-fast))
+      var(--neoverse-motion-easing-standard),
+      visibility 0ms linear var(--xca-typewriter-fade, var(--neoverse-motion-duration-fast));
   }
   .xca-typewriter__letter--visible {
     opacity: 1;

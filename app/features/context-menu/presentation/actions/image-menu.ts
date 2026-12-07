@@ -35,7 +35,8 @@ export function imageMenuEntries(
  * 复制图片元素；浏览器无法写入图片数据时回退到图片地址，使该行总能留下可用内容。
  */
 async function copyImageResult(image: HTMLImageElement, t: Translator): Promise<string> {
-  if (await copyImage(image)) return t("contextMenu.imageCopied");
+  const imageWrite = copyImage(image);
+  if (imageWrite && (await imageWrite)) return t("contextMenu.imageCopied");
   const copied = await copyLinkResult(image.currentSrc || image.src, t);
   return copied === t("contextMenu.copied") ? t("contextMenu.imageCopyFailed") : copied;
 }

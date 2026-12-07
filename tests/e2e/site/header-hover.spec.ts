@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { useBriefEntry } from "../support/entry";
 
-const NAV_ITEM = ".site-navigation .ui-navigation-item:not(.ui-navigation-item--active)";
+const NAV_ITEM = ".site-navigation .ui-tabs__tab:not(.ui-tabs__tab--active)";
 const SEGMENT_OPTION =
   ".site-controls .ui-segmented-control__option:not(.ui-segmented-control__option--active)";
 

@@ -41,7 +41,7 @@ async function holdBriefEntry(page: Page) {
     };
   });
   await page.goto("/about", { waitUntil: "domcontentloaded" });
-  await page.getByRole("link", { name: "首页", exact: true }).click();
+  await page.getByRole("tab", { name: "首页", exact: true }).click();
   await expect
     .poll(() =>
       page
@@ -66,11 +66,11 @@ test("brief entry keeps the terminal usable without skip controls", async ({ pag
 test("brief entry allows repeated navigation before its animations finish", async ({ page }) => {
   await holdBriefEntry(page);
   for (let visit = 0; visit < 3; visit++) {
-    await page.getByRole("link", { name: "关于学社", exact: true }).click({ timeout: 1500 });
+    await page.getByRole("tab", { name: "关于学社", exact: true }).click({ timeout: 1500 });
     await expect(page).toHaveURL(/\/about$/);
     await expect(page.locator("html")).not.toHaveAttribute("data-xca-intro");
     await expect(page.locator(".xca-terminal-hero__intro-backdrop")).toHaveCount(0);
-    await page.getByRole("link", { name: "首页", exact: true }).click();
+    await page.getByRole("tab", { name: "首页", exact: true }).click();
     await expect(page.locator("#xca-command-input")).toBeEnabled();
   }
 });
@@ -156,7 +156,7 @@ test("the skip hint belongs to the city stage, not the CA drawing @cinematic", a
   // The drawing owns no hint: its loading report has left and the city hint is not due yet.
   // 绘制阶段不持有提示条：载入报告已退出，城市场景的提示条尚未到期。
   await expect(page.locator(".xca-ca-intro__loading")).toHaveCount(0);
-  await expect(page.locator(".xca-intro-skip-hint")).toHaveCount(0);
+  await expect(page.locator(".xca-intro-skip-hint")).toBeHidden();
 });
 
 test("three separate spaces smoothly skip the scene and retain the real terminal @cinematic", async ({
@@ -291,14 +291,14 @@ test("entering on another route consumes the session entry and returning keeps s
   await expect
     .poll(() => page.evaluate(() => sessionStorage.getItem("xca-intro-session")))
     .toBe("1");
-  await page.getByRole("link", { name: "首页", exact: true }).click();
+  await page.getByRole("tab", { name: "首页", exact: true }).click();
   await ready(page);
   const input = page.locator("#xca-command-input");
   await input.fill("echo retained");
   await input.press("Enter");
   await input.fill("draft text");
-  await page.getByRole("link", { name: "关于学社", exact: true }).click();
-  await page.getByRole("link", { name: "首页", exact: true }).click();
+  await page.getByRole("tab", { name: "关于学社", exact: true }).click();
+  await page.getByRole("tab", { name: "首页", exact: true }).click();
   await ready(page);
   await expect(input).toHaveValue("draft text");
   await expect(page.locator(".xca-terminal-line").last()).toHaveText("retained");
@@ -339,8 +339,8 @@ for (const interruption of ["resize", "motion", "navigation"] as const) {
     if (interruption === "resize") await page.setViewportSize({ width: 390, height: 844 });
     else if (interruption === "motion") await page.emulateMedia({ reducedMotion: "reduce" });
     else {
-      await page.getByRole("link", { name: "关于学社", exact: true }).click();
-      await page.getByRole("link", { name: "首页", exact: true }).click();
+      await page.getByRole("tab", { name: "关于学社", exact: true }).click();
+      await page.getByRole("tab", { name: "首页", exact: true }).click();
     }
     await ready(page);
     await expect(page.locator(".xca-ca-intro, .xca-terminal-hero__intro-backdrop")).toHaveCount(0);
@@ -360,11 +360,11 @@ test("blocked browser storage still allows skipping and client navigation", asyn
   await expect(page.locator(".xca-ca-intro")).toBeVisible();
   await page.keyboard.press("Escape");
   await ready(page);
-  await page.getByRole("link", { name: "关于学社", exact: true }).click();
+  await page.getByRole("tab", { name: "关于学社", exact: true }).click();
   // Wait for the route to commit so the second click proves client navigation actually happened.
   // 等路由提交后再点第二次，才能证明确实发生了客户端导航。
   await expect(page).toHaveURL(/\/about/, { timeout: SETTLE_TIMEOUT });
-  await page.getByRole("link", { name: "首页", exact: true }).click({ timeout: SETTLE_TIMEOUT });
+  await page.getByRole("tab", { name: "首页", exact: true }).click({ timeout: SETTLE_TIMEOUT });
   await ready(page);
   await expect(page.locator(".xca-ca-intro")).toHaveCount(0);
 });
@@ -539,26 +539,10 @@ test("skipping during the boot output never flashes the finished screen", async 
   ).toBe(true);
 });
 
-test("a touch screen taps the skip hint to leave the CA stage", async ({ browser, baseURL }) => {
-  if (!baseURL) throw new Error("The touch context needs the test origin");
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-    hasTouch: true,
-    isMobile: true,
-  });
-  const page = await context.newPage();
-  await page.goto(`${baseURL}/`, { waitUntil: "domcontentloaded" });
-  await expect(page.locator(".xca-intro-skip-hint__tap")).toBeVisible({ timeout: SCENE_TIMEOUT });
-  await expect(page.locator(".xca-intro-skip-hint__keys")).toBeHidden();
-  await page.locator(".xca-intro-skip-hint__tap").tap();
-  await expect(page.locator(".xca-terminal-hero--intro")).toHaveCount(0, {
-    timeout: SETTLE_TIMEOUT,
-  });
-  await expect(page.locator("#xca-command-input")).toBeEnabled();
-  await context.close();
-});
-
-test("closing the skip hint keeps the intro playing", async ({ browser, baseURL }) => {
+test("a touch screen can skip from the first CA stage using the toast action", async ({
+  browser,
+  baseURL,
+}) => {
   if (!baseURL) throw new Error("The touch context needs the test origin");
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -568,14 +552,43 @@ test("closing the skip hint keeps the intro playing", async ({ browser, baseURL 
   const page = await context.newPage();
   await page.goto(`${baseURL}/`, { waitUntil: "domcontentloaded" });
   const hint = page.locator(".xca-intro-skip-hint");
-  await expect(page.locator(".xca-intro-skip-hint__tap")).toBeVisible({ timeout: SCENE_TIMEOUT });
-  await hint.locator(".ui-toast__dismiss").tap();
-  await expect(hint).toHaveCount(0);
-  // The toast is only a notice: closing it must not start the docking handoff.
-  // 提示条只是通知：关闭它不得启动归位交接。
-  await page.waitForTimeout(1000);
+  const skip = hint.getByRole("button", { name: "跳过动画", exact: true });
+  await expect(skip).toBeVisible({ timeout: SCENE_TIMEOUT });
+  await expect(page.locator(".xca-terminal-hero--logo")).toHaveCount(1);
+  await expect(hint).toHaveAttribute("data-presentation", "compact");
+  await expect(hint.getByRole("button", { name: "关闭提示" })).toHaveCount(0);
+  await expect(skip).toHaveCSS("text-decoration-line", "underline");
+  await expect(skip).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  // The 44px tap target must not inflate the painted surface of the compact toast.
+  // 44px 的点按区不得撑大紧凑提示条的可见表面。
+  const hintLayout = await hint.evaluate((node) => {
+    const surface = node.querySelector(".ui-toast__surface");
+    const skip = node.querySelector(".xca-intro-touch-skip");
+    if (!(surface instanceof HTMLElement) || !(skip instanceof HTMLElement))
+      throw new Error("The touch skip hint lost its surface or action");
+    return {
+      surfaceHeight: surface.getBoundingClientRect().height,
+      tapTargetHeight: skip.getBoundingClientRect().height,
+    };
+  });
+  expect(hintLayout.tapTargetHeight).toBeGreaterThanOrEqual(44);
+  expect(hintLayout.surfaceHeight).toBeLessThan(hintLayout.tapTargetHeight);
+  await skip.tap();
+  await ready(page);
+  await expect(skip).toHaveCount(0);
+  await context.close();
+});
+
+test("closing the desktop skip notice keeps the intro playing", async ({ page }) => {
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const hint = page.locator(".xca-intro-skip-hint");
+  await expect(hint).toBeVisible({ timeout: SCENE_TIMEOUT });
+  await expect(page.getByRole("button", { name: "跳过动画", exact: true })).toBeHidden();
+  await hint.getByRole("button", { name: "关闭提示" }).click();
+  await expect(hint).toBeHidden();
   await expect(page.locator(".xca-terminal-hero--docking")).toHaveCount(0);
   await expect(page.locator(".xca-ca-intro")).toBeVisible();
   await expect(page.locator(".xca-terminal-hero--intro")).toHaveCount(1);
-  await context.close();
+  await page.keyboard.press("Escape");
+  await ready(page);
 });

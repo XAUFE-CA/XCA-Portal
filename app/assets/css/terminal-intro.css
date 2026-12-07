@@ -52,26 +52,30 @@ body:has(.xca-terminal-hero--focused) > .xca-document-scrollbar {
 .xca-terminal-hero--intro .xca-terminal-anchor {
   z-index: 1;
 }
-/* A touch screen has no keyboard shortcut, so the hint copy becomes the skip control while
-   the toast's dismiss control only closes the notice.
-   触摸屏没有键盘快捷键，提示文案因此作为跳过控件；提示条的关闭控件只收起通知。 */
-.xca-intro-skip-hint__tap {
+/* The action is the only way to dismiss the touch toast during the CA stage.
+   CA 阶段的触屏提示条仅通过跳过操作关闭。 */
+.xca-intro-skip-hint--touch .ui-toast__dismiss {
   display: none;
+}
+.xca-intro-skip-hint--touch .ui-toast__surface {
+  padding-inline-end: var(--neoverse-space-3);
+}
+.xca-intro-touch-skip {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: var(--neoverse-space-11);
+  min-block-size: var(--neoverse-space-11);
+  /* Grow the tap target past the pill without inflating the painted surface.
+     把点按区伸出胶囊之外，而不是撑大提示条本身的可见高度。 */
+  margin-block: calc((var(--neoverse-space-5) - var(--neoverse-space-11)) / 2);
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
-  letter-spacing: inherit;
+  text-decoration: underline;
+  text-underline-offset: var(--neoverse-prose-link-underline-offset);
   cursor: pointer;
-}
-@media (pointer: coarse) {
-  .xca-intro-skip-hint__keys {
-    display: none;
-  }
-  .xca-intro-skip-hint__tap {
-    display: inline;
-  }
 }
 .xca-terminal-hero--intro:not(.xca-terminal-hero--revealing) .xca-terminal-hero__heading {
   opacity: 0;

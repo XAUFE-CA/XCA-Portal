@@ -54,7 +54,7 @@ test("language switching preserves the terminal and persists through SSR and rel
     .getByRole("radio", { name: "中文" })
     .click();
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
-  await expect(page.getByRole("link", { name: "首页", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "首页", exact: true })).toBeVisible();
 });
 
 test("an unsupported cookie falls back to Chinese", async ({ page, context, baseURL }) => {
@@ -83,7 +83,7 @@ function measureHeaderIssues() {
   const issues: string[] = [];
   const rowControls = [
     ...header.querySelectorAll<HTMLElement>(
-      ".site-logo, :scope > .site-navigation a, :scope > .site-controls [role=radiogroup], .site-menu > button",
+      ".site-logo, :scope > .site-navigation [role=tab], :scope > .site-controls [role=radiogroup], .site-menu > button",
     ),
   ].map((element) => element.getBoundingClientRect());
   const rowCenters = rowControls.map((rect) => rect.top + rect.height / 2);
@@ -101,7 +101,7 @@ function measureHeaderIssues() {
   // The bar centres the navigation on its own midline, not on the space left between the
   // brand and the settings, so unequal localized widths never shift it sideways.
   // 顶栏以自身中线居中导航，而不是以标识与设置之间的剩余空间居中，两侧宽度不等也不会偏移。
-  const surface = header.querySelector<HTMLElement>(":scope > .site-navigation > [data-surface]");
+  const surface = header.querySelector<HTMLElement>(":scope > .site-navigation .ui-tabs__list");
   if (surface) {
     const bar = header.getBoundingClientRect();
     const anchor = surface.getBoundingClientRect();

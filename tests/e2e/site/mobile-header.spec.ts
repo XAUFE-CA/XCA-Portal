@@ -15,7 +15,7 @@ async function disableViewTransitions(page: Page) {
 
 function sampleNavigationResize(page: Page, label: "English" | "中文") {
   return page.evaluate(async (nextLabel) => {
-    const shell = document.querySelector<HTMLElement>(".site-navigation > [data-surface]");
+    const shell = document.querySelector<HTMLElement>(".site-navigation .ui-tabs");
     const option = [
       ...document.querySelectorAll<HTMLButtonElement>(".site-controls [role=radio]"),
     ].find((button) => button.getAttribute("aria-label") === nextLabel);
@@ -25,7 +25,7 @@ function sampleNavigationResize(page: Page, label: "English" | "中文") {
     option.click();
     const deadline = performance.now() + 5000;
     const widthMotions = () =>
-      shell.getAnimations({ subtree: true }).filter((candidate) => {
+      shell.getAnimations().filter((candidate) => {
         const effect = candidate.effect;
         return (
           effect instanceof KeyframeEffect &&
@@ -58,23 +58,26 @@ function sampleNavigationResize(page: Page, label: "English" | "中文") {
     const finished = motions.map((motion) => motion.finished);
     for (const motion of motions) motion.finish();
     await Promise.all(finished);
-    await new Promise(requestAnimationFrame);
+    // UiTabs keeps a second size animation on each tab and remeasures its selection plate;
+    // wait for that lighter pass to settle before reading the settled shell width.
+    // UiTabs 在每个标签上还有一层尺寸动画并重测选中底板；等待这层收敛后再读取稳定宽度。
+    for (let frame = 0; frame < 90; frame += 1) {
+      await new Promise(requestAnimationFrame);
+      if (shell.getAnimations({ subtree: true }).length === 0) break;
+    }
     return { before, start, middle, after: width(), settled: widthMotions().length === 0 };
   }, label);
 }
 
 function preferenceSurfaces(page: Page) {
   return page.evaluate(() => {
-    const navigation = document.querySelector(".site-navigation > [data-surface]");
+    const navigation = document.querySelector(".site-navigation .ui-tabs__list");
     if (!navigation) throw new Error("The navigation surface is required");
     const appearance = (element: Element) => {
       const style = getComputedStyle(element);
       return [
         style.backgroundColor,
         style.backgroundImage,
-        style.boxShadow,
-        style.borderColor,
-        style.borderWidth,
         style.getPropertyValue("--neoverse-material-filter").trim(),
       ].join("|");
     };
@@ -105,9 +108,10 @@ function preferenceSurfaces(page: Page) {
         (surface) =>
           surface.getAttribute("data-surface") === "auto" &&
           surface.getAttribute("data-neoverse-glass-edge-pass") === "css" &&
+          surface.classList.contains("material-role-group") &&
           appearance(surface) === expected,
       ),
-      pill: [...surfaces].every(isPill) && !isPill(navigation),
+      pill: [...surfaces].every(isPill) && isPill(navigation),
       embedded: [...groups].filter((group) => {
         const style = getComputedStyle(group);
         return (
@@ -151,7 +155,7 @@ for (const width of [1440, 390]) {
             embedded: 2,
           });
         const geometry = await page.evaluate(() => {
-          const navigation = document.querySelector(".site-navigation a");
+          const navigation = document.querySelector(".site-navigation [role=tab]");
           if (!navigation) throw new Error("Header navigation is missing");
           const navHeight = navigation.getBoundingClientRect().height;
           const rootStyle = getComputedStyle(document.documentElement);
@@ -194,7 +198,10 @@ for (const width of [1440, 390]) {
         });
         expect(geometry.localeOptions).toHaveLength(2);
         for (const option of geometry.localeOptions) {
-          expect(option.height).toBe(geometry.navHeight);
+          // Pills and tabs sizes come from different shared component tokens, so only the
+          // shared compact-control band is pinned instead of an exact pixel match.
+          // 胶囊与标签的高度来自不同共享组件 token，因此只固定共同的紧凑控件区间。
+          expect(Math.abs(option.height - geometry.navHeight)).toBeLessThanOrEqual(4);
           expect(option.fontWeight).toBe(geometry.expectedFontWeight);
           expect(option.fontSize).not.toBe("");
           expect(geometry.expectedLanguageFontSize).not.toBe("");
@@ -204,7 +211,7 @@ for (const width of [1440, 390]) {
         const themeWidths = geometry.themeOptions.map((option) => option.width);
         expect(Math.max(...themeWidths) - Math.min(...themeWidths)).toBeLessThan(1);
         for (const option of geometry.themeOptions) {
-          expect(option.height).toBe(geometry.navHeight);
+          expect(Math.abs(option.height - geometry.navHeight)).toBeLessThanOrEqual(4);
           expect(option.hasIcon).toBe(true);
           expect(option.label.length).toBeGreaterThan(0);
         }
@@ -254,7 +261,7 @@ test("rapid language reversals continue from the visible width and resize restor
     page.locator("[data-variant=language] .ui-segmented-control__slider"),
   ).toHaveAttribute("data-ready", "true");
   const result = await page.evaluate(async () => {
-    const shell = document.querySelector<HTMLElement>(".site-navigation > [data-surface]");
+    const shell = document.querySelector<HTMLElement>(".site-navigation .ui-tabs");
     if (!shell) throw new Error("The navigation shell is required");
     const width = () => Number.parseFloat(getComputedStyle(shell).width);
     const initial = width();
@@ -287,7 +294,7 @@ test("rapid language reversals continue from the visible width and resize restor
   expect(result.active).toBe(0);
 });
 
-test("mobile navigation stays compact until opened and keeps shared theme controls usable", async ({
+test("mobile title tabs stay in the bar while the menu keeps only preferences", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -297,18 +304,20 @@ test("mobile navigation stays compact until opened and keeps shared theme contro
   await expect(page.locator(".xca-terminal-hero--intro")).toHaveCount(0);
 
   const header = page.locator(".site-header");
+  const navigation = page.locator(".site-header > .site-navigation");
   const toggle = page.locator(".site-menu").getByRole("button");
   const closedBox = await header.boundingBox();
   if (!closedBox) throw new Error("The closed mobile header must have a bounding box");
   const closedHeight = closedBox.height;
   await expect(toggle).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(page.locator(".site-navigation")).toBeHidden();
+  await expect(navigation).toBeVisible();
   await expect(page.locator(".site-controls")).toBeHidden();
+  await expect(page.locator(".site-menu .site-navigation")).toHaveCount(0);
 
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await expect(page.locator(".site-navigation")).toBeVisible();
+  await expect(navigation).toBeVisible();
   await expect(page.locator(".site-controls")).toBeVisible();
   const openBox = await header.boundingBox();
   if (!openBox) throw new Error("The open mobile header must have a bounding box");
@@ -317,10 +326,10 @@ test("mobile navigation stays compact until opened and keeps shared theme contro
 
   await page.getByRole("radio", { name: "浅色" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await page.getByRole("link", { name: "首页", exact: true }).click();
+  await page.getByRole("tab", { name: "首页", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(page.locator(".site-navigation")).toBeHidden();
+  await expect(navigation).toBeVisible();
   await expect(page.locator(".site-controls")).toBeHidden();
 });
 
@@ -391,7 +400,7 @@ test("intermediate widths keep primary links grouped beside the brand and settin
       const brandElement = document.querySelector(".site-header__brand");
       if (!brandElement) throw new Error("The header brand is required to measure navigation");
       const brand = brandElement.getBoundingClientRect();
-      const links = [...document.querySelectorAll(".site-navigation a")].map((link) =>
+      const links = [...document.querySelectorAll(".site-navigation [role=tab]")].map((link) =>
         link.getBoundingClientRect(),
       );
       return {
@@ -418,7 +427,7 @@ test("intermediate widths keep primary links grouped beside the brand and settin
   await expect(navigation).toBeVisible();
 
   await toggle.click();
-  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await page.getByRole("tab", { name: "Home", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(controls).toBeHidden();
@@ -438,24 +447,23 @@ test("intermediate widths keep primary links grouped beside the brand and settin
   await expect(controls).toBeHidden();
 });
 
-test("interacting with the terminal settles the heading while preserving commands", async ({
-  page,
-}) => {
-  await page.clock.install();
+test("terminal commands remain usable while the heading completes", async ({ page }) => {
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.locator(".xca-terminal-hero--intro")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(page.locator(".xca-terminal-hero--intro")).toHaveCount(0);
 
+  const heading = page.locator("#xca-terminal-title");
+  await expect(heading).toHaveAttribute("data-title-phase", "welcome");
+  await page.locator(".xca-terminal-screen").click({ position: { x: 30, y: 140 } });
   const input = page.locator("#xca-command-input");
   await input.fill("echo hello");
   await input.press("Enter");
   await expect(page.locator(".xca-terminal-line").last()).toHaveText("hello");
 
-  const heading = page.locator("#xca-terminal-title");
+  await expect(page.locator(".xca-terminal-title__particles")).toBeVisible();
   await expect(heading).toHaveAttribute("data-title-phase", "settled", { timeout: 15000 });
   await expect(heading).toHaveAttribute("aria-label", "XCA Portal");
-  await page.clock.fastForward(20000);
   await expect(
     page.locator(".xca-typewriter__letter:not(.xca-typewriter__letter--visible)"),
   ).toHaveCount(0);
@@ -482,5 +490,81 @@ test("laptop-height homepage keeps the immersive terminal above the footer", asy
       window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }),
     );
     await expect(footer).toBeInViewport();
+  }
+});
+
+test("phone title tabs keep a scrollbar-free touch strip", async ({ browser, baseURL }) => {
+  if (!baseURL) throw new Error("The phone context needs the test origin");
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`${baseURL}/about`, { waitUntil: "domcontentloaded" });
+  await page.evaluate(() => document.fonts.ready);
+
+  for (const [width, fontScale] of [
+    [390, 1],
+    [600, 1.4],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate((scale) => {
+      document.documentElement.style.fontSize = `${16 * scale}px`;
+    }, fontScale);
+    const geometry = await page.evaluate(() => {
+      const list = document.querySelector<HTMLElement>(".site-navigation .ui-tabs__list");
+      const tab = list?.querySelector<HTMLElement>("[role=tab]");
+      if (!list || !tab) throw new Error("Header tabs are missing");
+      const style = getComputedStyle(list);
+      const target = getComputedStyle(tab, "::before");
+      const tabBox = tab.getBoundingClientRect();
+      return {
+        contentOverflow: list.scrollWidth - list.clientWidth,
+        scrollbarWidth: style.scrollbarWidth,
+        webkitScrollbar: getComputedStyle(list, "::-webkit-scrollbar").display,
+        // The shared coarse-pointer target expands the tab on both inline sides.
+        targetWidth: tabBox.width - 2 * Number.parseFloat(target.insetInlineStart),
+      };
+    });
+    expect(geometry.contentOverflow, `inner scrollbar at ${width}px x${fontScale}`).toBe(0);
+    expect(geometry.scrollbarWidth, `overlay scrollbar at ${width}px x${fontScale}`).toBe("none");
+    expect(geometry.webkitScrollbar, `painted scrollbar at ${width}px x${fontScale}`).toBe("none");
+    expect(geometry.targetWidth, `touch target at ${width}px x${fontScale}`).toBeGreaterThanOrEqual(
+      44,
+    );
+  }
+
+  await context.close();
+});
+
+test("header tabs never grow an inner scrollbar when text is enlarged", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/about", { waitUntil: "domcontentloaded" });
+  for (const [width, fontScale] of [
+    [1280, 1],
+    [640, 1.4],
+    [700, 1.6],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate((scale) => {
+      document.documentElement.style.fontSize = `${16 * scale}px`;
+    }, fontScale);
+    const geometry = await page.evaluate(() => {
+      const list = document.querySelector<HTMLElement>(".site-navigation .ui-tabs__list");
+      if (!list) throw new Error("Header tabs are missing");
+      const style = getComputedStyle(list);
+      return {
+        overflowX: style.overflowX,
+        contentOverflow: list.scrollWidth - list.clientWidth,
+        pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    });
+    expect(geometry.overflowX, `tabs overflow at ${width}px x${fontScale}`).toBe("visible");
+    expect(geometry.contentOverflow, `inner scrollbar at ${width}px x${fontScale}`).toBe(0);
+    expect(geometry.pageOverflow, `page scrollbar at ${width}px x${fontScale}`).toBeLessThanOrEqual(
+      1,
+    );
   }
 });

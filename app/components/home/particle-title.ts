@@ -11,7 +11,6 @@ export interface TextTarget {
 export interface TitleParticle extends TextTarget {
   originX: number;
   originY: number;
-  size: number;
   delay: number;
   duration: number;
   sway: number;
@@ -73,20 +72,19 @@ export function createTitleParticles(
   if (targets.length === 0 || width <= 0 || height <= 0) return [];
   const random = seededRandom((targets.length * 397) ^ Math.round(width));
   const centerX = width / 2;
-  const centerY = height / 2;
-  const reach = Math.max(width, height);
+  const reachX = Math.min(width * 0.34, 120);
+  const reachY = height * 0.72;
   return targets.map((target) => {
     const angle = random() * TAU;
-    const radius = reach * (0.35 + random() * 0.45);
+    const spread = 0.45 + random() * 0.55;
     const distance = Math.abs(target.x - centerX) / Math.max(1, centerX);
     return {
       ...target,
-      originX: centerX + Math.cos(angle) * radius,
-      originY: centerY + Math.sin(angle) * radius,
-      size: 1.25 + random() * 1.55,
-      delay: distance * 0.18 + random() * 0.16,
-      duration: 0.72 + random() * 0.42,
-      sway: 3 + random() * 7,
+      originX: target.x + Math.cos(angle) * reachX * spread,
+      originY: target.y + Math.sin(angle) * reachY * spread,
+      delay: distance * 0.14 + random() * 0.12,
+      duration: 0.68 + random() * 0.36,
+      sway: Math.min(height * 0.15, 9) * random(),
       phase: random() * TAU,
     };
   });
@@ -96,21 +94,31 @@ export function createTitleParticles(
  * Place one particle at a moment of its own approach; progress zero is invisible.
  * 把单个粒子放在其汇聚过程中的某一时刻；进度为零时不可见。
  */
-export function particlePosition(particle: TitleParticle, elapsed: number): ParticlePosition {
-  const progress = Math.min(1, Math.max(0, (elapsed - particle.delay) / particle.duration));
-  const eased = 1 - (1 - progress) ** 3;
+export function particlePosition(
+  particle: TitleParticle,
+  elapsed: number,
+  point: ParticlePosition,
+): void {
+  const progress = (elapsed - particle.delay) / particle.duration;
+  if (progress <= 0) {
+    point.x = particle.originX;
+    point.y = particle.originY;
+    point.alpha = 0;
+    return;
+  }
+  if (progress >= 1) {
+    point.x = particle.x;
+    point.y = particle.y;
+    point.alpha = 1;
+    return;
+  }
   const remaining = 1 - progress;
-  return {
-    x:
-      particle.originX +
-      (particle.x - particle.originX) * eased +
-      Math.cos(progress * TAU + particle.phase) * particle.sway * remaining,
-    y:
-      particle.originY +
-      (particle.y - particle.originY) * eased +
-      Math.sin(progress * TAU + particle.phase) * particle.sway * remaining,
-    alpha: progress === 0 ? 0 : 0.15 + 0.85 * eased,
-  };
+  const eased = 1 - remaining ** 3;
+  const angle = progress * TAU + particle.phase;
+  const sway = particle.sway * progress * remaining;
+  point.x = particle.originX + (particle.x - particle.originX) * eased + Math.cos(angle) * sway;
+  point.y = particle.originY + (particle.y - particle.originY) * eased + Math.sin(angle) * sway;
+  point.alpha = 1 - remaining ** 2;
 }
 
 /**

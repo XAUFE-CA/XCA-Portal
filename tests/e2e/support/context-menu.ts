@@ -26,4 +26,7 @@ export async function useContextMenuPage(page: Page): Promise<void> {
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.keyboard.press("Escape");
   await expect(page.locator(".xca-terminal-hero--intro")).toHaveCount(0);
+  // The server's docked markup comes before the client attaches the menu listeners.
+  // 服务端先显示归位布局，菜单监听要等客户端挂载才生效。
+  await expect(page.locator(".xca-terminal-hero__subtitle")).not.toHaveClass(/--waiting/);
 }

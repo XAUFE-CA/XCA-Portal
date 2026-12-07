@@ -20,5 +20,9 @@ export const SITE = {
     organization: "https://github.com/XAUFE-CA",
     author: "https://shenshijun.space",
     sharedUi: "https://github.com/SSJ-ZYJ/Neoverse-UI",
+    icpRegistry: "https://beian.miit.gov.cn/",
   },
+  // The filing number is issued per domain and reads the same in both site languages.
+  // 备案号按域名发放，在两种界面语言下保持原样。
+  filing: { icpNumber: "陕ICP备2026036816号-1" },
 } as const;

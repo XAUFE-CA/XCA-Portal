@@ -1,7 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import heroSubtitles from "../../../app/data/hero-subtitles.json" with { type: "json" };
-import en from "../../../app/i18n/locales/en.json" with { type: "json" };
-import zh from "../../../app/i18n/locales/zh-CN.json" with { type: "json" };
+import { useBriefEntry } from "../support/entry";
 
 const wordmark = "XCA Portal";
 const firstSubtitle = heroSubtitles["zh-CN"][0];
@@ -9,7 +8,8 @@ if (firstSubtitle === undefined) throw new Error("Hero subtitles must include a 
 const firstSubtitleLength = Array.from(firstSubtitle).length;
 const firstEnglishSubtitle = heroSubtitles.en[0];
 if (firstEnglishSubtitle === undefined) throw new Error("English hero subtitles must exist");
-const welcomeLength = Array.from(zh["home.heroWelcome"]).length;
+const welcomeZh = "欢迎来到 XCA 计算机学社";
+const welcomeEn = "Welcome to XCA Computer Association";
 
 async function openHero(page: Page, random = 0) {
   await page.addInitScript((value) => {
@@ -20,7 +20,8 @@ async function openHero(page: Page, random = 0) {
   await page.waitForFunction(
     () =>
       document.documentElement.dataset.xcaIntro === "running" ||
-      !document.querySelector(".xca-terminal-hero--intro"),
+      (!document.documentElement.dataset.xcaIntro &&
+        !document.querySelector(".xca-terminal-hero--intro")),
   );
   const intro = page.locator(".xca-terminal-hero--intro");
   if (await intro.count()) await page.keyboard.press("Escape");
@@ -34,31 +35,121 @@ async function settledHeading(page: Page) {
   return heading;
 }
 
-for (const width of [1440, 390]) {
-  test(`welcome gives way to the particle wordmark at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await openHero(page);
-    const heading = page.locator("#xca-terminal-title");
-    await expect(heading).toHaveAttribute("aria-label", zh["home.heroWelcome"]);
-    await expect(page.locator(".xca-terminal-hero__subtitle")).toHaveClass(/--waiting/);
-    const welcomeBox = await heading.boundingBox();
-    await settledHeading(page);
-    expect(await heading.boundingBox()).toEqual(welcomeBox);
-    await expect(page.locator(".xca-terminal-title__particles")).toBeVisible();
-    await expect(page.locator(".xca-terminal-hero__subtitle")).not.toHaveClass(/--waiting/);
+async function recordReadyWelcome(page: Page) {
+  await page.addInitScript(() => {
+    const counts: number[] = [];
+    Object.assign(window, { xcaWelcomeCounts: counts });
+    new MutationObserver(() => {
+      const title = document.querySelector('[data-title-phase="welcome"]');
+      if (!title || title.closest(".xca-terminal-hero--intro")) return;
+      const count = title.querySelectorAll(".xca-typewriter__letter--visible").length;
+      if (count !== counts.at(-1)) counts.push(count);
+    }).observe(document, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ["class", "data-title-phase"],
+    });
   });
 }
 
-test("the welcome title only plays on the first home entry", async ({ page }) => {
-  await openHero(page);
-  await settledHeading(page);
-  await page.getByRole("link", { name: "关于学社", exact: true }).click();
+async function expectCompleteTyping(page: Page) {
+  const counts = await page.evaluate(() =>
+    "xcaWelcomeCounts" in window ? window.xcaWelcomeCounts : null,
+  );
+  expect(counts).toEqual(Array.from({ length: Array.from(welcomeZh).length + 1 }, (_, i) => i));
+}
+
+for (const [width, phase] of [
+  [1440, "welcome"],
+  [390, "forming"],
+] as const) {
+  test(`clicking the terminal during ${phase} preserves the title at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await recordReadyWelcome(page);
+    await openHero(page);
+    const heading = page.locator("#xca-terminal-title");
+    await expect(heading).toHaveAttribute("aria-label", welcomeZh);
+    await expect(page.locator(".xca-terminal-hero__subtitle")).toHaveClass(/--waiting/);
+    const welcomeBox = await heading.boundingBox();
+    const canvas = page.locator(".xca-terminal-title__particles");
+    const screen = await page.locator(".xca-terminal-screen").boundingBox();
+    if (!screen) throw new Error("The ready terminal must be visible");
+    await expect(heading).toHaveAttribute("data-title-phase", phase);
+    await page.mouse.click(screen.x + 30, screen.y + 140);
+    await expect(heading).toHaveAttribute("data-title-phase", phase);
+    await expect(canvas).toBeVisible();
+    await settledHeading(page);
+    await expectCompleteTyping(page);
+    expect(await heading.boundingBox()).toEqual(welcomeBox);
+    const ink = heading.locator(".xca-terminal-title__wordmark-ink");
+    await expect(ink).toBeVisible();
+    await expect(ink).toHaveText(wordmark);
+    await expect(canvas).toHaveCount(0);
+    await expect(page.locator(".xca-terminal-hero__subtitle")).not.toHaveClass(/--waiting/);
+    const subtitle = page.locator(".xca-terminal-subtitle");
+    const visible = subtitle.locator(".xca-typewriter__letter--visible");
+    await expect.poll(() => visible.count()).toBeGreaterThan(0);
+    expect(await visible.count()).toBeLessThan(firstSubtitleLength);
+    await expect(visible).toHaveCount(firstSubtitleLength);
+    await expect(subtitle.locator(".xca-typewriter__caret")).toBeHidden();
+  });
+}
+
+test("refresh and client navigation show the finished wordmark without the welcome flash", async ({
+  page,
+}) => {
+  await useBriefEntry(page);
+  await page.addInitScript(() => {
+    const labels: string[] = [];
+    Object.assign(window, { xcaTitleLabels: labels });
+    new MutationObserver(() => {
+      const label = document.querySelector("#xca-terminal-title")?.getAttribute("aria-label");
+      if (label && label !== labels.at(-1)) labels.push(label);
+    }).observe(document, { subtree: true, childList: true, attributeFilter: ["aria-label"] });
+  });
+
+  async function expectOnlyWordmark() {
+    const heading = await settledHeading(page);
+    await expect(heading.locator(".xca-terminal-title__wordmark-ink")).toBeVisible();
+    await expect(page.locator(".xca-terminal-title__particles")).toHaveCount(0);
+    const labels = await page.evaluate(() =>
+      "xcaTitleLabels" in window ? window.xcaTitleLabels : null,
+    );
+    expect(labels).toEqual([wordmark]);
+  }
+
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expectOnlyWordmark();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expectOnlyWordmark();
+  await page.getByRole("tab", { name: "关于学社", exact: true }).click();
   await page.waitForURL(/\/about$/);
-  await page.getByRole("link", { name: "首页", exact: true }).click();
+  await page.evaluate(() => {
+    if ("xcaTitleLabels" in window && Array.isArray(window.xcaTitleLabels)) {
+      window.xcaTitleLabels.length = 0;
+    }
+  });
+  await page.getByRole("tab", { name: "首页", exact: true }).click();
   await page.waitForURL(/\/$/);
-  const heading = page.locator("#xca-terminal-title");
-  await expect(heading).toHaveAttribute("data-title-phase", "settled", { timeout: 10000 });
-  await expect(heading).toHaveAttribute("aria-label", wordmark);
+  await expectOnlyWordmark();
+});
+
+test("explicit intro replay types the welcome after a short entry", async ({ page }) => {
+  await useBriefEntry(page);
+  await recordReadyWelcome(page);
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await settledHeading(page);
+  const input = page.locator("#xca-command-input");
+  await input.fill("xca intro");
+  await input.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-xca-intro", "running");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".xca-terminal-hero--intro")).toHaveCount(0);
+  await expect(page.locator(".xca-terminal-title__particles")).toBeVisible();
+  await settledHeading(page);
+  await expectCompleteTyping(page);
 });
 
 test("the subtitle types the page line, deletes it and advances @cinematic", async ({ page }) => {
@@ -76,6 +167,69 @@ test("the subtitle types the page line, deletes it and advances @cinematic", asy
   await expect.poll(() => visible.count(), { timeout: 15000 }).toBeLessThan(firstSubtitleLength);
   await expect(accessible).not.toHaveText(firstSubtitle, { timeout: 25000 });
 });
+
+for (const [locale, copy] of [
+  ["zh-CN", firstSubtitle],
+  ["en", firstEnglishSubtitle],
+] as const) {
+  test(`the ${locale} subtitle pauses between words and clauses`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    if (baseURL === undefined) throw new Error("A base URL is required to set the locale cookie");
+    await context.addCookies([{ name: "xca-locale", value: locale, url: baseURL }]);
+    await useBriefEntry(page);
+    await page.clock.install();
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(page.locator(".xca-terminal-hero__subtitle")).not.toHaveClass(/--waiting/);
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 250);
+
+    const subtitle = page.locator(".xca-terminal-subtitle");
+    const visible = subtitle.locator(".xca-typewriter__letter--visible");
+    const accessible = subtitle.locator(".xca-terminal-sr-only");
+    const length = Array.from(copy).length;
+    await expect(accessible).toHaveText(copy);
+    await subtitle.evaluate((root, length) => {
+      const pauses = { letter: false, word: false, clause: false, finished: false };
+      Object.assign(window, { xcaSubtitlePauses: pauses });
+      let previous = { count: 0, glyph: "", at: 0 };
+      const observer = new MutationObserver(() => {
+        const letters = root.querySelectorAll(".xca-typewriter__letter--visible");
+        const count = letters.length;
+        if (count === previous.count) return;
+        const at = performance.now();
+        const delay = at - previous.at;
+        if (previous.count > 0 && count === previous.count + 1) {
+          if (previous.glyph === " ") pauses.word ||= delay >= 80;
+          else if (/[，;]/u.test(previous.glyph)) pauses.clause ||= delay >= 190;
+          else pauses.letter ||= delay >= 42 && delay < 80;
+        }
+        previous = { count, glyph: letters[count - 1]?.textContent ?? "", at };
+        if (count === length) {
+          pauses.finished = true;
+          observer.disconnect();
+        }
+      });
+      observer.observe(root, { subtree: true, attributes: true, attributeFilter: ["class"] });
+    }, length);
+    await page.clock.runFor(500);
+    const printed = await visible.count();
+    expect(printed).toBeGreaterThan(4);
+    expect(printed).toBeLessThan(length);
+    const glide = await subtitle
+      .locator(".xca-typewriter__caret")
+      .evaluate((node) => Number.parseFloat(getComputedStyle(node).transitionDuration));
+    expect(glide).toBeGreaterThan(0);
+    expect(glide).toBeLessThanOrEqual(0.03);
+
+    await page.clock.runFor(6200);
+    const pauses = await page.evaluate(() =>
+      "xcaSubtitlePauses" in window ? window.xcaSubtitlePauses : null,
+    );
+    expect(pauses).toEqual({ letter: true, word: true, clause: true, finished: true });
+  });
+}
 
 test("the subtitle caret follows its glyph onto a wrapped line", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
@@ -142,6 +296,7 @@ test("terminal interaction finishes the subtitle and freezes its caret", async (
   const before = await visible.count();
   expect(before).toBeLessThan(firstSubtitleLength);
   await page.locator(".xca-terminal-screen").click({ position: { x: 30, y: 140 } });
+  expect(await visible.count()).toBeLessThan(firstSubtitleLength);
   await expect(visible).toHaveCount(firstSubtitleLength, { timeout: 10000 });
   await expect(page.locator(".xca-terminal-subtitle .xca-typewriter__caret")).toBeHidden();
   await page.waitForTimeout(4000);
@@ -151,9 +306,22 @@ test("terminal interaction finishes the subtitle and freezes its caret", async (
 test("the hero welcome and subtitle are localized", async ({ page, context, baseURL }) => {
   if (baseURL === undefined) throw new Error("A base URL is required to set the locale cookie");
   await context.addCookies([{ name: "xca-locale", value: "en", url: baseURL }]);
+  await page.setViewportSize({ width: 320, height: 760 });
   await openHero(page);
   const heading = page.locator("#xca-terminal-title");
-  await expect(heading).toHaveAttribute("aria-label", en["home.heroWelcome"]);
+  await expect(heading).toHaveAttribute("aria-label", welcomeEn);
+  const welcome = heading.locator(".xca-terminal-title__welcome-sizing");
+  const bounds = await welcome.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    return {
+      left: box.left,
+      right: box.right,
+      lines: box.height / Number.parseFloat(getComputedStyle(node).lineHeight),
+    };
+  });
+  expect(bounds.left).toBeGreaterThan(0);
+  expect(bounds.right).toBeLessThan(320);
+  expect(bounds.lines).toBeCloseTo(1);
   await settledHeading(page);
   await expect(page.locator(".xca-terminal-subtitle .xca-terminal-sr-only")).toHaveText(
     firstEnglishSubtitle,

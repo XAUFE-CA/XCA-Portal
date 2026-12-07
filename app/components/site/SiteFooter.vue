@@ -116,6 +116,12 @@ const menu = useLinkMenu(() => t("contextMenu.footer"), {
           {{ t("footer.licenseContentTail") }}
         </span>
       </p>
+      <p class="site-footer__filing">
+        <span>{{ t("footer.icpLead") }}</span>
+        <a v-bind="external" class="ui-breadcrumb__link" :href="SITE.links.icpRegistry">{{
+          SITE.filing.icpNumber
+        }}</a>
+      </p>
     </div>
   </footer>
 </template>

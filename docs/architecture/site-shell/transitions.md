@@ -10,7 +10,7 @@ Status: adopted
 
 语言使用 Neoverse-UI 的文案交叉淡化与控件尺寸动效，语言分段滑块在淡化期间保持实时。发生尺寸变化的控件从当前尺寸向新文案的自然尺寸过渡，落定后恢复自动尺寸。页脚引语单独由自身按钮切换，不改变站点语言。
 
-路由切换由 Nuxt 的 `experimental.viewTransition` 承担，`app/router.options.ts` 仅让跨页导航的滚动归位使用 `behavior: "instant"`（保留页内锚点平滑滚动），避免在视图过渡期间触发多帧平滑滚动。`view-transition.client.ts` 在过渡开始时给根节点写入共享 `data-neoverse-view-transitioning` 属性，使根快照沿用共享 `spatial` 时长与缓动，并通过顺序淡出再轻微上浮淡入（`mix-blend-mode: normal`）与 `height: auto` 避免双页叠糊和不同页高下的快照拉伸压缩；静止顶栏过渡期间调用共享 `GlassRenderer.suspend({ exclude: .site-main })` 保留实时页头边缘，悬浮顶栏归位过渡期间调用 `GlassRenderer.suspend()` 避免宽度形变逐帧重绘，快照回收后再 `resume()` 重绘落定页面。
+路由切换由 Nuxt 的 `experimental.viewTransition` 承担。跨页导航即时定位，刷新沿用浏览器的阅读位置，不播放滚动动画。页内锚点交互保留平滑滚动，并遵循减少动态效果偏好。`view-transition.client.ts` 在过渡开始时给根节点写入共享 `data-neoverse-view-transitioning` 属性，使根快照沿用共享 `spatial` 时长与缓动，并通过顺序淡出再轻微上浮淡入（`mix-blend-mode: normal`）与 `height: auto` 避免双页叠糊和不同页高下的快照拉伸压缩。静止顶栏过渡期间调用共享 `GlassRenderer.suspend({ exclude: .site-main })` 保留实时页头边缘。悬浮顶栏归位过渡期间调用 `GlassRenderer.suspend()` 避免宽度形变逐帧重绘，快照回收后通过 `resume()` 重绘。
 
 路由过渡只截取正文。根节点不参与快照，正文分配 `root` 过渡名称，快照层裁剪到实时页头下方，页头因此保持实时玻璃采样。若页头仍有语言宽度动画在运行，Chrome 可能在截取进入快照时把实时玻璃重新采样为一帧白色，`view-transition.client.ts` 因此在路由更新完成、进入快照截取前暂停页头背景采样并以共享不透明回退底面占位，快照绘制完成后恢复。悬浮页头切换页面时，`SiteHeader` 在导航开始即解除悬浮态、与页面过渡并行归回顶部，并在进入快照绘制与顶栏归位形变完成前保持不透明回退底面，形变落定后立即恢复实时页头玻璃与页头 WebGL 边缘（不等待整段路由淡出结束），防止顶栏背景变透明、卡顿或长时间停留无玻璃态；普通静止顶栏路由不暂停。
 

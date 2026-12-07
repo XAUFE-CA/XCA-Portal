@@ -41,7 +41,7 @@ async function sampleBrandAndNavigationTrajectory(page: Page) {
       return { x: rect.x, width: rect.width };
     };
     const navigationCentre = () => {
-      const element = document.querySelector(".site-navigation > [data-surface]");
+      const element = document.querySelector(".site-navigation .ui-tabs__list");
       if (!element) throw new Error("The navigation shell is required");
       const rect = element.getBoundingClientRect();
       return rect.x + rect.width / 2;
@@ -124,9 +124,7 @@ test("a translated navigation item visibly interpolates its own width", async ({
     "true",
   );
   const result = await page.evaluate(async () => {
-    const element = document.querySelector(
-      '.site-navigation .ui-navigation-item[aria-current="page"]',
-    );
+    const element = document.querySelector('.site-navigation .ui-tabs__tab[aria-selected="true"]');
     const english = document.querySelector<HTMLButtonElement>('button[aria-label="English"]');
     if (!element || !english) {
       throw new Error("The navigation item and language control are required");

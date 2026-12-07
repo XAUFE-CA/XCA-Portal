@@ -17,6 +17,7 @@ export {
   type ContextMenuState,
   useAboutMenu,
   useLinkMenu,
+  useNavigationMenu,
   useTitleMenu,
 } from "./presentation/regions/regions";
 export {

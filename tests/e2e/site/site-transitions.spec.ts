@@ -171,7 +171,7 @@ test("navigating between the pages crossfades instead of swapping the content", 
   await page.goto("/about");
   await page.waitForTimeout(500);
 
-  await page.getByRole("link", { name: "首页", exact: true }).click();
+  await page.getByRole("tab", { name: "首页", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
 
   const transition = await latestTransition(page);
@@ -189,7 +189,7 @@ test("navigating between the pages crossfades instead of swapping the content", 
   // 反向窗口结束后从首页切回关于学社同样播放路由过渡，且新快照保持自然高度不被压扁。
   await expect(page.locator("html")).not.toHaveAttribute("data-neoverse-view-transitioning");
   await page.waitForTimeout(1100);
-  await page.getByRole("link", { name: "关于学社", exact: true }).click();
+  await page.getByRole("tab", { name: "关于学社", exact: true }).click();
   await expect(page).toHaveURL(/\/about$/);
   const toAbout = await latestTransition(page);
   expect(parseFloat(toAbout.duration)).toBeGreaterThan(0);
@@ -244,7 +244,7 @@ test("about glass keeps its painted background when the route snapshot hands off
   await page.goto("/");
   await skipIntro(page);
   await pauseRouteCapture(page, "handoff");
-  await page.getByRole("link", { name: "关于学社", exact: true }).click();
+  await page.getByRole("tab", { name: "关于学社", exact: true }).click();
   await page.waitForFunction(() => {
     const observed = window as unknown as { routeSnapshots: { paused: boolean } };
     return observed.routeSnapshots.paused;
@@ -349,7 +349,7 @@ test("a header width animation pauses glass sampling only for the route capture"
     )
     .toBe(true);
   await page.evaluate(() =>
-    (document.querySelector('.site-navigation a[href="/"]') as HTMLElement | null)?.click(),
+    document.querySelectorAll<HTMLElement>(".site-navigation [role=tab]")[0]?.click(),
   );
   await expect(page).toHaveURL(/\/$/);
 
@@ -396,7 +396,7 @@ test("a floating header uses the opaque route capture fallback even without a re
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
   await expect(page.locator(".site-header-wrap")).toHaveClass(/floating/);
 
-  await page.getByRole("link", { name: "首页", exact: true }).click();
+  await page.getByRole("tab", { name: "首页", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   // A floating header returns to the top immediately in parallel with the route transition
   // while keeping an opaque fallback plane so its background never flashes transparent.
@@ -430,7 +430,7 @@ test("a scrolled source page keeps both route snapshots at their own viewport to
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
 
   await pauseRouteCapture(page);
-  await page.getByRole("link", { name: "首页", exact: true }).click();
+  await page.getByRole("tab", { name: "首页", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect
     .poll(() =>
@@ -548,7 +548,7 @@ for (const choice of [
   {
     name: "navigation",
     mode: "slide",
-    selector: ".site-navigation .ui-control-surface__indicator",
+    selector: ".site-navigation .ui-tabs__indicator",
     label: "首页",
   },
 ] as const) {

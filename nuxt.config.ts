@@ -28,6 +28,24 @@ const uiAliases = localUi
     ]
   : [];
 
+// The footer quotation is the only display copy, so its two faces are requested with the
+// characters those strings actually contain: Google Fonts then returns one small file per face.
+// 页脚引语是唯一的展示文案，因此只按两份文案实际包含的字符请求字体，Google Fonts 为每款字各返回一个小文件。
+const taglineText = ["app/i18n/locales/en.json", "app/i18n/locales/zh-CN.json"]
+  .map(
+    (path) =>
+      (
+        JSON.parse(readFileSync(fileURLToPath(new URL(`./${path}`, import.meta.url)), "utf8")) as {
+          "footer.tagline": string;
+        }
+      )["footer.tagline"],
+  )
+  .join("")
+  .replace(/\s/gu, "");
+const taglineFontHref = `https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@1,400&family=LXGW+WenKai+TC&display=swap&text=${encodeURIComponent(
+  [...new Set(taglineText)].sort().join(""),
+)}`;
+
 const brandMark = readFileSync(new URL("./public/brand/ca-mark.svg", import.meta.url), "utf8");
 const faviconBase = brandMark.replace(/viewBox="[^"]*"/, 'viewBox="176 178 928 928"');
 const faviconSvg = faviconBase.replace(
@@ -126,6 +144,9 @@ export default defineNuxtConfig({
         },
       ],
       link: [
+        { rel: "preconnect", href: "https://fonts.googleapis.com" },
+        { rel: "preconnect", href: "https://fonts.gstatic.com", crossorigin: "" },
+        { rel: "stylesheet", href: taglineFontHref },
         {
           rel: "icon",
           type: "image/svg+xml",

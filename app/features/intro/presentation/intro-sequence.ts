@@ -68,6 +68,7 @@ export async function startIntro(
   // Reduced motion drops spatial effects, but explicit replay still needs readable boot text.
   // 减少动效会移除空间效果，但显式重播仍需可读的开机文本，而非共用的 1ms 动效变量。
   const unit = prepareIntro(context, element, reduce);
+  context.fullEntry.value = true;
   context.state.viewportSize = viewportDimensions();
   await nextTick();
   if (signal.aborted) return;
@@ -202,8 +203,7 @@ export function registerLifecycle(context: IntroContext): void {
     window.addEventListener("keydown", onKeydown);
     window.addEventListener("resize", onResize);
     document.addEventListener("visibilitychange", context.playback.onVisibilityChange);
-    context.fullEntry.value = claimHomeIntro();
-    if (context.fullEntry.value) void startIntro(context);
+    if (claimHomeIntro()) void startIntro(context);
     else void enterHome(context, true);
   });
   onBeforeUnmount(() => {
