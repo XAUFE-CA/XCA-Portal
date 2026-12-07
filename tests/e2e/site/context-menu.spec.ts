@@ -85,8 +85,15 @@ test("native menu option passes the next right-click to the browser across regio
   await panel(page).getByRole("menuitem", { name: "显示原生菜单" }).click();
   await expect(panel(page)).toBeHidden();
   await expect(page.locator(".ui-toast__message")).toHaveText(
-    "再次右键、长按或按 Shift+F10 打开浏览器菜单",
+    "再次右键、长按或 Shift+F10 打开浏览器菜单",
   );
+  // The shared toast caps its message column; this hint must still paint on one line.
+  // 共享提示条限制了消息列宽；此提示仍须在一行内绘制。
+  const hintLines = await page.locator(".ui-toast__message").evaluate((node) => {
+    const style = getComputedStyle(node);
+    return Math.round(node.getBoundingClientRect().height / Number.parseFloat(style.lineHeight));
+  });
+  expect(hintLines).toBe(1);
 
   await page.locator("#xca-command-input").click({ button: "right" });
   await expect(page.locator("html")).toHaveAttribute("data-context-menu-prevented", "false");
@@ -447,6 +454,46 @@ test("a failed paste reports a toast fixed in the lower viewport center", async 
   expect(motion).toContain("nv-leave-active");
   expect(motion).toContain("prefers-reduced-motion");
   void container;
+});
+
+test("dismissing a status toast keeps its text while the surface leaves", async ({ page }) => {
+  // Reduced motion collapses the exit to 1ms; stretch it so the painted departure is observable.
+  // 减少动效把离场压缩到 1ms；拉长它以观察绘制中的离场窗口。
+  await page.addStyleTag({
+    content: `.ui-toast__surface, .ui-toast__dismiss {
+      --neoverse-motion-exit-duration: 600ms;
+      --neoverse-motion-exit-easing: linear;
+    }`,
+  });
+  await page.evaluate(() => {
+    const state: { message: string | null }[] = [];
+    Object.assign(window, { xcaToastLeaving: state });
+    new MutationObserver(() => {
+      const leaving = document.querySelector<HTMLElement>(".ui-toast__surface.nv-vanish");
+      if (!leaving || state.length) return;
+      state.push({ message: leaving.querySelector(".ui-toast__message")?.textContent ?? null });
+    }).observe(document.body, {
+      subtree: true,
+      attributes: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+  await openAt(page, page.locator(".xca-terminal-anchor"), { x: 8, y: 8 });
+  await panel(page).getByRole("menuitem", { name: "粘贴" }).click();
+  const status = page.locator(".ui-toast:visible");
+  await expect(status.locator(".ui-toast__message")).toHaveText("剪贴板为空或无权读取");
+  await status.locator(".ui-toast__dismiss").click();
+  await expect(page.locator(".ui-toast:visible")).toHaveCount(0);
+  const leaving = await page.evaluate(() => {
+    // The mutation observer above seeds the array as a plain page-level value.
+    const host = window as unknown as { xcaToastLeaving: { message: string | null }[] };
+    return host.xcaToastLeaving;
+  });
+  // A dismissal hides the toast, not its content: blanking the text would collapse the
+  // leaving surface into an empty pill and a stray dismiss control.
+  // 关闭只隐藏提示条而不是内容：清空文本会让离场表面收缩成空胶囊与游离的关闭钮。
+  expect(leaving).toEqual([{ message: "剪贴板为空或无权读取" }]);
 });
 
 test("a header region toast stays above the header glass stacking context", async ({ page }) => {

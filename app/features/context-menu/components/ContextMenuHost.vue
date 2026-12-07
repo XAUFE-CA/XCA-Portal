@@ -37,7 +37,7 @@ onBeforeUnmount(() => {
   />
   <UiToast
     :key="props.menu.statusKey.value"
-    :open="Boolean(props.menu.status.value)"
+    :open="props.menu.statusOpen.value"
     :message="props.menu.status.value"
     :dismiss-label="t('contextMenu.dismiss')"
     :duration="props.menu.statusPersistent.value ? 0 : undefined"

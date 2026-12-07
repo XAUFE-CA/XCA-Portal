@@ -32,8 +32,10 @@ export interface ContextMenuState {
   focusReturn: Ref<HTMLElement | null>;
   entries: ComputedRef<ContextMenuEntry[]>;
   label: ComputedRef<string>;
-  /** Transient confirmation text; empty while no action has reported a result. */
+  /** Confirmation text, kept painted while the toast leaves; empty until an action reports. */
   status: Ref<string>;
+  /** Whether the confirmation toast is visible, separate from its text so dismissal does not blank it mid-exit. */
+  statusOpen: Ref<boolean>;
   /** Monotonic counter forcing a fresh toast timeout when a confirmation replaces an open one. */
   statusKey: Ref<number>;
   /** Keeps the notice open until dismissed explicitly or by opening the native menu. */
@@ -68,6 +70,7 @@ function claimOpenMenu(closeSelf: () => void) {
 
 function createStatusFeedback() {
   const status = ref("");
+  const statusOpen = ref(false);
   const statusKey = ref(0);
   const statusPersistent = ref(false);
   let cancelNativeMenu: (() => void) | undefined;
@@ -78,7 +81,10 @@ function createStatusFeedback() {
   }
 
   function dismissStatus() {
-    status.value = "";
+    // Keep the text: the toast leaves with its message intact instead of collapsing
+    // into an empty pill, and the next announcement replaces it anyway.
+    // 保留文本：提示条带着完整消息离场，而不是收缩成空胶囊；下一次提示自会替换。
+    statusOpen.value = false;
     statusPersistent.value = false;
     clearNativeMenuGuard();
   }
@@ -88,6 +94,7 @@ function createStatusFeedback() {
     statusKey.value += 1;
     statusPersistent.value = persistent;
     status.value = text;
+    statusOpen.value = true;
   }
 
   function armNativeMenu(hint: string) {
@@ -100,6 +107,7 @@ function createStatusFeedback() {
 
   return {
     status,
+    statusOpen,
     statusKey,
     statusPersistent,
     announce,
@@ -126,6 +134,7 @@ export function useContextMenu(config: ContextMenuConfig): ContextMenuState {
   const target = shallowRef<Element | null>(null);
   const {
     status,
+    statusOpen,
     statusKey,
     statusPersistent,
     announce,
@@ -203,6 +212,7 @@ export function useContextMenu(config: ContextMenuConfig): ContextMenuState {
     entries,
     label: computed(config.label),
     status,
+    statusOpen,
     statusKey,
     statusPersistent,
     autoFocus,
