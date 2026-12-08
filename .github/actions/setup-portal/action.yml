@@ -6,9 +6,9 @@ runs:
     - uses: actions/checkout@v7
       with:
         repository: SSJ-ZYJ/Neoverse-UI
-        # Neoverse UI 0.5.0 release commit.
-        # Neoverse UI 0.5.0 发布提交。
-        ref: 142a7a2b6ae27a0244a7a93728567d6550e648b6
+        # Neoverse UI Apple terminal icon fix.
+        # Neoverse UI 终端 Apple 图标修复提交。
+        ref: 8643959a89b0f78f9a740ae3233910997501b93c
         path: Neoverse-UI
         persist-credentials: false
     - uses: actions/setup-node@v7

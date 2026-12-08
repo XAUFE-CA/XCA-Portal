@@ -11,42 +11,49 @@ for (const profile of [
     legacy: "MacIntel",
     ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
     expected: "macos",
+    expectedIcon: "macos",
   },
   {
     client: "Windows",
     legacy: "Win32",
     ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
     expected: "windows",
+    expectedIcon: "windows",
   },
   {
     client: "Linux",
     legacy: "Linux x86_64",
     ua: "Mozilla/5.0 (X11; Linux x86_64)",
     expected: "linux",
+    expectedIcon: "linux",
   },
   {
     client: "Android",
     legacy: "Linux armv8l",
     ua: "Mozilla/5.0 (Linux; Android 14)",
     expected: "default",
+    expectedIcon: "android",
   },
   {
     client: "iOS",
     legacy: "iPhone",
     ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
     expected: "macos",
+    expectedIcon: "macos",
   },
   {
     client: "iOS",
     legacy: "iPad",
     ua: "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X)",
     expected: "macos",
+    expectedIcon: "macos",
   },
   {
     client: "",
     legacy: "MacIntel",
     ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
     expected: "macos",
+    expectedIcon: "macos",
   },
 ]) {
   test(`${profile.client || "iPadOS desktop"} / ${profile.legacy} window chrome preserves terminal commands and expansion`, async ({
@@ -82,6 +89,9 @@ for (const profile of [
     const chrome = terminal.locator(".ui-terminal-surface__header");
     const input = page.locator("#xca-command-input");
     await expect(terminal).toHaveAttribute("data-titlebar", profile.expected);
+    await expect(
+      page.locator(".xca-terminal-prompt .ui-terminal-prompt__segment[data-tone='host']"),
+    ).toHaveAttribute("data-icon", profile.expectedIcon);
     await expect(chrome.locator(".ui-terminal-surface__window-controls")).toHaveCount(
       profile.expected === "macos" ? 1 : 0,
     );
