@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { attachLayoutSizeMotion } from "@neoverse-ui/motion";
-import { UiPopover, UiSurface } from "@neoverse-ui/vue";
+import { UiBadge, UiPopover, UiSurface } from "@neoverse-ui/vue";
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { tokenLength } from "~/utils/cssTokens";
 import SiteHeaderNavigation from "./SiteHeaderNavigation.vue";
@@ -179,6 +179,9 @@ onBeforeUnmount(() => {
     >
       <div class="site-header__brand">
         <SiteLogo />
+        <UiBadge size="sm" variant="info" class="site-brand-tag">
+          {{ t("brand.beta") }}
+        </UiBadge>
       </div>
 
       <SiteHeaderNavigation @navigate="mobileMenuOpen = false" />

@@ -255,6 +255,7 @@ body {
   padding-inline: var(--xca-header-floating-padding);
 }
 .site-header__brand {
+  position: relative;
   display: flex;
   align-items: center;
   justify-self: start;
@@ -289,6 +290,12 @@ body {
   }
 }
 .site-logo__name {
+  /* Size-motion labels clip at their padding box; the trimmed cap box would slice CJK glyphs
+     during locale width animations, so give the label vertical clip room without moving it.
+     尺寸动效的标签按内边距盒裁切；裁切后的 cap 字高会在语言宽度动画期间切掉中文字形，
+     因此为该标签增加上下裁切余量而不移动文字。 */
+  padding-block: var(--neoverse-space-1);
+  margin-block: calc(-1 * var(--neoverse-space-1));
   line-height: var(--neoverse-line-height-snug);
   text-box: trim-both cap alphabetic;
 }
@@ -296,6 +303,24 @@ body {
   min-inline-size: var(--neoverse-space-5);
   margin: 0;
   align-self: center;
+}
+/* The trial badge sits on the lockup's top-right corner; absolute placement keeps it out of the
+   measured brand width, and the status copy stays separate from the home link's accessible name.
+   测试徽章落在联合标识右上角；绝对定位使它不参与标识宽度测量，状态文案也不并入首页链接的辅助名称。 */
+.site-brand-tag {
+  /* The shared badge nudges labels down for CJK optics; this Latin-only mark needs its optical
+     centre lifted to sit level inside the compact pill.
+     共享徽章为中日韩字形把标签下移；纯拉丁的标记需要抬高光学中心，才能在紧凑胶囊内垂直居中。 */
+  --neoverse-badge-label-optical-offset: -0.12em;
+  position: absolute;
+  left: calc(100% - var(--neoverse-space-1));
+  top: 0;
+  padding-block: calc(var(--neoverse-space-1) / 2);
+  padding-inline: var(--neoverse-space-1);
+  transform: rotate(-10deg);
+  font-size: var(--neoverse-font-size-2xs);
+  line-height: var(--neoverse-line-height-snug);
+  pointer-events: none;
 }
 .site-logo__name {
   color: var(--neoverse-color-text-secondary);
