@@ -5,7 +5,8 @@ import {
   waitForTopLayerClose,
   waitForTopLayerDeparture,
 } from "~/utils/top-layer";
-import { claimHomeIntro, entryTerminalFrames, playEntryTransition } from "../core/intro-entry";
+import { entryTerminalFrames, playEntryTransition } from "../core/intro-entry";
+import { claimHomeIntro } from "../core/intro-session";
 import { INTRO_PACING } from "../core/timing";
 import {
   finishIntro,

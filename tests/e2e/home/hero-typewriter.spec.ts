@@ -35,13 +35,16 @@ async function settledHeading(page: Page) {
   return heading;
 }
 
-async function recordReadyWelcome(page: Page) {
+async function recordWelcomeTyping(page: Page) {
   await page.addInitScript(() => {
     const counts: number[] = [];
     Object.assign(window, { xcaWelcomeCounts: counts });
+    // The welcome types with the intro brand stage now, so sample it even while the intro
+    // overlay is still mounted; the completion check covers both the intro tail and ready page.
+    // 欢迎语现在随入场 brand 阶段打字，提示层仍在时也要采样；完整序列覆盖入场尾段与就绪页面。
     new MutationObserver(() => {
       const title = document.querySelector('[data-title-phase="welcome"]');
-      if (!title || title.closest(".xca-terminal-hero--intro")) return;
+      if (!title) return;
       const count = title.querySelectorAll(".xca-typewriter__letter--visible").length;
       if (count !== counts.at(-1)) counts.push(count);
     }).observe(document, {
@@ -67,7 +70,7 @@ for (const [width, phase] of [
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
-    await recordReadyWelcome(page);
+    await recordWelcomeTyping(page);
     await openHero(page);
     const heading = page.locator("#xca-terminal-title");
     await expect(heading).toHaveAttribute("aria-label", welcomeZh);
@@ -76,6 +79,9 @@ for (const [width, phase] of [
     const canvas = page.locator(".xca-terminal-title__particles");
     const screen = await page.locator(".xca-terminal-screen").boundingBox();
     if (!screen) throw new Error("The ready terminal must be visible");
+    // Typing starts with the intro brand stage, so the narrow page reaches forming after the
+    // intro overlay has left; wait for the named stage instead of racing the intro tail.
+    // 打字随入场 brand 阶段开始，窄屏在提示层离开后才进入 forming；先等到目标阶段再交互。
     await expect(heading).toHaveAttribute("data-title-phase", phase);
     await page.mouse.click(screen.x + 30, screen.y + 140);
     await expect(heading).toHaveAttribute("data-title-phase", phase);
@@ -138,7 +144,7 @@ test("refresh and client navigation show the finished wordmark without the welco
 
 test("explicit intro replay types the welcome after a short entry", async ({ page }) => {
   await useBriefEntry(page);
-  await recordReadyWelcome(page);
+  await recordWelcomeTyping(page);
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await settledHeading(page);
   const input = page.locator("#xca-command-input");
@@ -217,11 +223,23 @@ for (const [locale, copy] of [
     const printed = await visible.count();
     expect(printed).toBeGreaterThan(4);
     expect(printed).toBeLessThan(length);
-    const glide = await subtitle
-      .locator(".xca-typewriter__caret")
-      .evaluate((node) => Number.parseFloat(getComputedStyle(node).transitionDuration));
-    expect(glide).toBeGreaterThan(0);
-    expect(glide).toBeLessThanOrEqual(0.03);
+    const glide = await subtitle.locator(".xca-typewriter__caret").evaluate((node) => {
+      const style = getComputedStyle(node);
+      const raw = style.getPropertyValue("--neoverse-motion-caret-glide-duration").trim();
+      const parsed = Number.parseFloat(raw);
+      const cap =
+        Number.isFinite(parsed) && parsed > 0 ? (raw.endsWith("ms") ? parsed : parsed * 1000) : 200;
+      const duration = style.transitionDuration;
+      return {
+        duration: Number.parseFloat(duration) * (duration.endsWith("ms") ? 1 : 1000),
+        cap,
+      };
+    });
+    expect(glide.duration).toBeGreaterThan(0);
+    // The subtitle's short letter rhythm overlaps consecutive caret moves; the glide still
+    // stays within the shared caret cap instead of lagging behind the printed line.
+    // 副标题字距短，相邻光标移动会重叠；滑动仍不超过共享光标上限，不会拖在打印行之后。
+    expect(glide.duration).toBeLessThanOrEqual(glide.cap);
 
     await page.clock.runFor(6200);
     const pauses = await page.evaluate(() =>
@@ -231,7 +249,9 @@ for (const [locale, copy] of [
   });
 }
 
-test("the subtitle caret follows its glyph onto a wrapped line", async ({ page }) => {
+test("the subtitle caret keeps its shared length and follows its glyph onto a wrapped line", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 900 });
   await openHero(page);
   await settledHeading(page);
@@ -255,27 +275,24 @@ test("the subtitle caret follows its glyph onto a wrapped line", async ({ page }
     if (!first || !cursor || !caret) throw new Error("A wrapped subtitle needs a cursor and caret");
     caret.style.transition = "none";
     const style = getComputedStyle(cursor);
-    const context = document.createElement("canvas").getContext("2d");
-    if (!context) throw new Error("A 2D canvas context is required to measure subtitle glyphs");
-    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    const ink = context.measureText((cursor.previousElementSibling ?? cursor).textContent ?? "");
     const cursorBox = cursor.getBoundingClientRect();
     const caretBox = caret.getBoundingClientRect();
-    const glyphCenter =
-      cursorBox.top +
-      ink.fontBoundingBoxAscent +
-      (ink.actualBoundingBoxDescent - ink.actualBoundingBoxAscent) / 2;
     return {
       lines: new Set(letters.map((node) => Math.round(node.getBoundingClientRect().top))).size,
       firstTop: first.getBoundingClientRect().top,
       cursorTop: cursorBox.top,
-      offset: Math.abs(caretBox.top + caretBox.height / 2 - glyphCenter),
+      offset: Math.abs(caretBox.top + caretBox.height / 2 - (cursorBox.top + cursorBox.height / 2)),
+      height: caretBox.height,
+      expectedHeight: Number.parseFloat(style.fontSize),
       fontSize: Number.parseFloat(style.fontSize),
     };
   });
   expect(geometry.lines).toBeGreaterThan(1);
   expect(geometry.cursorTop).toBeGreaterThan(geometry.firstTop);
   expect(geometry.offset).toBeLessThanOrEqual(geometry.fontSize * 0.04);
+  // Every glyph uses the shared 1em bar instead of its own ink box.
+  // 每个字形都使用共享的 1em 光标条，而不是自身的墨迹盒。
+  expect(Math.abs(geometry.height - geometry.expectedHeight)).toBeLessThanOrEqual(0.5);
 });
 
 test("reduced motion shows the complete subtitle without a caret", async ({ page }) => {

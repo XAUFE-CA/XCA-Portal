@@ -21,7 +21,7 @@ export interface ContextMenuConfig {
    */
   sharedEntries?: (target: Element | null) => ContextMenuEntry[];
   /** Runs the chosen row; the original target lets a region act on the clicked link. */
-  select: (id: string, target: Element | null) => ContextMenuResult;
+  select: (id: string, target: Element | null, point: MenuPoint) => ContextMenuResult;
   /** Text fields inside this region keep the browser menu unless they opt in here. */
   keepNativeMenu?: (target: Element | null) => boolean;
 }
@@ -191,7 +191,8 @@ export function useContextMenu(config: ContextMenuConfig): ContextMenuState {
       armNativeMenu(t("contextMenu.nativeMenuHint"));
       return;
     }
-    const result = runImageRow(id, imageWithin(target.value), t) ?? config.select(id, target.value);
+    const result =
+      runImageRow(id, imageWithin(target.value), t) ?? config.select(id, target.value, point.value);
     // Copy actions resolve asynchronously; the status line follows the real outcome.
     // 复制操作异步返回，状态行跟随真实结果。
     if (result instanceof Promise) void result.then((text) => text && announce(text));

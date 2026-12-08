@@ -31,23 +31,22 @@ function measureCaret(
   const content = letter.textContent ?? "";
   const hasInk = content.trim().length > 0;
   const glyph = context.measureText(content);
-  const reference =
-    !hasInk || /\p{P}/u.test(content) ? (letter.previousElementSibling ?? letter) : letter;
-  const ink = reference === letter ? glyph : context.measureText(reference.textContent ?? "");
   const textRect = textBox.getBoundingClientRect();
   const letterBox = letter.getBoundingClientRect();
-  // A zero-width measurement element can be laid out at the previous line's end; the glyph's own
-  // inline box plus the font ascent always reports the baseline of the line it wrapped onto.
-  // 零宽测量元素可能被排到上一行行末；字符自身的内联盒加字体上伸部始终给出其所在行的基线。
+  // The shared caret bar keeps one font-relative length for every glyph and centers inside the
+  // line's inline content box, so ascenders and descenders change neither its length nor its center.
+  // 共享光标条对每个字形保持同一字号相对长度，并在该行的内联内容盒中居中；
+  // 字符的上伸与下伸都不再改变它的长短或中心。
   const lineTop = letterBox.top - textRect.top;
-  const baselineY = lineTop + ink.fontBoundingBoxAscent;
-  const centerY = baselineY + (ink.actualBoundingBoxDescent - ink.actualBoundingBoxAscent) / 2;
+  const barHeight = Number.parseFloat(getComputedStyle(caret).height);
+  const barTop = Number.isFinite(barHeight)
+    ? lineTop + (letterBox.height - barHeight) / 2
+    : lineTop;
   const x =
     letterBox.left -
     textRect.left +
     (visible.value === 0 ? 0 : hasInk ? glyph.actualBoundingBoxRight : glyph.width);
-  const height = ink.actualBoundingBoxAscent + ink.actualBoundingBoxDescent;
-  const targetY = centerY - height / 2;
+  const targetY = barTop;
   // Move directly to the next line instead of sliding diagonally across the paragraph.
   // 折行时直接定位到新行，不沿对角线滑过整段文字。
   const sameLine = motion.text === textValue && Math.abs(lineTop - motion.lineTop) < 0.5;
@@ -62,7 +61,6 @@ function measureCaret(
   } else {
     caret.style.transition = "none";
   }
-  caret.style.setProperty("--xca-typewriter-caret-height", `${height}px`);
   caret.style.transform = `translate(${x}px, ${targetY}px)`;
   motion.ready = true;
   motion.text = textValue;

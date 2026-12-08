@@ -17,7 +17,10 @@
 .xca-terminal-hero__subtitle {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  align-items: center;
+  /* Shorter rotation lines keep the first line where the taller variant reserves it, so a
+     sentence change never recenters the typewriter and its caret.
+     轮播换到较短语句时，首行仍留在较高变体预留的位置，换句因此不会重新居中打字机与光标。 */
+  align-items: start;
 }
 .xca-terminal-hero__subtitle > span {
   grid-area: 1 / 1;
@@ -78,7 +81,8 @@
   left: 0;
   top: 0;
   width: calc(var(--neoverse-border-width-thin) * 2);
-  height: var(--xca-typewriter-caret-height, 1.25em);
+  /* The shared caret bar keeps one font-relative length for every glyph. */
+  height: 1em;
   margin-inline-start: var(--neoverse-space-1);
   border-radius: var(--neoverse-radius-pill);
   background: currentColor;

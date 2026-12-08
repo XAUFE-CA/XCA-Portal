@@ -22,7 +22,7 @@ import {
 } from "vue";
 import "~/assets/css/about.css";
 import "~/assets/css/about-responsive.css";
-import SiteActionLink from "~/components/site/SiteActionLink.vue";
+import SiteActionLink from "~/features/about/components/SiteActionLink.vue";
 import { ContextMenuHost, type RegionRef, useAboutMenu } from "~/features/context-menu";
 import AboutBackdrop from "./AboutBackdrop.vue";
 import AboutChapter from "./AboutChapter.global.vue";

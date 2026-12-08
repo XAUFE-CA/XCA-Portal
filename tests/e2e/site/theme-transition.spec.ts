@@ -390,11 +390,25 @@ test("rapid dark and system reversals reuse one capture without moving the layou
   }
 });
 
-test("theme chosen from the context menu reveals from the header segment after its panel closes", async ({
-  page,
-}) => {
+test("theme chosen from the context menu reveals from where the menu opened", async ({ page }) => {
   await openLightPage(page);
+  await page.evaluate(() => {
+    document.addEventListener(
+      "contextmenu",
+      (event) => {
+        Object.assign(window, {
+          xcaMenuPoint: { x: event.clientX, y: event.clientY },
+        });
+      },
+      { once: true },
+    );
+  });
   await page.locator(".xca-terminal-hero__heading").click({ button: "right" });
+  const point = await page.evaluate(() => {
+    const state = window as unknown as { xcaMenuPoint?: { x: number; y: number } };
+    return state.xcaMenuPoint;
+  });
+  if (!point) throw new Error("The context menu opening point was not recorded");
   const panel = page.locator(".ui-context-menu:visible");
   await expect(panel).toBeVisible();
   await panel.getByRole("menuitem", { name: "切换主题" }).click();
@@ -402,10 +416,10 @@ test("theme chosen from the context menu reveals from the header segment after i
   await expect(submenu).toBeVisible();
   await submenu.getByRole("menuitemradio", { name: "深色" }).click();
   await settled(page, "dark");
-  // The row closes its own panel before the palette changes. With no row origin, the shared
-  // appearance call falls back to the header's selected theme segment and still reveals softly.
-  // 该行先关闭自身面板再更换配色。未传行原点时，共享外观调用改用页头当前主题选项，
-  // 因此仍按柔边径向揭示展开。
+  // The row closes its own panel before the palette changes. The menu's opening point is the
+  // surviving origin, so the reveal starts where the visitor pressed instead of the header.
+  // 该行先关闭自身面板再更换配色。打开菜单时的指针位置作为存续的原点，
+  // 揭示因此从访客按下的位置展开，而不是页头。
   expect(await transitionCount(page)).toBe(1);
   const transition = await latestTransition(page);
   expect(transition.appearanceMotion).toBe("theme-reveal");
@@ -414,14 +428,51 @@ test("theme chosen from the context menu reveals from the header segment after i
   const [centerX, centerY] = transition.revealCenter
     .split(" ")
     .map((value) => Number.parseFloat(value));
-  const themeCenter = await page
-    .getByRole("radio", { name: "深色", exact: true })
-    .evaluate((element) => {
+  expect(centerX ?? 0).toBeCloseTo(point.x, 0);
+  expect(centerY ?? 0).toBeCloseTo(point.y, 0);
+});
+
+test("theme chosen inside the compact menu reveals from its visible segment", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
+  await setThemePreference(page, "light");
+  await recordThemeTransitions(page);
+  await page.goto("/about", { waitUntil: "domcontentloaded" });
+  await page.locator(".site-menu").getByRole("button").click();
+  const panel = page.locator(".site-menu .ui-popover__content");
+  await expect(panel).toBeVisible();
+  const option = panel.getByRole("radio", { name: "深色", exact: true });
+  // The popover glides in; measure the segment once its own box is stable so the recorded
+  // center belongs to the control the visitor actually pressed.
+  // 浮层带入场滑入；待分段自身盒稳定后再测量，记录的中心才对应访客实际按下的控件。
+  await option.evaluate(async (element) => {
+    let previous: DOMRect | undefined;
+    for (let frame = 0; frame < 90; frame += 1) {
+      await new Promise(requestAnimationFrame);
       const box = element.getBoundingClientRect();
-      return [box.left + box.width / 2, box.top + box.height / 2];
-    });
-  expect(centerX ?? 0).toBeCloseTo(themeCenter[0] ?? 0, 0);
-  expect(centerY ?? 0).toBeCloseTo(themeCenter[1] ?? 0, 0);
+      if (previous && Math.abs(box.x - previous.x) < 0.5 && Math.abs(box.y - previous.y) < 0.5) {
+        return;
+      }
+      previous = box;
+    }
+  });
+  const box = await option.boundingBox();
+  if (!box) throw new Error("The compact menu theme segment must be laid out");
+  await option.click();
+  await settled(page, "dark");
+  // A kept-open top-layer surface still reveals when the chosen control remains visible.
+  // 保持打开的顶层表面在所选控件仍可见时照常播放揭示。
+  expect(await transitionCount(page)).toBe(1);
+  const transition = await latestTransition(page);
+  expect(transition.appearanceMotion).toBe("theme-reveal");
+  expect(parseFloat(transition.duration)).toBeGreaterThan(0);
+  expect(transition.maskImages.some((mask) => mask.includes("radial-gradient"))).toBe(true);
+  const [centerX, centerY] = transition.revealCenter
+    .split(" ")
+    .map((value) => Number.parseFloat(value));
+  expect(centerX ?? 0).toBeCloseTo(box.x + box.width / 2, 0);
+  expect(centerY ?? 0).toBeCloseTo(box.y + box.height / 2, 0);
+  await expect(panel).toBeVisible();
 });
 
 test("rapid switches settle on the latest choice and preserve terminal input", async ({ page }) => {

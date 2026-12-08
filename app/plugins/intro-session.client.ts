@@ -1,4 +1,4 @@
-import { markSessionEntry } from "~/features/intro";
+import { markSessionEntry } from "~/features/intro/core/intro-session";
 
 export default defineNuxtPlugin(() => {
   // Only the pre-navigation URL identifies the page this session entered on.

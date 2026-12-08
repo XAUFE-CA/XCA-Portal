@@ -75,8 +75,8 @@ export function useNavigationMenu() {
     label: () => t("contextMenu.navigation"),
     entries: () => [{ id: "copy-page-url", label: t("contextMenu.copyPageUrl") }],
     sharedEntries: () => preferenceMenuEntries(t, theme.value, locale.value),
-    select: (id) => {
-      if (applyPreferenceRow(id, preferences)) return undefined;
+    select: (id, _target, point) => {
+      if (applyPreferenceRow(id, preferences, point)) return undefined;
       if (id === "copy-page-url") return copyResult(pageUrl(), t);
       return undefined;
     },
@@ -109,8 +109,8 @@ export function useAboutMenu(title: () => string | undefined, root: () => Elemen
       ];
     },
     sharedEntries: () => preferenceMenuEntries(t, theme.value, locale.value),
-    select: (id) => {
-      if (applyPreferenceRow(id, preferences)) return undefined;
+    select: (id, _target, point) => {
+      if (applyPreferenceRow(id, preferences, point)) return undefined;
       if (id === "copy-selection") return copyResult(selectionWithin(root()), t);
       if (id === "copy-page-title") return copyResult(title() ?? "", t);
       if (id === "copy-page-url") return copyResult(pageUrl(), t);
@@ -139,8 +139,8 @@ export function useTitleMenu(title: () => string, subtitle: () => string, replay
       { id: "reload", label: t("contextMenu.reload") },
     ],
     sharedEntries: () => preferenceMenuEntries(t, theme.value, locale.value),
-    select: (id) => {
-      if (applyPreferenceRow(id, preferences)) return undefined;
+    select: (id, _target, point) => {
+      if (applyPreferenceRow(id, preferences, point)) return undefined;
       if (id === "reload") {
         if (typeof window !== "undefined") window.location.reload();
         return undefined;

@@ -11,13 +11,13 @@ Status: adopted
 | [HeroSection.vue](../../app/components/home/HeroSection.vue) | 创建并注入会话服务、标题与副标题组合、场景与终端视图 |
 | [HeroTitle.vue](../../app/components/home/HeroTitle.vue)、[HeroParticleWordmark.vue](../../app/components/home/HeroParticleWordmark.vue) | 编排欢迎语、粒子汇聚与完成态字标 |
 | [particle-title.ts](../../app/components/home/particle-title.ts) | 采样字标像素、生成粒子并计算汇聚轨迹 |
-| [useHeroSubtitle.ts](../../app/components/home/useHeroSubtitle.ts)、[subtitle-typist.ts](../../app/components/home/subtitle-typist.ts)、[useTypewriterCursor.ts](../../app/components/home/useTypewriterCursor.ts) | 副标题轮播、打字节奏与依据字形度量的光标定位 |
+| [useHeroSubtitle.ts](../../app/components/home/useHeroSubtitle.ts)、[subtitle-typist.ts](../../app/components/home/subtitle-typist.ts)、[useTypewriterCursor.ts](../../app/components/home/useTypewriterCursor.ts) | 副标题轮播、打字节奏与共享固定长度光标的字形定位 |
 | [useIntroPresentation.ts](../../app/features/intro/presentation/useIntroPresentation.ts) | 组装运行时与生命周期，公开入场状态和方法 |
 | [intro-runtime.ts](../../app/features/intro/presentation/intro-runtime.ts) | 入场状态容器、共享服务组装与可暂停等待能力 |
 | [intro-sequence.ts](../../app/features/intro/presentation/intro-sequence.ts) | 会话入口、跳过与重播、生命周期、视口与偏好中断 |
 | [intro-scene-entry.ts](../../app/features/intro/presentation/intro-scene-entry.ts) | 场景分镜选择、启动输出、逐行横幅与终端归位 |
 | [IntroSkipHint.vue](../../app/features/intro/components/IntroSkipHint.vue) | CA 阶段的跳过提示条，复用共享 `UiToast` |
-| [intro-entry.ts](../../app/features/intro/core/intro-entry.ts)、[intro-playback.ts](../../app/features/intro/core/intro-playback.ts) | 会话入口判定、快捷键、短入场及动画冻结、取消与暂停 |
+| [intro-session.ts](../../app/features/intro/core/intro-session.ts)、[intro-entry.ts](../../app/features/intro/core/intro-entry.ts)、[intro-playback.ts](../../app/features/intro/core/intro-playback.ts) | 会话入口判定、快捷键、短入场及动画冻结、取消与暂停 |
 | [intro-graphics.ts](../../app/features/intro/core/intro-graphics.ts)、[intro-flat.ts](../../app/features/intro/presentation/intro-flat.ts) | 硬件渲染能力探测与上下文释放，以及无 GPU 设备的二维标识分镜 |
 | [timing.ts](../../app/features/intro/core/timing.ts)、[boot-script.ts](../../app/features/intro/presentation/boot-script.ts) | 节奏倍率、交接进度与启动日志顺序 |
 | [intro-session.client.ts](../../app/plugins/intro-session.client.ts) | 在路由跳转前记录本次会话的入口地址 |
@@ -26,7 +26,7 @@ Status: adopted
 
 ## 启动与会话
 
-完整入场按浏览器标签页会话授予。`intro-session.client.ts` 在首次文档加载、路由跳转前记录入口地址并写入 `sessionStorage` 的 `xca-intro-session`，只有入口页是首页时才播放完整入场，每个文档至多一次。
+完整入场按浏览器标签页会话授予。`intro-session.client.ts` 在首次文档加载、路由跳转前记录入口地址并写入 `sessionStorage` 的 `xca-intro-session`，只有入口页是首页时才播放完整入场，每个文档至多一次。插件只导入 `intro-session` 叶子模块，不把入场展示与标识组件带入客户端入口。
 
 同一标签页内的刷新、与其他页面的往返和客户端路由返回使用短入场。顶栏及语言、主题控件直接呈现，标题与终端依次从下方进入，终端带轻微缩放并使用共享缓动减速到位，不挂载空间场景或播放启动日志。
 
@@ -42,11 +42,11 @@ Status: adopted
 
 没有可用 GPU 的设备改播二维入场。它在动态导入渲染模块前探测 WebGL2，要求浏览器不报告重大性能告警；拒绝创建上下文、探测受阻或渲染模块初始化失败都走该路径。二维入场从容描边并填充原版 CA 标识，不绘制下方横线。终端在最终位置淡入并接同一份启动日志与 ASCII，不模拟穿城镜头、不创建替身终端。跳过、减少动画与离开首页的终态与空间入场一致。
 
-首次完整入场和手动重播均在终端就绪后逐字呈现 `home.heroWelcome` 欢迎语。随后，随主题明暗变化的单色短划汇聚成实心字标。窄屏使用更细的粒子采样间距，欢迎语和字标共用标题区，阶段切换不改变布局。
+首次完整入场和手动重播会在入场的 brand 阶段、标题随页面显现时开始逐字呈现 `home.heroWelcome` 欢迎语，并延续到终端就绪。随后，随主题明暗变化的单色短划汇聚成实心字标。窄屏使用更细的粒子采样间距，欢迎语和字标共用标题区，阶段切换不改变布局。重播因此重新运行打字机，而不是在入场结束后才补打欢迎语。
 
 刷新页面、从其他页面返回首页或启用减少动画偏好时，标题直接显示完成态粒子字标，不闪现欢迎语，也不启动粒子画布。副标题在字标落定后显示。
 
-副标题从 `app/data/hero-subtitles.json` 读取双语轮播语句，不加粗或使用强调色。长句的逐字间隔比短句略短，词尾、分句和句末依次停顿更久。光标按字形度量移动，折行时直接移到下一行。减少动画偏好下直接显示完整副标题并隐藏光标。
+副标题从 `app/data/hero-subtitles.json` 读取双语轮播语句，不加粗或使用强调色。长句的逐字间隔比短句略短，词尾、分句和句末依次停顿更久。光标水平位置按字形度量移动，长度使用共享的固定字号比例；折行时直接移到下一行。轮播句长短不同时首行留在较高变体预留的位置，换句不重新居中打字机与光标。减少动画偏好下直接显示完整副标题并隐藏光标。
 
 开始使用终端不会打断主标题的欢迎语或粒子汇聚。副标题打完当前句后暂停轮播并隐藏光标；若尚未开始，则在字标落定后打完首句再暂停。点击终端外部可恢复轮播，移出指针不恢复。手机上副标题按两种语言中较高的一侧占位，切换语言不推动下方终端。
 
@@ -62,7 +62,7 @@ Status: adopted
 
 入场期间在 700 毫秒内连续独立按下三次空格可跳过动画，长按重复、组合键、IME 和可编辑控件中的空格不计数，其他按键会重置计数。Escape 和跳过按钮共用平滑跳过流程。该流程冻结现有场景，取消后续输出，再从终端当前投影过渡到正常布局，同时淡出场景。终端尚不可见时直接在最终位置淡入。减少动画偏好下直接恢复可读布局。
 
-桌面端在进入城市场景时显示键盘跳过提示，二维入场在绘制标识时显示。关闭提示不会跳过动画。触屏端从 CA 阶段开始显示带“跳过动画”操作的提示条，不提供单独关闭入口。进入启动输出后，由终端标题栏的跳过按钮接替。
+载入报告退出、CA 标识绘制完成后才显示跳过提示：桌面端显示键盘提示，二维入场同样等到标识绘制完成；关闭提示不会跳过动画。触屏端显示带“跳过动画”操作的提示条，不提供单独关闭入口，并一直保留到启动输出接管。进入启动输出后，由终端标题栏的跳过按钮接替。
 
 CA 绘制阶段被打断时，空间场景随归位过渡淡出，但终端不跳到完成态。场景淡出完成后先卸载渲染器，再播放文字，避免软件渲染器继续绘制已隐藏的 WebGL 场景。
 

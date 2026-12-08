@@ -62,9 +62,12 @@ const {
   active: computed(() => headingSettled.value),
   engaged: terminalEngaged,
 });
-// Start typing once the terminal is ready, not while the intro is still revealing the heading.
-// 终端就绪后才开始打字，不在入场仍在显现标题时提前打印。
-const headingActive = computed(() => phase.value === "ready");
+// The welcome retypes with the intro brand stage and keeps typing into the ready page, so a
+// replay runs the typewriter together with the animation instead of after it.
+// 欢迎语随入场的 brand 阶段重新打字，并延续到就绪页面，使重播的打字机与动画同步。
+const headingActive = computed(
+  () => phase.value === "brand" || phase.value === "reveal" || phase.value === "ready",
+);
 watch(headingActive, (active) => {
   if (active) return;
   headingSettled.value = false;
@@ -75,14 +78,15 @@ const terminalActions = {
   expanded: () => expanded.value,
   insertText: (text: string) => terminalRef.value?.insertText(text),
 };
-// The page centre is empty until the mark draws, and the spatial hint waits for the city.
-// 标识开始绘制前页面中央是空的，空间入场的提示则等到进入城市场景才出现。
+// The page centre reports preparation until the CA mark starts drawing.
+// 标识开始绘制前，页面中央报告准备状态。
 const caPreparing = computed(() => phase.value === "logo" && markStage.value === "preparing");
-const skipHintVisible = computed(
-  () => phase.value === "logo" && (introScene.value === "flat" || markStage.value === "journey"),
-);
+// The skip hint waits for the loading report to leave and the CA mark to finish drawing; it
+// then stays through the handoff until the boot output takes over with its own skip action.
+// 跳过提示等载入报告退出、CA 标识绘制完成后才出现，并保留到交接屏，随后由启动输出的跳过按钮接替。
+const skipHintVisible = computed(() => phase.value === "logo" && markStage.value === "journey");
 const touchSkipVisible = computed(
-  () => phase.value === "logo" || (phase.value === "handoff" && !revealing.value),
+  () => skipHintVisible.value || (phase.value === "handoff" && !revealing.value),
 );
 // The terminal menu owns the command-line field: it offers paste, which is the browser
 // command a custom menu has to replace rather than drop.
@@ -92,8 +96,8 @@ const terminalMenu = useContextMenu({
   entries: () => terminalMenuEntries(session, terminalActions, t, anchor.value),
   sharedEntries: () => preferenceMenuEntries(t, theme.value, locale.value),
   keepNativeMenu: () => false,
-  select: (id) => {
-    if (applyPreferenceRow(id, { setTheme, setLocale })) return undefined;
+  select: (id, _target, point) => {
+    if (applyPreferenceRow(id, { setTheme, setLocale }, point)) return undefined;
     if (id === "paste") {
       return readClipboard().then((text) => {
         if (!text) return t("contextMenu.pasteFailed");

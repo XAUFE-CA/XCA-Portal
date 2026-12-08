@@ -43,5 +43,13 @@ describe("preference rows", () => {
 
     expect(applyPreferenceRow("copy-title", actions)).toBe(false);
     expect(applyPreferenceRow("clear-screen", actions)).toBe(false);
+
+    // A menu row closes its panel; the open point survives as the reveal origin.
+    // 菜单行关闭自身面板，打开菜单时的指针位置仍作为揭示原点。
+    expect(applyPreferenceRow("theme:dark", actions, { x: 120, y: 80 })).toBe(true);
+    expect(actions.setTheme).toHaveBeenLastCalledWith("dark", {
+      point: { x: 120, y: 80 },
+    });
+    expect(actions.setTheme).toHaveBeenCalledTimes(2);
   });
 });

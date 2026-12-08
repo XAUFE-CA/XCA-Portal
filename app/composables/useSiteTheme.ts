@@ -7,6 +7,8 @@ export type SiteTheme = "light" | "dark" | "system";
 export interface SetThemeOptions {
   animate?: boolean;
   origin?: Element;
+  /** A pointer anchor keeps a menu's own location as the reveal origin after its panel closes. */
+  point?: { x: number; y: number };
 }
 
 /** The shared Aurora Glass renderer repaints its edge for the new palette. */
@@ -37,6 +39,15 @@ function defaultThemeOrigin(): Element | undefined {
     visibleOrigin(THEME_ORIGIN_SELECTOR) ??
     visibleOrigin("[data-xca-theme-anchor]")
   );
+}
+
+/** The capture reads the origin's rect synchronously; this detached 1px anchor carries a pointer. */
+function pointOrigin(point: { x: number; y: number }): HTMLElement {
+  const origin = document.createElement("span");
+  origin.setAttribute("aria-hidden", "true");
+  origin.style.cssText = `position:fixed;left:${point.x - 0.5}px;top:${point.y - 0.5}px;width:1px;height:1px;pointer-events:none;`;
+  document.body.append(origin);
+  return origin;
 }
 
 function resolvePalette(mode: string | undefined): "light" | "dark" {
@@ -91,7 +102,14 @@ export function useSiteTheme() {
       // menu anchor instead of handing the capture a detached or zero-sized origin.
       // 紧凑浮层关闭时可能一并卸载被点的分段；此时改用常驻菜单锚点，
       // 而不是把已脱离或尺寸为零的节点交给截取。
-      const origin = isVisibleOrigin(options.origin) ? options.origin : defaultThemeOrigin();
+      const settledOrigin = isVisibleOrigin(options.origin) ? options.origin : undefined;
+      // A menu row closes with its own panel before this capture starts. Anchor the reveal at
+      // the point that opened the menu instead of the header segment in the top-right corner.
+      // 菜单行随所在面板先关闭，本次截取才启动；用打开菜单的指针位置作为揭示原点，
+      // 而不是退回右上角的页头分段。
+      const proxy =
+        settledOrigin === undefined && options.point ? pointOrigin(options.point) : undefined;
+      const origin = settledOrigin ?? proxy ?? defaultThemeOrigin();
       void animateAppearanceChange(
         async () => {
           if (version !== request) return;
@@ -110,21 +128,23 @@ export function useSiteTheme() {
             next,
           },
         },
-      );
+      ).finally(() => proxy?.remove());
     };
 
     // An open surface in the native top layer cannot sample the page behind it, so the capture
     // has to wait for it. A menu row closes its own panel in the same tick as it commits this
-    // preference, so that panel is still open here and only a kept-open surface commits at once.
+    // preference, so that panel is still open here; a kept-open surface animates only when the
+    // chosen control itself is still visible, and otherwise commits at once to keep its glass.
     // 原生顶层中打开的表面上无法采样其背后的页面，因此截取必须等它离开。菜单行在提交本偏好的
-    // 同一时刻关闭自身面板，此刻它仍然打开；只有保持打开的表面才立即提交。
+    // 同一时刻关闭自身面板，此刻它仍然打开；保持打开的表面只有在所选控件仍可见时才播放揭示，
+    // 否则直接提交以保留其玻璃。
     if (!hasOpenTopLayerSurface()) {
       startTransition();
       return;
     }
     void waitForTopLayerClose().then((closed) => {
       if (version !== request) return;
-      if (closed) startTransition();
+      if (closed || isVisibleOrigin(options.origin)) startTransition();
       else commitImmediate(apply, $glassRenderer);
     });
   }

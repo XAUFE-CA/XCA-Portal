@@ -1,10 +1,11 @@
 import type { ContextMenuEntry } from "@neoverse-ui/vue";
-import type { SiteTheme } from "../../../../composables/useSiteTheme";
+import type { SetThemeOptions, SiteTheme } from "../../../../composables/useSiteTheme";
 import { SITE } from "../../../../config/site";
 import { isSiteLocale, locales, type SiteLocale, type Translator } from "../../../../i18n";
+import type { MenuPoint } from "../../core/menu-model";
 
 export interface PreferenceActions {
-  setTheme: (value: SiteTheme) => void;
+  setTheme: (value: SiteTheme, options?: SetThemeOptions) => void;
   setLocale: (value: SiteLocale) => void;
 }
 
@@ -51,10 +52,19 @@ export function preferenceMenuEntries(
  * each region keeps its own rows in one selection map.
  * 执行 `theme:` 或 `locale:` 行，并报告标识是否属于偏好设置，使各区域在同一选择映射中保留自有行。
  */
-export function applyPreferenceRow(id: string, actions: PreferenceActions): boolean {
+export function applyPreferenceRow(
+  id: string,
+  actions: PreferenceActions,
+  point?: MenuPoint,
+): boolean {
   if (id.startsWith("theme:")) {
     const value = id.slice("theme:".length);
-    if (isTheme(value)) actions.setTheme(value);
+    if (isTheme(value)) {
+      // A row closes its own panel; the menu's open point survives as the reveal origin.
+      // 菜单行关闭自身面板，打开菜单时的指针位置仍可作为揭示原点。
+      if (point) actions.setTheme(value, { point });
+      else actions.setTheme(value);
+    }
     return true;
   }
   if (id.startsWith("locale:")) {

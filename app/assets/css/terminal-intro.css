@@ -57,8 +57,16 @@ body:has(.xca-terminal-hero--focused) > .xca-document-scrollbar {
 .xca-intro-skip-hint--touch .ui-toast__dismiss {
   display: none;
 }
+/* A pure action needs no status glyph: drop it and its column so the label sits centered
+   between equal end paddings.
+   纯操作不需要状态图标：移除图标与所在网格列，让文字在等距两端内居中。 */
+.xca-intro-skip-hint--touch .ui-toast__indicator {
+  display: none;
+}
 .xca-intro-skip-hint--touch .ui-toast__surface {
-  padding-inline-end: var(--neoverse-space-3);
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 0;
+  padding-inline: var(--neoverse-space-3);
 }
 .xca-intro-touch-skip {
   display: inline-grid;

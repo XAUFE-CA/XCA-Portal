@@ -220,7 +220,7 @@ test("three separate spaces smoothly skip the scene and retain the real terminal
   await ready(page);
   await expect(page.locator(".xca-terminal-window")).toHaveAttribute("data-host", "original");
   await expect(page.locator(".xca-ca-intro, .xca-terminal-hero__intro-backdrop")).toHaveCount(0);
-  await expect(hint).toHaveCount(0);
+  await expect(hint).toBeHidden();
   await expect(page.locator("#xca-command-input")).toHaveValue("");
   await page.locator("#xca-command-input").fill("echo skipped");
   await page.locator("#xca-command-input").press("Enter");
@@ -539,7 +539,7 @@ test("skipping during the boot output never flashes the finished screen", async 
   ).toBe(true);
 });
 
-test("a touch screen can skip from the first CA stage using the toast action", async ({
+test("the touch toast waits for the CA mark and can skip from its journey", async ({
   browser,
   baseURL,
 }) => {
@@ -553,12 +553,20 @@ test("a touch screen can skip from the first CA stage using the toast action", a
   await page.goto(`${baseURL}/`, { waitUntil: "domcontentloaded" });
   const hint = page.locator(".xca-intro-skip-hint");
   const skip = hint.getByRole("button", { name: "跳过动画", exact: true });
+  // The loading report and the CA stroke own the first frames; the skip action is not a
+  // first-paint control and appears only once the mark starts its journey.
+  // 载入报告与 CA 描边占据首帧；跳过操作不是首屏控件，标识进入 journey 后才出现。
+  await expect(page.locator(".xca-terminal-hero--logo")).toHaveCount(1);
+  await expect(hint).toBeHidden();
   await expect(skip).toBeVisible({ timeout: SCENE_TIMEOUT });
   await expect(page.locator(".xca-terminal-hero--logo")).toHaveCount(1);
   await expect(hint).toHaveAttribute("data-presentation", "compact");
   await expect(hint.getByRole("button", { name: "关闭提示" })).toHaveCount(0);
   await expect(skip).toHaveCSS("text-decoration-line", "underline");
   await expect(skip).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  // The action toast drops the status glyph so its label has equal end paddings.
+  // 操作提示条移除状态图标，让文字两端内边距相等。
+  await expect(hint.locator(".ui-toast__indicator")).toBeHidden();
   // The 44px tap target must not inflate the painted surface of the compact toast.
   // 44px 的点按区不得撑大紧凑提示条的可见表面。
   const hintLayout = await hint.evaluate((node) => {
@@ -566,13 +574,22 @@ test("a touch screen can skip from the first CA stage using the toast action", a
     const skip = node.querySelector(".xca-intro-touch-skip");
     if (!(surface instanceof HTMLElement) || !(skip instanceof HTMLElement))
       throw new Error("The touch skip hint lost its surface or action");
+    const surfaceBox = surface.getBoundingClientRect();
+    const skipBox = skip.getBoundingClientRect();
+    const style = getComputedStyle(surface);
     return {
-      surfaceHeight: surface.getBoundingClientRect().height,
-      tapTargetHeight: skip.getBoundingClientRect().height,
+      surfaceHeight: surfaceBox.height,
+      tapTargetHeight: skipBox.height,
+      startPadding: Number.parseFloat(style.paddingInlineStart),
+      endPadding: Number.parseFloat(style.paddingInlineEnd),
+      startGap: skipBox.left - surfaceBox.left,
+      endGap: surfaceBox.right - skipBox.right,
     };
   });
   expect(hintLayout.tapTargetHeight).toBeGreaterThanOrEqual(44);
   expect(hintLayout.surfaceHeight).toBeLessThan(hintLayout.tapTargetHeight);
+  expect(hintLayout.startPadding).toBe(hintLayout.endPadding);
+  expect(hintLayout.startGap).toBeCloseTo(hintLayout.endGap, 0);
   await skip.tap();
   await ready(page);
   await expect(skip).toHaveCount(0);
