@@ -257,7 +257,9 @@ jobs:
           - os: ubuntu-latest
             shard: 8
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # Shard 1 carries the frame-paced intro cases; a software renderer can need more than 30m.
+    # 分片 1 包含逐帧推进的入场用例；软件渲染器可能超过 30 分钟。
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: XCA-Portal
