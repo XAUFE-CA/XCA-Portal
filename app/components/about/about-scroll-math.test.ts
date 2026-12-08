@@ -5,6 +5,7 @@ import {
   resolveActiveChapterIndex,
   resolveParallaxScale,
   type ScrollMotionConfig,
+  snapParallaxOffset,
 } from "./about-scroll-math";
 
 const baseConfig: Omit<ScrollMotionConfig, "scrollY"> = {
@@ -91,5 +92,16 @@ describe("about scroll motion math", () => {
     expect(resolveActiveChapterIndex(chapters, 850, 800, 2200)).toBe(1);
     expect(resolveActiveChapterIndex(chapters, 1620, 800, 2200)).toBe(2);
     expect(resolveActiveChapterIndex(chapters, 2200, 800, 2200)).toBe(3);
+  });
+
+  it("snaps scroll parallax offsets to the physical device pixel grid", () => {
+    expect(snapParallaxOffset(-1.6, 1.5)).toBeCloseTo(-4 / 3, 6);
+    expect(Math.round(snapParallaxOffset(-1.6, 1.5) * 1.5)).toBe(-2);
+    expect(snapParallaxOffset(2.3, 1.5)).toBe(2);
+    expect(snapParallaxOffset(2.4, 1.5)).toBeCloseTo(8 / 3, 6);
+    expect(snapParallaxOffset(1.4, 2)).toBe(1.5);
+    expect(snapParallaxOffset(-0.0001, 1.5)).toBe(0);
+    expect(Object.is(snapParallaxOffset(-0.0001, 1), -0)).toBe(false);
+    expect(snapParallaxOffset(1.6, 0)).toBe(2);
   });
 });

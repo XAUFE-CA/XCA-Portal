@@ -489,3 +489,50 @@ for (const { width, height, locale } of [
     await expect(primary).toHaveCSS("translate", "none");
   });
 }
+
+test("light Aurora Glass avoids nested rail blur, pauses inert blur behind preview, and pixel-snaps parallax", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
+  await page.goto("/about");
+  await expect(page.locator(".about-card")).toHaveAttribute("aria-busy", "false");
+
+  const railPanel = page.locator(".about-rail__panel");
+  const railSelection = railPanel.locator(".ui-navigation-selection");
+  await expect(railSelection).toHaveAttribute("data-ready", "true");
+  await expect(railPanel).toHaveCSS("backdrop-filter", /blur\(/);
+  await expect(railSelection).toHaveCSS("backdrop-filter", "none");
+  await expect(railSelection).toHaveCSS("box-shadow", "none");
+
+  const breakout = page.locator(".about-values__breakout");
+  await moveChapter(page.locator('[data-about-chapter="values"]'), 0.45);
+  const pixelError = await breakout.evaluate((element) => {
+    const raw = Number.parseFloat(element.style.getPropertyValue("--about-layer-y") || "0");
+    const physical = raw * window.devicePixelRatio;
+    return Math.abs(physical - Math.round(physical));
+  });
+  expect(pixelError).toBeLessThan(0.01);
+
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  const trigger = page.locator(".about-card__banner-trigger");
+  await trigger.locator("img:visible").evaluate((image: HTMLImageElement) => image.decode());
+  await trigger.click();
+  const preview = page.getByRole("dialog");
+  await expect(preview).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-about-preview-open", "");
+  await expect(page.locator(".site-header")).toHaveCSS("backdrop-filter", "none");
+  await expect(railPanel).toHaveCSS("backdrop-filter", "none");
+  await expect(breakout).toHaveCSS("backdrop-filter", "none");
+  await expect(preview.locator(".ui-image-preview__toolbar")).toHaveCSS(
+    "backdrop-filter",
+    /blur\(/,
+  );
+
+  await preview.getByRole("button").last().click();
+  await expect(preview).toBeHidden();
+  await expect(page.locator("html")).not.toHaveAttribute("data-about-preview-open", "");
+  await expect(page.locator(".site-header")).toHaveCSS("backdrop-filter", /blur\(/);
+  await expect(railPanel).toHaveCSS("backdrop-filter", /blur\(/);
+  await expect(breakout).toHaveCSS("backdrop-filter", /blur\(/);
+});

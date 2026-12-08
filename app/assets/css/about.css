@@ -68,6 +68,10 @@
   min-inline-size: 0;
 }
 .about-rail__panel {
+  /* The rail card already blurs the backdrop; skip nested selection blur and shadow to avoid Chromium repaint strips.
+     目录卡片本身已承载背景模糊，关闭内部选中底板的嵌套模糊与阴影以避免 Chromium 重绘条带。 */
+  --neoverse-navigation-item-filter: none;
+  --neoverse-navigation-item-active-shadow: var(--neoverse-shadow-none);
   position: sticky;
   top: calc(var(--xca-site-header-height, var(--neoverse-space-22)) + var(--neoverse-space-8));
   z-index: 2;

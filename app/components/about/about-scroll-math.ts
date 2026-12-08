@@ -47,6 +47,14 @@ export function resolveParallaxScale(viewportWidth: number): number {
   return 1;
 }
 
+// Snap scroll parallax offsets to physical device pixels so backdrop-filter planes stay tile-aligned.
+// 将滚动视差偏移对齐到物理设备像素，避免背景模糊图层落在亚像素边界上。
+export function snapParallaxOffset(value: number, devicePixelRatio = 1): number {
+  const scale = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? devicePixelRatio : 1;
+  const snapped = Math.round(value * scale) / scale;
+  return Math.abs(snapped) < 0.0005 ? 0 : snapped;
+}
+
 function enterProgress(
   chapter: ChapterMetrics,
   config: ScrollMotionConfig,

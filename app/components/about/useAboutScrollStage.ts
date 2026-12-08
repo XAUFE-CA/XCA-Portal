@@ -12,6 +12,7 @@ import {
   resolveActiveChapterIndex,
   resolveParallaxScale,
   type ScrollMotionConfig,
+  snapParallaxOffset,
 } from "./about-scroll-math";
 
 type FrameValue = Exclude<keyof ChapterMotionFrame, "phase">;
@@ -67,6 +68,11 @@ function bindPlanes(root: HTMLElement) {
   });
 }
 
+function formatPlaneValue(raw: number, unit: string, digits: number, dpr: number): string {
+  const numeric = unit === "px" ? snapParallaxOffset(raw, dpr) : Math.abs(raw) < 0.0005 ? 0 : raw;
+  return `${Number(numeric.toFixed(unit === "px" ? 4 : digits))}${unit}`;
+}
+
 // Non-inheriting properties keep prose, links and icons out of scroll-frame style invalidation.
 // 非继承属性只更新绘制层，避免滚动时重新计算正文、链接与图标的样式。
 function applyFrame(chapter: BoundChapter, frame?: ChapterMotionFrame, blend = 1) {
@@ -76,6 +82,7 @@ function applyFrame(chapter: BoundChapter, frame?: ChapterMotionFrame, blend = 1
     chapter.anchor.dataset.aboutPhase = phase;
   }
   if (!frame) return;
+  const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio;
   for (const { element, properties, values, initialOpacity } of chapter.planes) {
     let index = 0;
     for (const [key, property, unit, digits] of properties) {
@@ -85,7 +92,7 @@ function applyFrame(chapter: BoundChapter, frame?: ChapterMotionFrame, blend = 1
         const initial = property === "--about-layer-opacity" ? (initialOpacity ?? raw) : rest;
         raw = initial + (raw - initial) * blend;
       }
-      const value = (Math.abs(raw) < 0.0005 ? 0 : raw).toFixed(digits) + unit;
+      const value = formatPlaneValue(raw, unit, digits, dpr);
       if (values[index] !== value) {
         values[index] = value;
         element.style.setProperty(property, value);
