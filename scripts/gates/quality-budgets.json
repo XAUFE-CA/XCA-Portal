@@ -7,8 +7,8 @@
   },
   "exceptions": {
     "app/assets/css/main.css": {
-      "ceiling": 625,
-      "reason": "2026-12-08: The header brand gains a shared tilted Beta badge and its trimmed locale label needs vertical clip room during width motion; the file remains the single site-header stylesheet rather than splitting a small header addition into a second file."
+      "ceiling": 639,
+      "reason": "2026-12-08: The header brand gains a shared tilted Beta badge and its trimmed locale label needs vertical clip room during width motion; below 24rem the compact menu drops its visible label so the right column stays inside the viewport. The file remains the single site-header stylesheet rather than splitting a small header addition into a second file."
     },
     "backend/api/openapi.generated.ts": {
       "ceiling": 1177,

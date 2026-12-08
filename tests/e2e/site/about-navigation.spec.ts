@@ -5,6 +5,57 @@ test.beforeEach(async ({ page }) => {
   await useBriefEntry(page);
 });
 
+// A reload committed in the network may still resolve evaluations in the old document; wait for
+// the new document identity before checking its restored scroll and painted chapter.
+// 网络已提交的重载可能仍把求值派发到旧文档；先等新文档身份，再检查恢复的滚动与已绘制章节。
+async function reloadIntoNewDocument(page: Page, before: number) {
+  await page.reload({ waitUntil: "commit" });
+  await expect.poll(() => page.evaluate(() => performance.timeOrigin)).not.toBe(before);
+}
+
+// The restored offset needs a painted frame (and loaded fonts) before the scroll timeline
+// reports the chapter's end state.
+// 恢复的偏移需要一帧绘制（以及字体就绪）后滚动时间线才报告章节的终态。
+async function settleRestoredFrame(page: Page) {
+  await page.evaluate(async () => {
+    const frame = Promise.withResolvers<void>();
+    requestAnimationFrame(() => requestAnimationFrame(() => frame.resolve()));
+    await document.fonts.ready;
+    await frame.promise;
+  });
+}
+
+// The reloaded document may resolve before its stylesheet attaches the scroll-driven entry
+// animation; sampling then reads the base opacity instead of the pending reveal.
+// 重载后的文档可能在样式表挂上滚动驱动的入场动画前就可求值；此时采样会读到基础透明度，
+// 而不是待显现状态。
+async function waitForEntryAnimation(numeral: Locator) {
+  await expect
+    .poll(() =>
+      numeral.evaluate((element) =>
+        element
+          .getAnimations()
+          .some(
+            (animation) =>
+              animation instanceof CSSAnimation &&
+              animation.animationName === "about-initial-reading-frame",
+          ),
+      ),
+    )
+    .toBe(true);
+}
+
+function pauseAnimationsAtStart(element: Locator) {
+  return element.evaluate((node) => {
+    for (let layer: Element | null = node; layer; layer = layer.parentElement) {
+      for (const animation of layer.getAnimations()) {
+        animation.pause();
+        animation.currentTime = 0;
+      }
+    }
+  });
+}
+
 test("refresh keeps the painted chapter while scroll motion initializes", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/about");
@@ -29,23 +80,23 @@ test("refresh keeps the painted chapter while scroll motion initializes", async 
     if (route.request().resourceType() === "script") await gate.promise;
     await route.continue();
   });
+  const firstOrigin = await page.evaluate(() => performance.timeOrigin);
   try {
-    await page.reload({ waitUntil: "commit" });
+    await reloadIntoNewDocument(page, firstOrigin);
+    await waitForEntryAnimation(numeral);
     await expect(numeral).toHaveCSS("position", "absolute");
-    await heroCard.evaluate((card) => {
-      for (let layer: Element | null = card; layer; layer = layer.parentElement) {
-        for (const animation of layer.getAnimations()) {
-          animation.pause();
-          animation.currentTime = 0;
-        }
-      }
-    });
+    await pauseAnimationsAtStart(heroCard);
     expect(await paintedOpacity(heroNumber)).toBe(1);
     expect(await paintedOpacity(heroCard)).toBe(1);
     expect(await paintedOpacity(numeral)).toBe(0);
   } finally {
     gate.resolve();
   }
+  // Hand the document to the live scroll stage before driving it. A late scroll restoration or a
+  // stage settle firing after the manual scroll would snap the page back to the top.
+  // 交给实时滚动阶段后再驱动页面；迟到的滚动恢复或阶段收敛若在手动滚动之后触发，会把页面拉回顶部。
+  await page.waitForLoadState("load");
+  await settleRestoredFrame(page);
 
   await expect(numeral).toHaveCSS("opacity", "0");
   await expect(heroNumber).toHaveCSS("translate", "0px");
@@ -67,12 +118,14 @@ test("refresh keeps the painted chapter while scroll motion initializes", async 
     );
   }, savedScroll);
   gate = Promise.withResolvers<void>();
+  const secondOrigin = await page.evaluate(() => performance.timeOrigin);
   try {
-    await page.reload({ waitUntil: "commit" });
+    await reloadIntoNewDocument(page, secondOrigin);
     await expect(numeral).toHaveCSS("position", "absolute");
     await expect
       .poll(() => page.evaluate(() => scrollY), { timeout: 5_000 })
       .toBeCloseTo(savedScroll, 0);
+    await settleRestoredFrame(page);
     await expect.poll(() => paintedOpacity(numeral)).toBe(1);
     await expect(page.locator(".site-header")).not.toHaveCSS(
       "transform",
@@ -82,6 +135,7 @@ test("refresh keeps the painted chapter while scroll motion initializes", async 
   } finally {
     gate.resolve();
   }
+  await page.waitForLoadState("load");
   await expect(page.locator(".site-header-wrap")).toHaveClass(/site-header-wrap--animated/);
   expect(await page.evaluate(() => Reflect.get(window, "aboutReloadPositions"))).toEqual([]);
   expect(await page.evaluate(() => scrollY)).toBeCloseTo(savedScroll, 0);

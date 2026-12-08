@@ -688,7 +688,11 @@ test("only the build commit offers its own copy row", async ({ page }) => {
   await expect(panel(page)).toBeHidden();
 
   await commit.scrollIntoViewIfNeeded();
-  await openAt(page, commit, { x: 2, y: 2 });
+  // Breadcrumb links pad their hit plate and give the space back with negative margins, so the
+  // neighbouring status link's plate reaches under the commit's first 4px. Press inside the label.
+  // 面包屑链接用内边距扩大命中面并以负外边距归还空间，相邻状态链接的命中面会压到提交链接
+  // 前 4px；因此按在标签内部。
+  await openAt(page, commit);
   await panel(page).getByRole("menuitem", { name: "复制提交哈希" }).click();
   await expect(page.locator(".ui-toast__message")).toHaveText("已复制到剪贴板");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);

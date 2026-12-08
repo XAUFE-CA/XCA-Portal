@@ -196,7 +196,7 @@ onBeforeUnmount(() => {
         <template #trigger>
           <span class="site-menu-trigger" data-xca-theme-anchor>
             <SiteIcon :name="mobileMenuOpen ? 'close' : 'menu'" class="site-menu-icon" />
-            {{ t("nav.menu") }}
+            <span class="site-menu-label">{{ t("nav.menu") }}</span>
           </span>
         </template>
         <div class="site-menu-content">

@@ -68,6 +68,9 @@ export default defineNuxtConfig({
   // 页脚链接的是产出本次构建的提交，而不是运行时的 HEAD；无提交信息时省略该值，页脚隐藏该行。
   runtimeConfig: {
     backendApi: "http://127.0.0.1:8080",
+    // Only this origin's banner files may be relayed for clipboard encoding.
+    // 只有该源站的横幅文件可以转发给剪贴板编码。
+    assetOrigin: "https://assets.shenshijun.space",
     passkeyQa: "false",
     public: { buildInfo: readBuildInfo() ?? undefined },
   },

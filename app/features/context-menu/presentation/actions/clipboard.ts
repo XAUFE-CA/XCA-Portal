@@ -125,8 +125,23 @@ export function copyImage(element: HTMLImageElement): Promise<boolean> | undefin
   }
 }
 
+/**
+ * Same-origin address for reading image bytes. The banner asset host sends no CORS headers,
+ * so a direct cross-origin fetch is blocked; the portal relays those files for the clipboard
+ * while the page itself still displays them from the host.
+ * 用于读取图片字节的同源地址。横幅资产主机不发送 CORS 头，直接跨源读取会被拦截；
+ * 门户只为剪贴板转发这些文件，页面显示仍直接使用资产主机。
+ */
+function readableImageSource(source: string): string {
+  const url = new URL(source, window.location.href);
+  if (url.origin === window.location.origin) return url.href;
+  return /^\/xca-banner-(?:light|dark)\.webp$/.test(url.pathname)
+    ? `/media/remote?src=${encodeURIComponent(url.href)}`
+    : url.href;
+}
+
 async function imagePng(source: string): Promise<Blob> {
-  const response = await fetch(source);
+  const response = await fetch(readableImageSource(source));
   if (!response.ok) throw new Error("Image request failed");
   const blob = await response.blob();
   if (blob.type === "image/png") return blob;

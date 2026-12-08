@@ -17,7 +17,7 @@ for (const width of [1440, 390]) {
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await expect(page.locator("#xca-command-input")).toBeVisible();
       await expect(page.locator(".site-atmosphere")).toHaveCount(0);
-      const canvas = await shell.evaluate((element) => {
+      const canvas = await shell.evaluate((element, theme) => {
         const style = getComputedStyle(element);
         const sample = (value: string) => {
           const context = document.createElement("canvas").getContext("2d");
@@ -30,14 +30,20 @@ for (const width of [1440, 390]) {
         probe.style.backgroundColor = "var(--xca-home-canvas-center)";
         element.append(probe);
         const center = sample(getComputedStyle(probe).backgroundColor);
+        probe.style.backgroundColor =
+          theme === "dark"
+            ? "var(--neoverse-color-neutral-950)"
+            : "var(--neoverse-color-neutral-50)";
+        const neutral = sample(getComputedStyle(probe).backgroundColor);
         probe.remove();
         return {
           image: style.backgroundImage,
           edge: sample(style.backgroundColor),
           center,
+          neutral,
           overflow: document.documentElement.scrollWidth - innerWidth,
         };
-      });
+      }, theme);
       expect(canvas.image.match(/radial-gradient/g)).toHaveLength(1);
       expect(canvas.image.match(/linear-gradient/g)).toHaveLength(1);
       for (const color of [canvas.edge, canvas.center]) {
@@ -49,14 +55,15 @@ for (const width of [1440, 390]) {
           expect(color[1]).toBeGreaterThan(color[0] ?? 0);
         }
       }
+      // The canvas edge is the shared neutral primitive; the palette owns the exact value.
+      // 画布边缘取自共享中性色基础值；具体数值由调色板持有。
+      expect(canvas.edge).toEqual(canvas.neutral);
       if (theme === "dark") {
-        expect(canvas.edge).toEqual([6, 11, 19]);
         for (const [index, channel] of canvas.center.entries()) {
           expect(channel - (canvas.edge[index] ?? 0)).toBeGreaterThanOrEqual(1);
           expect(channel - (canvas.edge[index] ?? 0)).toBeLessThanOrEqual(9);
         }
       } else {
-        expect(canvas.edge).toEqual([245, 249, 252]);
         expect((canvas.center[1] ?? 0) - (canvas.center[0] ?? 0)).toBeGreaterThanOrEqual(10);
         expect(canvas.center[1]).toBeGreaterThanOrEqual(canvas.center[2] ?? 0);
         for (const channel of canvas.center) {

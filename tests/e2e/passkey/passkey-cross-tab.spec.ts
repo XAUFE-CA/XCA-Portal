@@ -41,7 +41,11 @@ test("@live-passkey two tabs converge after OTP, Passkey sign-in and logout", as
 
   await otpLogin(page, request, member);
   await page.getByTestId("qa-revoke").click();
-  await expect(page.getByTestId("qa-message")).toHaveAttribute("data-tone", "success");
+  // The OTP step already set a success notice; wait for this revoke's own message so the
+  // database assertions cannot run before its request commits.
+  // OTP 步骤已经留下成功提示；等待本次撤销自己的消息，数据库断言才不会先于请求提交。
+  await expect(page.getByTestId("qa-message")).toHaveText("凭据已撤销。");
+  await expect(page.getByTestId("qa-empty")).toBeVisible();
   await expect(peer.getByTestId("qa-status")).toHaveAttribute("data-status", "authenticated");
   expect(dbScalar("SELECT count(*) FROM passkey_credentials WHERE revoked_at IS NOT NULL")).toBe(
     "1",

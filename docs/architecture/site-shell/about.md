@@ -35,7 +35,7 @@ Markdown 通过全局 MDC 组件 `AboutChapter`（`::about-chapter{variant="..."
 
 向下滚动时，新章节从视口下方渐入、微幅放大并抬升至阅读区，离开阅读区后自然微缩淡出。越界前景层错峰入场并叠加连续反向视差，背景编号与标志牌沿反向轨道缓移。向上滚动沿同一曲线回退，末章在可用滚动范围内完整落位且底部不淡出。移动端缩小位移与缩放幅度。键盘焦点所在章节与开启减少动态效果时的全部章节保持静止且完全可读。
 
-学社横幅的路径、替代文本与原始尺寸来自 Markdown 的 `banner` 字段。两条路径直接引用组织总仓库 `XAUFE-CA/.github` 的 `profile/assets/xca-banner-light.webp` 与 `xca-banner-dark.webp`，门户不保存副本，也不做格式转换。
+学社横幅的路径、替代文本与原始尺寸来自 Markdown 的 `banner` 字段。两条路径指向资产主机 `https://assets.shenshijun.space/xca-banner-{light,dark}.webp`，门户不保存副本，也不做格式转换。资产主机向浏览器提供图片时不发送 CORS 头，跨源读取字节会被拦截；复制图片时由 [remote.get.ts](../../../server/routes/media/remote.get.ts) 以同源 `/media/remote` 地址转发这两张图，只接受该源站白名单内的横幅路径，缓存 4 小时。页面显示仍直接请求资产主机，转发只服务于剪贴板编码。
 
 浅色使用 light 版本，深色使用 dark 版本，系统模式跟随 `prefers-color-scheme`。展示保留 3:1 比例，不裁切图片。两张图片通过 CSS 按根节点 `data-theme` 显示对应版本，使用原生懒加载，隐藏版本不占布局或无障碍阅读位置。根节点主题随 SSR 输出，因此图片选择不等待 Vue 水合。
 

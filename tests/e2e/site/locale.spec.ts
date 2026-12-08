@@ -135,6 +135,12 @@ test("header navigation stays centred and settings remain reachable without over
         .locator(".site-controls")
         .getByRole("radio", { name: language, exact: true })
         .click({ timeout: SETTLE_TIMEOUT });
+      // Measure the language the click asked for, not the one still painted from the previous pass.
+      // 测量点击目标语言，而不是上一轮仍绘制的语言。
+      await expect(page.locator("html")).toHaveAttribute(
+        "lang",
+        language === "English" ? "en" : "zh-CN",
+      );
       const differences = await page.evaluate(measureHeaderIssues);
       expect(differences, `${language}, ${width}px`).toEqual([]);
     }
