@@ -37,9 +37,10 @@ Status: adopted
 
 - 固定与 [go.mod](../../backend/go.mod) 版本一致的 Go Alpine 构建镜像及 `gcr.io/distroless/static-debian13:nonroot` 运行镜像的多架构 OCI 摘要，静态编译 `api`、`migrate`、`xcactl`（`0:0`、`0555`、`USER 65532:65532`、`STOPSIGNAL SIGTERM`），写入完整 OCI 标签（`title`、`description`、`url`、`source`、`vendor`、`licenses=MIT`、`version`、`revision`、`created`）。
 - CI 集成在 [.github/workflows/quality.yml](../../.github/workflows/quality.yml)，不建立职责重复的工作流：
-  - `backend-scope` 判定后端、Dockerfile、部署配置与代理安全路径变更，纯前端或纯文档改动跳过容器构建与发布。
+  - `backend-scope` 仅在 Docker 构建上下文或容器验收输入发生变更时自动构建镜像。Go 测试、门户及通用工作流改动不触发镜像构建；Compose、镜像验收脚本或漏洞扫描规则变更只验证，不发布。
+  - 手动运行 Quality 默认不构建镜像。需要验证镜像或修改了工作流中的镜像构建步骤时，开启 `verify_backend_image`；确需补发时，在 `main` 最新提交上开启 `publish_backend_image`。
   - `backend-container-verify` 在 PR 与 `main` 阶段（仅 `contents: read`）**仅构建一次**双架构 OCI 镜像布局（`outputs: type=oci,tar=false`，内置 `sbom: true` 与 `provenance: mode=max`），经 [oci-layout.mjs](../../scripts/ci/oci-layout.mjs) 校验全部索引/清单/层/证明摘要后，使用 `skopeo` 直接从该布局加载 `linux/amd64` 与 `linux/arm64` 至本地 Docker 并核对 `RootFS` DiffID 一致性，随后由 [verify-backend-container.mjs](../../scripts/ci/verify-backend-container.mjs) 在双架构（`arm64` 经 QEMU）上校验标签、非 root、无 shell、四入口、文件系统与 Compose 解析；使用 Trivy 扫描双架构镜像并阻断未获批准的 `CRITICAL`/`HIGH` 漏洞；生成双架构 SPDX SBOM 并留存证据；在 `main` 分支将通过全部验收的 OCI 布局打包并记录 SHA-256 移交发布作业。
-  - `backend-image-publish` 仅在 `main` 最新提交（反过期检查比对 `origin/main`）通过 `backend`、`integration`、`auth-browser` 与 `backend-container-verify` 后运行，**不再二次构建镜像**。作业先核对下载的 OCI 布局归档校验和及预期索引摘要，再以最小权限（`packages: write`、`id-token: write`、`attestations: write`）使用 `skopeo copy --all --preserve-digests` 将同一 OCI 布局原样推送至 `ghcr.io/xaufe-ca/xca-portal-backend:sha-<12位SHA>`（不推送 `:latest`），通过 `skopeo inspect --raw` 与 `oci-layout.mjs verify-published` 强制核验远端摘要与已验收摘要逐字节一致，确认一致后才附加 `actions/attest-build-provenance` SLSA 证明与无密钥 Sigstore Cosign 签名并执行 `cosign verify`。
+  - `backend-image-publish` 仅在 `main` 最新提交（反过期检查比对 `origin/main`）发生镜像构建输入变更或明确请求手动发布，且通过 `backend`、`integration`、`auth-browser` 与 `backend-container-verify` 后运行，**不再二次构建镜像**。作业先核对下载的 OCI 布局归档校验和及预期索引摘要，再以最小权限（`packages: write`、`id-token: write`、`attestations: write`）使用 `skopeo copy --all --preserve-digests` 将同一 OCI 布局原样推送至 `ghcr.io/xaufe-ca/xca-portal-backend:sha-<12位SHA>`（不推送 `:latest`），通过 `skopeo inspect --raw` 与 `oci-layout.mjs verify-published` 强制核验远端摘要与已验收摘要逐字节一致，确认一致后才附加 `actions/attest-build-provenance` SLSA 证明与无密钥 Sigstore Cosign 签名并执行 `cosign verify`。
   - 所有第三方供应链 Action 均固定至 40 位不可变提交 SHA；漏洞例外统一登记于 [.trivyignore.yaml](../../.trivyignore.yaml)（默认为空，必须写明 CVE、原因与影响范围及到期日）。
 
 ## 后量子密码学（PQC）分级与实测结论

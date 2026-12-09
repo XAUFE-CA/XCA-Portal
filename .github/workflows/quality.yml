@@ -24,11 +24,14 @@ on:
       - "docs/*.md"
       - "*.md"
       - "LICENSE*"
-  # Manual runs ignore path filters and can verify documentation-only pushes on demand.
-  # Setting publish_backend_image=true on main HEAD triggers controlled GHCR publication.
-  # 手动触发不受路径过滤限制，可按需验证仅含文档的推送；在 main 最新提交上开启 publish_backend_image 可受控发布镜像。
+  # Manual runs ignore path filters but only build a container when explicitly requested.
+  # 手动运行不受路径过滤限制，但仅在明确请求时构建容器镜像。
   workflow_dispatch:
     inputs:
+      verify_backend_image:
+        description: "Build and verify the multi-arch backend image without publishing"
+        type: boolean
+        default: false
       publish_backend_image:
         description: "Publish multi-arch backend image to GHCR (requires refs/heads/main at latest HEAD)"
         type: boolean
@@ -120,14 +123,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Detects whether backend, Dockerfile, deploy, or proxy security files changed so frontend-only
-  # commits skip unnecessary container builds and GHCR image releases.
-  # 判定后端、Dockerfile、部署配置或代理安全路径是否变更，避免纯前端改动触发后端镜像构建与发布。
+  # Separate image inputs from changes that only require re-running container checks.
+  # 区分镜像构建输入与仅需重新执行容器验收的改动。
   backend-scope:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      changed: ${{ steps.detect.outputs.changed }}
+      verify: ${{ steps.detect.outputs.verify }}
+      publish: ${{ steps.detect.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -140,25 +143,49 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           BEFORE_SHA: ${{ github.event.before }}
           HEAD_SHA: ${{ github.sha }}
+          VERIFY_IMAGE: ${{ inputs.verify_backend_image }}
+          PUBLISH_IMAGE: ${{ inputs.publish_backend_image }}
         run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ]; then
-            RANGE="${BASE_SHA}...${HEAD_SHA}"
-          elif [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
-            RANGE="${BEFORE_SHA}..${HEAD_SHA}"
+          verify=false
+          publish=false
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            if [[ "$VERIFY_IMAGE" == true || "$PUBLISH_IMAGE" == true ]]; then
+              verify=true
+            fi
+            if [[ "$PUBLISH_IMAGE" == true && "$GITHUB_REF" == refs/heads/main ]]; then
+              publish=true
+            fi
           else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            exit 0
+            if [[ "$EVENT_NAME" == pull_request ]]; then
+              range="${BASE_SHA}...${HEAD_SHA}"
+            elif [[ -n "$BEFORE_SHA" && "$BEFORE_SHA" != 0000000000000000000000000000000000000000 ]]; then
+              range="${BEFORE_SHA}..${HEAD_SHA}"
+            else
+              empty_tree="$(git hash-object -w -t tree --stdin </dev/null)"
+              range="${empty_tree}..${HEAD_SHA}"
+            fi
+
+            # Match the Docker build context, excluding the same test files as .dockerignore.
+            # 按 Docker 构建上下文筛选，并与 .dockerignore 一致地排除测试文件。
+            image_changes="$(git diff --name-only --no-renames "$range" -- \
+              backend/Dockerfile backend/.dockerignore backend/Dockerfile.dockerignore \
+              backend/go.mod backend/go.sum backend/cmd/ backend/internal/ backend/migrations/ \
+              ':(exclude,glob)backend/**/*_test.go' ':(exclude)backend/internal/testdb')"
+            if [[ -n "$image_changes" ]]; then
+              verify=true
+              if [[ "$EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+                publish=true
+              fi
+            else
+              verification_changes="$(git diff --name-only --no-renames "$range" -- \
+                .trivyignore.yaml deploy/compose.yaml deploy/.env.staging.example deploy/scripts/ \
+                scripts/ci/oci-layout.mjs scripts/ci/verify-backend-container.mjs)"
+              if [[ -n "$verification_changes" ]]; then
+                verify=true
+              fi
+            fi
           fi
-          PATTERN='^(backend/|deploy/|server/api/v1/|server/utils/backend-proxy\.ts$|scripts/ci/|scripts/deploy/|\.github/workflows/quality\.yml$|\.trivyignore\.yaml$)'
-          if git diff --name-only "$RANGE" | grep -Eq "$PATTERN"; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
+          printf 'verify=%s\npublish=%s\n' "$verify" "$publish" >> "$GITHUB_OUTPUT"
 
   # Builds ONE multi-arch OCI image layout (amd64 + arm64 + embedded SBOM/provenance), loads both
   # architectures from that exact layout to run container checks and Trivy scans, and hands the
@@ -167,7 +194,7 @@ jobs:
   # main 分支将已验收的 OCI 布局产物原样移交发布作业，杜绝二次构建导致的摘要漂移。
   backend-container-verify:
     needs: [backend-scope, backend]
-    if: needs.backend-scope.outputs.changed == 'true'
+    if: needs.backend-scope.outputs.verify == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -293,13 +320,13 @@ jobs:
           output-file: sbom-arm64.spdx.json
       - name: Pack verified OCI image layout for main promotion
         id: pack
-        if: github.ref == 'refs/heads/main'
+        if: needs.backend-scope.outputs.publish == 'true'
         run: |
           tar -cf "$RUNNER_TEMP/backend-oci-layout.tar" -C "$RUNNER_TEMP/backend-oci-layout" .
           layout_sha256="$(sha256sum "$RUNNER_TEMP/backend-oci-layout.tar" | awk '{print $1}')"
           echo "layout_sha256=${layout_sha256}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
-        if: github.ref == 'refs/heads/main'
+        if: needs.backend-scope.outputs.publish == 'true'
         with:
           name: backend-oci-layout-${{ steps.meta.outputs.short_sha }}
           path: ${{ runner.temp }}/backend-oci-layout.tar
@@ -325,10 +352,7 @@ jobs:
   # 不重新构建镜像，直接推送已通过测试与扫描的 OCI 布局至 GHCR，并强制校验远端摘要与已验收摘要完全一致后再证明与签名。
   backend-image-publish:
     needs: [backend-scope, backend, integration, auth-browser, backend-container-verify]
-    if: >-
-      github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'push' && needs.backend-scope.outputs.changed == 'true') ||
-      (github.event_name == 'workflow_dispatch' && inputs.publish_backend_image == true))
+    if: needs.backend-scope.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
