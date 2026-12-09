@@ -27,12 +27,14 @@ backend/
   migrations/          版本化 SQL、迁移入口和 PostgreSQL 集成测试
   tools/               开发启动、独立检查与接口类型生成入口
   compose.yaml         本地 PostgreSQL 与 Mailpit
+  Dockerfile           生产多阶段镜像构建定义（含 api、migrate、xcactl）
+  .dockerignore        生产镜像构建上下文白名单
   .env.example         不含凭据的配置示例
   go.mod, go.sum       Go 工具链和依赖
   package.json, bun.lock  接口检查工具和锁文件
 ```
 
-`GET /healthz` 返回进程运行状态，不访问数据库。`GET /readyz` 在依赖超时内检查 PostgreSQL，失败时返回 `503 service_unavailable`，不返回连接信息。两者属于健康检查接口；服务默认只监听 `127.0.0.1:8080`，部署入口决定其访问范围，不默认经公网代理暴露。
+`GET /healthz` 返回进程运行状态，不访问数据库。`GET /readyz` 在依赖超时内检查 PostgreSQL，失败时返回 `503 service_unavailable`，不返回连接信息。两者属于健康检查接口；服务默认只监听 `127.0.0.1:8080`，部署入口决定其访问范围，不默认经公网代理暴露。`api` 二进制支持 `--healthcheck`（默认探测 `/readyz`）与 `--healthcheck=healthz` 参数供最小运行镜像执行健康检查，并支持 `--tls-probe`（可选 `--require-tls13`、`--require-pqc-kex`、`--require-pqc-full`）输出实际 `pgx` 连接协商的 TLS 与后量子密码学元信息。
 
 服务设置请求头、读取、写入和空闲超时。已知正文长度超过上限时直接返回 `413`，其余请求通过 `http.MaxBytesReader` 限制实际读取。健康检查接口不读取正文，未知长度的健康检查请求不保证返回 `413`。退出时等待配置的关闭期限；日志使用结构化格式，不记录连接字符串、密钥或请求正文。
 
@@ -42,7 +44,7 @@ backend/
 
 ## 配置
 
-服务只读取进程环境变量，不自动读取 `.env`。复制 [配置示例](../../backend/.env.example) 到同目录 `.env` 后填写非生产数据库密码、数据库地址和两个独立密钥。`.env` 被 Git 忽略，不提交真实凭据。`DATABASE_URL` 使用 PostgreSQL URL，必须包含用户名、密码、主机与数据库名；密码中的 URL 特殊字符需编码。
+服务只读取进程环境变量，不自动读取 `.env`。复制 [配置示例](../../backend/.env.example) 到同目录 `.env` 后填写非生产数据库密码、数据库地址和两个独立密钥。`.env` 被 Git 忽略，不提交真实凭据。`DATABASE_URL` 使用 PostgreSQL URL，必须包含用户名、密码、主机与数据库名；主机支持 IP、RFC 1123 域名以及含下划线的 Docker 内部服务名（例如 `postgresql_18_xca`），可通过 `sslrootcert` 指定只读挂载的数据库 CA 证书路径，密码中的 URL 特殊字符需编码。
 
 `OTP_HMAC_KEY` 与 `RATE_LIMIT_HMAC_KEY` 分别使用至少 32 字节的独立随机数据并编码为 Base64。配置校验拒绝相同、过短、格式错误或单字节重复的值，但无法证明随机性；生产密钥必须由受控密钥管理生成和注入。开发数据库密码可使用 URL 安全字符。`POSTGRES_PASSWORD` 只供 Compose 创建数据库，必须与 `DATABASE_URL` 中的密码一致。
 
@@ -52,7 +54,7 @@ backend/
 
 `SESSION_TTL` 默认 24 小时，按创建时间绝对过期，不因查询延长。`PUBLIC_ORIGIN` 必须与浏览器访问门户的来源完全一致。`TRUSTED_PROXY_CIDRS` 仅包含部署方控制的直接代理；直接连接不在清单中时忽略请求提供的转发地址。可信代理链从直接连接一侧向外解析，遇到首个不可信地址即停止。生产环境不接受覆盖全部地址的代理网段。
 
-Nuxt 的服务端运行时配置 `NUXT_BACKEND_API` 指定 Go 上游，默认 `http://127.0.0.1:8080`，不暴露给客户端。转发路由位于 `server/api/v1/[...path].ts`，只接受以 `/api/v1/` 开头的路径，其余目标返回 `503`。Nuxt 转发 `/api/v1/` 的方法、正文、`Origin` 和 Cookie，保留上游 `Set-Cookie`；请求仅转发所需头部，丢弃客户端提供的代理头，并以直接连接地址重建 `X-Forwarded-For`。Go 信任 Nuxt 地址前必须在 `TRUSTED_PROXY_CIDRS` 中明确配置。Nuxt 前另有入口代理时，此规则保守地将入口代理作为来源，部署方须核验限流粒度，不能直接信任浏览器提供的来源头。上游网络故障返回 `503 service_unavailable`，不会伪装成游客。
+Nuxt 的服务端运行时配置 `NUXT_BACKEND_API` 指定 Go 上游，默认 `http://127.0.0.1:8080`，不暴露给客户端。转发路由位于 `server/api/v1/[...path].ts`，只接受以 `/api/v1/` 开头的路径，其余目标返回 `503`。Nuxt 转发 `/api/v1/` 的方法、正文、`Origin` 和 Cookie，保留上游 `Set-Cookie`；请求仅转发所需头部，丢弃客户端提供的代理头。配置 `NUXT_BACKEND_PROXY_SECRET` 时附加 `X-XCA-Proxy-Secret` 供反向代理鉴权；配置 `NUXT_TRUST_EDGEONE_IP=true` 时仅读取 EdgeOne 平台注入并经 IP 校验的 `eo-connecting-ip`，否则使用直接连接地址重建 `X-Forwarded-For`。Go 信任上游代理地址前必须在 `TRUSTED_PROXY_CIDRS` 中明确配置。上游网络故障返回 `503 service_unavailable`，不会伪装成游客。
 
 ## 本地启动
 

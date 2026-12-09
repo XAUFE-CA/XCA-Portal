@@ -41,7 +41,7 @@ export default defineEventHandler(async (event) => {
     });
     return sendStream(event, response.body);
   } catch {
-    if (event.node.res.headersSent) return;
+    if (event.node?.res?.headersSent) return;
     throw createError({ statusCode: 502, statusMessage: "Bad Gateway" });
   }
 });

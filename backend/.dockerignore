@@ -1,0 +1,17 @@
+# Deny everything by default so env files, credentials, and tooling never enter the build context.
+# 默认排除全部文件，确保环境文件、凭据与本地工具不会进入构建上下文。
+*
+!go.mod
+!go.sum
+!cmd
+!cmd/**
+!internal
+!internal/**
+!migrations
+!migrations/**
+
+# Exclude Go test files and test-only helpers from the production build context.
+# 从生产构建上下文中排除 Go 测试文件与仅用于测试的辅助包。
+**/*_test.go
+internal/testdb
+internal/testdb/**

@@ -149,3 +149,49 @@ func TestProductionMailAndTransport(t *testing.T) {
 		}
 	}
 }
+
+func TestDatabaseInternalUnderscoreHostname(t *testing.T) {
+	production := testEnv()
+	production["APP_ENV"] = "production"
+	production["API_LISTEN_ADDR"] = "0.0.0.0:8080"
+	production["DATABASE_URL"] = "postgres://xca_app:password@postgresql_18_xca:5432/xca_portal?sslmode=verify-full&sslrootcert=/etc/xca/certs/postgres-ca.crt"
+	production["MAIL_TRANSPORT"] = "smtp"
+	production["SMTP_HOST"] = "smtp.example.org"
+	production["SMTP_PORT"] = "465"
+	production["SMTP_TLS_MODE"] = "implicit"
+	production["SMTP_USERNAME"] = "service"
+	production["SMTP_PASSWORD"] = "secret-password"
+	production["PUBLIC_ORIGIN"] = "https://xcac.net"
+	production["TRUSTED_PROXY_CIDRS"] = "127.0.0.1/32"
+	if _, err := loadMap(production); err != nil {
+		t.Fatalf("valid internal Docker database hostname rejected: %v", err)
+	}
+	for _, bad := range []string{
+		"postgres://xca_app:password@_postgresql:5432/xca_portal?sslmode=verify-full",
+		"postgres://xca_app:password@postgresql_:5432/xca_portal?sslmode=verify-full",
+		"postgres://xca_app:password@postgresql..xca:5432/xca_portal?sslmode=verify-full",
+	} {
+		env := make(map[string]string, len(production))
+		for k, v := range production {
+			env[k] = v
+		}
+		env["DATABASE_URL"] = bad
+		if _, err := loadMap(env); err == nil {
+			t.Errorf("accepted invalid database hostname %q", bad)
+		}
+	}
+	for _, key := range []string{"SMTP_HOST", "PUBLIC_ORIGIN"} {
+		env := make(map[string]string, len(production))
+		for k, v := range production {
+			env[k] = v
+		}
+		if key == "PUBLIC_ORIGIN" {
+			env[key] = "https://bad_host.example.org"
+		} else {
+			env[key] = "bad_host.example.org"
+		}
+		if _, err := loadMap(env); err == nil {
+			t.Errorf("accepted underscore hostname for %s", key)
+		}
+	}
+}

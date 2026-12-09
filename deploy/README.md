@@ -1,0 +1,124 @@
+# Go 后端安全部署操作手册
+
+本手册提供 XCA-Portal Go 认证后端与周边基础设施（PostgreSQL 18.4、私有 PKI/PQC、宝塔 Nginx 与 EdgeOne Makers）的初始化、发布、验证与回滚命令。架构背景、后量子密码学评估结论与安全约定见 [Go 后端部署](../docs/architecture/backend-deployment.md)，后端配置说明见 [Go 后端](../docs/architecture/backend.md)。
+
+现阶段仅准备和部署预览环境（Staging）；正式环境保留配置与模板，不提前启动。涉及实际云服务器、DNS、既有 PostgreSQL 配置、宝塔 Nginx 或真实凭据的操作，须先完成变更评审与授权再执行。
+
+## 服务器受控目录规范
+
+仓库内的 `deploy/` 仅存放无敏感信息的模板与工具，运行期密钥与证书存放在服务器仓库外目录：
+
+| 路径 | 用途 | 权限要求 |
+| --- | --- | --- |
+| `/etc/xca/api-staging.env` | 预览环境运行与部署变量 | `0600`，仅部署用户可读 |
+| `/etc/xca/api-staging.migrate.env` | 可选：拆分存放的 `MIGRATE_DATABASE_URL` | `0600`，仅发布阶段传入 |
+| `/etc/xca/api-staging.proxy.env` | EdgeOne Nitro 与 Nginx 共享的 `NUXT_BACKEND_PROXY_SECRET` | `0600`，不传入 Go 容器 |
+| `/etc/xca/api-production.env` | 正式环境预留配置 | `0600`，暂不启动 |
+| `/etc/xca/pki/ca-private/ca.key` | 私有 CA 私钥（离线保存） | `0600`，**严禁挂载到容器** |
+| `/etc/xca/pki/ca/postgres-ca.crt` | 私有 CA 公开证书（挂载至 Go 容器 `/etc/xca/certs/postgres-ca.crt:ro`） | `0644` |
+| `/etc/xca/pki/postgres-tls/` | PostgreSQL 服务端证书 `server.crt`、`server.key` 与 `pg_hba.conf` | 目录 `0750`，`server.key` `0600` 属主 UID `999` |
+
+## 1. 初始化环境与密钥
+
+[deploy.mjs](scripts/deploy.mjs) 仅使用 Node 内置模块，兼容 Windows Docker Desktop、WSL 与 Linux。初始化具有幂等性，重复执行不会静默覆盖已有密钥、密码或配置：
+
+```sh
+# 交互式初始化 Staging（拆分迁移凭据与代理共享密钥）
+node deploy/scripts/deploy.mjs init --env staging \
+  --config-file /etc/xca/api-staging.env \
+  --migrate-file /etc/xca/api-staging.migrate.env \
+  --proxy-secret-file /etc/xca/api-staging.proxy.env \
+  --ca-cert-path /etc/xca/pki/ca/postgres-ca.crt
+
+# 非交互式自动化初始化（适合 CI 或隔离演练）
+node deploy/scripts/deploy.mjs init --env staging --non-interactive \
+  --config-file /etc/xca/api-staging.env \
+  --migrate-file /etc/xca/api-staging.migrate.env \
+  --proxy-secret-file /etc/xca/api-staging.proxy.env \
+  --ca-cert-path /etc/xca/pki/ca/postgres-ca.crt \
+  --trusted-proxy-cidrs 172.28.0.1/32
+```
+
+密钥轮换（显式触发，`--rotate-otp` 自动将旧版本迁入 `OTP_PREVIOUS_HMAC_KEYS` 并递增版本号）：
+
+```sh
+node deploy/scripts/deploy.mjs init --env staging --non-interactive --rotate-otp --config-file /etc/xca/api-staging.env
+node deploy/scripts/deploy.mjs init --env staging --non-interactive --rotate-rate-limit --config-file /etc/xca/api-staging.env
+node deploy/scripts/deploy.mjs init --env staging --non-interactive --rotate-proxy-secret --config-file /etc/xca/api-staging.env --proxy-secret-file /etc/xca/api-staging.proxy.env
+```
+
+SMTP 服务商尚未确定前，保留 `SMTP_*` 的 `CHANGE_ME` 占位，不虚构凭据；确定后填入真实服务商主机、端口（`465` 对应 `implicit` 或 `587` 对应 `starttls`）、凭据与发件地址。
+
+## 2. 私有 PKI 与 PQC 证书管理
+
+使用 `postgres:18.4` 内置 OpenSSL 3.5.6 生成并校验私有 CA 与数据库服务端证书（SAN 为 `DNS:postgresql_18_xca`）：
+
+| Profile | 算法组合 | 实际安全等级 |
+| --- | --- | --- |
+| `ecdsa-p384`（默认） | ECDSA P-384 CA + ECDSA P-384 服务端证书 + `X25519MLKEM768` | 等级 2：混合后量子密钥交换 |
+| `mldsa65-leaf` | ECDSA P-384 CA + ML-DSA-65 服务端叶证书 + `X25519MLKEM768` | 等级 2 过渡：混合密钥交换 + ML-DSA 握手认证 |
+| `mldsa65-full` | ML-DSA-65 CA + ML-DSA-65 服务端叶证书 + `X25519MLKEM768` | 等级 3：Go 1.27 客户端受 `go.dev/issue/82536` 阻塞，暂作预留 |
+
+```sh
+# 幂等初始化（已有证书时不覆盖）
+node deploy/scripts/deploy.mjs pki init --dir /etc/xca/pki --profile ecdsa-p384 --san postgresql_18_xca --days 90
+
+# 服务端证书续期（自动备份旧叶证书后由既有 CA 续签）
+node deploy/scripts/deploy.mjs pki renew --dir /etc/xca/pki --days 90
+
+# PKI 备份与恢复
+node deploy/scripts/deploy.mjs pki backup --dir /etc/xca/pki --out /etc/xca/backups/pki.tar.gz
+node deploy/scripts/deploy.mjs pki restore --in /etc/xca/backups/pki.tar.gz --dir /etc/xca/pki --force
+```
+
+## 3. PostgreSQL 18.4 安全初始化与配置变更
+
+1. 先执行逻辑备份并备份原有宝塔 Compose 文件（`/www/dk_project/dk_app/postgresql_18/postgresql_18_xca/docker-compose.yml`），严禁触碰原有持久化目录 `/www/dk_project/dk_app/postgresql_18/postgresql_18_xca/postgresql` 与既有 `xca` 数据库。
+2. 幂等创建独立网络 `xca_net`、独立数据库 `xca_staging` 及分离的迁移角色（DDL）与运行角色（仅业务表 DML）：
+
+```sh
+node deploy/scripts/deploy.mjs pg-init \
+  --config-file /etc/xca/api-staging.env \
+  --migrate-file /etc/xca/api-staging.migrate.env \
+  --container postgresql_18_xca-postgresql_18_xca-1 \
+  --backup-compose-file /www/dk_project/dk_app/postgresql_18/postgresql_18_xca/docker-compose.yml
+```
+
+3. 审核 [compose.override.example.yaml](postgres/compose.override.example.yaml) 与 [pg_hba.tls.conf.example](postgres/pg_hba.tls.conf.example)，在取得服务器变更授权后应用覆盖配置（移除 `0.0.0.0:35432` 公网暴露、持久化接入 `xca_net`、启用 `ssl_min_protocol_version=TLSv1.3` 与 `ssl_groups=X25519MLKEM768`、拒绝所有 TCP 明文连接）。
+
+## 4. 镜像发布、TLS/PQC 校验与运维
+
+```sh
+# 校验配置与 Compose 解析
+node deploy/scripts/deploy.mjs config --config-file /etc/xca/api-staging.env --migrate-file /etc/xca/api-staging.migrate.env
+
+# 构建或拉取镜像
+node deploy/scripts/deploy.mjs build --tag ghcr.io/xaufe-ca/xca-portal-backend:<tag> --platform linux/amd64,linux/arm64 --push
+node deploy/scripts/deploy.mjs pull --config-file /etc/xca/api-staging.env --migrate-file /etc/xca/api-staging.migrate.env
+
+# 逻辑备份与恢复演练
+node deploy/scripts/deploy.mjs backup --config-file /etc/xca/api-staging.env --migrate-file /etc/xca/api-staging.migrate.env --out /etc/xca/backups/xca_staging.dump
+node deploy/scripts/deploy.mjs restore --config-file /etc/xca/api-staging.env --migrate-file /etc/xca/api-staging.migrate.env --in /etc/xca/backups/xca_staging.dump --confirm
+
+# 启动（先执行 migrate up，失败则阻断 api；成功后等待 /readyz 变为 healthy）
+node deploy/scripts/deploy.mjs up --config-file /etc/xca/api-staging.env --migrate-file /etc/xca/api-staging.migrate.env
+
+# 在容器内直接验证实际 Go pgx TLS 1.3 与 PQC 密钥交换协商
+node deploy/scripts/deploy.mjs verify-tls --config-file /etc/xca/api-staging.env --migrate-file /etc/xca/api-staging.migrate.env --require-tls13 --require-pqc-kex
+
+# 状态、日志、邀请管理与版本回滚
+node deploy/scripts/deploy.mjs status --config-file /etc/xca/api-staging.env --migrate-file /etc/xca/api-staging.migrate.env
+node deploy/scripts/deploy.mjs logs --config-file /etc/xca/api-staging.env --migrate-file /etc/xca/api-staging.migrate.env --tail 100
+node deploy/scripts/deploy.mjs xcactl --config-file /etc/xca/api-staging.env --migrate-file /etc/xca/api-staging.migrate.env -- create --allow-production --email member@example.com --login member-name --display-name Member --ttl 168h
+node deploy/scripts/deploy.mjs rollback --config-file /etc/xca/api-staging.env --migrate-file /etc/xca/api-staging.migrate.env --image ghcr.io/xaufe-ca/xca-portal-backend@sha256:<previous>
+```
+
+## 5. 宝塔 Nginx 与 EdgeOne Makers 配置
+
+- 宝塔 Nginx：参考 [api.xca.shenshijun.space.conf.template](nginx/api.xca.shenshijun.space.conf.template)（正式预留模板见 [api.xcac.net.conf.template](nginx/api.xcac.net.conf.template)），替换公网证书路径、日志路径与 `__XCA_PROXY_SECRET__`。站点仅开放 `/api/v1/`、拒绝 `/healthz` 与 `/readyz`、禁止缓存、剥离共享代理密钥头并转发单一已校验客户端 IP。
+- EdgeOne Makers（Staging）：在控制台配置服务端运行时环境变量：
+  - `NUXT_BACKEND_API=https://api.xca.shenshijun.space`
+  - `NUXT_BACKEND_PROXY_SECRET=<与 Nginx 一致的共享密钥>`
+  - `NUXT_TRUST_EDGEONE_IP=true`
+  - `NUXT_SITE_NOINDEX=true`
+  - `NUXT_PASSKEY_QA=false`（或留空，不启用）

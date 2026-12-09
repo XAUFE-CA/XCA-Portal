@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -20,11 +21,114 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--tls-probe" {
+		opts, err := parseTLSProbeArgs(os.Args[2:])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		if err := runTLSProbe(context.Background(), os.LookupEnv, opts, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	endpoint, probe, err := parseHealthcheckArgs(os.Args[1:])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	if probe {
+		targetURL, timeout, err := healthcheckTarget(os.LookupEnv, endpoint)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if err := runHealthcheck(context.Background(), targetURL, timeout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	if err := run(logger); err != nil {
 		logger.Error("API stopped", "reason", err.Error())
 		os.Exit(1)
 	}
+}
+
+// parseHealthcheckArgs parses optional probe arguments used by minimal container health checks.
+// parseHealthcheckArgs 解析最小运行镜像健康检查使用的可选探针参数。
+func parseHealthcheckArgs(args []string) (string, bool, error) {
+	if len(args) == 0 {
+		return "", false, nil
+	}
+	if len(args) == 1 {
+		switch args[0] {
+		case "--healthcheck", "--healthcheck=readyz":
+			return "/readyz", true, nil
+		case "--healthcheck=healthz":
+			return "/healthz", true, nil
+		}
+	}
+	return "", false, errors.New("usage: api [--healthcheck[=readyz|healthz]]")
+}
+
+// healthcheckTarget resolves the local loopback URL and timeout for the configured listen address.
+// healthcheckTarget 根据配置的监听地址解析本机回环探针地址与超时。
+func healthcheckTarget(lookup func(string) (string, bool), endpoint string) (string, time.Duration, error) {
+	listenAddr := "127.0.0.1:8080"
+	if v, ok := lookup("API_LISTEN_ADDR"); ok && v != "" {
+		listenAddr = v
+	}
+	host, port, err := net.SplitHostPort(listenAddr)
+	if err != nil || port == "" {
+		return "", 0, errors.New("API_LISTEN_ADDR is invalid for healthcheck")
+	}
+	switch host {
+	case "", "0.0.0.0":
+		host = "127.0.0.1"
+	case "::":
+		host = "::1"
+	}
+	timeout := 3 * time.Second
+	if endpoint == "/readyz" {
+		if raw, ok := lookup("DEPENDENCY_TIMEOUT"); ok && raw != "" {
+			if parsed, err := time.ParseDuration(raw); err == nil && parsed > 0 {
+				timeout = min(max(parsed+time.Second, time.Second), 10*time.Second)
+			}
+		}
+	}
+	return fmt.Sprintf("http://%s%s", net.JoinHostPort(host, port), endpoint), timeout, nil
+}
+
+// runHealthcheck probes the local HTTP endpoint directly without following proxies or redirects.
+// runHealthcheck 直接探测本机 HTTP 端点，不经过代理也不跟随重定向。
+func runHealthcheck(ctx context.Context, targetURL string, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
+	if err != nil {
+		return errors.New("healthcheck request failed")
+	}
+	transport := &http.Transport{Proxy: nil}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{
+		Transport: transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return errors.New("healthcheck probe failed")
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("healthcheck returned status %d", resp.StatusCode)
+	}
+	return nil
 }
 
 func run(logger *slog.Logger) error {

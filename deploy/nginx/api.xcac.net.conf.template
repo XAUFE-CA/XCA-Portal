@@ -1,0 +1,84 @@
+# 宝塔 Nginx 正式环境（Production）API 上游独立站点配置模板（预留，现阶段不提前启用）。
+# 域名：api.xcac.net -> 仅反代至本机回环 127.0.0.1:8080。
+# 替换占位符：
+#   __TLS_CERT_PATH__     公网 HTTPS 证书路径
+#   __TLS_KEY_PATH__      公网 HTTPS 私钥路径
+#   __XCA_PROXY_SECRET__  与正式环境 EdgeOne Makers NUXT_BACKEND_PROXY_SECRET 一致的高熵共享密钥
+#   __ACCESS_LOG__        访问日志路径（例如 /www/wwwlogs/api.xcac.net.log）
+#   __ERROR_LOG__         错误日志路径（例如 /www/wwwlogs/api.xcac.net.error.log）
+
+map $http_x_forwarded_for $xca_prod_verified_client_ip {
+    default                      $remote_addr;
+    "~^[0-9]{1,3}(\.[0-9]{1,3}){3}$" $http_x_forwarded_for;
+    "~^[0-9a-fA-F:]+$"           $http_x_forwarded_for;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name api.xcac.net;
+    server_tokens off;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name api.xcac.net;
+
+    server_tokens off;
+    client_max_body_size 1m;
+    client_body_timeout 15s;
+    client_header_timeout 10s;
+
+    ssl_certificate     __TLS_CERT_PATH__;
+    ssl_certificate_key __TLS_KEY_PATH__;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_timeout 10m;
+    ssl_session_cache shared:XCA_PROD_SSL:10m;
+    ssl_session_tickets off;
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header X-Robots-Tag "noindex, nofollow" always;
+
+    access_log __ACCESS_LOG__;
+    error_log  __ERROR_LOG__ warn;
+
+    location = /healthz { return 404; }
+    location = /readyz  { return 404; }
+
+    location ^~ /api/v1/ {
+        if ($http_x_xca_proxy_secret != "__XCA_PROXY_SECRET__") {
+            return 403;
+        }
+
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-XCA-Proxy-Secret "";
+        proxy_set_header X-Forwarded-For $xca_prod_verified_client_ip;
+        proxy_set_header X-Forwarded-Proto https;
+
+        proxy_pass_request_headers on;
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_cache off;
+        proxy_no_cache 1;
+        proxy_cache_bypass 1;
+
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 15s;
+        proxy_read_timeout 15s;
+
+        proxy_pass http://127.0.0.1:8080;
+    }
+
+    location / {
+        return 404;
+    }
+}

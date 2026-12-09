@@ -1,0 +1,59 @@
+# 针对宝塔既有 PostgreSQL 18.4 Compose 的安全覆盖配置示例。
+# 原始目录：/www/dk_project/dk_app/postgresql_18/postgresql_18_xca/docker-compose.yml
+# 原始数据目录：/www/dk_project/dk_app/postgresql_18/postgresql_18_xca/postgresql（完整保留，不修改）。
+# 使用方式（变更前须先备份原 docker-compose.yml 并获得服务器变更授权）：
+#   docker compose -f docker-compose.yml -f /etc/xca/postgres-override.yaml up -d
+
+services:
+  postgresql_18_xca:
+    # 清除原有的 0.0.0.0:35432 公网映射，禁止数据库直接暴露公网。
+    # 若仅需宿主机本机管理访问，可改为 ["127.0.0.1:35432:5432"]。
+    ports: !reset []
+    # 仅只读挂载服务端证书、服务端私钥（0600，属主 postgres UID 999）与强制 hostssl 的 pg_hba.conf。
+    # 严禁将 CA 私钥（ca.key）挂载进 PostgreSQL 运行容器。
+    volumes:
+      - type: bind
+        source: /etc/xca/postgres-tls/server.crt
+        target: /etc/postgresql/tls/server.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /etc/xca/postgres-tls/server.key
+        target: /etc/postgresql/tls/server.key
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /etc/xca/postgres-tls/pg_hba.conf
+        target: /etc/postgresql/tls/pg_hba.conf
+        read_only: true
+        bind:
+          create_host_path: false
+    # 强制启用 TLS 1.3 与混合后量子密钥交换 X25519MLKEM768（PostgreSQL 18.4 / OpenSSL 3.5+）。
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/postgresql/tls/server.crt
+      - -c
+      - ssl_key_file=/etc/postgresql/tls/server.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.3
+      - -c
+      - ssl_groups=X25519MLKEM768
+      - -c
+      - hba_file=/etc/postgresql/tls/pg_hba.conf
+    networks:
+      baota_net: {}
+      xca_net:
+        aliases:
+          - postgresql_18_xca
+
+networks:
+  baota_net:
+    external: true
+  xca_net:
+    name: xca_net
+    external: true

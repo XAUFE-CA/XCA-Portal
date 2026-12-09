@@ -1,0 +1,18 @@
+# XCA Portal PostgreSQL 18.4 强制 TLS 访问控制规则模板。
+# 容器内本地管理连接（pg_isready / psql / pg_dump）使用 Unix socket，网络 TCP 强制 TLS + SCRAM-SHA-256。
+# 所有非 TLS 网络连接统一由 hostnossl reject 拒绝。
+
+# TYPE  DATABASE        USER            ADDRESS                 METHOD
+local   all             postgres                                peer
+local   all             all                                     scram-sha-256
+
+# 明确拒绝所有 TCP 明文连接
+hostnossl all           all             0.0.0.0/0               reject
+hostnossl all           all             ::/0                    reject
+
+# 仅允许来自回环与 Docker 内部网络（xca_net / baota_net）的 TLS + SCRAM-SHA-256 连接
+hostssl all             all             127.0.0.1/32            scram-sha-256
+hostssl all             all             ::1/128                 scram-sha-256
+hostssl all             all             172.16.0.0/12           scram-sha-256
+hostssl all             all             10.0.0.0/8              scram-sha-256
+hostssl all             all             192.168.0.0/16          scram-sha-256

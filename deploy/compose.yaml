@@ -1,0 +1,143 @@
+name: ${COMPOSE_PROJECT_NAME:?Set COMPOSE_PROJECT_NAME to isolate staging and production}
+
+x-security: &security
+  user: "65532:65532"
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
+x-ca-mount: &ca-mount
+  volumes:
+    - type: bind
+      source: ${POSTGRES_CA_CERT_PATH:?Set POSTGRES_CA_CERT_PATH to the PostgreSQL CA certificate file}
+      target: /etc/xca/certs/postgres-ca.crt
+      read_only: true
+      bind:
+        create_host_path: false
+
+x-logging: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "${LOG_MAX_SIZE:-10m}"
+      max-file: "${LOG_MAX_FILE:-10}"
+
+x-runtime-env: &runtime-env
+  APP_ENV: "production"
+  API_LISTEN_ADDR: "0.0.0.0:8080"
+  MAIL_TRANSPORT: "${MAIL_TRANSPORT:-smtp}"
+  SMTP_HOST: "${SMTP_HOST:?Set SMTP_HOST}"
+  SMTP_PORT: "${SMTP_PORT:?Set SMTP_PORT}"
+  SMTP_TLS_MODE: "${SMTP_TLS_MODE:?Set SMTP_TLS_MODE}"
+  SMTP_USERNAME: "${SMTP_USERNAME:?Set SMTP_USERNAME}"
+  SMTP_PASSWORD: "${SMTP_PASSWORD:?Set SMTP_PASSWORD}"
+  MAIL_FROM: "${MAIL_FROM:?Set MAIL_FROM}"
+  OTP_HMAC_KEY: "${OTP_HMAC_KEY:?Set OTP_HMAC_KEY}"
+  OTP_HMAC_KEY_VERSION: "${OTP_HMAC_KEY_VERSION:-1}"
+  OTP_PREVIOUS_HMAC_KEYS: "${OTP_PREVIOUS_HMAC_KEYS:-}"
+  RATE_LIMIT_HMAC_KEY: "${RATE_LIMIT_HMAC_KEY:?Set RATE_LIMIT_HMAC_KEY}"
+  SESSION_TTL: "${SESSION_TTL:-24h}"
+  PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN}"
+  TRUSTED_PROXY_CIDRS: "${TRUSTED_PROXY_CIDRS:?Set TRUSTED_PROXY_CIDRS}"
+  PASSKEY_MANAGEMENT_ENABLED: "false"
+  PASSKEY_AUTHENTICATION_ENABLED: "false"
+  WEBAUTHN_RP_ID: ""
+  WEBAUTHN_RP_NAME: ""
+  PASSKEY_RECENT_OTP_WINDOW: "${PASSKEY_RECENT_OTP_WINDOW:-5m}"
+  API_READ_TIMEOUT: "${API_READ_TIMEOUT:-15s}"
+  API_WRITE_TIMEOUT: "${API_WRITE_TIMEOUT:-15s}"
+  API_IDLE_TIMEOUT: "${API_IDLE_TIMEOUT:-60s}"
+  API_SHUTDOWN_TIMEOUT: "${API_SHUTDOWN_TIMEOUT:-10s}"
+  DEPENDENCY_TIMEOUT: "${DEPENDENCY_TIMEOUT:-2s}"
+  API_MAX_BODY_BYTES: "${API_MAX_BODY_BYTES:-1048576}"
+  TZ: "${TZ:-Asia/Shanghai}"
+
+services:
+  migrate:
+    <<: [*security, *ca-mount, *logging]
+    image: ${XCA_BACKEND_IMAGE:?Set XCA_BACKEND_IMAGE}
+    command: ["/usr/local/bin/migrate", "up"]
+    restart: "no"
+    init: true
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    environment:
+      DATABASE_URL: "${MIGRATE_DATABASE_URL:?Set MIGRATE_DATABASE_URL}"
+      TZ: "${TZ:-Asia/Shanghai}"
+    networks:
+      - postgres_net
+
+  api:
+    <<: [*security, *ca-mount, *logging]
+    image: ${XCA_BACKEND_IMAGE:?Set XCA_BACKEND_IMAGE}
+    command: ["/usr/local/bin/api"]
+    restart: unless-stopped
+    stop_signal: SIGTERM
+    stop_grace_period: 15s
+    mem_limit: ${API_MEM_LIMIT:-256m}
+    mem_reservation: ${API_MEM_RESERVATION:-64m}
+    cpus: ${API_CPUS:-1.0}
+    pids_limit: ${API_PIDS_LIMIT:-128}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:?Set API_HOST_PORT}:8080"
+    environment:
+      <<: *runtime-env
+      DATABASE_URL: "${API_DATABASE_URL:?Set API_DATABASE_URL}"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/api", "--healthcheck=readyz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - postgres_net
+
+  xcactl:
+    <<: [*security, *ca-mount]
+    image: ${XCA_BACKEND_IMAGE:?Set XCA_BACKEND_IMAGE}
+    entrypoint: ["/usr/local/bin/xcactl"]
+    profiles:
+      - ops
+    restart: "no"
+    init: true
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    logging:
+      driver: none
+    environment:
+      <<: *runtime-env
+      DATABASE_URL: "${XCACTL_DATABASE_URL:-${API_DATABASE_URL:?Set API_DATABASE_URL}}"
+    networks:
+      - postgres_net
+
+  tls-probe:
+    <<: [*security, *ca-mount]
+    image: ${XCA_BACKEND_IMAGE:?Set XCA_BACKEND_IMAGE}
+    entrypoint: ["/usr/local/bin/api", "--tls-probe"]
+    profiles:
+      - ops
+    restart: "no"
+    init: true
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    logging:
+      driver: none
+    environment:
+      DATABASE_URL: "${API_DATABASE_URL:?Set API_DATABASE_URL}"
+      DEPENDENCY_TIMEOUT: "${DEPENDENCY_TIMEOUT:-2s}"
+      TZ: "${TZ:-Asia/Shanghai}"
+    networks:
+      - postgres_net
+
+networks:
+  postgres_net:
+    name: ${POSTGRES_NETWORK:-xca_net}
+    external: true

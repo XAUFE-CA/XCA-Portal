@@ -35,7 +35,8 @@ app/                    门户应用（Nuxt 4 srcDir）
   utils/                共享工具函数
 server/                 Nitro 服务端路由，只转发门户 API
   api/v1/               /api/v1/ 到 Go 上游的代理
-backend/                Go 认证后端、接口定义和独立检查入口
+backend/                Go 认证后端、接口定义、镜像构建与独立检查入口
+deploy/                 Go 后端生产与预览环境的 Docker Compose、配置模板与部署脚本
 content/                可直接编辑的 Markdown 正文与页面元信息
 docs/                   架构说明、测试策略、ADR、术语与写作规范
 scripts/                门禁、测试计划与构建工具
@@ -52,9 +53,9 @@ public/                 静态资产
 
 根目录配置、依赖与命令以清单和配置文件为准。环境准备、端口与共享依赖见 [工程质量规则](docs/architecture/engineering-quality.md)。
 
-扩展去向：新路由进 `app/pages/`，只做组合。新展示组件按场景进 `app/components/<场景>/`。新交互特性进 `app/features/<特性>/`，按职责分层。Nuxt 服务端路由进 `server/`，只转发门户 API。Go API 与认证能力进 `backend/`。新检查脚本进 `scripts/gates/` 并接入门禁。静态资产进 `public/`，结构化正文进 `content/`。Agent 过程材料进 `.agents/notes/`，可复用能力进 `.agents/skills/`。
+扩展去向：新路由进 `app/pages/`，只做组合。新展示组件按场景进 `app/components/<场景>/`。新交互特性进 `app/features/<特性>/`，按职责分层。Nuxt 服务端路由进 `server/`，只转发门户 API。Go API、认证能力与镜像构建进 `backend/`。生产与预览环境容器部署配置进 `deploy/`。新检查脚本进 `scripts/gates/` 并接入门禁。静态资产进 `public/`，结构化正文进 `content/`。Agent 过程材料进 `.agents/notes/`，可复用能力进 `.agents/skills/`。
 
-子文件职责不在本文件展开，按修改范围读取目录级说明。改 `scripts/` 先读 [scripts/AGENTS.md](scripts/AGENTS.md)，改 `.agents/` 先读 [.agents/AGENTS.md](.agents/AGENTS.md)。测试相关改动读 [测试注册表](docs/testing/README.md)。入场、终端与站点框架改动读对应架构文档。
+子文件职责不在本文件展开，按修改范围读取目录级说明。改 `scripts/` 先读 [scripts/AGENTS.md](scripts/AGENTS.md)，改 `deploy/` 先读 [deploy/AGENTS.md](deploy/AGENTS.md)，改 `.agents/` 先读 [.agents/AGENTS.md](.agents/AGENTS.md)。测试相关改动读 [测试注册表](docs/testing/README.md)。入场、终端与站点框架改动读对应架构文档。
 
 ## 运行入口
 

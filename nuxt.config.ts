@@ -42,6 +42,15 @@ export default defineNuxtConfig({
   // 页脚链接的是产出本次构建的提交，而不是运行时的 HEAD；无提交信息时省略该值，页脚隐藏该行。
   runtimeConfig: {
     backendApi: "http://127.0.0.1:8080",
+    // Shared secret sent to the API reverse proxy when configured; never exposed to clients.
+    // 配置后发送给 API 反向代理的共享鉴权密钥，绝不暴露给客户端。
+    backendProxySecret: "",
+    // Only trust EdgeOne's eo-connecting-ip header when explicitly running behind EdgeOne Makers.
+    // 仅在显式部署于 EdgeOne Makers 后方时信任平台注入的 eo-connecting-ip 头。
+    trustEdgeoneIp: "false",
+    // Emit X-Robots-Tag noindex and disallow robots.txt on Staging previews.
+    // 预览环境开启后输出 X-Robots-Tag noindex 并在 robots.txt 禁止抓取。
+    siteNoindex: "false",
     // Only this origin's banner files may be relayed for clipboard encoding.
     // 只有该源站的横幅文件可以转发给剪贴板编码。
     assetOrigin: "https://assets.shenshijun.space",
@@ -49,6 +58,14 @@ export default defineNuxtConfig({
     public: { buildInfo: readBuildInfo() ?? undefined },
   },
   modules: ["@nuxt/content"],
+  // Keep production Nuxt Content SQLite in memory so read-only serverless runtimes never hit EROFS.
+  // 生产环境将 Nuxt Content 的 SQLite 保持在内存中，避免只读云函数文件系统触发 EROFS。
+  content: {
+    database: {
+      type: "sqlite",
+      filename: ":memory:",
+    },
+  },
   devServer: { port: 4100 },
   // Neoverse-UI CSS is already prefixed; Nuxt Autoprefixer misparses its @supports clause.
   // Neoverse-UI 样式已带前缀；Nuxt 的 Autoprefixer 会误解析其 @supports 子句。

@@ -111,7 +111,21 @@ func validPort(s string) bool {
 	return err == nil && n > 0 && n <= 65535
 }
 
+func isASCIIAlnum(c rune) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+}
+
 func validHost(host string) bool {
+	return validHostname(host, false)
+}
+
+// validDatabaseHost accepts RFC 1123 hostnames, IPs, and internal Docker service names with underscores.
+// validDatabaseHost 接受 RFC 1123 主机名、IP 地址以及包含下划线的内部 Docker 服务名。
+func validDatabaseHost(host string) bool {
+	return validHostname(host, true)
+}
+
+func validHostname(host string, allowUnderscore bool) bool {
 	if net.ParseIP(host) != nil {
 		return true
 	}
@@ -120,11 +134,11 @@ func validHost(host string) bool {
 		return false
 	}
 	for _, label := range strings.Split(host, ".") {
-		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+		if len(label) == 0 || len(label) > 63 || !isASCIIAlnum(rune(label[0])) || !isASCIIAlnum(rune(label[len(label)-1])) {
 			return false
 		}
 		for _, c := range label {
-			if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '-' {
+			if !isASCIIAlnum(c) && c != '-' && (!allowUnderscore || c != '_') {
 				return false
 			}
 		}
@@ -134,7 +148,7 @@ func validHost(host string) bool {
 
 func validateDatabase(raw string, production bool) error {
 	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || !validHost(u.Hostname()) || u.User == nil || u.User.Username() == "" || u.Path == "" || u.Path == "/" || u.Fragment != "" {
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || !validDatabaseHost(u.Hostname()) || u.User == nil || u.User.Username() == "" || u.Path == "" || u.Path == "/" || u.Fragment != "" {
 		return invalid("DATABASE_URL")
 	}
 	password, ok := u.User.Password()

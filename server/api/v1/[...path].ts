@@ -1,5 +1,19 @@
 import { isIP } from "node:net";
 
+function resolveClientIp(
+  event: Parameters<Parameters<typeof defineEventHandler>[0]>[0],
+  trustEdgeOneIp: boolean,
+): string | undefined {
+  if (trustEdgeOneIp) {
+    const edgeIp = getRequestHeader(event, "eo-connecting-ip")?.trim();
+    if (edgeIp && isIP(edgeIp)) return edgeIp;
+    return undefined;
+  }
+  const peer = event.node?.req?.socket?.remoteAddress?.trim();
+  if (peer && isIP(peer)) return peer;
+  return undefined;
+}
+
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, "Cache-Control", "no-store");
   const unavailable = () => {
@@ -7,9 +21,10 @@ export default defineEventHandler(async (event) => {
     return { error: { code: "service_unavailable" } };
   };
 
+  const config = useRuntimeConfig(event);
   let target: URL;
   try {
-    const upstream = new URL(useRuntimeConfig(event).backendApi);
+    const upstream = new URL(String(config.backendApi));
     if (
       !["http:", "https:"].includes(upstream.protocol) ||
       upstream.username ||
@@ -41,8 +56,10 @@ export default defineEventHandler(async (event) => {
     const value = getRequestHeader(event, name);
     if (value) headers[name] = value;
   }
-  const peer = event.node.req.socket.remoteAddress;
-  if (peer && isIP(peer)) headers["x-forwarded-for"] = peer;
+  const proxySecret = String(config.backendProxySecret ?? "");
+  if (proxySecret) headers["x-xca-proxy-secret"] = proxySecret;
+  const clientIp = resolveClientIp(event, String(config.trustEdgeoneIp) === "true");
+  if (clientIp) headers["x-forwarded-for"] = clientIp;
 
   try {
     const carriesBody = ["POST", "PUT", "PATCH", "DELETE"].includes(event.method);
@@ -58,7 +75,7 @@ export default defineEventHandler(async (event) => {
       onResponse: () => setResponseHeader(event, "Cache-Control", "no-store"),
     });
   } catch {
-    if (event.node.res.headersSent) throw createError({ statusCode: 503 });
+    if (event.node?.res?.headersSent) throw createError({ statusCode: 503 });
     return unavailable();
   }
 });
