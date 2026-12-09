@@ -35,7 +35,7 @@ Status: adopted
 
 [backend/Dockerfile](../../backend/Dockerfile) 采用多阶段构建与白名单 [backend/.dockerignore](../../backend/.dockerignore)：
 
-- 固定 `golang:1.27.4-alpine` 与 `gcr.io/distroless/static-debian13:nonroot` 多架构 OCI 摘要，静态编译 `api`、`migrate`、`xcactl`（`0:0`、`0555`、`USER 65532:65532`、`STOPSIGNAL SIGTERM`），写入完整 OCI 标签（`title`、`description`、`url`、`source`、`vendor`、`licenses=MIT`、`version`、`revision`、`created`）。
+- 固定与 [go.mod](../../backend/go.mod) 版本一致的 Go Alpine 构建镜像及 `gcr.io/distroless/static-debian13:nonroot` 运行镜像的多架构 OCI 摘要，静态编译 `api`、`migrate`、`xcactl`（`0:0`、`0555`、`USER 65532:65532`、`STOPSIGNAL SIGTERM`），写入完整 OCI 标签（`title`、`description`、`url`、`source`、`vendor`、`licenses=MIT`、`version`、`revision`、`created`）。
 - CI 集成在 [.github/workflows/quality.yml](../../.github/workflows/quality.yml)，不建立职责重复的工作流：
   - `backend-scope` 判定后端、Dockerfile、部署配置与代理安全路径变更，纯前端或纯文档改动跳过容器构建与发布。
   - `backend-container-verify` 在 PR 与 `main` 阶段（仅 `contents: read`）**仅构建一次**双架构 OCI 镜像布局（`outputs: type=oci,tar=false`，内置 `sbom: true` 与 `provenance: mode=max`），经 [oci-layout.mjs](../../scripts/ci/oci-layout.mjs) 校验全部索引/清单/层/证明摘要后，使用 `skopeo` 直接从该布局加载 `linux/amd64` 与 `linux/arm64` 至本地 Docker 并核对 `RootFS` DiffID 一致性，随后由 [verify-backend-container.mjs](../../scripts/ci/verify-backend-container.mjs) 在双架构（`arm64` 经 QEMU）上校验标签、非 root、无 shell、四入口、文件系统与 Compose 解析；使用 Trivy 扫描双架构镜像并阻断未获批准的 `CRITICAL`/`HIGH` 漏洞；生成双架构 SPDX SBOM 并留存证据；在 `main` 分支将通过全部验收的 OCI 布局打包并记录 SHA-256 移交发布作业。

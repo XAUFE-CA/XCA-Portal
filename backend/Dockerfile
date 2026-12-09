@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 
-# Build stage pinned to the Go 1.27.4 multi-arch OCI index matching go.mod.
-# 构建阶段固定为与 go.mod 一致的 Go 1.27.4 多架构 OCI 索引摘要。
-FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS builder
+# Build stage pinned to the Go 1.27.5 multi-arch OCI index matching go.mod.
+# 构建阶段固定为与 go.mod 一致的 Go 1.27.5 多架构 OCI 索引摘要。
+FROM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS builder
 
 ARG TARGETOS=linux
 ARG TARGETARCH
