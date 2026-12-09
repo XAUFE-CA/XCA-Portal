@@ -97,7 +97,12 @@ function captionVisible(entry: TerminalEntry): boolean {
       :text="entry.source"
       :error="entry.prompt.status !== 0"
       :segments="[
-        { id: 'host', label: `${entry.prompt.user}@${entry.prompt.host}`, tone: 'host' },
+        {
+          id: 'host',
+          label: `${entry.prompt.user}@${entry.prompt.host}`,
+          tone: 'host',
+          icon: 'auto',
+        },
         { id: 'path', label: entry.prompt.directory, tone: 'path' },
       ]"
     />

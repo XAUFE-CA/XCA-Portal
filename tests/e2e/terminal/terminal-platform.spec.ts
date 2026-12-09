@@ -99,6 +99,11 @@ for (const profile of [
     await input.fill("cd /community");
     await input.press("Enter");
     await expect(chrome.locator(".xca-terminal-directory")).toHaveText("/community");
+    // Recorded commands keep the same host icon as the live prompt.
+    // 已记录命令与实时命令行保持相同的主机图标。
+    await expect(
+      terminal.locator(".xca-terminal-command .ui-terminal-prompt__segment[data-tone='host']"),
+    ).toHaveAttribute("data-icon", profile.expectedIcon);
     await input.fill("echo platform-output");
     await input.press("Enter");
     await expect(terminal.locator(".xca-terminal-line").last()).toHaveText("platform-output");
