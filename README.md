@@ -38,7 +38,7 @@ XCA-Portal 是西安财经大学计算机学社的门户项目，为了解学社
 
 ## 开发
 
-安装 [Bun](https://bun.sh) 和 [Go](https://go.dev)，按 [工程说明](docs/architecture/engineering-quality.md#本地开发与共享依赖) 准备环境。
+安装 [Bun](https://bun.sh) 和 [Go](https://go.dev)，按 [工程说明](docs/architecture/engineering-quality.md#共享-ui-依赖) 准备环境。
 
 启动门户前端服务：
 

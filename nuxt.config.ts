@@ -1,32 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readBuildInfo } from "./scripts/build/build-info";
-import { uiDependencyState } from "./scripts/deps/ui-dependencies";
-
-const manifest = JSON.parse(
-  readFileSync(fileURLToPath(new URL("./package.json", import.meta.url)), "utf8"),
-) as { dependencies?: Record<string, string>; overrides?: Record<string, string> };
-// Local file: dependencies are early-development only; published versions resolve normally.
-// 本地 file: 依赖仅用于早期开发；发布版本按正常包解析。
-const uiState = uiDependencyState(manifest);
-if (uiState === "mixed") throw new Error("Neoverse-UI 依赖不能混用 file: 与发布版本。");
-const localUi = uiState === "local";
-const uiAliases = localUi
-  ? [
-      ...["vue", "tailwind"].map((name) => ({
-        find: `@neoverse-ui/${name}/index.css`,
-        replacement: fileURLToPath(
-          new URL(`../Neoverse-UI/packages/${name}/dist/index.css`, import.meta.url),
-        ),
-      })),
-      ...["vue", "motion", "overlay-runtime", "glass-runtime"].map((name) => ({
-        find: new RegExp(`^@neoverse-ui/${name}$`),
-        replacement: fileURLToPath(
-          new URL(`../Neoverse-UI/packages/${name}/dist/index.js`, import.meta.url),
-        ),
-      })),
-    ]
-  : [];
 
 // The footer quotation is the only display copy, so its two faces are requested with the
 // characters those strings actually contain: Google Fonts then returns one small file per face.
@@ -79,25 +53,12 @@ export default defineNuxtConfig({
   // Neoverse-UI CSS is already prefixed; Nuxt Autoprefixer misparses its @supports clause.
   // Neoverse-UI 样式已带前缀；Nuxt 的 Autoprefixer 会误解析其 @supports 子句。
   postcss: { plugins: { autoprefixer: false } },
-  // Resolve local runtime builds outside node_modules so Vite caches keep dev pages current.
-  // 在 node_modules 外解析本地运行时构建，使已打开的开发页面保持最新。
+  // Vue resolves once from the portal manifest; shared UI packages install from npm.
+  // Vue 由门户清单统一解析，共享 UI 包从 npm 安装。
   vite: {
     resolve: {
-      ...(localUi ? { alias: uiAliases } : {}),
       dedupe: ["vue"],
     },
-    ...(localUi
-      ? {
-          optimizeDeps: {
-            exclude: [
-              "@neoverse-ui/vue",
-              "@neoverse-ui/motion",
-              "@neoverse-ui/overlay-runtime",
-              "@neoverse-ui/glass-runtime",
-            ],
-          },
-        }
-      : {}),
   },
   // Nuxt 4.7.1 still sets the CSS sourcemap option Vite 8.4 deprecated; move it before Vite reads the config.
   // Nuxt 4.7.1 仍设置 Vite 8.4 已弃用的 CSS sourcemap 选项；在 Vite 读取配置前迁移它。

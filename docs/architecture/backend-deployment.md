@@ -109,7 +109,7 @@ API_MAX_BODY_BYTES=1048576
 
 ## 构建产物
 
-门户与 Go 从同一发布提交分别构建。工具链版本和冻结安装规则见 [工程质量规则](engineering-quality.md#本地开发与共享依赖)。Go 产物用以下命令生成，CI 设置 `CGO_ENABLED=0` 和 `GOTOOLCHAIN=local`：
+门户与 Go 从同一发布提交分别构建。工具链版本和冻结安装规则见 [工程质量规则](engineering-quality.md#共享-ui-依赖)。Go 产物用以下命令生成，CI 设置 `CGO_ENABLED=0` 和 `GOTOOLCHAIN=local`：
 
 ```sh
 cd backend
@@ -123,7 +123,7 @@ bun install --frozen-lockfile --linker hoisted
 bun run build
 ```
 
-门户产物为 `.output/`。用指定的 Node 版本运行 `node .output/server/index.mjs`，不使用 `bun run generate` 代替服务端代理。CI 的 Windows 与 Linux 候选包在同平台解包后执行 [产物检查](../../scripts/build/smoke-nitro.mjs)，验证服务端正文、构建样式、默认关闭的 QA 路由与上游不可用响应。不得跨平台混用 `.output/`。仍依赖 Git 固定提交的 Neoverse-UI 候选包不进入生产发布，须完成 [npm 发布包切换](engineering-quality.md#切换到发布包)。
+门户产物为 `.output/`。用指定的 Node 版本运行 `node .output/server/index.mjs`，不使用 `bun run generate` 代替服务端代理。CI 的 Windows 与 Linux 候选包在同平台解包后执行 [产物检查](../../scripts/build/smoke-nitro.mjs)，验证服务端正文、构建样式、默认关闭的 QA 路由与上游不可用响应。不得跨平台混用 `.output/`。共享 UI 从 npm 精确版本安装，构建不使用共享库工作区产物。
 
 构建只使用源码、锁定依赖和 Git 构建信息。`APP_ENV`、`DATABASE_URL`、`PUBLIC_ORIGIN`、SMTP、HMAC 密钥与 Passkey 开关由 Go 进程启动时读取。`NUXT_BACKEND_API`、`NUXT_PASSKEY_QA` 与 Nitro 监听地址由 Node 进程启动时注入，不写入构建环境或归档。生产运行不设置 `NUXT_PASSKEY_QA`。
 

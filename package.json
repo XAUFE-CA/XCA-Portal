@@ -5,7 +5,6 @@
   "scripts": {
     "format": "biome check --write --linter-enabled=false . && prettier --write \"**/*.{md,yml,yaml}\"",
     "format:check": "biome check --linter-enabled=false . && prettier --check \"**/*.{md,yml,yaml}\"",
-    "ui:sync": "bun scripts/deps/sync-neoverse-ui.ts",
     "texts:stamp": "bun scripts/build/stamp-terminal-texts.ts",
     "build": "nuxt build",
     "typecheck": "nuxt typecheck",
@@ -19,7 +18,7 @@
     "check:terminal": "bun scripts/gates/check-terminal-boundary.ts",
     "check:tests": "bun scripts/gates/check-test-registry.ts",
     "check": "bun scripts/gates/run-gates.ts",
-    "dev": "bun run ui:sync && nuxt dev --strictPort",
+    "dev": "nuxt dev --strictPort",
     "generate": "nuxt generate",
     "preview": "nuxt preview --port 4100 --strictPort",
     "postinstall": "nuxt prepare",
@@ -34,12 +33,12 @@
     "backend:down": "bun --cwd=backend down"
   },
   "dependencies": {
-    "@neoverse-ui/glass-runtime": "file:../Neoverse-UI/packages/glass-runtime",
-    "@neoverse-ui/motion": "file:../Neoverse-UI/packages/motion",
-    "@neoverse-ui/overlay-runtime": "file:../Neoverse-UI/packages/overlay-runtime",
-    "@neoverse-ui/tailwind": "file:../Neoverse-UI/packages/tailwind",
-    "@neoverse-ui/tokens": "file:../Neoverse-UI/packages/tokens",
-    "@neoverse-ui/vue": "file:../Neoverse-UI/packages/vue",
+    "@neoverse-ui/glass-runtime": "0.3.1",
+    "@neoverse-ui/motion": "0.4.0",
+    "@neoverse-ui/overlay-runtime": "0.5.0",
+    "@neoverse-ui/tailwind": "0.5.0",
+    "@neoverse-ui/tokens": "0.5.0",
+    "@neoverse-ui/vue": "0.6.0",
     "@nuxt/content": "^3.17.0",
     "better-sqlite3": "13.2.0",
     "morphicons": "2.0.2",
@@ -49,12 +48,12 @@
     "vue-router": "^5.6.1"
   },
   "overrides": {
-    "@neoverse-ui/glass-runtime": "file:../Neoverse-UI/packages/glass-runtime",
-    "@neoverse-ui/motion": "file:../Neoverse-UI/packages/motion",
-    "@neoverse-ui/overlay-runtime": "file:../Neoverse-UI/packages/overlay-runtime",
-    "@neoverse-ui/tailwind": "file:../Neoverse-UI/packages/tailwind",
-    "@neoverse-ui/tokens": "file:../Neoverse-UI/packages/tokens",
-    "@neoverse-ui/vue": "file:../Neoverse-UI/packages/vue"
+    "@neoverse-ui/glass-runtime": "0.3.1",
+    "@neoverse-ui/motion": "0.4.0",
+    "@neoverse-ui/overlay-runtime": "0.5.0",
+    "@neoverse-ui/tailwind": "0.5.0",
+    "@neoverse-ui/tokens": "0.5.0",
+    "@neoverse-ui/vue": "0.6.0"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

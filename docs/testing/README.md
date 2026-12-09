@@ -50,8 +50,6 @@ Scope 为仓库相对路径，可含 `*` 通配符。Args 记录该范围固定�
 | app/utils/copyright.test.ts | unit | bun-test | — | — |
 | app/utils/glass-motion.test.ts | module | bun-test | — | — |
 | scripts/build/build-info.test.ts | unit | bun-test | — | — |
-| scripts/deps/ui-dependencies.test.ts | unit | bun-test | — | — |
-| scripts/deps/ui-sync.test.ts | module | bun-test | — | isolated |
 | scripts/gates/quality-cli.test.ts | module | bun-test | — | isolated |
 | scripts/gates/quality.test.ts | module | bun-test | — | isolated |
 | scripts/gates/run-gates.test.ts | module | bun-test | — | isolated |

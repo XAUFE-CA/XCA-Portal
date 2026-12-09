@@ -35,15 +35,6 @@ scripts/
 | test-plan.ts | 生成并执行层级计划；`list` 与 `run` 入口 |
 | test-registry.test.ts | 解析、元数据与覆盖核对测试 |
 
-## deps/
-
-| 文件 | 职责 |
-| --- | --- |
-| sync-neoverse-ui.ts | `ui:sync` 入口，委托共享库同步器并核对安装目录 |
-| ui-dependencies.ts | 本地、发布与混合依赖来源判定 |
-| ui-dependencies.test.ts | 来源判定单元测试 |
-| ui-sync.test.ts | 同步入口在独立临时目录中的行为 |
-
 ## build/
 
 | 文件 | 职责 |

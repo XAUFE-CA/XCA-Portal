@@ -38,7 +38,7 @@ server/                 Nitro 服务端路由，只转发门户 API
 backend/                Go 认证后端、接口定义和独立检查入口
 content/                可直接编辑的 Markdown 正文与页面元信息
 docs/                   架构说明、测试策略、ADR、术语与写作规范
-scripts/                门禁、测试计划、依赖同步与构建工具
+scripts/                门禁、测试计划与构建工具
 tests/e2e/              Playwright 用例、图片基线与测试辅助
 public/                 静态资产
   intro/                入场日夜天空全景纹理
@@ -58,7 +58,7 @@ public/                 静态资产
 
 ## 运行入口
 
-运行、检查与构建命令以 `package.json` 为准，环境准备、本地共享库接入和完整检查说明见 [工程质量规则](docs/architecture/engineering-quality.md#本地开发与共享依赖)。
+运行、检查与构建命令以 `package.json` 为准，环境准备、共享 UI 依赖和完整检查说明见 [工程质量规则](docs/architecture/engineering-quality.md#共享-ui-依赖)。
 
 启动前检查本项目的 dev 服务器与端口占用。检测到 dev 服务器已经开启时直接复用，不重复启动或另起实例。已有服务异常时先报告，未经用户授权不得接管或重启。不终止无关进程或自动换端口。保持 PowerShell 和 Linux/WSL 兼容，通用脚本不硬编码盘符、分隔符或 Unix 命令。
 
@@ -78,7 +78,7 @@ public/                 静态资产
   贡献指南、行为准则、安全说明直接引用 [组织默认社区健康文件](https://github.com/XAUFE-CA/.github)，不在本仓库重复维护或改写。提交信息遵循 Conventional Commits，格式与类型以组织规范第 4 点为准，实质性 AI 参与按第 2 点在 PR 披露。本文件只维护门户项目级补充约束，与组织规范冲突时以其强制性要求为准。
 
 - **标识与范围**：官方门户使用既有 XCA 标识，不发明学社全称，不引入学校官方 Logo 或未经授权资产。允许维护 1A 邮件 OTP 认证，并在同一 Go 后端和 PostgreSQL 中分阶段建设 1B Passkey。认证不授予成员资格，不提前引入社区业务、管理后台或完整成员系统。文案不伪造已开放能力。
-- **工具链**：前端使用 Nuxt 4、Vue 3、严格 TypeScript 和 Nuxt Content 3。后端使用独立 Go 模块，版本与检查入口见 [Go 后端](docs/architecture/backend.md)。使用 Bun 和现有锁文件，不混入其他包管理器。早期开发使用 Neoverse-UI 本地 `file:` 接入与 `ui:sync`，不直接修补 node_modules、dist 或锁文件复制产物。正式发布改用 npm 精确版本，移除本地别名、同步与 CI 联合检出。不擅改 Nuxt 别名、SSR、PostCSS、端口和共享依赖版本，CI 联合检出决策见工程质量规则。
+- **工具链**：前端使用 Nuxt 4、Vue 3、严格 TypeScript 和 Nuxt Content 3。后端使用独立 Go 模块，版本与检查入口见 [Go 后端](docs/architecture/backend.md)。使用 Bun 和现有锁文件，不混入其他包管理器。Neoverse-UI 使用 npm 精确版本，不检出或同步共享库工作区，不直接修补 node_modules、dist 或锁文件复制产物，共享 UI 升级策略见工程质量规则。不擅改 Nuxt 别名、SSR、PostCSS、端口和共享依赖版本。
 - **分层职责**：页面负责组合，站点组件负责展示，composables/config 负责公共能力，首页轮播语句由独立数据文件维护。终端 Core 保持纯逻辑，不依赖 Vue、DOM、展示层或命令集合。
 
   命令通过上下文能力访问服务，不直接操作 DOM、路由或操作系统 Shell。`client-session.ts` 是命令和 Session 的组装入口，components 负责终端适配，执行与展示生命周期分离。
@@ -125,7 +125,7 @@ public/                 静态资产
 | 终端命令/UI/样式 | check:terminal、核心单测、相关 E2E |
 | 新增/移动测试 | check:tests 注册表核对、对应层级测试 |
 | 主题/极光玻璃/滚动/动画 | 浅/深/system、尺寸变化、减少动画、跳过/恢复、焦点与滚动回归 |
-| 依赖/构建配置 | 本地开发用 ui:sync、类型、生产构建、开发/预览启动。发布版本确认无 file: 依赖 |
+| 依赖/构建配置 | 类型、生产构建、开发/预览启动，确认共享 UI 依赖均来自 registry |
 
 重要改动执行 `bun run check` 与 `bun run test:e2e`，或明确报告阻塞和未覆盖范围。桌面/窄屏、中英、鼠标/键盘 SHOULD 覆盖。截图问题依据实际渲染核实，自动化结果不等同用户最终视觉验收。
 

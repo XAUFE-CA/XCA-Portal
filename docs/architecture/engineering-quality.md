@@ -8,11 +8,9 @@ Status: adopted
 
 检查使用 Biome、Prettier、TypeScript、Bun Test、Playwright 和 TypeScript AST，分别执行格式、Lint、类型、单元测试、浏览器回归及源码分析，不引入第二套 Linter 或依赖图框架。
 
-CI 的 [门户安装入口](../../.github/actions/setup-portal/action.yml) 是 Neoverse-UI 提交的唯一配置处。工作流在运行器内检出该提交，不依赖构建人员的共享库工作区。共享库工作区领先固定提交时，即使本地通过，组件接口或过渡断言也可能与 CI 不同。更新固定提交前核对两份锁文件的冻结安装、组件接口、构建与浏览器回归。
+CI 的 [门户安装入口](../../.github/actions/setup-portal/action.yml) 只冻结安装门户清单，Node 与 Bun 版本取自仓库文件，不检出其他仓库，也不依赖构建人员的共享库工作区。共享 UI 使用 Neoverse-UI 的 npm 精确版本；升级时同步更新清单与锁文件，再核对组件接口、构建与浏览器回归。
 
-联合检出用于构建候选产物，不代替正式发布所需的 npm 版本。切换条件见 [本地开发与共享依赖](#本地开发与共享依赖)。
-
-运行时依赖必须显式声明并进入锁文件，不依赖工作区残留副本（Nuxt Content 依赖的 `better-sqlite3` 已显式声明）。正式发布必须使用 Neoverse-UI 的 npm 精确版本并重新生成锁文件。门户的 Node 版本见 [版本文件](../../.node-version)，Bun 版本见 [清单](../../package.json)。
+运行时依赖必须显式声明并进入锁文件，不依赖工作区残留副本（Nuxt Content 依赖的 `better-sqlite3` 已显式声明）。门户的 Node 版本见 [版本文件](../../.node-version)，Bun 版本见 [清单](../../package.json)。
 
 门户 CI 缓存 Bun 下载目录与 Playwright 浏览器二进制，不缓存 `node_modules` 和构建输出。快速门禁运行静态检查与单元、模块测试。Windows 和 Linux 各自构建 Nitro 候选产物，再由不安装门户依赖的同平台作业解包并启动。功能回归分片复用 Linux 产物。
 
@@ -28,31 +26,18 @@ Go 静态检查、单元测试、竞争检测与 OpenAPI 校验在 `backend` 作
 
 图片基线只保留 Windows 一份。Linux 的功能执行计划排除 `snapshot` 范围，不把 Windows 图片当作 Linux 基线。Linux 的图片验收要单独建立并人工审核基线，不能自动生成后宣称通过。
 
-## 本地开发与共享依赖
+## 共享 UI 依赖
 
-早期开发需要同级 `../Neoverse-UI` 工作区，先在共享库执行 `bun install --frozen-lockfile --linker hoisted`，再在门户安装依赖并启动。依赖来源以 [package.json](../../package.json) 为准，本地 `file:` 依赖与根级 overrides 不能混用本地与发布来源。
+Neoverse-UI 以 npm 精确版本声明在 [package.json](../../package.json)，与其余运行时依赖一起由 `bun install` 从公开 registry 解析并写入锁文件。门户不检出或同步共享库工作区，也不维护本地 `file:` 依赖、根级 overrides 或依赖来源判定脚本。
 
 ```sh
 bun install
 bun run dev
 ```
 
-`dev` 先执行 `ui:sync` 再启动 Nuxt。`build`、`generate`、`typecheck`、`check` 和 `test:e2e` 使用已安装依赖，不隐式同步。修改共享库后先单独运行 `bun run ui:sync`。包依赖声明变化时先执行 `bun install` 更新锁文件。
+`dev` 直接启动 Nuxt；`build`、`generate`、`typecheck`、`check` 和 `test:e2e` 都使用已安装依赖。包依赖声明变化时先执行 `bun install` 更新锁文件。
 
-早期开发使用本地 `file:` 依赖与根级 overrides。同步脚本委托共享库的 `scripts/sync/sync-consumer.ts`，按依赖顺序构建 Tokens、Motion、Overlay Runtime、Giscus Theme、Glass Runtime、Tailwind 与 Vue，再刷新安装目录中的产物并逐文件核对。包含嵌套副本，跳过内容相同的硬链接文件，使用冻结锁文件安装。
-
-[依赖来源检查](../../scripts/deps/ui-dependencies.ts) 同时读取 dependencies 与 overrides，同名 override 不能隐藏另一来源。只区分本地、发布和混合来源，不验证发布版本兼容性。实际本地路径由共享同步器核对。[来源回归测试](../../scripts/deps/ui-dependencies.test.ts) 和 [同步入口回归](../../scripts/deps/ui-sync.test.ts) 使用独立临时目录验证来源冲突、发布包跳过与缺失同步器，不执行安装或写入共享库。
-
-存在 `file:` 依赖时，`nuxt.config.ts` 将共享模块解析到本地构建目录并排除相应依赖预打包，Vue 由门户统一解析。共享组件 JS 与生成 CSS 一起同步，不混用不同来源的产物。CI 固定版本与本地工作区的验证区别见 [CI 决策](#决策背景与取舍)。
-
-### 切换到发布包
-
-1. 确认所选发布包包含门户使用的公开组件与接口，包括 `UiTerminalEcho`。
-2. 将 `package.json` 与 overrides 中的 `file:` 依赖改为兼容的 npm 精确版本，更新并核对锁文件。
-3. 移除本地别名、同步入口及 CI 联合检出与同步步骤，确认开发、构建和检查均不再调用 `ui:sync`。
-4. 运行类型、生产构建和完整浏览器回归，分别记录本地检查、远端 CI 与图片验收。
-
-`nuxt.config.ts` 在没有 `file:` 依赖时停用本地别名。同步脚本也会直接返回，但脚本和 CI 的退出仍须显式完成，不能把不再执行同步当作相关配置已经删除。
+`nuxt.config.ts` 按普通包解析共享 UI，只保留 Vue 的去重声明，不再维护本地别名、依赖预打包例外或来源一致性检查。升级共享 UI 前先确认所选版本包含门户使用的公开组件与接口（包括 `UiTerminalEcho`）。发布包的 `index.css` 是压缩后的消费端样式，`theme.css`、`components.css` 与 `prose.css` 随包导出，门户按包导出路径引用，不从兄弟仓库复制。
 
 ## 命令与端口
 
@@ -60,7 +45,6 @@ bun run dev
 
 | 命令 | 用途 |
 | --- | --- |
-| `bun run ui:sync` | 早期开发同步共享库产物 |
 | `bun run check:fast` | 快速门禁，不含构建 |
 | `bun run format:check` / `bun run lint` | 分别检查格式与 Lint |
 | `bun run check:docs` / `bun run check:budgets` | 文档链接与阈值检查 |
@@ -103,7 +87,7 @@ bun audit --registry https://registry.npmjs.org
 | MUST | 例外、提高阈值、抑制误报、跨仓库公共接口 | 审查者核实依据，不以消除诊断为理由 |
 | MAY | 有证据的重构、额外平台或性能验证 | 按收益与风险选择，不为了指标制造工作 |
 
-`check:fast` 与 `check` 都使用已安装的依赖，不隐式同步共享 UI。早期开发修改共享库后，先按 [依赖准备](#本地开发与共享依赖) 执行同步。两者由 `scripts/gates/run-gates.ts` 聚合执行。检查脚本、Playwright 配置与 E2E 源码均由 [tsconfig.quality.json](../../tsconfig.quality.json) 严格检查。
+`check:fast` 与 `check` 都使用已安装的依赖，由 `scripts/gates/run-gates.ts` 聚合执行。检查脚本、Playwright 配置与 E2E 源码均由 [tsconfig.quality.json](../../tsconfig.quality.json) 严格检查。
 
 Lint 诊断与软阈值提示实时输出，不以成功摘要代替审查信息。快速门禁单项失败不中断其余项，结束时汇总全部失败。`check` 只在快速门禁全部通过后继续生产构建。
 
