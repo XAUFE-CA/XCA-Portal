@@ -20,6 +20,7 @@ backend/
     session/           会话持久化、操作取消与事务补偿
   internal/invitation/ 邀请校验、持久化和管理规则
   internal/mail/       可替换的邮件传输与 SMTP
+  internal/pgtls/      生产数据库连接强制 TLS 1.3、X25519MLKEM768 与证书链校验策略
   internal/httpapi/    按完整路径分发 HTTP 请求、健康检查及 OpenAPI 接口测试
     authhttp/          邮件 OTP、会话与操作取消的 HTTP 处理
     passkeyhttp/       Passkey 管理与登录的 HTTP 处理

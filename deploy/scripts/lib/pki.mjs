@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { restrictPermissions } from "./env.mjs";
+import { basename, dirname, join, resolve } from "node:path";
+import { restrictPermissions, writeSecretFile } from "./env.mjs";
 
 const OPENSSL_IMAGE =
   "postgres:18.4@sha256:a02db8cac496f15b094798a38254f14d6e00741f709360e5e00bb6668ea31636";
@@ -23,6 +24,29 @@ const PROFILES = {
     tier: "level_3_full_pqc (ML-DSA-65 CA/leaf; blocked for Go 1.27 client handshake due to go.dev/issue/82536)",
   },
 };
+
+function assertSafeSan(san) {
+  if (!/^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,251}[A-Za-z0-9])?$/.test(san)) {
+    throw new Error(`Invalid certificate SAN hostname: ${san}`);
+  }
+}
+
+function assertPositiveDays(raw, label) {
+  if (!/^\d+$/.test(String(raw))) {
+    throw new Error(`${label} must be a positive integer`);
+  }
+  const n = Number.parseInt(String(raw), 10);
+  if (n < 1 || n > 3650) {
+    throw new Error(`${label} must be between 1 and 3650 days`);
+  }
+  return String(n);
+}
+
+function assertSafeArchiveName(name) {
+  if (!/^[A-Za-z0-9._-]+\.tar\.gz$/.test(name)) {
+    throw new Error(`Unsafe PKI archive filename (must end with .tar.gz): ${name}`);
+  }
+}
 
 // Converts Windows paths to WSL daemon paths when targeting a Linux Docker engine from Windows.
 // 在 Windows 调用 Linux/WSL Docker 引擎时将宿主机路径转换为容器挂载路径。
@@ -107,6 +131,7 @@ export function initPKI(deployDir, options) {
       `Unknown PKI profile ${profileName}. Valid: ${Object.keys(PROFILES).join(", ")}`,
     );
   }
+  if (!options.dir) throw new Error("pki init requires --dir <path>");
   const baseDir = resolve(options.dir);
   const dirs = ensurePkiDirs(baseDir);
   const caKeyPath = join(dirs.caPrivate, "ca.key");
@@ -124,8 +149,9 @@ export function initPKI(deployDir, options) {
   }
 
   const san = options.san || "postgresql_18_xca";
-  const caDays = options.caDays || "1825";
-  const leafDays = options.days || "90";
+  assertSafeSan(san);
+  const caDays = assertPositiveDays(options.caDays || "1825", "--ca-days");
+  const leafDays = assertPositiveDays(options.days || "90", "--days");
   const mountPath = toDockerMountPath(baseDir, options.dockerDir);
 
   const script = [
@@ -137,17 +163,15 @@ export function initPKI(deployDir, options) {
 
   const output = runOpenSSLContainer(mountPath, script);
 
-  // Copy pg_hba.conf template into postgres-tls directory if absent.
   const hbaDest = join(dirs.pgTls, "pg_hba.conf");
   if (!existsSync(hbaDest)) {
     copyFileSync(resolve(deployDir, "postgres/pg_hba.tls.conf.example"), hbaDest);
   }
   restrictPermissions(caKeyPath, 0o600);
   restrictPermissions(join(dirs.pgTls, "server.key"), 0o600);
-  writeFileSync(
+  writeSecretFile(
     join(baseDir, "pki-profile.json"),
     `${JSON.stringify({ profile: profileName, tier: profile.tier, san, issuedAt: new Date().toISOString() }, null, 2)}\n`,
-    "utf8",
   );
   console.log(output.trim());
   console.log(`PKI initialized (${profileName}: ${profile.tier})`);
@@ -159,6 +183,7 @@ export function initPKI(deployDir, options) {
 // Renews the PostgreSQL server leaf certificate from the existing CA while backing up the prior leaf.
 // 使用既有 CA 续期 PostgreSQL 服务端证书，并在覆盖前自动备份旧证书。
 export function renewPKI(options) {
+  if (!options.dir) throw new Error("pki renew requires --dir <path>");
   const baseDir = resolve(options.dir);
   const dirs = ensurePkiDirs(baseDir);
   const caKeyPath = join(dirs.caPrivate, "ca.key");
@@ -172,7 +197,8 @@ export function renewPKI(options) {
   const profile = PROFILES[profileName];
   if (!profile) throw new Error(`Unknown PKI profile: ${profileName}`);
   const san = options.san || meta.san || "postgresql_18_xca";
-  const leafDays = options.days || "90";
+  assertSafeSan(san);
+  const leafDays = assertPositiveDays(options.days || "90", "--days");
 
   const stamp = new Date().toISOString().replaceAll(/[:.]/g, "-");
   const backupDir = join(dirs.backups, `leaf-${stamp}`);
@@ -193,15 +219,17 @@ export function renewPKI(options) {
   console.log(`Renewed server leaf certificate (prior leaf backed up to ${backupDir})`);
 }
 
-// Creates a compressed backup archive of the PKI directory using the container tar tool.
-// 将 PKI 目录打包为受限权限备份归档，供证书恢复演练与灾备使用。
+// Creates a compressed backup archive of the PKI directory with 0600 permissions and SHA-256 sidecar.
+// 将 PKI 目录打包为 0600 权限备份归档并生成 SHA-256 校验文件。
 export function backupPKI(options) {
+  if (!options.dir || !options.out) throw new Error("pki backup requires --dir and --out");
   const baseDir = resolve(options.dir);
   const outPath = resolve(options.out);
+  const archiveName = basename(outPath);
+  assertSafeArchiveName(archiveName);
   mkdirSync(dirname(outPath), { recursive: true });
   const srcMount = toDockerMountPath(baseDir, options.dockerDir);
   const dstMount = toDockerMountPath(dirname(outPath), options.dockerOutDir);
-  const archiveName = outPath.split(/[/\\]/).pop();
   const res = spawnSync(
     "docker",
     [
@@ -223,22 +251,35 @@ export function backupPKI(options) {
     throw new Error(`PKI backup failed: ${res.stderr || res.error?.message}`);
   }
   restrictPermissions(outPath, 0o600);
-  console.log(`PKI backup written to ${outPath}`);
+  const sha256 = createHash("sha256").update(readFileSync(outPath)).digest("hex");
+  writeFileSync(`${outPath}.sha256`, `${sha256}  ${archiveName}\n`, { mode: 0o600 });
+  restrictPermissions(`${outPath}.sha256`, 0o600);
+  console.log(`PKI backup written to ${outPath} (sha256=${sha256})`);
 }
 
 // Restores a PKI backup archive into a target directory without silently overwriting unless --force is set.
 // 从备份归档恢复 PKI 目录，除非显式传入 --force，否则不静默覆盖既有材料。
 export function restorePKI(options) {
+  if (!options.dir || !options.in) throw new Error("pki restore requires --dir and --in");
   const inPath = resolve(options.in);
   const baseDir = resolve(options.dir);
+  const archiveName = basename(inPath);
+  assertSafeArchiveName(archiveName);
   if (!existsSync(inPath)) throw new Error(`Backup archive not found: ${inPath}`);
   if (existsSync(join(baseDir, "ca-private/ca.key")) && !options.force) {
     throw new Error(`Target PKI directory ${baseDir} already has ca.key; pass --force to restore`);
   }
+  const sidecarPath = `${inPath}.sha256`;
+  if (existsSync(sidecarPath)) {
+    const expected = readFileSync(sidecarPath, "utf8").trim().split(/\s+/)[0];
+    const actual = createHash("sha256").update(readFileSync(inPath)).digest("hex");
+    if (expected && actual !== expected) {
+      throw new Error(`PKI backup checksum mismatch for ${inPath}`);
+    }
+  }
   mkdirSync(baseDir, { recursive: true });
   const srcMount = toDockerMountPath(dirname(inPath), options.dockerInDir);
   const dstMount = toDockerMountPath(baseDir, options.dockerDir);
-  const archiveName = inPath.split(/[/\\]/).pop();
   const res = spawnSync(
     "docker",
     [

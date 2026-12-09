@@ -1,8 +1,8 @@
 # Go 后端安全部署操作手册
 
-本手册提供 XCA-Portal Go 认证后端与周边基础设施（PostgreSQL 18.4、私有 PKI/PQC、宝塔 Nginx 与 EdgeOne Makers）的初始化、发布、验证与回滚命令。架构背景、后量子密码学评估结论与安全约定见 [Go 后端部署](../docs/architecture/backend-deployment.md)，后端配置说明见 [Go 后端](../docs/architecture/backend.md)。
+本手册提供 XCA-Portal Go 认证后端与周边基础设施（PostgreSQL 18.4、私有 PKI/PQC、宝塔 Nginx 与 EdgeOne Makers）的初始化、发布、验证与回滚命令。首次真实部署的 11 步可执行清单见 [D1 首次部署操作手册](RUNBOOK-D1.md)，架构背景、供应链策略与 PQC 评估结论见 [Go 后端部署](../docs/architecture/backend-deployment.md)，后端配置说明见 [Go 后端](../docs/architecture/backend.md)。
 
-现阶段仅准备和部署预览环境（Staging）；正式环境保留配置与模板，不提前启动。涉及实际云服务器、DNS、既有 PostgreSQL 配置、宝塔 Nginx 或真实凭据的操作，须先完成变更评审与授权再执行。
+现阶段仅准备和部署过渡期预览环境（Staging：`xca.shenshijun.space` / `api.xca.shenshijun.space`）；正式环境（`portal.xcac.net` / `api.xcac.net`）保留配置与模板，不提前启动。涉及实际云服务器、DNS、既有 PostgreSQL 配置、宝塔 Nginx 或真实凭据的操作，须先完成变更评审与授权再执行。
 
 ## 服务器受控目录规范
 
@@ -115,10 +115,11 @@ node deploy/scripts/deploy.mjs rollback --config-file /etc/xca/api-staging.env -
 
 ## 5. 宝塔 Nginx 与 EdgeOne Makers 配置
 
-- 宝塔 Nginx：参考 [api.xca.shenshijun.space.conf.template](nginx/api.xca.shenshijun.space.conf.template)（正式预留模板见 [api.xcac.net.conf.template](nginx/api.xcac.net.conf.template)），替换公网证书路径、日志路径与 `__XCA_PROXY_SECRET__`。站点仅开放 `/api/v1/`、拒绝 `/healthz` 与 `/readyz`、禁止缓存、剥离共享代理密钥头并转发单一已校验客户端 IP。
+- 宝塔 Nginx：参考 [api.xca.shenshijun.space.conf.template](nginx/api.xca.shenshijun.space.conf.template)（正式预留模板见 [api.xcac.net.conf.template](nginx/api.xcac.net.conf.template)，为后续其他学社服务保留独立路由扩展空间），替换公网证书路径、日志路径与 `__XCA_PROXY_SECRET__`。站点仅开放 `/api/v1/`、拒绝 `/healthz` 与 `/readyz`、禁止缓存、剥离共享代理密钥与多余代理头并转发单一已校验客户端 IP。
 - EdgeOne Makers（Staging）：在控制台配置服务端运行时环境变量：
   - `NUXT_BACKEND_API=https://api.xca.shenshijun.space`
   - `NUXT_BACKEND_PROXY_SECRET=<与 Nginx 一致的共享密钥>`
   - `NUXT_TRUST_EDGEONE_IP=true`
   - `NUXT_SITE_NOINDEX=true`
   - `NUXT_PASSKEY_QA=false`（或留空，不启用）
+- EdgeOne Makers（Production 预留）：`PUBLIC_ORIGIN=https://portal.xcac.net`、`NUXT_BACKEND_API=https://api.xcac.net`、`NUXT_SITE_NOINDEX=false`。正式门户上线后，`xca.shenshijun.space` 将永久 301 重定向至 `portal.xcac.net`，旧预览 API 完成迁移后退役。

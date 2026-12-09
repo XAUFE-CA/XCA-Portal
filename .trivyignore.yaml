@@ -1,0 +1,8 @@
+# Trivy vulnerability exception register for ghcr.io/xaufe-ca/xca-portal-backend.
+# 生产镜像漏洞例外清单：默认保持为空；任何新增例外必须同时写明 CVE ID、原因与影响范围（statement）及明确到期日（expired_at）。
+# Example:
+# vulnerabilities:
+#   - id: CVE-2026-00000
+#     expired_at: 2026-12-31
+#     statement: "Reason and blast-radius justification; tracked in issue #..."
+vulnerabilities: []

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -11,6 +10,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/pgtls"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -22,18 +22,19 @@ type tlsProbeOptions struct {
 }
 
 type tlsProbeReport struct {
-	TLSVersion    string   `json:"tls_version"`
-	CipherSuite   string   `json:"cipher_suite"`
-	CurveID       uint16   `json:"curve_id"`
-	CurveName     string   `json:"curve_name"`
-	LeafSigAlg    string   `json:"leaf_sig_alg,omitempty"`
-	LeafPubKeyAlg string   `json:"leaf_pubkey_alg,omitempty"`
-	LeafDNSNames  []string `json:"leaf_dns_names,omitempty"`
-	LeafNotAfter  string   `json:"leaf_not_after,omitempty"`
-	CASigAlg      string   `json:"ca_sig_alg,omitempty"`
-	CAPubKeyAlg   string   `json:"ca_pubkey_alg,omitempty"`
-	PQCLevel      string   `json:"pqc_level"`
-	PGVersion     string   `json:"pg_version,omitempty"`
+	TLSVersion       string   `json:"tls_version"`
+	CipherSuite      string   `json:"cipher_suite"`
+	CurveID          uint16   `json:"curve_id"`
+	CurveName        string   `json:"curve_name"`
+	VerifiedChainLen int      `json:"verified_chain_len"`
+	LeafSigAlg       string   `json:"leaf_sig_alg,omitempty"`
+	LeafPubKeyAlg    string   `json:"leaf_pubkey_alg,omitempty"`
+	LeafDNSNames     []string `json:"leaf_dns_names,omitempty"`
+	LeafNotAfter     string   `json:"leaf_not_after,omitempty"`
+	CASigAlg         string   `json:"ca_sig_alg,omitempty"`
+	CAPubKeyAlg      string   `json:"ca_pubkey_alg,omitempty"`
+	PQCLevel         string   `json:"pqc_level"`
+	PGVersion        string   `json:"pg_version,omitempty"`
 }
 
 // parseTLSProbeArgs parses optional policy flags for the --tls-probe CLI mode.
@@ -51,65 +52,25 @@ func parseTLSProbeArgs(args []string) (tlsProbeOptions, error) {
 	return opts, nil
 }
 
-func isPQCKEX(curve tls.CurveID) bool {
-	switch curve {
-	case tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024, tls.MLKEM1024:
-		return true
-	default:
-		return false
-	}
-}
-
-func isMLDSASig(alg x509.SignatureAlgorithm) bool {
-	switch alg {
-	case x509.MLDSA44, x509.MLDSA65, x509.MLDSA87:
-		return true
-	default:
-		return false
-	}
-}
-
-func isMLDSAPubKey(alg x509.PublicKeyAlgorithm) bool {
-	return alg.String() == "ML-DSA"
-}
-
-// classifyPQCLevel assigns an honest security tier based on negotiated TLS state and certificate chain.
-// classifyPQCLevel 根据实际协商的 TLS 状态与证书链如实划分后量子安全等级。
+// classifyPQCLevel delegates to pgtls.ClassifyLevel so probe and runtime share identical PQC classification.
+// classifyPQCLevel 复用 pgtls.ClassifyLevel，确保探针与运行时使用一致的后量子等级判定。
 func classifyPQCLevel(cs tls.ConnectionState) string {
-	if cs.Version < tls.VersionTLS13 || !isPQCKEX(cs.CurveID) {
-		return "level_1_classical"
-	}
-	if len(cs.PeerCertificates) == 0 {
-		return "level_2_hybrid_kex"
-	}
-	leaf := cs.PeerCertificates[0]
-	leafIsMLDSA := isMLDSAPubKey(leaf.PublicKeyAlgorithm)
-	chainIsFullMLDSA := leafIsMLDSA && isMLDSASig(leaf.SignatureAlgorithm)
-	if chainIsFullMLDSA && len(cs.VerifiedChains) > 0 && len(cs.VerifiedChains[0]) > 0 {
-		for _, cert := range cs.VerifiedChains[0] {
-			if !isMLDSASig(cert.SignatureAlgorithm) || !isMLDSAPubKey(cert.PublicKeyAlgorithm) {
-				chainIsFullMLDSA = false
-				break
-			}
-		}
-	}
-	if chainIsFullMLDSA {
-		return "level_3_full_pqc"
-	}
-	if leafIsMLDSA {
-		return "level_2_transitional_mldsa_leaf"
-	}
-	return "level_2_hybrid_kex"
+	return pgtls.ClassifyLevel(cs)
 }
 
 func buildTLSReport(cs tls.ConnectionState, pgVersion string) tlsProbeReport {
+	verifiedLen := 0
+	if len(cs.VerifiedChains) > 0 {
+		verifiedLen = len(cs.VerifiedChains[0])
+	}
 	report := tlsProbeReport{
-		TLSVersion:  tls.VersionName(cs.Version),
-		CipherSuite: tls.CipherSuiteName(cs.CipherSuite),
-		CurveID:     uint16(cs.CurveID),
-		CurveName:   cs.CurveID.String(),
-		PQCLevel:    classifyPQCLevel(cs),
-		PGVersion:   pgVersion,
+		TLSVersion:       tls.VersionName(cs.Version),
+		CipherSuite:      tls.CipherSuiteName(cs.CipherSuite),
+		CurveID:          uint16(cs.CurveID),
+		CurveName:        cs.CurveID.String(),
+		VerifiedChainLen: verifiedLen,
+		PQCLevel:         classifyPQCLevel(cs),
+		PGVersion:        pgVersion,
 	}
 	if len(cs.PeerCertificates) > 0 {
 		leaf := cs.PeerCertificates[0]
@@ -118,8 +79,8 @@ func buildTLSReport(cs tls.ConnectionState, pgVersion string) tlsProbeReport {
 		report.LeafDNSNames = leaf.DNSNames
 		report.LeafNotAfter = leaf.NotAfter.UTC().Format(time.RFC3339)
 	}
-	if len(cs.VerifiedChains) > 0 && len(cs.VerifiedChains[0]) > 0 {
-		root := cs.VerifiedChains[0][len(cs.VerifiedChains[0])-1]
+	if verifiedLen > 0 {
+		root := cs.VerifiedChains[0][verifiedLen-1]
 		report.CASigAlg = root.SignatureAlgorithm.String()
 		report.CAPubKeyAlg = root.PublicKeyAlgorithm.String()
 	}
@@ -127,6 +88,9 @@ func buildTLSReport(cs tls.ConnectionState, pgVersion string) tlsProbeReport {
 }
 
 func evaluateTLSReport(report tlsProbeReport, opts tlsProbeOptions) error {
+	if report.VerifiedChainLen == 0 || report.PQCLevel == "unverified" {
+		return errors.New("TLS policy violation: server certificate chain was not verified")
+	}
 	if opts.requireTLS13 && report.TLSVersion != "TLS 1.3" {
 		return fmt.Errorf("TLS policy violation: negotiated %s, require TLS 1.3", report.TLSVersion)
 	}
@@ -146,12 +110,15 @@ func runTLSProbe(ctx context.Context, lookup func(string) (string, bool), opts t
 	if !ok || dsn == "" {
 		return errors.New("DATABASE_URL is required for --tls-probe")
 	}
+	if err := pgtls.ValidateProductionDSN(dsn); err != nil {
+		return err
+	}
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return errors.New("DATABASE_URL is invalid for --tls-probe")
 	}
-	if cfg.ConnConfig.TLSConfig == nil {
-		return errors.New("DATABASE_URL does not enable TLS")
+	if cfg.ConnConfig.TLSConfig == nil || cfg.ConnConfig.TLSConfig.InsecureSkipVerify || cfg.ConnConfig.TLSConfig.ServerName == "" {
+		return errors.New("DATABASE_URL must enable TLS with full hostname and CA verification")
 	}
 	timeout := 5 * time.Second
 	if raw, ok := lookup("DEPENDENCY_TIMEOUT"); ok && raw != "" {

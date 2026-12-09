@@ -1,0 +1,248 @@
+import { afterEach, expect, test } from "bun:test";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { PassThrough } from "node:stream";
+import { executeRollback } from "../../deploy/scripts/deploy.mjs";
+import {
+  buildSanitizedDockerEnv,
+  initEnvironment,
+  parseEnvFile,
+  parseImageReference,
+  promptSecret,
+  redactSecrets,
+  validateEnv,
+} from "../../deploy/scripts/lib/env.mjs";
+import { validateCidrList } from "../../deploy/scripts/lib/validate.mjs";
+
+const DEPLOY_DIR = resolve("deploy");
+const DIGEST_A = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const DIGEST_B = "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+
+const tempDirs: string[] = [];
+
+function makeTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "xca-deploy-env-test-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function makeValidValues(certPath: string, overrides: Record<string, string> = {}) {
+  return {
+    COMPOSE_PROJECT_NAME: "xca-portal-api-staging",
+    XCA_BACKEND_IMAGE: `ghcr.io/xaufe-ca/xca-portal-backend@${DIGEST_A}`,
+    API_HOST_PORT: "8081",
+    POSTGRES_NETWORK: "xca_net",
+    POSTGRES_CA_CERT_PATH: certPath,
+    MIGRATE_DATABASE_URL:
+      "postgres://xca_staging_migrator:migSecret123@postgresql_18_xca:5432/xca_staging?sslmode=verify-full&sslrootcert=/etc/xca/certs/postgres-ca.crt",
+    API_DATABASE_URL:
+      "postgres://xca_staging_app:appSecret123@postgresql_18_xca:5432/xca_staging?sslmode=verify-full&sslrootcert=/etc/xca/certs/postgres-ca.crt",
+    MAIL_TRANSPORT: "smtp",
+    SMTP_HOST: "smtp.example.org",
+    SMTP_PORT: "465",
+    SMTP_TLS_MODE: "implicit",
+    SMTP_USERNAME: "mailer@example.org",
+    SMTP_PASSWORD: "smtp-secret-value",
+    MAIL_FROM: "no-reply@xca.shenshijun.space",
+    OTP_HMAC_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+    RATE_LIMIT_HMAC_KEY: "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=",
+    PUBLIC_ORIGIN: "https://xca.shenshijun.space",
+    TRUSTED_PROXY_CIDRS: "172.28.0.1/32",
+    ...overrides,
+  };
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("validateEnv accepts valid config and enforces immutable digest on production", () => {
+  const dir = makeTempDir();
+  const cert = join(dir, "ca.crt");
+  writeFileSync(cert, "-----BEGIN CERTIFICATE-----\nDEMO\n-----END CERTIFICATE-----\n");
+
+  expect(() => validateEnv(makeValidValues(cert), true)).not.toThrow();
+  expect(() =>
+    validateEnv(
+      makeValidValues(cert, {
+        COMPOSE_PROJECT_NAME: "xca-portal-api-production",
+        PUBLIC_ORIGIN: "https://portal.xcac.net",
+        XCA_BACKEND_IMAGE: "ghcr.io/xaufe-ca/xca-portal-backend:sha-1234567890ab",
+      }),
+      true,
+    ),
+  ).toThrow(/immutable @sha256:<digest>/);
+
+  expect(() => parseImageReference("ghcr.io/xaufe-ca/xca-portal-backend:latest")).toThrow(
+    /:latest/,
+  );
+});
+
+test("validateEnv rejects malformed Postgres URLs, origins, ports, and CIDRs", () => {
+  const dir = makeTempDir();
+  const cert = join(dir, "ca.crt");
+  writeFileSync(cert, "-----BEGIN CERTIFICATE-----\nDEMO\n-----END CERTIFICATE-----\n");
+
+  expect(() =>
+    validateEnv(
+      makeValidValues(cert, {
+        API_DATABASE_URL:
+          "postgres://xca_staging_app:pass@postgresql_18_xca:5432/xca_staging?sslmode=require",
+      }),
+      true,
+    ),
+  ).toThrow(/sslmode=verify-full/);
+
+  expect(() =>
+    validateEnv(
+      makeValidValues(cert, {
+        API_DATABASE_URL:
+          "postgres://xca_staging_migrator:pass@postgresql_18_xca:5432/xca_staging?sslmode=verify-full&sslrootcert=/etc/xca/certs/postgres-ca.crt",
+      }),
+      true,
+    ),
+  ).toThrow(/distinct database roles/);
+
+  expect(() =>
+    validateEnv(makeValidValues(cert, { PUBLIC_ORIGIN: "https://portal.xcac.net/extra" }), true),
+  ).toThrow(/PUBLIC_ORIGIN/);
+
+  expect(() => validateEnv(makeValidValues(cert, { API_HOST_PORT: "70000" }), true)).toThrow(
+    /API_HOST_PORT/,
+  );
+
+  expect(validateCidrList("0.0.0.0/0")).not.toHaveLength(0);
+  expect(validateCidrList("::/0")).not.toHaveLength(0);
+  expect(validateCidrList("172.28.0.5/24")).not.toHaveLength(0);
+  expect(validateCidrList("172.28.0.0/24, 2001:db8::/32")).toEqual([]);
+});
+
+test("redactSecrets strips database passwords and secrets from diagnostic text", () => {
+  const raw =
+    "failed dialing postgres://app:TopSecret%21@postgresql_18_xca:5432/db with TopSecret!";
+  const redacted = redactSecrets(raw, ["TopSecret!"]);
+  expect(redacted).not.toContain("TopSecret");
+  expect(redacted).toContain("<REDACTED>");
+});
+
+test("promptSecret does not echo typed password or reveal existing password", async () => {
+  const input = new PassThrough();
+  const chunks: string[] = [];
+  const output = new PassThrough();
+  output.on("data", (c: Buffer) => chunks.push(c.toString("utf8")));
+
+  const pending = promptSecret("SMTP password", true, { input, output });
+  input.write("MySuperSecret123\r");
+  const result = await pending;
+
+  expect(result).toBe("MySuperSecret123");
+  const printed = chunks.join("");
+  expect(printed).toContain("already set; leave blank to keep");
+  expect(printed).not.toContain("MySuperSecret123");
+});
+
+test("initEnvironment is idempotent and supports explicit OTP rotation", async () => {
+  const dir = makeTempDir();
+  const envFile = join(dir, "staging.env");
+  const migrateFile = join(dir, "staging.migrate.env");
+  const proxyFile = join(dir, "staging.proxy.env");
+
+  await initEnvironment(DEPLOY_DIR, {
+    env: "staging",
+    envFile,
+    migrateEnvFile: migrateFile,
+    proxySecretFile: proxyFile,
+    nonInteractive: true,
+  });
+  const first = { ...parseEnvFile(envFile), ...parseEnvFile(migrateFile) };
+  const firstProxy = parseEnvFile(proxyFile);
+
+  await initEnvironment(DEPLOY_DIR, {
+    env: "staging",
+    envFile,
+    migrateEnvFile: migrateFile,
+    proxySecretFile: proxyFile,
+    nonInteractive: true,
+  });
+  const second = { ...parseEnvFile(envFile), ...parseEnvFile(migrateFile) };
+  expect(second.OTP_HMAC_KEY).toBe(first.OTP_HMAC_KEY);
+  expect(second.RATE_LIMIT_HMAC_KEY).toBe(first.RATE_LIMIT_HMAC_KEY);
+  expect(second.API_DATABASE_URL).toBe(first.API_DATABASE_URL);
+  expect(second.MIGRATE_DATABASE_URL).toBe(first.MIGRATE_DATABASE_URL);
+  expect(parseEnvFile(proxyFile).NUXT_BACKEND_PROXY_SECRET).toBe(
+    firstProxy.NUXT_BACKEND_PROXY_SECRET,
+  );
+
+  await initEnvironment(DEPLOY_DIR, {
+    env: "staging",
+    envFile,
+    migrateEnvFile: migrateFile,
+    nonInteractive: true,
+    rotateOtp: true,
+  });
+  const rotated = parseEnvFile(envFile);
+  expect(rotated.OTP_HMAC_KEY_VERSION).toBe("2");
+  expect(rotated.OTP_PREVIOUS_HMAC_KEYS).toBe(`1:${first.OTP_HMAC_KEY}`);
+  expect(rotated.OTP_HMAC_KEY).not.toBe(first.OTP_HMAC_KEY);
+});
+
+test("buildSanitizedDockerEnv strips host overrides for Compose-managed keys", () => {
+  const sanitized = buildSanitizedDockerEnv({
+    PATH: "/usr/bin",
+    PUBLIC_ORIGIN: "http://evil.invalid",
+    XCA_BACKEND_IMAGE: "evil:latest",
+    API_DATABASE_URL: "postgres://evil:evil@evil/db",
+    COMPOSE_FILE: "/evil/compose.yaml",
+  });
+  expect(sanitized.PATH).toBe("/usr/bin");
+  expect(sanitized.PUBLIC_ORIGIN).toBeUndefined();
+  expect(sanitized.XCA_BACKEND_IMAGE).toBeUndefined();
+  expect(sanitized.API_DATABASE_URL).toBeUndefined();
+  expect(sanitized.COMPOSE_FILE).toBeUndefined();
+});
+
+test("executeRollback leaves env file untouched on docker failure and updates only on success", () => {
+  const dir = makeTempDir();
+  const cert = join(dir, "ca.crt");
+  writeFileSync(cert, "-----BEGIN CERTIFICATE-----\nDEMO\n-----END CERTIFICATE-----\n");
+  const envFile = join(dir, "staging.env");
+  const initial = makeValidValues(cert);
+  writeFileSync(
+    envFile,
+    `${Object.entries(initial)
+      .map(([k, v]) => `${k}=${v}`)
+      .join("\n")}\n`,
+  );
+  const beforeContent = readFileSync(envFile, "utf8");
+
+  expect(() =>
+    executeRollback(
+      [envFile],
+      { envFile, image: `ghcr.io/xaufe-ca/xca-portal-backend@${DIGEST_B}` },
+      () => {
+        throw new Error("simulated container healthcheck failure");
+      },
+    ),
+  ).toThrow(/simulated container healthcheck failure/);
+  expect(readFileSync(envFile, "utf8")).toBe(beforeContent);
+  expect(readdirSync(dir).some((f) => f.includes(".rollback-"))).toBe(false);
+
+  let capturedArgs: string[] = [];
+  executeRollback(
+    [envFile],
+    { envFile, image: `ghcr.io/xaufe-ca/xca-portal-backend@${DIGEST_B}` },
+    (args) => {
+      capturedArgs = args;
+    },
+  );
+  expect(capturedArgs).toContain("up");
+  expect(capturedArgs).toContain("--wait");
+  expect(parseEnvFile(envFile).XCA_BACKEND_IMAGE).toBe(
+    `ghcr.io/xaufe-ca/xca-portal-backend@${DIGEST_B}`,
+  );
+  expect(readdirSync(dir).some((f) => f.includes(".rollback-"))).toBe(false);
+});

@@ -65,6 +65,7 @@ services:
     cpus: 0.5
     pids_limit: 64
     environment:
+      APP_ENV: "production"
       DATABASE_URL: "${MIGRATE_DATABASE_URL:?Set MIGRATE_DATABASE_URL}"
       TZ: "${TZ:-Asia/Shanghai}"
     networks:

@@ -9,9 +9,9 @@
 
 # 仅在已通过共享代理密钥鉴权时，校验并采纳 Nitro 传递的单条真实客户端 IP，否则回退 $remote_addr。
 map $http_x_forwarded_for $xca_staging_verified_client_ip {
-    default                      $remote_addr;
-    "~^[0-9]{1,3}(\.[0-9]{1,3}){3}$" $http_x_forwarded_for;
-    "~^[0-9a-fA-F:]+$"           $http_x_forwarded_for;
+    default                            $remote_addr;
+    "~^[0-9]{1,3}(\.[0-9]{1,3}){3}$"   $http_x_forwarded_for;
+    "~^[0-9a-fA-F:]*:[0-9a-fA-F:.]+$"  $http_x_forwarded_for;
 }
 
 server {
@@ -67,14 +67,18 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Connection "";
         proxy_set_header Host $host;
-        # 剥离上游鉴权密钥头，避免传递给后端进程。
+        # 剥离上游鉴权密钥与多余代理头，避免传递给后端进程。
         proxy_set_header X-XCA-Proxy-Secret "";
+        proxy_set_header X-Real-IP "";
+        proxy_set_header Forwarded "";
+        proxy_set_header EO-Connecting-IP "";
         # 覆写为单一可信客户端 IP，阻断客户端伪造多跳代理头。
         proxy_set_header X-Forwarded-For $xca_staging_verified_client_ip;
         proxy_set_header X-Forwarded-Proto https;
 
         # 完整保留认证所需请求头与 Cookie，禁止任何响应缓存。
         proxy_pass_request_headers on;
+        proxy_hide_header X-Powered-By;
         proxy_buffering off;
         proxy_request_buffering off;
         proxy_cache off;

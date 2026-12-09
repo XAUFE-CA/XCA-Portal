@@ -17,7 +17,7 @@ import (
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/config"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/mail"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/pgtls"
 )
 
 func main() {
@@ -136,7 +136,7 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	pool, err := pgxpool.New(context.Background(), cfg.DatabaseURL)
+	pool, err := pgtls.NewPool(context.Background(), cfg.DatabaseURL, cfg.Environment == "production")
 	if err != nil {
 		return errors.New("invalid database connection configuration")
 	}

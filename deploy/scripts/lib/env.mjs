@@ -1,26 +1,36 @@
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
+import {
+  buildSanitizedDockerEnv,
+  COMPOSE_MANAGED_KEYS,
+  isProductionTarget,
+  parseImageReference,
+  parsePostgresURL,
+  REQUIRED_KEYS,
+  redactSecrets,
+  validateEnv,
+} from "./validate.mjs";
 
-export const REQUIRED_KEYS = [
-  "COMPOSE_PROJECT_NAME",
-  "XCA_BACKEND_IMAGE",
-  "API_HOST_PORT",
-  "POSTGRES_CA_CERT_PATH",
-  "MIGRATE_DATABASE_URL",
-  "API_DATABASE_URL",
-  "SMTP_HOST",
-  "SMTP_PORT",
-  "SMTP_TLS_MODE",
-  "SMTP_USERNAME",
-  "SMTP_PASSWORD",
-  "MAIL_FROM",
-  "OTP_HMAC_KEY",
-  "RATE_LIMIT_HMAC_KEY",
-  "PUBLIC_ORIGIN",
-  "TRUSTED_PROXY_CIDRS",
-];
+export {
+  buildSanitizedDockerEnv,
+  COMPOSE_MANAGED_KEYS,
+  isProductionTarget,
+  parseImageReference,
+  parsePostgresURL,
+  REQUIRED_KEYS,
+  redactSecrets,
+  validateEnv,
+};
 
 // Generates a 32-byte random Base64 key suitable for OTP_HMAC_KEY or RATE_LIMIT_HMAC_KEY.
 // 生成适用于 OTP_HMAC_KEY 或 RATE_LIMIT_HMAC_KEY 的 32 字节随机 Base64 密钥。
@@ -41,6 +51,34 @@ export function restrictPermissions(targetPath, mode) {
   chmodSync(targetPath, mode);
 }
 
+// Atomically writes a secret file with 0600 permissions so partial writes never corrupt config.
+// 以 0600 权限原子写入敏感配置文件，避免中途失败留下残缺文件。
+export function writeSecretFile(filePath, content) {
+  const absPath = resolve(filePath);
+  const parent = dirname(absPath);
+  const createdParent = !existsSync(parent);
+  mkdirSync(parent, { recursive: true });
+  if (createdParent) restrictPermissions(parent, 0o700);
+
+  const tmpPath = join(
+    parent,
+    `.${basename(absPath)}.tmp-${process.pid}-${randomBytes(6).toString("hex")}`,
+  );
+  try {
+    writeFileSync(tmpPath, content, { encoding: "utf8", mode: 0o600 });
+    restrictPermissions(tmpPath, 0o600);
+    renameSync(tmpPath, absPath);
+    restrictPermissions(absPath, 0o600);
+  } catch (error) {
+    try {
+      if (existsSync(tmpPath)) unlinkSync(tmpPath);
+    } catch {
+      // Best-effort cleanup of temp secret file.
+    }
+    throw error;
+  }
+}
+
 // Parses KEY=VALUE lines without invoking a shell or printing secret values.
 // 解析 KEY=VALUE 配置行，不经过 shell 也不输出敏感值。
 export function parseEnvFile(filePath) {
@@ -59,58 +97,6 @@ export function parseEnvFile(filePath) {
     values[line.slice(0, separator).trim()] = line.slice(separator + 1);
   }
   return values;
-}
-
-function checkCertPath(values, checkCertFile, errors) {
-  if (!checkCertFile || !values.POSTGRES_CA_CERT_PATH) return;
-  const certPath = values.POSTGRES_CA_CERT_PATH;
-  if (process.platform === "win32" && certPath.startsWith("/")) return;
-  if (!existsSync(certPath)) {
-    errors.push(`POSTGRES_CA_CERT_PATH does not exist: ${certPath}`);
-  } else if (!statSync(certPath).isFile()) {
-    errors.push(`POSTGRES_CA_CERT_PATH must be a regular file: ${certPath}`);
-  }
-}
-
-// Validates required deployment fields and catches unreplaced template placeholders.
-// 校验必填部署字段，并拦截未替换的模板占位值。
-export function validateEnv(values, checkCertFile) {
-  const errors = [];
-  for (const key of REQUIRED_KEYS) {
-    const value = values[key] ?? "";
-    if (!value) errors.push(`${key} is empty or missing`);
-    else if (value.includes("CHANGE_ME"))
-      errors.push(`${key} still contains a CHANGE_ME placeholder`);
-  }
-  for (const key of ["MIGRATE_DATABASE_URL", "API_DATABASE_URL"]) {
-    if (values[key] && !values[key].includes("sslmode=verify-full")) {
-      errors.push(`${key} must enforce sslmode=verify-full`);
-    }
-  }
-  if (values.PUBLIC_ORIGIN && !values.PUBLIC_ORIGIN.startsWith("https://")) {
-    errors.push("PUBLIC_ORIGIN must use https://");
-  }
-  if (values.API_HOST_PORT && !/^\d+$/.test(values.API_HOST_PORT)) {
-    errors.push("API_HOST_PORT must be a numeric TCP port");
-  }
-  if (
-    values.TRUSTED_PROXY_CIDRS &&
-    /(^|,)\s*(0\.0\.0\.0\/0|::\/0)\s*(,|$)/.test(values.TRUSTED_PROXY_CIDRS)
-  ) {
-    errors.push("TRUSTED_PROXY_CIDRS must not include 0.0.0.0/0 or ::/0");
-  }
-  checkCertPath(values, checkCertFile, errors);
-  if (errors.length > 0) {
-    throw new Error(`Environment validation failed:\n- ${errors.join("\n- ")}`);
-  }
-}
-
-function writeSecretFile(filePath, content) {
-  const parent = dirname(filePath);
-  mkdirSync(parent, { recursive: true });
-  restrictPermissions(parent, 0o700);
-  writeFileSync(filePath, content, { encoding: "utf8", mode: 0o600 });
-  restrictPermissions(filePath, 0o600);
 }
 
 function replacePlaceholderUrl(templateUrl, password) {
@@ -157,29 +143,102 @@ function applySecretRotation(merged, options) {
   }
 }
 
-async function promptInteractiveValues(merged) {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    const ask = async (label, key) => {
+// Reads a secret from TTY without echoing characters or displaying any existing secret value.
+// 在不回显明文字符且不显示既有密钥的前提下从终端读取敏感输入。
+export function promptSecret(
+  label,
+  hasExistingSecret,
+  { input = process.stdin, output = process.stdout } = {},
+) {
+  const hint = hasExistingSecret
+    ? "already set; leave blank to keep"
+    : "placeholder; leave blank to keep";
+  output.write(`${label} [${hint}]: `);
+
+  return new Promise((resolvePrompt, rejectPrompt) => {
+    const canRaw = Boolean(input.isTTY && typeof input.setRawMode === "function");
+    const prevRaw = Boolean(input.isRaw);
+    if (canRaw) input.setRawMode(true);
+    input.resume();
+    let value = "";
+    let settled = false;
+
+    const cleanup = () => {
+      input.off("data", onData);
+      input.off("end", onEnd);
+      input.off("error", onError);
+      if (canRaw) input.setRawMode(prevRaw);
+      input.pause();
+    };
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      output.write("\n");
+      resolvePrompt(result.trim());
+    };
+    const onError = (err) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      rejectPrompt(err);
+    };
+    const onEnd = () => finish(value);
+    const onData = (chunk) => {
+      const str = chunk.toString("utf8");
+      for (const ch of str) {
+        if (ch === "\u0003") {
+          settled = true;
+          cleanup();
+          output.write("\n");
+          rejectPrompt(new Error("Interactive input cancelled"));
+          return;
+        }
+        if (ch === "\r" || ch === "\n") {
+          finish(value);
+          return;
+        }
+        if (ch === "\u007f" || ch === "\b") {
+          value = value.slice(0, -1);
+          continue;
+        }
+        value += ch;
+      }
+    };
+
+    input.on("data", onData);
+    input.on("end", onEnd);
+    input.on("error", onError);
+  });
+}
+
+async function promptInteractiveValues(merged, io = {}) {
+  const input = io.input ?? process.stdin;
+  const output = io.output ?? process.stdout;
+  const askPlain = async (label, key) => {
+    const rl = createInterface({ input, output });
+    try {
       const current = merged[key] ?? "";
       const shown = current.includes("CHANGE_ME") ? "" : current;
       const answer = (await rl.question(`${label}${shown ? ` [${shown}]` : ""}: `)).trim();
       if (answer) merged[key] = answer;
-    };
-    await ask("Backend image reference (XCA_BACKEND_IMAGE)", "XCA_BACKEND_IMAGE");
-    await ask(
-      "Trusted proxy CIDRs (TRUSTED_PROXY_CIDRS, e.g. 172.28.0.1/32)",
-      "TRUSTED_PROXY_CIDRS",
-    );
-    await ask("SMTP host (leave blank to keep placeholder)", "SMTP_HOST");
-    await ask("SMTP port (465 implicit or 587 starttls)", "SMTP_PORT");
-    await ask("SMTP TLS mode (implicit|starttls)", "SMTP_TLS_MODE");
-    await ask("SMTP username (leave blank to keep placeholder)", "SMTP_USERNAME");
-    await ask("SMTP password (leave blank to keep placeholder)", "SMTP_PASSWORD");
-    await ask("Sender address (MAIL_FROM)", "MAIL_FROM");
-  } finally {
-    rl.close();
-  }
+    } finally {
+      rl.close();
+    }
+  };
+  await askPlain("Backend image reference (XCA_BACKEND_IMAGE)", "XCA_BACKEND_IMAGE");
+  await askPlain(
+    "Trusted proxy CIDRs (TRUSTED_PROXY_CIDRS, e.g. 172.28.0.1/32)",
+    "TRUSTED_PROXY_CIDRS",
+  );
+  await askPlain("SMTP host (leave blank to keep placeholder)", "SMTP_HOST");
+  await askPlain("SMTP port (465 implicit or 587 starttls)", "SMTP_PORT");
+  await askPlain("SMTP TLS mode (implicit|starttls)", "SMTP_TLS_MODE");
+  await askPlain("SMTP username (leave blank to keep placeholder)", "SMTP_USERNAME");
+  const hasPassword = Boolean(merged.SMTP_PASSWORD && !merged.SMTP_PASSWORD.includes("CHANGE_ME"));
+  const smtpPassword = await promptSecret("SMTP password", hasPassword, { input, output });
+  if (smtpPassword) merged.SMTP_PASSWORD = smtpPassword;
+  await askPlain("Sender address (MAIL_FROM)", "MAIL_FROM");
 }
 
 // Idempotently initializes or rotates deployment env files without silently overwriting existing secrets.
@@ -261,8 +320,8 @@ export async function initEnvironment(deployDir, options) {
   }
 }
 
-// Updates XCA_BACKEND_IMAGE in an env file for controlled rollbacks without touching other secrets.
-// 在不改动其余密钥的前提下更新环境文件中的 XCA_BACKEND_IMAGE，用于受控回滚。
+// Atomically updates XCA_BACKEND_IMAGE in an env file for controlled rollbacks without touching other secrets.
+// 在不改动其余密钥的前提下原子更新环境文件中的 XCA_BACKEND_IMAGE，用于受控回滚。
 export function updateImageReference(envFile, newImage) {
   const absPath = resolve(envFile);
   const content = readFileSync(absPath, "utf8");

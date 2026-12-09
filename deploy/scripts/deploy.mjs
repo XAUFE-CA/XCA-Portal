@@ -1,8 +1,17 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { dirname, resolve } from "node:path";
+import { randomBytes } from "node:crypto";
+import { existsSync, unlinkSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { initEnvironment, parseEnvFile, updateImageReference, validateEnv } from "./lib/env.mjs";
+import {
+  buildSanitizedDockerEnv,
+  initEnvironment,
+  parseEnvFile,
+  updateImageReference,
+  validateEnv,
+  writeSecretFile,
+} from "./lib/env.mjs";
 import { backupPKI, initPKI, renewPKI, restorePKI } from "./lib/pki.mjs";
 import { backupDatabase, initPostgresDatabase, restoreDatabase } from "./lib/postgres.mjs";
 
@@ -28,6 +37,8 @@ const VALUE_FLAGS = new Map([
   ["--ca-days", "caDays"],
   ["--out", "out"],
   ["--in", "in"],
+  ["--sha256", "sha256"],
+  ["--write-hba", "writeHba"],
   ["--container", "container"],
   ["--admin-user", "adminUser"],
   ["--backup-compose-file", "backupComposeFile"],
@@ -51,15 +62,13 @@ const BOOLEAN_FLAGS = new Map([
   ["--require-tls13", "requireTls13"],
   ["--require-pqc-kex", "requirePqcKex"],
   ["--require-pqc-full", "requirePqcFull"],
+  ["--require-digest", "requireDigest"],
 ]);
 
-// Runs a docker CLI command with clean compose environment variables.
-// 以干净的 Compose 环境变量执行 docker 命令。
-function runDocker(args, cwd = deployDir) {
-  const env = { ...process.env };
-  for (const key of ["COMPOSE_FILE", "COMPOSE_PROFILES", "COMPOSE_ENV_FILES"]) {
-    delete env[key];
-  }
+// Runs a docker CLI command with all Compose-managed host environment variables stripped.
+// 在清除全部受管宿主机环境变量的前提下执行 docker 命令，避免宿主机变量覆盖已验证配置。
+export function runDocker(args, cwd = deployDir) {
+  const env = buildSanitizedDockerEnv(process.env);
   const result = spawnSync("docker", args, {
     cwd,
     env,
@@ -75,21 +84,54 @@ function runDocker(args, cwd = deployDir) {
   }
 }
 
-function composeBaseArgs(envFiles) {
-  if (envFiles.length === 0) throw new Error("At least one --env-file is required");
+export function composeBaseArgs(envFiles) {
+  if (envFiles.length === 0) throw new Error("At least one --config-file is required");
   const args = ["compose", "--file", composeFile];
   for (const file of envFiles) args.push("--env-file", file);
   return args;
 }
 
-function loadAndValidate(envFiles, checkCertFile) {
-  if (envFiles.length === 0) throw new Error("At least one --env-file is required");
+export function loadMergedEnv(envFiles) {
+  if (envFiles.length === 0) throw new Error("At least one --config-file is required");
   const merged = {};
   for (const file of envFiles) Object.assign(merged, parseEnvFile(file));
-  validateEnv(merged, checkCertFile);
+  return merged;
 }
 
-function parseFlags(argv) {
+function loadAndValidate(envFiles, checkCertFile, options = {}) {
+  const merged = loadMergedEnv(envFiles);
+  validateEnv(merged, checkCertFile, options);
+  return merged;
+}
+
+// Performs a failure-safe rollback: tests and starts the candidate image before updating the persisted env file.
+// 执行防不一致回滚：先用临时覆盖配置校验并启动目标镜像，确认就绪后再原子写回环境文件。
+export function executeRollback(envFiles, options, dockerRunner = runDocker) {
+  if (!options.envFile || !options.image) {
+    throw new Error("rollback requires --config-file <file> and --image <previous-image>");
+  }
+  const merged = loadMergedEnv(envFiles);
+  validateEnv({ ...merged, XCA_BACKEND_IMAGE: options.image }, !options.skipCertCheck, options);
+
+  const absEnvFile = resolve(options.envFile);
+  const overridePath = join(
+    dirname(absEnvFile),
+    `.${basename(absEnvFile)}.rollback-${process.pid}-${randomBytes(6).toString("hex")}`,
+  );
+  writeSecretFile(overridePath, `XCA_BACKEND_IMAGE=${options.image}\n`);
+  try {
+    dockerRunner([...composeBaseArgs([...envFiles, overridePath]), "up", "--detach", "--wait"]);
+    updateImageReference(absEnvFile, options.image);
+  } finally {
+    try {
+      if (existsSync(overridePath)) unlinkSync(overridePath);
+    } catch {
+      // Best-effort cleanup of temporary rollback override file.
+    }
+  }
+}
+
+export function parseFlags(argv) {
   const separator = argv.indexOf("--");
   const flagArgs = separator === -1 ? argv : argv.slice(0, separator);
   const passthrough = separator === -1 ? [] : argv.slice(separator + 1);
@@ -141,19 +183,19 @@ function printUsage() {
       "Commands:",
       "  init       --env <staging|production> --config-file <file> [--migrate-file <file>] [--proxy-secret-file <file>] [--non-interactive] [--rotate-otp] [--rotate-rate-limit] [--rotate-proxy-secret]",
       "  pki        <init|renew|backup|restore> --dir <dir> [--profile ecdsa-p384|mldsa65-leaf|mldsa65-full] [--san <host>] [--days <n>] [--out <tar.gz>] [--in <tar.gz>] [--force]",
-      "  pg-init    --config-file <file> [--migrate-file <file>] [--container <name>] [--admin-user <user>] [--backup-compose-file <path>]",
+      "  pg-init    --config-file <file> [--migrate-file <file>] [--container <name>] [--admin-user <user>] [--backup-compose-file <path>] [--write-hba <path>]",
       "  build      [--tag <image>] [--platform <linux/amd64,linux/arm64>] [--goproxy <url>] [--push]",
-      "  pull       --config-file <file> [--migrate-file <file>]",
-      "  config     --config-file <file> [--migrate-file <file>] [--skip-cert-check]",
+      "  pull       --config-file <file> [--migrate-file <file>] [--require-digest]",
+      "  config     --config-file <file> [--migrate-file <file>] [--skip-cert-check] [--require-digest]",
       "  backup     --config-file <file> [--migrate-file <file>] --out <dump> [--container <name>]",
-      "  restore    --config-file <file> [--migrate-file <file>] --in <dump> --confirm [--container <name>]",
-      "  migrate    --config-file <file> [--migrate-file <file>]",
-      "  up         --config-file <file> [--migrate-file <file>]",
+      "  restore    --config-file <file> [--migrate-file <file>] --in <dump> [--sha256 <hex>] --confirm [--container <name>]",
+      "  migrate    --config-file <file> [--migrate-file <file>] [--require-digest]",
+      "  up         --config-file <file> [--migrate-file <file>] [--require-digest]",
       "  down       --config-file <file> [--migrate-file <file>]",
       "  status     --config-file <file> [--migrate-file <file>]",
       "  logs       --config-file <file> [--migrate-file <file>] [--tail <n>] [--follow]",
       "  verify-tls --config-file <file> [--migrate-file <file>] [--require-tls13] [--require-pqc-kex] [--require-pqc-full]",
-      "  rollback   --config-file <file> [--migrate-file <file>] --image <prev-image>",
+      "  rollback   --config-file <file> [--migrate-file <file>] --image <prev-image> [--require-digest]",
       "  xcactl     --config-file <file> [--migrate-file <file>] -- <xcactl args...>",
     ].join("\n"),
   );
@@ -197,15 +239,16 @@ function handlePKI(subcommand, options) {
 function handleComposeCommand(command, envFiles, options, passthrough) {
   switch (command) {
     case "pull":
+      loadAndValidate(envFiles, !options.skipCertCheck, options);
       return runDocker([...composeBaseArgs(envFiles), "pull"]);
     case "config":
-      loadAndValidate(envFiles, !options.skipCertCheck);
+      loadAndValidate(envFiles, !options.skipCertCheck, options);
       return runDocker([...composeBaseArgs(envFiles), "config", "--quiet"]);
     case "migrate":
-      loadAndValidate(envFiles, true);
+      loadAndValidate(envFiles, true, options);
       return runDocker([...composeBaseArgs(envFiles), "run", "--rm", "migrate"]);
     case "up":
-      loadAndValidate(envFiles, true);
+      loadAndValidate(envFiles, true, options);
       return runDocker([...composeBaseArgs(envFiles), "up", "--detach", "--wait"]);
     case "down":
       return runDocker([...composeBaseArgs(envFiles), "down", "--remove-orphans"]);
@@ -218,24 +261,18 @@ function handleComposeCommand(command, envFiles, options, passthrough) {
       return runDocker(logArgs);
     }
     case "verify-tls": {
-      loadAndValidate(envFiles, true);
+      loadAndValidate(envFiles, true, options);
       const probeArgs = [...composeBaseArgs(envFiles), "run", "--rm", "tls-probe"];
       if (options.requireTls13) probeArgs.push("--require-tls13");
       if (options.requirePqcKex) probeArgs.push("--require-pqc-kex");
       if (options.requirePqcFull) probeArgs.push("--require-pqc-full");
       return runDocker(probeArgs);
     }
-    case "rollback": {
-      if (!options.envFile || !options.image) {
-        throw new Error("rollback requires --config-file <file> and --image <previous-image>");
-      }
-      updateImageReference(options.envFile, options.image);
-      loadAndValidate(envFiles, true);
-      return runDocker([...composeBaseArgs(envFiles), "up", "--detach", "--wait"]);
-    }
+    case "rollback":
+      return executeRollback(envFiles, options);
     case "xcactl":
       if (passthrough.length === 0) throw new Error("Pass xcactl arguments after --");
-      loadAndValidate(envFiles, true);
+      loadAndValidate(envFiles, true, options);
       return runDocker([...composeBaseArgs(envFiles), "run", "--rm", "xcactl", ...passthrough]);
     default:
       printUsage();
@@ -280,9 +317,13 @@ async function main() {
   }
 }
 
-try {
-  await main();
-} catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode ||= 1;
+const isMainModule =
+  process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
+if (isMainModule) {
+  try {
+    await main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode ||= 1;
+  }
 }

@@ -11,7 +11,7 @@ import (
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/config"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/invitation"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/pgtls"
 )
 
 type options struct {
@@ -78,7 +78,7 @@ func run(ctx context.Context, args []string, lookup func(string) (string, bool),
 	}
 	ctx, cancel := context.WithTimeout(ctx, cfg.DependencyTimeout)
 	defer cancel()
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	pool, err := pgtls.NewPool(ctx, cfg.DatabaseURL, cfg.Environment == "production")
 	if err != nil {
 		return errors.New("database operation failed")
 	}

@@ -5,23 +5,25 @@
 ```text
 deploy/
   AGENTS.md                  本文件：目录结构、文件职责与维护约束
-  README.md                  部署操作手册、初始化、PQC PKI、回滚与运维命令
+  README.md                  部署操作手册索引、初始化、PQC PKI、回滚与运维命令
+  RUNBOOK-D1.md              D1 首次真实部署（Staging）11 步可执行手册
   compose.yaml               生产与预览共用的 Docker Compose 定义（api、migrate、xcactl、tls-probe）
   .env.staging.example       预览环境环境变量模板（xca_staging，不含真实凭据）
-  .env.production.example    正式环境环境变量模板（预留，不含真实凭据）
+  .env.production.example    正式环境环境变量模板（portal.xcac.net，预留，不含真实凭据）
   postgres/
     compose.override.example.yaml  既有 PostgreSQL 18.4 的独立网络、关公网端口与 TLS 1.3/PQC 覆盖模板
-    pg_hba.tls.conf.example        强制 hostssl + scram-sha-256 的访问控制模板
-    init-db.sql.template           幂等建库与迁移/运行最小权限角色 SQL 模板
+    pg_hba.tls.conf.example        收敛至精确子网与角色的 hostssl + scram-sha-256 访问控制模板
+    init-db.sql.template           幂等建库、保护 schema_migrations 与最小权限角色 SQL 模板
   nginx/
-    api.xca.shenshijun.space.conf.template  宝塔 Nginx 预览 API 上游站点模板
-    api.xcac.net.conf.template              宝塔 Nginx 正式 API 上游站点模板（预留）
+    api.xca.shenshijun.space.conf.template  宝塔 Nginx 过渡期预览 API 上游站点模板
+    api.xcac.net.conf.template              宝塔 Nginx 正式统一 API 上游站点模板（预留）
   scripts/
-    deploy.mjs               统一跨平台部署入口（兼容 Windows、WSL 与 Linux）
+    deploy.mjs               统一跨平台部署入口（剥离宿主机覆盖、防不一致回滚）
     lib/
-      env.mjs                环境文件幂等初始化、密钥生成、轮换与安全校验
-      pki.mjs                基于 OpenSSL 3.5 的私有 CA、PQC 证书签发、续期与备份恢复
-      postgres.mjs           独立网络创建、分权数据库初始化与逻辑备份恢复
+      validate.mjs           结构化配置校验、不可变镜像摘要策略、CIDR 解析与日志脱敏
+      env.mjs                原子写入、无回显密码交互、幂等初始化与密钥轮换
+      pki.mjs                基于 OpenSSL 3.5 的私有 CA、PQC 证书签发、续期与校验备份恢复
+      postgres.mjs           独立网络创建、分权建库、收敛 pg_hba 与校验备份/权限修复恢复
 ```
 
 ## 约束

@@ -161,7 +161,7 @@ func TestDatabaseInternalUnderscoreHostname(t *testing.T) {
 	production["SMTP_TLS_MODE"] = "implicit"
 	production["SMTP_USERNAME"] = "service"
 	production["SMTP_PASSWORD"] = "secret-password"
-	production["PUBLIC_ORIGIN"] = "https://xcac.net"
+	production["PUBLIC_ORIGIN"] = "https://portal.xcac.net"
 	production["TRUSTED_PROXY_CIDRS"] = "127.0.0.1/32"
 	if _, err := loadMap(production); err != nil {
 		t.Fatalf("valid internal Docker database hostname rejected: %v", err)

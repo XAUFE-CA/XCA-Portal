@@ -13,19 +13,19 @@ services:
     # 严禁将 CA 私钥（ca.key）挂载进 PostgreSQL 运行容器。
     volumes:
       - type: bind
-        source: /etc/xca/postgres-tls/server.crt
+        source: /etc/xca/pki/postgres-tls/server.crt
         target: /etc/postgresql/tls/server.crt
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: /etc/xca/postgres-tls/server.key
+        source: /etc/xca/pki/postgres-tls/server.key
         target: /etc/postgresql/tls/server.key
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: /etc/xca/postgres-tls/pg_hba.conf
+        source: /etc/xca/pki/postgres-tls/pg_hba.conf
         target: /etc/postgresql/tls/pg_hba.conf
         read_only: true
         bind:

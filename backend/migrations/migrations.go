@@ -1,7 +1,6 @@
 package migrations
 
 import (
-	"database/sql"
 	"embed"
 	"errors"
 	"fmt"
@@ -10,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/pgtls"
 	"github.com/golang-migrate/migrate/v4"
 	pgxmigrate "github.com/golang-migrate/migrate/v4/database/pgx/v5"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
@@ -76,7 +76,7 @@ func run(databaseURL string, down bool) error {
 	if databaseURL == "" {
 		return errors.New("DATABASE_URL is required")
 	}
-	db, err := sql.Open("pgx/v5", databaseURL)
+	db, err := pgtls.OpenSQL(databaseURL, os.Getenv("APP_ENV") == "production")
 	if err != nil {
 		return cause("cannot open migration database", err, databaseURL)
 	}

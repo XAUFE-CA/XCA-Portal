@@ -6,6 +6,8 @@
 scripts/
   gates/     门禁实现、聚合执行、源码分析与阈值配置
   tests/     测试注册表、执行计划与对应单元测试
+  ci/        CI 容器镜像运行态验证与供应链核对脚本
+  deploy/    部署配置、安全边界与 Nitro 代理单元测试
   deps/      共享库依赖来源识别与同步
   build/     构建信息、终端文本戳记与字体子集
 ```
@@ -45,5 +47,16 @@ scripts/
 | stamp-terminal-texts.ts | 重新生成终端正文基线 |
 | fonts/build-font-subsets.py | 字体子集生成 |
 | fonts/glyph-coverage.json | 字形覆盖清单 |
+
+## ci/ 与 deploy/
+
+| 文件 | 职责 |
+| --- | --- |
+| ci/oci-layout.mjs | 校验多架构 OCI 镜像布局、加载镜像 DiffID 一致性与远端推送摘要一致性 |
+| ci/verify-backend-container.mjs | 验证后端容器的非 root 权限、OCI 标签、四入口、文件系统与 Compose 解析 |
+| deploy/deploy-env.test.ts | 部署结构化校验、无回显密码交互、幂等初始化、宿主机环境隔离与回滚故障测试 |
+| deploy/deploy-security.test.ts | 域名与 PKI 路径一致性、PostgreSQL 最小权限模板、Compose 与 CI 供应链门禁测试 |
+| deploy/nitro-proxy.test.ts | Nitro 上游目标路径校验、请求头白名单、代理密钥与 `eo-connecting-ip` 信任边界测试 |
+| deploy/oci-layout.test.ts | OCI 镜像布局摘要校验、加载镜像 DiffID 比对与发布摘要一致性单元测试 |
 
 新增文件先归入现有目录。新增目录须同步本文件与根目录树，并接入 `gates/run-gates.ts` 或测试注册表，否则门禁不覆盖新入口。

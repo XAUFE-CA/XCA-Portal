@@ -25,8 +25,14 @@ on:
       - "*.md"
       - "LICENSE*"
   # Manual runs ignore path filters and can verify documentation-only pushes on demand.
-  # 手动触发不受路径过滤限制，可按需验证仅含文档的推送。
+  # Setting publish_backend_image=true on main HEAD triggers controlled GHCR publication.
+  # 手动触发不受路径过滤限制，可按需验证仅含文档的推送；在 main 最新提交上开启 publish_backend_image 可受控发布镜像。
   workflow_dispatch:
+    inputs:
+      publish_backend_image:
+        description: "Publish multi-arch backend image to GHCR (requires refs/heads/main at latest HEAD)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -113,6 +119,339 @@ jobs:
           path: backend.tar.gz
           if-no-files-found: error
           retention-days: 7
+
+  # Detects whether backend, Dockerfile, deploy, or proxy security files changed so frontend-only
+  # commits skip unnecessary container builds and GHCR image releases.
+  # 判定后端、Dockerfile、部署配置或代理安全路径是否变更，避免纯前端改动触发后端镜像构建与发布。
+  backend-scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.detect.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect backend container scope
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ]; then
+            RANGE="${BASE_SHA}...${HEAD_SHA}"
+          elif [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            RANGE="${BEFORE_SHA}..${HEAD_SHA}"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          PATTERN='^(backend/|deploy/|server/api/v1/|server/utils/backend-proxy\.ts$|scripts/ci/|scripts/deploy/|\.github/workflows/quality\.yml$|\.trivyignore\.yaml$)'
+          if git diff --name-only "$RANGE" | grep -Eq "$PATTERN"; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Builds ONE multi-arch OCI image layout (amd64 + arm64 + embedded SBOM/provenance), loads both
+  # architectures from that exact layout to run container checks and Trivy scans, and hands the
+  # verified OCI layout artifact to backend-image-publish on main without rebuilding.
+  # 仅构建一次双架构 OCI 镜像布局（含内置 SBOM 与来源证明），直接从该布局加载双架构执行验证与 Trivy 扫描；
+  # main 分支将已验收的 OCI 布局产物原样移交发布作业，杜绝二次构建导致的摘要漂移。
+  backend-container-verify:
+    needs: [backend-scope, backend]
+    if: needs.backend-scope.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      index_digest: ${{ steps.oci.outputs.index_digest }}
+      amd64_digest: ${{ steps.oci.outputs.amd64_digest }}
+      arm64_digest: ${{ steps.oci.outputs.arm64_digest }}
+      tag: ${{ steps.meta.outputs.version }}
+      short_sha: ${{ steps.meta.outputs.short_sha }}
+      layout_sha256: ${{ steps.pack.outputs.layout_sha256 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - name: Ensure skopeo is available
+        run: |
+          if ! command -v skopeo >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y skopeo
+          fi
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Prepare OCI image metadata
+        id: meta
+        run: |
+          short_sha="${GITHUB_SHA:0:12}"
+          build_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "short_sha=${short_sha}" >> "$GITHUB_OUTPUT"
+          echo "version=sha-${short_sha}" >> "$GITHUB_OUTPUT"
+          echo "build_date=${build_date}" >> "$GITHUB_OUTPUT"
+      - name: Build multi-arch OCI image layout once (amd64 + arm64 + SBOM + provenance)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          file: backend/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          provenance: mode=max
+          sbom: true
+          outputs: type=oci,tar=false,dest=${{ runner.temp }}/backend-oci-layout
+          build-args: |
+            IMAGE_VERSION=${{ steps.meta.outputs.version }}
+            VCS_REF=${{ github.sha }}
+            BUILD_DATE=${{ steps.meta.outputs.build_date }}
+          cache-from: type=gha,scope=backend-oci
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=backend-oci' || '' }}
+      - name: Verify OCI layout digests, platforms and embedded attestations
+        id: oci
+        run: |
+          node scripts/ci/oci-layout.mjs verify \
+            --dir "$RUNNER_TEMP/backend-oci-layout" \
+            --out oci-candidate.json \
+            --github-output "$GITHUB_OUTPUT"
+      - name: Load verified linux/amd64 and linux/arm64 images from OCI layout
+        run: |
+          skopeo --override-os linux --override-arch amd64 copy \
+            "oci:$RUNNER_TEMP/backend-oci-layout" \
+            "docker-daemon:xca-portal-backend:verify-amd64"
+          node scripts/ci/oci-layout.mjs verify-loaded \
+            --dir "$RUNNER_TEMP/backend-oci-layout" \
+            --platform linux/amd64 \
+            --image xca-portal-backend:verify-amd64
+          skopeo --override-os linux --override-arch arm64 copy \
+            "oci:$RUNNER_TEMP/backend-oci-layout" \
+            "docker-daemon:xca-portal-backend:verify-arm64"
+          node scripts/ci/oci-layout.mjs verify-loaded \
+            --dir "$RUNNER_TEMP/backend-oci-layout" \
+            --platform linux/arm64 \
+            --image xca-portal-backend:verify-arm64
+      - name: Verify linux/amd64 container, entrypoints and Compose config
+        run: |
+          node scripts/ci/verify-backend-container.mjs \
+            --image xca-portal-backend:verify-amd64 \
+            --platform linux/amd64 \
+            --expected-revision "$GITHUB_SHA" \
+            --verify-compose \
+            --out container-verify-amd64.json
+      - name: Verify linux/arm64 container and entrypoints under QEMU
+        run: |
+          node scripts/ci/verify-backend-container.mjs \
+            --image xca-portal-backend:verify-arm64 \
+            --platform linux/arm64 \
+            --expected-revision "$GITHUB_SHA" \
+            --out container-verify-arm64.json
+      - name: Vulnerability scan (linux/amd64, blocking CRITICAL/HIGH)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: xca-portal-backend:verify-amd64
+          format: sarif
+          output: trivy-amd64.sarif
+          severity: CRITICAL,HIGH
+          trivyignores: .trivyignore.yaml
+          exit-code: "1"
+      - name: Vulnerability scan (linux/arm64, blocking CRITICAL/HIGH)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: xca-portal-backend:verify-arm64
+          format: sarif
+          output: trivy-arm64.sarif
+          severity: CRITICAL,HIGH
+          trivyignores: .trivyignore.yaml
+          exit-code: "1"
+      - name: Generate SPDX SBOM (linux/amd64)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: xca-portal-backend:verify-amd64
+          format: spdx-json
+          output-file: sbom-amd64.spdx.json
+      - name: Generate SPDX SBOM (linux/arm64)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: xca-portal-backend:verify-arm64
+          format: spdx-json
+          output-file: sbom-arm64.spdx.json
+      - name: Pack verified OCI image layout for main promotion
+        id: pack
+        if: github.ref == 'refs/heads/main'
+        run: |
+          tar -cf "$RUNNER_TEMP/backend-oci-layout.tar" -C "$RUNNER_TEMP/backend-oci-layout" .
+          layout_sha256="$(sha256sum "$RUNNER_TEMP/backend-oci-layout.tar" | awk '{print $1}')"
+          echo "layout_sha256=${layout_sha256}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: backend-oci-layout-${{ steps.meta.outputs.short_sha }}
+          path: ${{ runner.temp }}/backend-oci-layout.tar
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: backend-container-evidence-${{ steps.meta.outputs.short_sha }}
+          path: |
+            oci-candidate.json
+            container-verify-amd64.json
+            container-verify-arm64.json
+            trivy-amd64.sarif
+            trivy-arm64.sarif
+            sbom-amd64.spdx.json
+            sbom-arm64.spdx.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Promotes the exact verified OCI layout artifact to GHCR without rebuilding, proves byte-for-byte
+  # digest identity against the verified candidate, then attaches SLSA provenance and Cosign signature.
+  # 不重新构建镜像，直接推送已通过测试与扫描的 OCI 布局至 GHCR，并强制校验远端摘要与已验收摘要完全一致后再证明与签名。
+  backend-image-publish:
+    needs: [backend-scope, backend, integration, auth-browser, backend-container-verify]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && needs.backend-scope.outputs.changed == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_backend_image == true))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - name: Reject stale main commit before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest_main="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          if [ -z "$latest_main" ] || [ "$latest_main" != "$GITHUB_SHA" ]; then
+            echo "Refusing to publish stale commit ${GITHUB_SHA} (origin/main is ${latest_main})" >&2
+            exit 1
+          fi
+      - name: Ensure skopeo is available
+        run: |
+          if ! command -v skopeo >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y skopeo
+          fi
+      - uses: actions/download-artifact@v8
+        with:
+          name: backend-oci-layout-${{ needs.backend-container-verify.outputs.short_sha }}
+          path: ${{ runner.temp }}
+      - name: Verify downloaded OCI layout integrity and expected index digest
+        env:
+          EXPECTED_LAYOUT_SHA256: ${{ needs.backend-container-verify.outputs.layout_sha256 }}
+          VERIFIED_INDEX_DIGEST: ${{ needs.backend-container-verify.outputs.index_digest }}
+        run: |
+          actual_sha256="$(sha256sum "$RUNNER_TEMP/backend-oci-layout.tar" | awk '{print $1}')"
+          if [ "$actual_sha256" != "$EXPECTED_LAYOUT_SHA256" ]; then
+            echo "OCI layout archive checksum mismatch: ${actual_sha256} != ${EXPECTED_LAYOUT_SHA256}" >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/backend-oci-layout"
+          tar -xf "$RUNNER_TEMP/backend-oci-layout.tar" -C "$RUNNER_TEMP/backend-oci-layout"
+          node scripts/ci/oci-layout.mjs verify \
+            --dir "$RUNNER_TEMP/backend-oci-layout" \
+            --expected-index-digest "$VERIFIED_INDEX_DIGEST"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Promote verified multi-arch OCI layout to GHCR (no rebuild, no latest tag)
+        env:
+          TAG: ${{ needs.backend-container-verify.outputs.tag }}
+          VERIFIED_INDEX_DIGEST: ${{ needs.backend-container-verify.outputs.index_digest }}
+        run: |
+          skopeo copy \
+            --all \
+            --preserve-digests \
+            --dest-authfile "$HOME/.docker/config.json" \
+            --digestfile published-digest.txt \
+            "oci:$RUNNER_TEMP/backend-oci-layout" \
+            "docker://ghcr.io/xaufe-ca/xca-portal-backend:${TAG}"
+          skopeo inspect \
+            --raw \
+            --authfile "$HOME/.docker/config.json" \
+            "docker://ghcr.io/xaufe-ca/xca-portal-backend@${VERIFIED_INDEX_DIGEST}" \
+            > remote-index.json
+          node scripts/ci/oci-layout.mjs verify-published \
+            --expected-digest "$VERIFIED_INDEX_DIGEST" \
+            --digest-file published-digest.txt \
+            --remote-manifest-file remote-index.json
+      - name: Attest SLSA build provenance for verified digest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/xaufe-ca/xca-portal-backend
+          subject-digest: ${{ needs.backend-container-verify.outputs.index_digest }}
+          push-to-registry: true
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Keyless sign and verify promoted multi-arch image digest
+        env:
+          IMAGE_REF: ghcr.io/xaufe-ca/xca-portal-backend@${{ needs.backend-container-verify.outputs.index_digest }}
+        run: |
+          cosign sign --yes "$IMAGE_REF"
+          cosign verify \
+            --certificate-identity-regexp "^https://github\\.com/XAUFE-CA/XCA-Portal/\\.github/workflows/quality\\.yml@refs/heads/main$" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$IMAGE_REF" > cosign-verify.json
+      - name: Record immutable release digest evidence
+        env:
+          DIGEST: ${{ needs.backend-container-verify.outputs.index_digest }}
+          AMD64_DIGEST: ${{ needs.backend-container-verify.outputs.amd64_digest }}
+          ARM64_DIGEST: ${{ needs.backend-container-verify.outputs.arm64_digest }}
+          TAG: ${{ needs.backend-container-verify.outputs.tag }}
+        run: |
+          cat <<EOF > ghcr-release.json
+          {
+            "repository": "ghcr.io/xaufe-ca/xca-portal-backend",
+            "tag": "${TAG}",
+            "digest": "${DIGEST}",
+            "verified_index_digest": "${DIGEST}",
+            "published_index_digest": "${DIGEST}",
+            "immutable_ref": "ghcr.io/xaufe-ca/xca-portal-backend@${DIGEST}",
+            "platforms": {
+              "linux/amd64": "${AMD64_DIGEST}",
+              "linux/arm64": "${ARM64_DIGEST}"
+            },
+            "commit": "${GITHUB_SHA}"
+          }
+          EOF
+          {
+            echo "### GHCR Backend Image Published (Zero-Rebuild OCI Promotion)"
+            echo "- Immutable reference: \`ghcr.io/xaufe-ca/xca-portal-backend@${DIGEST}\`"
+            echo "- Traceable tag: \`ghcr.io/xaufe-ca/xca-portal-backend:${TAG}\`"
+            echo "- Verified & published index digest: \`${DIGEST}\`"
+            echo "- Platform digests: \`linux/amd64=${AMD64_DIGEST}\`, \`linux/arm64=${ARM64_DIGEST}\`"
+            echo "- Attestations: OCI SBOM, BuildKit + SLSA build provenance, keyless Sigstore Cosign signature"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: backend-ghcr-release-${{ needs.backend-container-verify.outputs.short_sha }}
+          path: |
+            ghcr-release.json
+            cosign-verify.json
+            published-digest.txt
+          if-no-files-found: error
+          retention-days: 30
 
   # Frontend gates include type checks and isolated unit/module tests without building Nitro.
   # 前端门禁包含类型检查与隔离的单元及模块测试，不构建 Nitro。

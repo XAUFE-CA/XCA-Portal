@@ -40,7 +40,10 @@ ARG BUILD_DATE=unknown
 
 LABEL org.opencontainers.image.title="XCA Portal Backend" \
   org.opencontainers.image.description="XCA Portal Go authentication API, database migrator, and invitation CLI" \
+  org.opencontainers.image.url="https://github.com/XAUFE-CA/XCA-Portal" \
   org.opencontainers.image.source="https://github.com/XAUFE-CA/XCA-Portal" \
+  org.opencontainers.image.vendor="XAUFE-CA" \
+  org.opencontainers.image.licenses="MIT" \
   org.opencontainers.image.version="${IMAGE_VERSION}" \
   org.opencontainers.image.revision="${VCS_REF}" \
   org.opencontainers.image.created="${BUILD_DATE}"

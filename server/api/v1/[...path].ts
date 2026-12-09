@@ -1,18 +1,4 @@
-import { isIP } from "node:net";
-
-function resolveClientIp(
-  event: Parameters<Parameters<typeof defineEventHandler>[0]>[0],
-  trustEdgeOneIp: boolean,
-): string | undefined {
-  if (trustEdgeOneIp) {
-    const edgeIp = getRequestHeader(event, "eo-connecting-ip")?.trim();
-    if (edgeIp && isIP(edgeIp)) return edgeIp;
-    return undefined;
-  }
-  const peer = event.node?.req?.socket?.remoteAddress?.trim();
-  if (peer && isIP(peer)) return peer;
-  return undefined;
-}
+import { buildForwardHeaders, resolveUpstreamTarget } from "../../utils/backend-proxy";
 
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, "Cache-Control", "no-store");
@@ -22,44 +8,17 @@ export default defineEventHandler(async (event) => {
   };
 
   const config = useRuntimeConfig(event);
-  let target: URL;
-  try {
-    const upstream = new URL(String(config.backendApi));
-    if (
-      !["http:", "https:"].includes(upstream.protocol) ||
-      upstream.username ||
-      upstream.password ||
-      upstream.pathname !== "/" ||
-      upstream.search ||
-      upstream.hash ||
-      !event.path.startsWith("/api/v1/")
-    )
-      return unavailable();
-    target = new URL(event.path, upstream);
-    if (target.origin !== upstream.origin || !target.pathname.startsWith("/api/v1/"))
-      return unavailable();
-  } catch {
-    return unavailable();
-  }
+  const target = resolveUpstreamTarget(String(config.backendApi), event.path);
+  if (!target) return unavailable();
 
   // Forward only the headers the portal API needs, never client-supplied proxy headers.
   // 只转发门户接口所需的请求头，绝不转发客户端提供的代理请求头。
-  const headers: Record<string, string> = {};
-  for (const name of [
-    "accept",
-    "content-type",
-    "content-length",
-    "cookie",
-    "origin",
-    "x-xca-auth-operation",
-  ]) {
-    const value = getRequestHeader(event, name);
-    if (value) headers[name] = value;
-  }
-  const proxySecret = String(config.backendProxySecret ?? "");
-  if (proxySecret) headers["x-xca-proxy-secret"] = proxySecret;
-  const clientIp = resolveClientIp(event, String(config.trustEdgeoneIp) === "true");
-  if (clientIp) headers["x-forwarded-for"] = clientIp;
+  const headers = buildForwardHeaders({
+    getHeader: (name) => getRequestHeader(event, name),
+    peerAddress: event.node?.req?.socket?.remoteAddress,
+    proxySecret: String(config.backendProxySecret ?? ""),
+    trustEdgeOneIp: String(config.trustEdgeoneIp) === "true",
+  });
 
   try {
     const carriesBody = ["POST", "PUT", "PATCH", "DELETE"].includes(event.method);

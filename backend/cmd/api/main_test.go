@@ -166,4 +166,18 @@ func TestClassifyAndEvaluateTLSReport(t *testing.T) {
 	if err := evaluateTLSReport(classicalReport, tlsProbeOptions{requirePQCKEX: true}); err == nil {
 		t.Fatal("expected PQC KEX policy to reject classical X25519")
 	}
+	unverified := tls.ConnectionState{
+		Version:          tls.VersionTLS13,
+		CipherSuite:      tls.TLS_AES_256_GCM_SHA384,
+		CurveID:          tls.X25519MLKEM768,
+		PeerCertificates: []*x509.Certificate{{SignatureAlgorithm: x509.MLDSA65, PublicKeyAlgorithm: x509.PublicKeyAlgorithm(5)}},
+		VerifiedChains:   nil,
+	}
+	unverifiedReport := buildTLSReport(unverified, "PostgreSQL 18.4")
+	if unverifiedReport.PQCLevel != "unverified" || unverifiedReport.VerifiedChainLen != 0 {
+		t.Fatalf("expected unverified level and chain length 0, got %+v", unverifiedReport)
+	}
+	if err := evaluateTLSReport(unverifiedReport, tlsProbeOptions{}); err == nil {
+		t.Fatal("expected evaluateTLSReport to reject unverified certificate chain")
+	}
 }

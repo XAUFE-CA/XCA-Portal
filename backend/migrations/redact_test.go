@@ -70,3 +70,14 @@ func TestFailureKeepsCause(t *testing.T) {
 		t.Fatalf("failure message hides the cause: %s", err.Error())
 	}
 }
+
+func TestProductionRejectsWeakSSLModeWithoutLeakingSecrets(t *testing.T) {
+	t.Setenv("APP_ENV", "production")
+	err := Up("postgres://migrator:sup3r-s3cr3t@postgresql_18_xca:5432/xca_staging?sslmode=disable")
+	if err == nil {
+		t.Fatal("expected production migration to reject sslmode=disable")
+	}
+	if strings.Contains(err.Error(), "sup3r-s3cr3t") {
+		t.Fatalf("migration error leaked password: %s", err.Error())
+	}
+}

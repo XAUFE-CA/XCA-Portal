@@ -1,18 +1,35 @@
-# XCA Portal PostgreSQL 18.4 强制 TLS 访问控制规则模板。
+# XCA Portal PostgreSQL 18.4 强制 TLS 收敛访问控制规则模板。
 # 容器内本地管理连接（pg_isready / psql / pg_dump）使用 Unix socket，网络 TCP 强制 TLS + SCRAM-SHA-256。
-# 所有非 TLS 网络连接统一由 hostnossl reject 拒绝。
+# 可由 `deploy.mjs pg-init --write-hba /etc/xca/pki/postgres-tls/pg_hba.conf` 自动替换实际子网、数据库与角色。
+# 占位符：
+#   __DB_NAME__         目标数据库（例如 xca_staging）
+#   __MIGRATOR_ROLE__   迁移角色（例如 xca_staging_migrator）
+#   __APP_ROLE__        运行角色（例如 xca_staging_app）
+#   __XCA_NET_SUBNET__  专用 Docker 网络 xca_net 实际子网（例如 172.28.0.0/16）
 
-# TYPE  DATABASE        USER            ADDRESS                 METHOD
-local   all             postgres                                peer
-local   all             all                                     scram-sha-256
+# TYPE  DATABASE        USER                ADDRESS                 METHOD
+local   all             postgres                                    peer
+local   all             all                                         scram-sha-256
 
 # 明确拒绝所有 TCP 明文连接
-hostnossl all           all             0.0.0.0/0               reject
-hostnossl all           all             ::/0                    reject
+hostnossl all           all                 0.0.0.0/0               reject
+hostnossl all           all                 ::/0                    reject
 
-# 仅允许来自回环与 Docker 内部网络（xca_net / baota_net）的 TLS + SCRAM-SHA-256 连接
-hostssl all             all             127.0.0.1/32            scram-sha-256
-hostssl all             all             ::1/128                 scram-sha-256
-hostssl all             all             172.16.0.0/12           scram-sha-256
-hostssl all             all             10.0.0.0/8              scram-sha-256
-hostssl all             all             192.168.0.0/16          scram-sha-256
+# 仅允许本机回环执行维护连接
+hostssl all             postgres            127.0.0.1/32            scram-sha-256
+hostssl all             postgres            ::1/128                 scram-sha-256
+
+# 仅允许 xca_net 精确子网内的对应环境角色访问自身数据库，阻断跨库与跨网段访问
+hostssl __DB_NAME__     __MIGRATOR_ROLE__   __XCA_NET_SUBNET__      scram-sha-256
+hostssl __DB_NAME__     __APP_ROLE__        __XCA_NET_SUBNET__      scram-sha-256
+
+# 正式环境上线后按相同模式追加独立规则（不共用数据库或角色）：
+# hostssl xca_production  xca_prod_migrator   __XCA_NET_SUBNET__      scram-sha-256
+# hostssl xca_production  xca_prod_app        __XCA_NET_SUBNET__      scram-sha-256
+
+# 如宝塔既有应用需经 baota_net 访问原有 xca 数据库，仅放行精确 baota_net 子网：
+# hostssl xca             <legacy_xca_role>   <BAOTA_NET_SUBNET>      scram-sha-256
+
+# 显式拒绝其余一切 TCP TLS 来源，禁止泛信任全部 RFC 1918 私网段
+hostssl all             all                 0.0.0.0/0               reject
+hostssl all             all                 ::/0                    reject
