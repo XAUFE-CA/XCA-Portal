@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { useBriefEntry } from "../support/entry";
 
 test.beforeEach(async ({ page }) => {
+  await useBriefEntry(page);
   await page.goto("/");
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".xca-terminal-hero--intro")).toHaveCount(0);
-  await expect(page.locator(".site-header-wrap")).toHaveCSS("transform", "none");
+  await expect(page.locator("#xca-command-input")).toBeEditable();
 });
 
 test("virtual paths, argument completion, prompt segments and appearance persist through theme and viewport changes", async ({

@@ -65,6 +65,7 @@ const skipVisible = computed(
   () => props.intro && props.introStage !== "logo" && props.introStage !== "handoff",
 );
 const introComplete = ref(false);
+const mounted = ref(false);
 const glassScreen = computed(
   () =>
     props.intro &&
@@ -155,6 +156,7 @@ watch(viewport, (node, previous) => {
 });
 onMounted(() => {
   unsubscribe = props.session.subscribe(updateFromSession);
+  mounted.value = true;
 });
 onBeforeUnmount(() => {
   unsubscribe?.();
@@ -410,7 +412,7 @@ defineExpose({
               id="xca-command-input"
               v-model="input"
               :readonly="running"
-              :disabled="intro"
+              :disabled="!mounted || intro"
               :identity="identity"
               :suggestion="suggestion"
               :label="running ? t('terminal.inputRunning') : t('terminal.input')"

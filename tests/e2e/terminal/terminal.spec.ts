@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import zh from "../../../app/i18n/locales/zh-CN.json" with { type: "json" };
+import { useBriefEntry } from "../support/entry";
 import { setThemePreference } from "../support/preferences";
 import { SCENE_TIMEOUT, SETTLE_TIMEOUT } from "../support/timing";
 
@@ -68,11 +69,6 @@ async function recordIntro(page: import("@playwright/test").Page) {
     page.evaluate(() => (window as unknown as { xcaIntroFrames: IntroFrame[] }).xcaIntroFrames);
 }
 
-async function skipAnimation(page: import("@playwright/test").Page) {
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".xca-terminal-hero--intro")).toHaveCount(0);
-  await expect(page.locator(".site-header-wrap")).toHaveCSS("transform", "none");
-}
 test("entrance can be skipped, home navigation preserves history, and refresh uses a short entry", async ({
   page,
 }) => {
@@ -99,8 +95,8 @@ test("entrance can be skipped, home navigation preserves history, and refresh us
 
 test("an unavailable session service is not reported as guest", async ({ page }) => {
   await page.route("**/api/v1/auth/session", (route) => route.abort("failed"));
+  await useBriefEntry(page);
   await page.goto("/");
-  await skipAnimation(page);
   const input = page.locator("#xca-command-input");
   await input.fill("whoami");
   await input.press("Enter");
@@ -108,9 +104,29 @@ test("an unavailable session service is not reported as guest", async ({ page })
   await expect(page.getByText("guest  /  访客模式")).toHaveCount(0);
 });
 
+test("the server-rendered prompt waits for hydration before accepting input", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { promise: hydration, resolve: release } = Promise.withResolvers<void>();
+  await page.route("**/_nuxt/**", async (route) => {
+    if (route.request().resourceType() === "script") await hydration;
+    await route.continue();
+  });
+  const input = page.locator("#xca-command-input");
+  try {
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(input).toBeDisabled();
+  } finally {
+    release();
+  }
+  await input.fill("echo hydrated");
+  await expect(page.locator(".ui-terminal-prompt")).toHaveAttribute("data-caret", "overlay");
+  await input.press("Enter");
+  await expect(page.getByText("hydrated", { exact: true })).toBeVisible();
+});
+
 test("registered commands, virtual files, completion, and themes work", async ({ page }) => {
+  await useBriefEntry(page);
   await page.goto("/");
-  await skipAnimation(page);
   const input = page.locator("#xca-command-input");
   await input.fill("hel");
   await input.press("Tab");
@@ -234,12 +250,11 @@ test("resizing during the intro settles to the anchor without leaving an overlay
 test("saved theme applies before hydration and persists across homepage reloads", async ({
   page,
 }) => {
+  await useBriefEntry(page);
   await page.goto("/");
-  await skipAnimation(page);
   await setThemePreference(page, "dark");
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await skipAnimation(page);
   await expect(
     page.getByRole("radiogroup", { name: "主题" }).getByRole("radio", { name: "深色" }),
   ).toBeChecked();
@@ -251,12 +266,10 @@ test("saved theme applies before hydration and persists across homepage reloads"
     await page.locator(".site-shell").evaluate((shell) => getComputedStyle(shell).backgroundColor),
   ).toBe(darkSurface);
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await skipAnimation(page);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await setThemePreference(page, "light");
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await skipAnimation(page);
   await expect(
     page.getByRole("radiogroup", { name: "主题" }).getByRole("radio", { name: "浅色" }),
   ).toBeChecked();
@@ -305,9 +318,10 @@ test("surrounding content reveals while boot and terminal arrival overlap @cinem
 test("expanding and collapsing terminal morphs smoothly, including rapid reversal", async ({
   page,
 }) => {
+  await useBriefEntry(page);
   await page.goto("/");
-  await skipAnimation(page);
   const term = page.locator(".xca-terminal-window");
+  await expect(term).toHaveCSS("opacity", "1");
   await term.evaluate((element) => {
     element.dataset.persistentWindow = "yes";
   });

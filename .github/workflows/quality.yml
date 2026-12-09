@@ -159,6 +159,11 @@ jobs:
             if [[ "$EVENT_NAME" == pull_request ]]; then
               range="${BASE_SHA}...${HEAD_SHA}"
             elif [[ -n "$BEFORE_SHA" && "$BEFORE_SHA" != 0000000000000000000000000000000000000000 ]]; then
+              # An amended push can leave the old tip outside every advertised ref.
+              # 改写推送后，旧提交可能不再属于任何远端分支或标签。
+              if ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+                git fetch --no-tags origin "$BEFORE_SHA"
+              fi
               range="${BEFORE_SHA}..${HEAD_SHA}"
             else
               empty_tree="$(git hash-object -w -t tree --stdin </dev/null)"

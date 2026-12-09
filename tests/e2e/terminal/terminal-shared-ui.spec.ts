@@ -3,8 +3,7 @@ import { expect, test } from "@playwright/test";
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".xca-terminal-hero--intro")).toHaveCount(0);
+  await expect(page.locator("#xca-command-input")).toBeEditable();
 });
 
 test("focused terminal editor has no outline box and retains the shared prompt focus marker", async ({
