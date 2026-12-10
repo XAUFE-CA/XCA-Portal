@@ -65,6 +65,12 @@ Status: adopted
 - 容器管理：初始化、备份与恢复独立配置容器 OS 用户和数据库管理角色；初始化显式连接管理数据库，备份与恢复连接业务目标库。HBA 仅生成新候选文件，现用规则由运维人员合并并审核，详见 [D1 操作手册](../../deploy/RUNBOOK-D1.md)。
 - 逻辑备份与恢复：`deploy.mjs backup` 对 `pg_dump -Fc` 执行 `pg_restore --list` 完整性校验、原子写入 `0600` 文件并生成 `.sha256`；`deploy.mjs restore --confirm` 先核对校验和与归档 TOC，恢复后立即执行权限修复 SQL，将所有 `public` 对象属主迁回迁移角色、重授业务表 DML 并再次撤销 `schema_migrations` 写权限。
 
+## D2 数据库升级检查
+
+升级前使用迁移角色只读检查 `schema_migrations`，并在数据库副本验证合并后的 `000004`。正常轨迹是 v3 升到 v4；全新实例可按现有流程初始化。迁移器在原有串行锁内停止于遗留 v5，或缺少 `account_profiles.version bigint NOT NULL` 的 v4。不能把此检查当作全量结构核验，也不要手改迁移版本绕过。已有旧实验迁移的环境须先备份，并由部署负责人在副本确认恢复或兼容方案。后续迁移跳过 000005，避免把遗留记录误认成新版。
+
+资料写接口要求 `version`，前端与 Go API 需协调切换。切换后让旧版标签页刷新，再编辑个人资料；至少验收一次正常保存和一次版本冲突。验证之前不要继续部署。
+
 ## 部署工具安全、Nitro 与宝塔 Nginx 联调
 
 - 部署 CLI 隔离与原子回滚：[deploy.mjs](../../deploy/scripts/deploy.mjs) 执行 Docker Compose 前剥离全部受管宿主机环境变量，确保 `--config-file` / `--migrate-file` 校验值与 Compose 实际生效值一致；`rollback` 先通过临时 `0600` 覆盖文件启动并等待目标版本健康就绪，成功后才原子写回环境文件，失败时原配置保持不变。交互输入 `SMTP_PASSWORD` 采用无回显终端读取且不展示既有密码。

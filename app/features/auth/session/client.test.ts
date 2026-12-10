@@ -319,8 +319,12 @@ it("rechecks invalidation and focus against the server, and releases lifecycle l
   await confirmed;
   focus.dispatchEvent(new Event("focus"));
   const restored = waitFor(client, (snapshot) => snapshot.status === "authenticated");
+  visibility.dispatchEvent(new Event("visibilitychange"));
+  expect(calls).toBe(3);
   focusSession.resolve(json({ identity }));
   await restored;
+  await Promise.resolve();
+  await Promise.resolve();
   visibility.visibilityState = "hidden";
   visibility.dispatchEvent(new Event("visibilitychange"));
   expect(calls).toBe(3);
@@ -340,6 +344,40 @@ it("rechecks invalidation and focus against the server, and releases lifecycle l
   visibility.dispatchEvent(new Event("visibilitychange"));
   expect(calls).toBe(5);
   expect(client.getSnapshot().identity).toEqual(identity);
+});
+
+it("profile-only invalidation contains no user data and does not mark authentication uncertain", async () => {
+  const channel = Object.assign(new EventTarget(), {
+    messages: [] as unknown[],
+    postMessage(value: unknown) {
+      this.messages.push(value);
+    },
+    close() {},
+  });
+  const client = createAuthClient({
+    createChannel: () => channel as unknown as BroadcastChannel,
+    fetch: async () => json({ identity }),
+  });
+  const boot = waitFor(client, (snapshot) => snapshot.status === "authenticated");
+  const stop = client.start();
+  await boot;
+  await client.refreshIdentityAfterProfileUpdate();
+  expect(channel.messages).toEqual([{ type: "profile-invalidated" }]);
+
+  const refreshed = waitFor(client, (snapshot) => snapshot.profileRevision === 1);
+  channel.dispatchEvent(
+    new MessageEvent("message", {
+      data: { type: "profile-invalidated", identity: null, uncertain: true },
+    }),
+  );
+  await refreshed;
+  expect(client.getSnapshot()).toEqual({
+    status: "authenticated",
+    identity,
+    needsReconciliation: false,
+    profileRevision: 1,
+  });
+  stop();
 });
 
 it("propagates uncertain invalidation without sharing credentials and retains it after stop", async () => {

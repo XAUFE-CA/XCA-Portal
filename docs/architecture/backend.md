@@ -2,7 +2,7 @@
 
 Status: adopted
 
-`backend/` 是独立 Go 模块。服务提供健康检查接口与门户自有认证接口；邀请、验证码、限流、邮件和会话分别由内部用例与 HTTP 适配器处理。统一身份、应用会话与未来 OIDC 的取舍见 [统一身份决策](../adr/0002-unified-identity.md)，生产部署步骤见 [Go 后端部署](backend-deployment.md)。
+`backend/` 是独立 Go 模块。服务提供健康检查、自有认证、[用户资料与成员](accounts.md)接口；邀请、验证码、限流、邮件和会话分别由内部用例与 HTTP 适配器处理。统一身份、应用会话与未来 OIDC 的取舍见 [统一身份决策](../adr/0002-unified-identity.md)，生产部署步骤见 [Go 后端部署](backend-deployment.md)。
 
 ## 目录与职责
 
@@ -13,6 +13,7 @@ backend/
   cmd/migrate/         受控数据库迁移入口
   cmd/xcactl/          受控邀请管理命令
   internal/config/     环境变量解析和启动校验
+  internal/account/    账号自查、个人资料、成员生命周期与部门
   internal/auth/       认证用例共享的身份类型与错误
     emailcode/         邮件验证码、邀请激活与投递
     passkey/           Passkey 注册、登录与凭据管理
@@ -22,6 +23,7 @@ backend/
   internal/mail/       可替换的邮件传输与 SMTP
   internal/pgtls/      生产数据库连接强制 TLS 1.3、X25519MLKEM768 与证书链校验策略
   internal/httpapi/    按完整路径分发 HTTP 请求、健康检查及 OpenAPI 接口测试
+    accounthttp/       私有个人中心资料和公开部门的 HTTP 处理
     authhttp/          邮件 OTP、会话与操作取消的 HTTP 处理
     passkeyhttp/       Passkey 管理与登录的 HTTP 处理
     internal/transport/  共用响应、会话 Cookie 与可信代理来源地址解析

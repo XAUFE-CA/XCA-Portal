@@ -17,7 +17,7 @@ export function createTerminalAuth(client: AuthClient = getAuthClient()): AuthGa
             text: ctx.t("account.currentIdentity", { name: session.value.label }),
             tone: "muted",
           },
-          { type: "links", items: [{ label: ctx.t("account.personal"), route: "/auth/login" }] },
+          { type: "links", items: [{ label: ctx.t("account.personal"), route: "/account" }] },
         );
         return { ok: true, value: session.value };
       }
@@ -86,7 +86,7 @@ export function createTerminalAuth(client: AuthClient = getAuthClient()): AuthGa
       if (verified.ok && invitation !== undefined && passkeyAvailable) {
         ctx.write(
           { type: "line", text: ctx.t("account.activationGuide"), tone: "muted" },
-          { type: "links", items: [{ label: ctx.t("account.personal"), route: "/auth/login" }] },
+          { type: "links", items: [{ label: ctx.t("account.personal"), route: "/account" }] },
         );
       }
       return verified;

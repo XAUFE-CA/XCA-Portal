@@ -4,22 +4,29 @@ import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import AuthEmailForm from "~/components/auth/AuthEmailForm.vue";
 import AuthSessionStatus from "~/components/auth/AuthSessionStatus.vue";
 import PasskeyCredentialList from "~/components/auth/PasskeyCredentialList.vue";
+import { usePasskeyInventory } from "~/composables/usePasskeyInventory";
 import {
   getPasskeyWorkflow,
   type PasskeyManagementErrorCode,
   type PasskeyOperationOutcome,
   type PasskeyPhaseListener,
-  type PasskeySummary,
   type PasskeyWorkflow,
 } from "~/features/auth/passkey/workflow";
 import { type AuthSnapshot, getAuthClient } from "~/features/auth/session/client";
 import type { MessageKey } from "~/i18n";
+import "./auth-panel.css";
 
-const { capabilities, qa = false } = defineProps<{
+const {
+  capabilities,
+  qa = false,
+  embedded = false,
+} = defineProps<{
   capabilities?: { management: boolean; authentication: boolean };
   qa?: boolean;
+  embedded?: boolean;
 }>();
 
+const emit = defineEmits<{ busy: [value: boolean]; recovery: [value: boolean] }>();
 const { t } = useSiteLocale();
 const email = ref("");
 const invitation = ref("");
@@ -29,7 +36,11 @@ const snapshot = ref<AuthSnapshot>({
   identity: null,
   needsReconciliation: false,
 });
-const credentials = ref<PasskeySummary[]>([]);
+const inventory = usePasskeyInventory(
+  () => (snapshot.value.status === "authenticated" ? snapshot.value.identity?.user : undefined),
+  () => capabilities?.management === true,
+);
+const { credentials, state: credentialState } = inventory;
 const supported = ref<boolean>();
 const writesReady = ref<boolean>();
 const conditionalAvailable = ref(false);
@@ -38,6 +49,7 @@ const cooldown = ref(0);
 const activationGuide = ref(false);
 let cooldownTimer: ReturnType<typeof setInterval> | undefined;
 const running = ref("");
+watch(running, (name) => emit("busy", Boolean(name)), { flush: "sync" });
 const cancelable = ref(false);
 const notice = ref<{ tone: "error" | "success" | "info"; key: MessageKey; code?: string }>();
 const workflow = shallowRef<PasskeyWorkflow>();
@@ -89,16 +101,8 @@ function outcomeNotice(outcome: PasskeyOperationOutcome | "failed") {
 }
 
 async function loadCredentials(explicit = false) {
-  const identity = snapshot.value.identity?.user;
-  if (!capabilities?.management || !workflow.value || !identity) return;
-  const result = await workflow.value.list();
-  if (identity !== snapshot.value.identity?.user) return;
-  if (result.ok) {
-    credentials.value = result.value;
-    return;
-  }
-  if (explicit && result.code !== "authentication_required") showError(result.code);
-  if (result.code === "authentication_required") credentials.value = [];
+  const error = await inventory.load();
+  if (explicit && error && error !== "authentication_required") showError(error);
 }
 
 async function withCeremony(
@@ -189,7 +193,11 @@ async function register() {
   await withCeremony("register", async (signal, onPhase) => {
     if (!workflow.value) return;
     let result = await workflow.value.register(signal, onPhase);
-    if (!result.ok && result.code === "recent_otp_required" && credentials.value.length > 0) {
+    if (
+      !result.ok &&
+      result.code === "recent_otp_required" &&
+      (credentials.value?.length ?? 0) > 0
+    ) {
       const grant = await workflow.value.stepUp("register", signal, onPhase);
       if (!grant.ok) return showError(grant.code);
       result = await workflow.value.register(signal, onPhase, grant.value);
@@ -226,7 +234,7 @@ async function revoke(id: string) {
     onPhase("submit");
     let result = await workflow.value.revoke(id, signal);
     if (!result.ok && result.code === "recent_otp_required") {
-      if (credentials.value.length === 1) return showError("recovery_otp_required");
+      if ((credentials.value?.length ?? 0) === 1) return showError("recovery_otp_required");
       if (supported.value) {
         const grant = await workflow.value.stepUp("revoke", signal, onPhase);
         if (!grant.ok) return showError(grant.code);
@@ -243,9 +251,13 @@ async function logout(next: "choice" | "email" = "choice") {
   if (running.value || snapshot.value.status !== "authenticated") return;
   await withCeremony("logout", async (signal, phase) => {
     phase("submit");
+    if (embedded && next === "email") emit("recovery", true);
     const result = await getAuthClient().logout(signal);
-    if (!result.ok) return showError(result.code);
-    credentials.value = [];
+    if (!result.ok) {
+      if (embedded) emit("recovery", false);
+      return showError(result.code);
+    }
+    inventory.reset();
     loginMethod.value = next;
     activationGuide.value = false;
     showNotice("passkeyQa.notice.loggedOut");
@@ -266,7 +278,7 @@ onMounted(async () => {
   unsubscribe = auth.subscribe((next) => {
     const prior = snapshot.value.identity?.user;
     snapshot.value = next;
-    if (next.status === "guest") credentials.value = [];
+    if (next.status === "guest" || prior !== next.identity?.user) inventory.reset();
     if (next.status === "authenticated" && next.identity?.user !== prior) {
       // A sibling tab may have completed authentication while this ceremony was idle.
       // 另一标签页可能在本标签页等待期间完成认证。
@@ -294,32 +306,38 @@ watch(
   () => capabilities?.management,
   (available) => {
     if (available) void loadCredentials();
+    else inventory.reset();
   },
 );
 
 onBeforeUnmount(() => {
+  emit("busy", false);
   if (cooldownTimer !== undefined) clearInterval(cooldownTimer);
   cancelController.value?.abort();
   unsubscribe();
   stop();
 });
 
-useSeoMeta({
-  title: () => t(qa ? "passkeyQa.title" : "account.title"),
-  robots: "noindex,nofollow",
-});
+if (!embedded) {
+  useSeoMeta({
+    title: () => t(qa ? "passkeyQa.title" : "account.title"),
+    robots: "noindex,nofollow",
+  });
+}
 </script>
 
 <template>
   <section
-    class="passkey-qa page-container"
+    class="passkey-qa"
+    :class="embedded ? 'passkey-qa--embedded' : 'page-container'"
     :data-web-authn="supported === undefined ? 'checking' : supported ? 'supported' : 'unsupported'"
   >
     <UiCard as="article" surface="auto" class="passkey-qa__card" aria-labelledby="passkey-qa-title">
       <header class="passkey-qa__header">
         <p v-if="qa" class="passkey-qa__flag">{{ t("passkeyQa.optIn") }}</p>
-        <h1 id="passkey-qa-title">{{ t(qa ? "passkeyQa.title" : "account.title") }}</h1>
-        <p class="passkey-qa__hint">
+        <h2 v-if="embedded" id="passkey-qa-title">{{ t("accountCenter.security") }}</h2>
+        <h1 v-else id="passkey-qa-title">{{ t(qa ? "passkeyQa.title" : "account.title") }}</h1>
+        <p v-if="!embedded" class="passkey-qa__hint">
           {{ t(qa ? "passkeyQa.description" : "account.description") }}
         </p>
       </header>
@@ -343,7 +361,7 @@ useSeoMeta({
       />
 
       <section
-        v-if="snapshot.status === 'guest' && writesReady === true"
+        v-if="qa && snapshot.status === 'guest' && writesReady === true"
         class="passkey-qa__section"
         aria-labelledby="auth-method-title"
       >
@@ -371,7 +389,7 @@ useSeoMeta({
       </section>
 
       <AuthEmailForm
-        v-if="snapshot.status === 'guest' && writesReady === true && loginMethod === 'email'"
+        v-if="qa && snapshot.status === 'guest' && writesReady === true && loginMethod === 'email'"
         v-model:email="email"
         v-model:invitation="invitation"
         v-model:code="code"
@@ -419,13 +437,24 @@ useSeoMeta({
             variant="ghost"
             size="sm"
             :disabled="Boolean(running)"
+            :loading="credentialState === 'loading'"
             @click="loadCredentials(true)"
           >
             {{ t("passkeyQa.refresh") }}
           </UiButton>
         </div>
+        <p v-if="credentialState !== 'ready'" class="passkey-qa__hint" role="status">
+          {{
+            t(
+              credentialState === "unavailable"
+                ? "accountCenter.passkeysUnavailable"
+                : "accountCenter.checkingPasskeys",
+            )
+          }}
+        </p>
         <PasskeyCredentialList
-          :credentials="credentials"
+          v-else
+          :credentials="credentials ?? []"
           :running="Boolean(running) || writesReady !== true"
           @revoke="revoke"
         />
@@ -469,5 +498,3 @@ useSeoMeta({
     </UiCard>
   </section>
 </template>
-
-<style src="./auth-panel.css"></style>

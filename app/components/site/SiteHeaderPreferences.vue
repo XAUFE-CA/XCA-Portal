@@ -8,7 +8,7 @@ import {
 import { type Component, computed, h, onBeforeUnmount, onMounted, ref } from "vue";
 import { NuxtLink } from "#components";
 import type { SiteTheme } from "~/composables/useSiteTheme";
-import { SITE } from "~/config/site";
+import { SITE, TERMINAL_LOGIN_LINK } from "~/config/site";
 import { getAuthClient } from "~/features/auth/session/client";
 import { locales } from "~/i18n";
 import SiteIcon from "./SiteIcon.vue";
@@ -105,7 +105,7 @@ function selectTheme(value: string) {
     </div>
     <UiAction
       :as="NuxtLink"
-      to="/auth/login"
+      :to="accountStatus === 'guest' ? TERMINAL_LOGIN_LINK : '/account'"
       variant="ghost"
       size="sm"
       data-xca-theme-anchor

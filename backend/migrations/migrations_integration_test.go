@@ -59,10 +59,14 @@ func TestMigrationUpDown(t *testing.T) {
 		}
 	}
 	conn := connect(t, dsn)
-	assertMigrationVersion(t, conn, 3)
+	assertMigrationVersion(t, conn, 4)
 	assertAuthTables(t, conn, 6, 4)
 	if err := migrations.Down(dsn); err != nil {
 		t.Fatalf("down: %v", err)
+	}
+	assertMigrationVersion(t, conn, 3)
+	if err := migrations.Down(dsn); err != nil {
+		t.Fatal(err)
 	}
 	assertMigrationVersion(t, conn, 2)
 	assertAuthTables(t, conn, 6, 3)
@@ -78,7 +82,7 @@ func TestMigrationUpDown(t *testing.T) {
 	if err := migrations.Up(dsn); err != nil {
 		t.Fatalf("up after down: %v", err)
 	}
-	assertMigrationVersion(t, conn, 3)
+	assertMigrationVersion(t, conn, 4)
 	assertAuthTables(t, conn, 6, 4)
 }
 
@@ -198,7 +202,7 @@ func TestConcurrentMigration(t *testing.T) {
 		}
 	}
 	conn := connect(t, dsn)
-	assertMigrationVersion(t, conn, 3)
+	assertMigrationVersion(t, conn, 4)
 }
 
 func TestPasskeyMigrationPreservesLegacySessionsAndFences(t *testing.T) {
@@ -210,6 +214,10 @@ func TestPasskeyMigrationPreservesLegacySessionsAndFences(t *testing.T) {
 		t.Fatal(err)
 	}
 	conn := connect(t, dsn)
+	assertMigrationVersion(t, conn, 3)
+	if err := migrations.Down(dsn); err != nil {
+		t.Fatal(err)
+	}
 	assertMigrationVersion(t, conn, 2)
 	if err := migrations.Down(dsn); err != nil {
 		t.Fatal(err)
@@ -238,7 +246,7 @@ func TestPasskeyMigrationPreservesLegacySessionsAndFences(t *testing.T) {
 	if err := migrations.Up(dsn); err != nil {
 		t.Fatal(err)
 	}
-	assertMigrationVersion(t, conn, 3)
+	assertMigrationVersion(t, conn, 4)
 	var otpVerifiedAt *time.Time
 	if err := conn.QueryRow(ctx, `SELECT otp_verified_at FROM sessions WHERE id = $1`, sessionID).
 		Scan(&otpVerifiedAt); err != nil || otpVerifiedAt != nil {
@@ -257,6 +265,10 @@ func TestPasskeyMigrationPreservesLegacySessionsAndFences(t *testing.T) {
 	SELECT operation.id, $2, credential.id, 'registration' FROM operation CROSS JOIN credential`, manageID, digest[:], sessionID); err != nil {
 		t.Fatal(err)
 	}
+	if err := migrations.Down(dsn); err != nil {
+		t.Fatal(err)
+	}
+	assertMigrationVersion(t, conn, 3)
 	if err := migrations.Down(dsn); err != nil {
 		t.Fatal(err)
 	}

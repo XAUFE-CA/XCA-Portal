@@ -1,18 +1,144 @@
 openapi: 3.1.0
 info:
-  title: XCA Portal Authentication API
+  title: XCA Portal Account and Authentication API
   version: 1.0.0
   license:
     name: MIT
     url: https://opensource.org/license/mit
   description: >-
-    Contract for portal authentication and explicitly enabled Passkey management and sign-in. Browsers use the same origin as
+    Contract for portal accounts, membership, authentication, and opt-in Passkey management and sign-in. Browsers use the same origin as
     the portal; deployment controls the exposure of health check endpoints. Authentication
     responses, including errors and cookies, use Cache-Control: no-store. Network
     errors are failures, never a successful guest session. OIDC is not implemented.
 servers:
   - url: /
 paths:
+  /api/v1/account/me:
+    get:
+      operationId: getCurrentAccount
+      summary: Read the signed-in account, profile, and membership
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Current resource representation.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountCenter"
+        "403":
+          $ref: "#/components/responses/InvalidOrigin"
+        "401":
+          $ref: "#/components/responses/AccountAuthenticationRequired"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/account/profile:
+    get:
+      operationId: getCurrentProfile
+      summary: Read the signed-in user’s profile
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Current resource representation.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountProfile"
+        "403":
+          $ref: "#/components/responses/InvalidOrigin"
+        "401":
+          $ref: "#/components/responses/AccountAuthenticationRequired"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    put:
+      operationId: replaceCurrentProfile
+      summary: Replace all editable fields of the signed-in user’s profile
+      description: >-
+        The existing session determines the user. Requires the exact browser Origin
+        and a single JSON object with exactly the three editable fields plus the version
+        returned by the last profile read. A stale version is rejected without changes.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountProfileInput"
+      responses:
+        "200":
+          description: Current resource representation.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountProfile"
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
+        "403":
+          $ref: "#/components/responses/InvalidOrigin"
+        "401":
+          $ref: "#/components/responses/AccountAuthenticationRequired"
+        "409":
+          $ref: "#/components/responses/AccountProfileVersionConflict"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "415":
+          $ref: "#/components/responses/PasskeyUnsupportedMedia"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/account/membership:
+    get:
+      operationId: getCurrentMembership
+      summary: Read the signed-in user’s membership, or null
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Current resource representation.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountMembershipResponse"
+        "403":
+          $ref: "#/components/responses/InvalidOrigin"
+        "401":
+          $ref: "#/components/responses/AccountAuthenticationRequired"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/departments:
+    get:
+      operationId: listDepartments
+      summary: Read the public department directory without member data
+      security: []
+      responses:
+        "200":
+          description: Current resource representation.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DepartmentDirectory"
+        "405":
+          $ref: "#/components/responses/PasskeyMethodNotAllowed"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /api/v1/auth/email/code:
     post:
       operationId: requestEmailCode
@@ -738,7 +864,7 @@ components:
       in: header
       required: true
       description: >-
-        Browser POST requests must supply an Origin exactly matching PUBLIC_ORIGIN;
+        Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN;
         missing or mismatched origins are rejected. Together with JSON-only
         requests this protects the write endpoints against cross-site requests.
         The browser supplies this header; application JavaScript must not set it.
@@ -776,6 +902,97 @@ components:
         type: integer
         minimum: 1
   schemas:
+    AccountCenter:
+      type: object
+      additionalProperties: false
+      required: [account, profile, membership]
+      properties:
+        account:
+          $ref: "#/components/schemas/CurrentAccount"
+        profile:
+          $ref: "#/components/schemas/AccountProfile"
+        membership:
+          $ref: "#/components/schemas/NullableMembership"
+    CurrentAccount:
+      type: object
+      additionalProperties: false
+      required: [id, login_name, status, authentication_method, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        login_name: { type: string }
+        status: { type: string, enum: [active, disabled] }
+        authentication_method: { type: string, enum: [email_otp, passkey, unknown] }
+        created_at: { type: string, format: date-time }
+    AccountProfileInput:
+      type: object
+      additionalProperties: false
+      required: [display_name, bio, avatar_style, version]
+      properties:
+        display_name: { type: string, minLength: 1, maxLength: 64 }
+        bio: { type: string, maxLength: 280 }
+        avatar_style:
+          $ref: "#/components/schemas/AccountAvatarStyle"
+        version:
+          $ref: "#/components/schemas/AccountProfileVersion"
+    AccountProfileVersion:
+      description: Per-account profile revision, initialized to 1 and incremented after each successful replacement.
+      type: integer
+      minimum: 1
+      maximum: 9007199254740991
+    AccountAvatarStyle:
+      type: string
+      enum: [default, ocean, forest, amber, slate]
+    AccountProfile:
+      type: object
+      additionalProperties: false
+      required: [display_name, bio, avatar_style, updated_at, version]
+      properties:
+        display_name: { type: string }
+        bio: { type: string, maxLength: 280 }
+        avatar_style:
+          $ref: "#/components/schemas/AccountAvatarStyle"
+        updated_at: { type: string, format: date-time }
+        version:
+          $ref: "#/components/schemas/AccountProfileVersion"
+    AccountMembershipResponse:
+      type: object
+      additionalProperties: false
+      required: [membership]
+      properties:
+        membership:
+          $ref: "#/components/schemas/NullableMembership"
+    NullableMembership:
+      anyOf:
+        - $ref: "#/components/schemas/AccountMembership"
+        - type: "null"
+    AccountMembership:
+      type: object
+      additionalProperties: false
+      required: [status, joined_at, departments]
+      properties:
+        status: { type: string, enum: [pending, active, suspended, left] }
+        joined_at: { type: [string, "null"], format: date-time }
+        departments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Department"
+    Department:
+      type: object
+      additionalProperties: false
+      required: [slug, name_zh, name_en]
+      properties:
+        slug: { type: string }
+        name_zh: { type: string }
+        name_en: { type: string }
+    DepartmentDirectory:
+      type: object
+      additionalProperties: false
+      required: [departments]
+      properties:
+        departments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Department"
     PasskeyBase64url:
       type: string
       pattern: "^[A-Za-z0-9_-]+$"
@@ -1265,6 +1482,35 @@ components:
               type: string
               enum: [service_unavailable]
   responses:
+    AccountProfileVersionConflict:
+      description: The submitted version is stale; retrieve the current profile before deciding whether to try again.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [error]
+            properties:
+              error:
+                type: object
+                additionalProperties: false
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [profile_version_conflict]
+    AccountAuthenticationRequired:
+      description: No valid session for an active account.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/PasskeyAuthenticationError"
     AlreadyAuthenticated:
       description: The current session is still valid. Sign out explicitly before switching accounts.
       headers:

@@ -13,47 +13,11 @@ import {
   sessionFrom,
 } from "./http";
 import { startTabSync, type TabSync } from "./tab-sync";
-
+import type { AuthClient, AuthClientOptions, AuthSnapshot } from "./types";
 import { WriteCoordinator } from "./write-coordination";
 
 export type { AuthIdentity, AuthResult, PasskeyAuthResult } from "./http";
-export type AuthSnapshot = {
-  status: "unknown" | "checking" | "guest" | "authenticated" | "error";
-  identity: AuthIdentity | null;
-  needsReconciliation: boolean;
-};
-
-export interface AuthClient {
-  canCoordinateWrites(): Promise<boolean>;
-  getSnapshot(): AuthSnapshot;
-  codeRetryAfter(email: string): number;
-  subscribe(listener: (snapshot: AuthSnapshot) => void): () => void;
-  start(): () => void;
-  getSession(signal?: AbortSignal): Promise<AuthResult<AuthIdentity | null>>;
-  requestCode(
-    input: components["schemas"]["EmailCodeRequest"],
-    signal?: AbortSignal,
-  ): Promise<AuthResult<AcceptedCode>>;
-  verifyCode(
-    input: components["schemas"]["EmailVerifyRequest"],
-    signal?: AbortSignal,
-  ): Promise<AuthResult<AuthIdentity>>;
-  verifyPasskey(
-    input: components["schemas"]["PasskeyAuthenticationRequest"],
-    signal?: AbortSignal,
-  ): Promise<PasskeyAuthResult<AuthIdentity>>;
-  coordinateSensitive<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<AuthResult<T>>;
-  logout(signal?: AbortSignal): Promise<AuthResult<null>>;
-}
-
-export interface AuthClientOptions {
-  fetch?: Fetcher;
-  timeoutMs?: number;
-  window?: Pick<Window, "addEventListener" | "removeEventListener">;
-  document?: Pick<Document, "addEventListener" | "removeEventListener" | "visibilityState">;
-  createChannel?: () => BroadcastChannel;
-  storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
-}
+export type { AuthClient, AuthClientOptions, AuthSnapshot } from "./types";
 
 class BrowserAuthClient implements AuthClient {
   private snapshot: AuthSnapshot = {
@@ -63,6 +27,7 @@ class BrowserAuthClient implements AuthClient {
   };
   private readonly listeners = new Set<(snapshot: AuthSnapshot) => void>();
   private version = 0;
+  private profileRevision = 0;
   private pendingWrite = false;
   private pendingCode = false;
   private readonly writes = new WriteCoordinator();
@@ -75,6 +40,7 @@ class BrowserAuthClient implements AuthClient {
   private users = 0;
   private lifecycle: AbortController | undefined;
   private suspended = false;
+  private foreground: AbortController | undefined;
   private tabSync: TabSync | undefined;
   private readonly fetcher: Fetcher;
   private readonly timeoutMs: number;
@@ -135,10 +101,28 @@ class BrowserAuthClient implements AuthClient {
       if (!(error instanceof DOMException && error.name === "AbortError")) throw error;
     });
   };
-  private visible = (): void => {
-    if (this.browserDocument?.visibilityState === "visible") this.refresh();
+  private checkForeground = (): void => {
+    const lifecycle = this.lifecycle;
+    if (!lifecycle || this.foreground === lifecycle) return;
+    this.foreground = lifecycle;
+    void this.getSession(lifecycle.signal)
+      .catch((error: unknown) => {
+        if (!(error instanceof DOMException && error.name === "AbortError")) throw error;
+      })
+      .finally(() => {
+        if (this.foreground === lifecycle) this.foreground = undefined;
+      });
   };
-  private reconcileTab = (uncertain: boolean): void => {
+
+  private visible = (): void => {
+    if (this.browserDocument?.visibilityState === "visible") this.checkForeground();
+  };
+  private reconcileTab = (uncertain: boolean, profileChanged?: boolean): void => {
+    if (profileChanged) {
+      this.profileRevision += 1;
+      this.refresh();
+      return;
+    }
     if (uncertain) this.uncertainWrite = true;
     this.update({ needsReconciliation: true });
     this.refresh();
@@ -149,7 +133,7 @@ class BrowserAuthClient implements AuthClient {
     if (this.users === 1) {
       this.suspended = false;
       this.lifecycle = new AbortController();
-      this.browserWindow?.addEventListener("focus", this.refresh);
+      this.browserWindow?.addEventListener("focus", this.checkForeground);
       this.browserDocument?.addEventListener("visibilitychange", this.visible);
       this.tabSync = startTabSync(
         this.createChannel,
@@ -166,9 +150,10 @@ class BrowserAuthClient implements AuthClient {
       this.users -= 1;
       if (this.users === 0) {
         this.suspended = true;
+        this.version += 1;
         this.lifecycle?.abort();
         this.lifecycle = undefined;
-        this.browserWindow?.removeEventListener("focus", this.refresh);
+        this.browserWindow?.removeEventListener("focus", this.checkForeground);
         this.browserDocument?.removeEventListener("visibilitychange", this.visible);
         this.tabSync?.stop();
         this.tabSync = undefined;
@@ -208,11 +193,23 @@ class BrowserAuthClient implements AuthClient {
         status: identity ? "authenticated" : "guest",
         identity,
         needsReconciliation: this.uncertainWrite,
+        ...(this.profileRevision ? { profileRevision: this.profileRevision } : {}),
       });
       return { ok: true, value: identity };
     }
     this.update({ status: "error" });
     return failure(response, "session");
+  }
+
+  notifyPasskeyInventory(): void {
+    this.tabSync?.notifyPasskeyInventory();
+  }
+
+  async refreshIdentityAfterProfileUpdate(signal?: AbortSignal): Promise<void> {
+    // Signal invalidation only: other tabs fetch the authoritative session themselves.
+    // 只广播失效信号，其他标签页自行从服务端读取会话。
+    this.tabSync?.notify(false, true);
+    await this.getSession(signal);
   }
 
   async requestCode(

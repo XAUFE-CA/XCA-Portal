@@ -11,6 +11,8 @@ Status: adopted
 | `/` | 首页组合；副标题轮播语句来自 `app/data/hero-subtitles.json` |
 | `/about` | [中文 Markdown](../../../content/pages/about/zh-CN.md) 与 [英文 Markdown](../../../content/pages/about/en.md)，含正文、SEO 与横幅元信息 |
 
+个人中心使用 [账号、成员与个人中心](../accounts.md) 中的私有接口。已登录后可从顶栏或终端进入 `/account`。
+
 导航和终端跳转使用同一份路由配置。路由和数据调整时同步更新此表。
 
 ## 源码职责

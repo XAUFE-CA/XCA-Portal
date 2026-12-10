@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { VNodeRef } from "vue";
 import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { SITE } from "~/config/site";
+import { SITE, TERMINAL_ANCHOR } from "~/config/site";
 import { type AuthSnapshot, getAuthClient } from "~/features/auth/session/client";
 import {
   applyPreferenceRow,
@@ -25,6 +25,7 @@ import HeroTitle from "./HeroTitle.vue";
 import { useHeroSubtitle } from "./useHeroSubtitle";
 
 const { locale, setLocale, t } = useSiteLocale();
+const route = useRoute();
 // Finish the current subtitle before pausing it while the terminal is in use.
 // 使用终端时，副标题打完当前句再暂停。
 const terminalEngaged = ref(false);
@@ -162,6 +163,34 @@ const services: TerminalServices = {
   },
 };
 const session = markRaw(useTerminalSession(services));
+let terminalArrival = false;
+let terminalFocusFrame = 0;
+
+function focusTerminalArrival() {
+  const host = terminalRef.value;
+  if (route.hash !== `#${TERMINAL_ANCHOR}` || phase.value !== "ready" || !host || session.running)
+    return;
+  if (!session.draft) host.insertText("login");
+  else host.focusInput();
+}
+
+watch(
+  [() => route.hash, phase, terminalRef],
+  ([hash, stage, host]) => {
+    if (hash !== `#${TERMINAL_ANCHOR}`) {
+      terminalArrival = false;
+      return;
+    }
+    if (stage !== "ready" || !host || terminalArrival) return;
+    terminalArrival = true;
+    terminalFocusFrame = window.requestAnimationFrame(() => {
+      // Let Nuxt replace the outgoing focused link before moving focus to the prompt.
+      // 先等页面撤掉原来的链接，再将焦点移到命令行。
+      terminalFocusFrame = window.requestAnimationFrame(focusTerminalArrival);
+    });
+  },
+  { flush: "post" },
+);
 let stopAuth: (() => void) | undefined;
 let unsubscribeAuth: (() => void) | undefined;
 
@@ -176,9 +205,11 @@ onMounted(() => {
   unsubscribeAuth = auth.subscribe(syncAuth);
   syncAuth(auth.getSnapshot());
   stopAuth = auth.start();
+  if (route.hash === `#${TERMINAL_ANCHOR}` && phase.value !== "ready") skipIntro();
   document.addEventListener("pointerdown", resumeTitleOutsideTerminal);
 });
 onBeforeUnmount(() => {
+  window.cancelAnimationFrame(terminalFocusFrame);
   unsubscribeAuth?.();
   stopAuth?.();
   document.removeEventListener("pointerdown", resumeTitleOutsideTerminal);
@@ -268,6 +299,7 @@ onBeforeUnmount(() => {
     <ContextMenuHost :menu="terminalMenu" />
     <ContextMenuHost :menu="titleMenu" />
     <section
+      :id="TERMINAL_ANCHOR"
       :aria-label="t('terminal.label')"
       class="xca-terminal-anchor"
       :ref="bindTerminalRegion"

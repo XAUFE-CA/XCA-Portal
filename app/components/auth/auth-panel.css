@@ -42,3 +42,9 @@
   gap: var(--neoverse-space-3);
   align-items: center;
 }
+.passkey-qa--embedded {
+  padding-block: 0;
+}
+.passkey-qa--embedded .passkey-qa__card {
+  max-inline-size: none;
+}

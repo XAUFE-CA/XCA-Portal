@@ -41,6 +41,7 @@ type StepUpPurpose = "register" | "revoke";
 const MANAGEMENT_PATH = "/api/v1/auth/passkeys";
 
 interface SensitiveAccess {
+  notifyPasskeyInventory?(): void;
   canCoordinateWrites(): Promise<boolean>;
   coordinateSensitive<T>(
     task: () => Promise<T>,
@@ -243,7 +244,9 @@ class BrowserPasskeyWorkflow implements PasskeyWorkflow {
     if (result?.response.status !== 204) return "failed";
     this.persist();
     const outcome = result.response.headers.get("X-XCA-Passkey-Operation-Outcome");
-    return outcome === "registration_revoked" || outcome === "revocation_committed" ? outcome : "";
+    if (outcome !== "registration_revoked" && outcome !== "revocation_committed") return "";
+    this.auth.notifyPasskeyInventory?.();
+    return outcome;
   }
 
   async stepUp(
@@ -338,6 +341,7 @@ class BrowserPasskeyWorkflow implements PasskeyWorkflow {
         const value = summary(response.body);
         if (value) {
           this.persist();
+          this.auth.notifyPasskeyInventory?.();
           return { ok: true, value } as const;
         }
         return { ok: false, code: "service_unavailable" } as const;
@@ -411,6 +415,7 @@ class BrowserPasskeyWorkflow implements PasskeyWorkflow {
       );
       if (response?.response.status === 204) {
         this.persist();
+        this.auth.notifyPasskeyInventory?.();
         return { ok: true, value: null } as const;
       }
       if (!response || response.response.status >= 500) {

@@ -126,6 +126,39 @@ async function mailpitCode(
   return code;
 }
 
+export async function terminalInvitationLogin(
+  page: Page,
+  request: APIRequestContext,
+  target: Account,
+): Promise<void> {
+  if (!target.invitation) throw new Error("Missing isolated terminal invitation");
+  const previous = new Set(await mailpitMessages(request, target.email));
+  const command = page.locator("#xca-command-input");
+  await expect(command).toHaveValue("login");
+  await command.press("Enter");
+  await page
+    .locator(".xca-terminal-menu [data-menu-item]")
+    .filter({ hasText: /使用邀请|Invitation/i })
+    .click();
+  const field = page.locator("#xca-interaction-input");
+  const proceed = page.locator(".xca-terminal-interaction form button[type='submit']");
+  await field.fill(target.email);
+  await proceed.click();
+  await field.fill(target.invitation);
+  const accepted = page.waitForResponse((response) =>
+    response.url().endsWith("/api/v1/auth/email/code"),
+  );
+  await proceed.click();
+  expect((await accepted).status()).toBe(202);
+  await field.fill(await mailpitCode(request, target.email, previous));
+  const verified = page.waitForResponse((response) =>
+    response.url().endsWith("/api/v1/auth/email/verify"),
+  );
+  await proceed.click();
+  expect((await verified).status()).toBe(200);
+  await expect(command).toBeEnabled();
+}
+
 export async function otpLogin(
   page: Page,
   request: APIRequestContext,

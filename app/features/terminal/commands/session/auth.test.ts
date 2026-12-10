@@ -25,6 +25,7 @@ const failure = { ok: false, code: "service_unavailable" } as const;
 function client(): AuthClient {
   return {
     canCoordinateWrites: async () => true,
+    refreshIdentityAfterProfileUpdate: async () => undefined,
     getSnapshot: () => ({ status: "guest", identity: null, needsReconciliation: false }),
     codeRetryAfter: () => 0,
     subscribe: () => () => undefined,

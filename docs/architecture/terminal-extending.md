@@ -104,7 +104,7 @@ session.setAppearance({ background: "custom-image" });
 
 `ctx.choose(title, items)` 返回菜单选择；`ctx.ask({ label, kind })` 返回单次输入，kind 为 `text`、`secret` 或 `otp`。回答直接交给等待中的命令，不进入历史、普通输入草稿或 Transcript。Esc、Ctrl+C 和取消按钮释放等待状态。
 
-`TerminalServices.auth` 注入终端交互适配器。应用级客户端位于 `app/features/auth/session/client.ts`，不依赖终端或门户组件，普通页面可直接使用。客户端按服务端会话维护 `unknown`、`checking`、`guest`、`authenticated` 与 `error` 状态。网络故障不是游客。首页挂载后订阅身份并恢复会话，卸载时释放订阅和请求，不重建客户端。
+`TerminalServices.auth` 注入终端交互适配器。应用级客户端位于 `app/features/auth/session/client.ts`，不依赖终端或门户组件，普通页面可直接使用。客户端按服务端会话维护 `unknown`、`checking`、`guest`、`authenticated` 与 `error` 状态。网络故障不是游客。首页挂载后订阅身份并恢复会话，卸载时释放订阅和请求，不重建客户端。门户不设公开的独立登录页。导航与个人中心的访客入口指向 `/#xca-terminal`，只在空命令行预填 `login`，由用户确认执行及选择认证方式。
 
 ```ts
 interface AuthGateway {

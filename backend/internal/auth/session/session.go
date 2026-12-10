@@ -73,9 +73,10 @@ func NewToken() (string, [sha256.Size]byte, error) {
 }
 
 func Insert(ctx context.Context, tx pgx.Tx, digest [sha256.Size]byte, userID string, ttl time.Duration, verifiedOTP bool) error {
-	_, err := tx.Exec(ctx, `INSERT INTO sessions (session_digest, user_id, expires_at, otp_verified_at)
+	_, err := tx.Exec(ctx, `INSERT INTO sessions (session_digest, user_id, expires_at, otp_verified_at, authentication_method)
 		VALUES ($1, $2, clock_timestamp() + make_interval(secs => $3::double precision),
-			CASE WHEN $4::boolean THEN statement_timestamp() END)`, digest[:], userID, ttl.Seconds(), verifiedOTP)
+			CASE WHEN $4::boolean THEN statement_timestamp() END,
+			CASE WHEN $4::boolean THEN 'email_otp' ELSE 'passkey' END)`, digest[:], userID, ttl.Seconds(), verifiedOTP)
 	return err
 }
 
@@ -91,21 +92,8 @@ func Digest(token string) ([]byte, bool) {
 // Active checks the current session without prolonging its activity timestamp.
 // Active 检查当前会话，不更新其最近活动时间。
 func (s *Sessions) Active(ctx context.Context, token string) (bool, error) {
-	digest, ok := Digest(token)
-	if !ok {
-		return false, nil
-	}
-	if s == nil || s.pool == nil {
-		return false, auth.ErrUnavailable
-	}
-	var active bool
-	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM sessions AS s JOIN users AS u ON u.id = s.user_id
-  WHERE s.session_digest = $1 AND s.revoked_at IS NULL
-  AND s.expires_at > clock_timestamp() AND u.status = 'active')`, digest).Scan(&active)
-	if err != nil {
-		return false, auth.ErrUnavailable
-	}
-	return active, nil
+	principal, err := s.ResolvePrincipal(ctx, token)
+	return principal != nil, err
 }
 
 func (s *Sessions) Get(ctx context.Context, token string) (*auth.Identity, error) {
