@@ -287,6 +287,35 @@ function validateOrigin(raw, errors) {
   }
 }
 
+function validatePasskeySettings(values, errors) {
+  const flags = ["PASSKEY_MANAGEMENT_ENABLED", "PASSKEY_AUTHENTICATION_ENABLED"];
+  for (const key of flags) {
+    if (values[key] && values[key] !== "false" && values[key] !== "true") {
+      errors.push(`${key} must be true or false`);
+    }
+  }
+  if (
+    !flags.some((key) => values[key] === "true") &&
+    !values.WEBAUTHN_RP_ID &&
+    !values.WEBAUTHN_RP_NAME
+  )
+    return;
+
+  const id = values.WEBAUTHN_RP_ID ?? "";
+  const host = URL.parse(values.PUBLIC_ORIGIN ?? "")?.hostname;
+  if (
+    !isValidHostname(id, false) ||
+    id !== id.toLowerCase() ||
+    (host !== id && !host?.endsWith(`.${id}`))
+  ) {
+    errors.push("WEBAUTHN_RP_ID must match the browser origin host or a valid parent domain");
+  }
+  const name = values.WEBAUTHN_RP_NAME ?? "";
+  if (!name || Buffer.byteLength(name) > 128 || name !== name.trim() || /\p{Cc}/u.test(name)) {
+    errors.push("WEBAUTHN_RP_NAME must be a nonempty name of at most 128 UTF-8 bytes");
+  }
+}
+
 function decodeBase64Secret(raw) {
   if (!raw || !/^[A-Za-z0-9+/]+={0,2}$/.test(raw) || raw.length % 4 !== 0) return null;
   const buf = Buffer.from(raw, "base64");
@@ -418,6 +447,7 @@ export function validateEnv(values, checkCertFile, options = {}) {
   }
 
   if (values.PUBLIC_ORIGIN) validateOrigin(values.PUBLIC_ORIGIN, errors);
+  validatePasskeySettings(values, errors);
   if (values.TRUSTED_PROXY_CIDRS && !values.TRUSTED_PROXY_CIDRS.includes("CHANGE_ME")) {
     errors.push(...validateCidrList(values.TRUSTED_PROXY_CIDRS));
   }

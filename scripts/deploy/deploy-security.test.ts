@@ -75,8 +75,6 @@ test("compose.yaml and Dockerfile enforce production runtime security constraint
 
   const compose = readFileSync(resolve("deploy/compose.yaml"), "utf8");
   expect(compose).toContain('APP_ENV: "production"');
-  expect(compose).toContain('PASSKEY_MANAGEMENT_ENABLED: "false"');
-  expect(compose).toContain('PASSKEY_AUTHENTICATION_ENABLED: "false"');
   expect(compose).toContain("127.0.0.1:${API_HOST_PORT:?Set API_HOST_PORT}:8080");
   expect(compose).toContain("condition: service_completed_successfully");
   expect(compose).toContain("read_only: true");

@@ -2,7 +2,7 @@
 
 本手册提供 XCA-Portal Go 认证后端与周边基础设施（PostgreSQL 18.4、私有 PKI/PQC、宝塔 Nginx 与 EdgeOne Makers）的初始化、发布、验证与回滚命令。首次真实部署的 11 步可执行清单见 [D1 首次部署操作手册](RUNBOOK-D1.md)，架构背景、供应链策略与 PQC 评估结论见 [Go 后端部署](../docs/architecture/backend-deployment.md)，后端配置说明见 [Go 后端](../docs/architecture/backend.md)。
 
-现阶段仅准备和部署过渡期预览环境（Staging：`xca.shenshijun.space` / `api.xca.shenshijun.space`）；正式环境（`portal.xcac.net` / `api.xcac.net`）保留配置与模板，不提前启动。涉及实际云服务器、DNS、既有 PostgreSQL 配置、宝塔 Nginx 或真实凭据的操作，须先完成变更评审与授权再执行。
+正式门户使用 `portal.xcac.net`，由 EdgeOne Makers 同源代理至 `api.xcac.net`。`xca.shenshijun.space` 是过渡域名，正式 HTTPS 验收后再配置永久重定向。涉及实际云服务器、DNS、既有 PostgreSQL 配置、宝塔 Nginx 或真实凭据的操作，须先完成变更评审与授权。
 
 ## 服务器受控目录规范
 
@@ -115,11 +115,8 @@ node deploy/scripts/deploy.mjs rollback --config-file /etc/xca/api-staging.env -
 
 ## 5. 宝塔 Nginx 与 EdgeOne Makers 配置
 
-- 宝塔 Nginx：参考 [api.xca.shenshijun.space.conf.template](nginx/api.xca.shenshijun.space.conf.template)（正式预留模板见 [api.xcac.net.conf.template](nginx/api.xcac.net.conf.template)，为后续其他学社服务保留独立路由扩展空间），替换公网证书路径、日志路径与 `__XCA_PROXY_SECRET__`。站点仅开放 `/api/v1/`、拒绝 `/healthz` 与 `/readyz`、禁止缓存、剥离共享代理密钥与多余代理头并转发单一已校验客户端 IP。
-- EdgeOne Makers（Staging）：在控制台配置服务端运行时环境变量：
-  - `NUXT_BACKEND_API=https://api.xca.shenshijun.space`
-  - `NUXT_BACKEND_PROXY_SECRET=<与 Nginx 一致的共享密钥>`
-  - `NUXT_TRUST_EDGEONE_IP=true`
-  - `NUXT_SITE_NOINDEX=true`
-  - `NUXT_PASSKEY_QA=false`（或留空，不启用）
-- EdgeOne Makers（Production 预留）：`PUBLIC_ORIGIN=https://portal.xcac.net`、`NUXT_BACKEND_API=https://api.xcac.net`、`NUXT_SITE_NOINDEX=false`。正式门户上线后，`xca.shenshijun.space` 将永久 301 重定向至 `portal.xcac.net`，旧预览 API 完成迁移后退役。
+- 宝塔 Nginx：使用 [正式 API 模板](nginx/api.xcac.net.conf.template)，过渡实例使用 [预览 API 模板](nginx/api.xca.shenshijun.space.conf.template)。站点仅开放 `/api/v1/`、拒绝 `/healthz` 与 `/readyz`、禁用缓存、校验并剥离共享代理密钥。
+- EdgeOne Makers：从仓库根选择 Nuxt SSR 构建，使用 [edgeone.json](../edgeone.json)：`nodeVersion` 固定 24.18.0（平台预装版本），`installCommand` 用锁定版本 Bun 执行 `--frozen-lockfile --linker hoisted`，`buildCommand` 为 `npm run build`（只调用已安装的 `nuxt build`，不使用 npm 安装依赖）。不要使用 `nuxt generate`、纯静态预设，或仅上传 `.output/public`；由 Makers 的 Nuxt 适配流程接收服务端构建及静态资源。本地与 CI 的标准入口是 `node .output/server/index.mjs`。
+- 构建时只需 Node、Bun、锁文件与源码；有 Git 提交信息时可输出公开页脚版本，无 Git 时可选 `GITHUB_SHA`。浏览器认证无需 `NUXT_PUBLIC_*`，浏览器只访问当前门户的 `/api/v1/`。
+- 服务端运行时配置见 [门户环境变量示例](../.env.example)。在 Makers 正式环境私有配置中设置 `NUXT_BACKEND_API=https://api.xcac.net`、`NUXT_BACKEND_PROXY_SECRET`（与正式 Nginx 一致）、`NUXT_SITE_NOINDEX=false`。只有确认平台覆盖访客提供的 `eo-connecting-ip` 后才设置 `NUXT_TRUST_EDGEONE_IP=true`；上线前验证真实来源与限流分桶。运行时变量不写入构建命令、客户端或构建产物。
+- Passkey 验证：Go 保持 `APP_ENV=production` 与原有 HTTPS、SMTP、数据库 TLS 及代理限制。使用 [正式 Go 模板](.env.production.example)，设置 `PUBLIC_ORIGIN=https://portal.xcac.net`、`WEBAUTHN_RP_ID=portal.xcac.net`、`WEBAUTHN_RP_NAME=XCA`；管理与登录按验收范围各自设为 `true`，并在 Nitro 私有运行时设置 `NUXT_PASSKEY_QA=true`。结束后可关闭验证入口；如需停止 Passkey 认证或管理，同时关闭对应 Go 开关。两边未显式启用时默认关闭；旧域名、预览和 localhost 的凭据不会迁移至正式 RP。

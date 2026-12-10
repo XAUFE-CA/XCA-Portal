@@ -51,6 +51,37 @@ func TestPasskeyRoutesDisabledBeforeValidation(t *testing.T) {
 	}
 }
 
+func TestPasskeyCapabilities(t *testing.T) {
+	for _, tc := range []struct {
+		name                       string
+		management, authentication bool
+		body                       string
+	}{
+		{"disabled", false, false, `{"management":false,"authentication":false}`},
+		{"management", true, false, `{"management":true,"authentication":false}`},
+		{"authentication", false, true, `{"management":false,"authentication":true}`},
+		{"both", true, true, `{"management":true,"authentication":true}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := passkeyHTTPConfig()
+			cfg.Environment, cfg.PublicOrigin, cfg.Passkeys.RPID = "production", "https://portal.xcac.net", "portal.xcac.net"
+			cfg.Passkeys.Enabled, cfg.Passkeys.AuthenticationEnabled = tc.management, tc.authentication
+			cfg.RateLimitHMACKey = make([]byte, 32)
+			handler, err := httpapi.NewAuthHandler(nil, nil, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, passkeyListPath+"/capabilities", nil))
+			response := w.Result()
+			if response.StatusCode != 200 || response.Header.Get("Cache-Control") != "no-store" ||
+				response.Header.Get("Set-Cookie") != "" || strings.TrimSpace(w.Body.String()) != tc.body {
+				t.Fatalf("capabilities returned %d, %v: %s", response.StatusCode, response.Header, w.Body.String())
+			}
+		})
+	}
+}
+
 func TestPasskeyRequestGuards(t *testing.T) {
 	handler, err := httpapi.NewAuthHandler(nil, nil, passkeyHTTPConfig())
 	if err != nil {

@@ -14,11 +14,13 @@ Status: adopted
 | 用途 | 域名 | API 上游 / 回环端口 | 说明 |
 | --- | --- | --- | --- |
 | 过渡期预览门户 | `xca.shenshijun.space` | `api.xca.shenshijun.space` / `127.0.0.1:8081` | `xca_staging`，`NUXT_SITE_NOINDEX=true`；正式上线后永久 301 至 `portal.xcac.net`，旧预览 API 迁移后退役 |
-| 正式门户（预留） | `portal.xcac.net` | `api.xcac.net` / `127.0.0.1:8080` | `xca_production`，`PUBLIC_ORIGIN=https://portal.xcac.net`，`NUXT_SITE_NOINDEX=false`，现阶段不提前启动 |
+| 正式门户 | `portal.xcac.net` | `api.xcac.net` / `127.0.0.1:8080` | `xca_production`；Passkey 以正式门户来源和 RP ID 验收 |
 | 统一生产 API 入口 | `api.xcac.net` | 宝塔 Nginx 按精确前缀分流 | 开放 `/api/v1/` 供门户使用，为后续其他学社服务保留独立 `location` 扩展空间，不引入额外 API Gateway |
 | 学社根域名 | `xcac.net` | — | 用途暂未确定，不作为门户生产 `PUBLIC_ORIGIN` |
 
 域名切换约束：由于生产会话 Cookie 为 Host-only 的 `__Host-xca_session`，从 `xca.shenshijun.space` 切换至 `portal.xcac.net` 时旧会话不会跨域名携带，用户须在新域名重新认证；切换时须同步更新 EdgeOne Makers 环境变量、宝塔 Nginx 站点与 Go `PUBLIC_ORIGIN`，待正式站点验收完成后再启用旧域名 301。
+
+正式 RP ID 取 `portal.xcac.net`，不取 API 主机，也不扩大到父域 `xcac.net`。凭据绑定创建时的 RP ID，`localhost` 与旧预览域名的凭据不能通过 301 迁移，须在正式门户重新登记。以后改 RP ID 前须确认该值下的现有凭据及重新登记方案。
 
 ## 与本地开发的差异
 
@@ -65,5 +67,5 @@ Status: adopted
 ## 部署工具安全、Nitro 与宝塔 Nginx 联调
 
 - 部署 CLI 隔离与原子回滚：[deploy.mjs](../../deploy/scripts/deploy.mjs) 执行 Docker Compose 前剥离全部受管宿主机环境变量，确保 `--config-file` / `--migrate-file` 校验值与 Compose 实际生效值一致；`rollback` 先通过临时 `0600` 覆盖文件启动并等待目标版本健康就绪，成功后才原子写回环境文件，失败时原配置保持不变。交互输入 `SMTP_PASSWORD` 采用无回显终端读取且不展示既有密码。
-- EdgeOne Makers 与宝塔 Nginx：`nuxt.config.ts` 将 `@nuxt/content` SQLite 固定为 `:memory:` 规避云函数只读文件系统 `EROFS`；[backend-proxy.ts](../../server/utils/backend-proxy.ts) 校验 `/api/v1/` 同源目标、仅转发白名单请求头、注入私有 `X-XCA-Proxy-Secret` 并在显式开启 `NUXT_TRUST_EDGEONE_IP=true` 时仅采纳经 `isIP()` 校验的 `eo-connecting-ip`。宝塔 Nginx 模板（[deploy/nginx/](../../deploy/nginx/api.xca.shenshijun.space.conf.template)）阻断 `/healthz` 与 `/readyz`、校验并剥离共享密钥与多余代理头、禁止响应缓存。
+- EdgeOne Makers 使用 [SSR 部署配置](../../deploy/README.md#5-宝塔-nginx-与-edgeone-makers-配置)。[Nitro 代理](../../server/utils/backend-proxy.ts) 校验 `/api/v1/` 同源目标、只转发白名单请求头、注入私有共享密钥；受信任时仅采纳经 `isIP()` 校验的 `eo-connecting-ip`。正式 [Nginx 模板](../../deploy/nginx/api.xcac.net.conf.template) 保留浏览器 Origin、阻断健康检查、剥离共享密钥与多余代理头、禁止响应缓存。
 - 日志与留存：Go 日志输出 JSON 到标准错误且不记录凭据与正文；Compose 配置 `json-file` 轮换上限，数据库备份保留 30 天并滚动轮换，宿主机与 Nginx 访问及网络安全日志保留不少于 6 个月、其他运行日志保留 30 天，长期归档由部署方配置并验证。

@@ -35,7 +35,7 @@ func NewAuthHandler(pool *pgxpool.Pool, service *emailcode.Service, cfg config.C
 func (h *router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case passkeyhttp.ListPath, passkeyhttp.RegistrationOptionsPath, passkeyhttp.RegistrationVerifyPath, passkeyhttp.RevokePath,
-		passkeyhttp.AuthenticationOptionsPath, passkeyhttp.AuthenticationVerifyPath:
+		passkeyhttp.AuthenticationOptionsPath, passkeyhttp.AuthenticationVerifyPath, passkeyhttp.CapabilitiesPath:
 		h.passkeys.ServeHTTP(w, r)
 	case authhttp.EmailCodePath, authhttp.EmailVerifyPath, authhttp.SessionPath, authhttp.LogoutPath, authhttp.AbandonPath:
 		h.auth.ServeHTTP(w, r)

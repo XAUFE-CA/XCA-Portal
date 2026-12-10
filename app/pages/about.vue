@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { AboutDocument } from "#shared/types/portal-documents";
 import AboutSection from "~/components/about/AboutSection.vue";
 
 const { locale } = useSiteLocale();
@@ -11,11 +12,17 @@ const {
   data: pages,
   status,
   error,
-} = await useAsyncData("about", () => queryCollection("about").all(), {
+} = await useFetch("/api/documents/about", {
   lazy: true,
   getCachedData: (key, nuxtApp) => nuxtApp.payload.data[key] ?? nuxtApp.static.data[key],
 });
-const page = computed(() => pages.value?.find((entry) => entry.locale === locale.value) ?? null);
+const page = computed(
+  () =>
+    pages.value?.find(
+      (entry): entry is AboutDocument =>
+        entry.document === "about" && entry.locale === locale.value,
+    ) ?? null,
+);
 
 // A failed content query keeps the site shell and its navigation; only the card is replaced.
 // 内容查询失败时保留站点外壳与导航，只替换卡片。

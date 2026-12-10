@@ -10,7 +10,7 @@ Status: adopted
 
 CI 的 [门户安装入口](../../.github/actions/setup-portal/action.yml) 只冻结安装门户清单，Node 与 Bun 版本取自仓库文件，不检出其他仓库，也不依赖构建人员的共享库工作区。共享 UI 使用 Neoverse-UI 的 npm 精确版本；升级时同步更新清单与锁文件，再核对组件接口、构建与浏览器回归。
 
-运行时依赖必须显式声明并进入锁文件，不依赖工作区残留副本（Nuxt Content 依赖的 `better-sqlite3` 已显式声明）。门户的 Node 版本见 [版本文件](../../.node-version)，Bun 版本见 [清单](../../package.json)。
+运行时依赖必须显式声明并进入锁文件，不依赖工作区残留副本。门户的 Node 版本见 [版本文件](../../.node-version)，Bun 版本见 [清单](../../package.json)。
 
 门户 CI 缓存 Bun 下载目录与 Playwright 浏览器二进制，不缓存 `node_modules` 和构建输出。快速门禁运行静态检查与单元、模块测试。Windows 和 Linux 各自构建 Nitro 候选产物，再由不安装门户依赖的同平台作业解包并启动。功能回归分片复用 Linux 产物。
 
@@ -35,7 +35,7 @@ bun install
 bun run dev
 ```
 
-`dev` 直接启动 Nuxt；`build`、`generate`、`typecheck`、`check` 和 `test:e2e` 都使用已安装依赖。包依赖声明变化时先执行 `bun install` 更新锁文件。
+`dev` 直接启动 Nuxt；`build`、`typecheck`、`check` 和 `test:e2e` 都使用已安装依赖。包依赖声明变化时先执行 `bun install` 更新锁文件。
 
 `nuxt.config.ts` 按普通包解析共享 UI，只保留 Vue 的去重声明，不再维护本地别名、依赖预打包例外或来源一致性检查。升级共享 UI 前先确认所选版本包含门户使用的公开组件与接口（包括 `UiTerminalEcho`）。发布包的 `index.css` 是压缩后的消费端样式，`theme.css`、`components.css` 与 `prose.css` 随包导出，门户按包导出路径引用，不从兄弟仓库复制。
 
@@ -55,7 +55,7 @@ bun run dev
 | `bun run test` / `test:e2e` / `test:scene` / `test:visual` | 测试层级与执行计划见 [测试注册表](../testing/README.md) |
 | `bun run test:ci` / `test:scene:ci` / `test:visual:ci` | CI 复用同一执行计划，不含构建 |
 | `bun run check` | 全部快速门禁与生产构建 |
-| `bun run build` / `bun run generate` | 生产构建与静态生成 |
+| `bun run build` | SSR 生产构建，生成 Nitro 服务端入口 |
 | `bun run format` | 按需格式化并整理 import |
 
 开发与预览使用 `4100` 端口和 `strictPort`，端口被占用时失败，不自动更换。E2E 预览默认使用 `4102`，可通过 `XCA_TEST_PORT` 指定。启动前确认占用，不终止无关进程。

@@ -21,8 +21,14 @@ import {
 import { type AuthSnapshot, getAuthClient } from "~/features/auth/session/client";
 import type { MessageKey } from "~/i18n";
 
-const availability = await useFetch("/api/passkey-qa");
-if (availability.error.value) throw createError({ statusCode: 404, statusMessage: "Not Found" });
+const { data: capabilities, error: availabilityError } = await useFetch("/api/passkey-qa");
+if (availabilityError.value) {
+  const hidden = availabilityError.value.statusCode === 404;
+  throw createError({
+    statusCode: hidden ? 404 : 503,
+    statusMessage: hidden ? "Not Found" : "Passkey availability unavailable",
+  });
+}
 
 const { t } = useSiteLocale();
 const email = ref("");
@@ -79,7 +85,7 @@ function outcomeNotice(outcome: PasskeyOperationOutcome | "failed") {
 }
 
 async function loadCredentials(explicit = false) {
-  if (!workflow.value) return;
+  if (!capabilities.value?.management || !workflow.value) return;
   const result = await workflow.value.list();
   if (result.ok) {
     credentials.value = result.value;
@@ -231,7 +237,7 @@ useSeoMeta({
   >
     <UiCard as="article" surface="auto" class="passkey-qa__card" aria-labelledby="passkey-qa-title">
       <header class="passkey-qa__header">
-        <p class="passkey-qa__flag">{{ t("passkeyQa.testOnly") }}</p>
+        <p class="passkey-qa__flag">{{ t("passkeyQa.optIn") }}</p>
         <h1 id="passkey-qa-title">{{ t("passkeyQa.title") }}</h1>
         <p class="passkey-qa__hint">{{ t("passkeyQa.description") }}</p>
       </header>
@@ -327,6 +333,7 @@ useSeoMeta({
         <h2 id="passkey-qa-passkey">{{ t("passkeyQa.passkeyTitle") }}</h2>
         <div class="passkey-qa__actions">
           <UiButton
+            v-if="capabilities?.management"
             data-testid="qa-register"
             :disabled="!supported || Boolean(running)"
             :loading="running === 'register'"
@@ -335,6 +342,7 @@ useSeoMeta({
             {{ t("passkeyQa.register") }}
           </UiButton>
           <UiButton
+            v-if="capabilities?.authentication"
             data-testid="qa-login"
             variant="secondary"
             :disabled="!supported || Boolean(running)"
@@ -355,7 +363,11 @@ useSeoMeta({
         <p class="passkey-qa__hint">{{ t("passkeyQa.cancelHint") }}</p>
       </section>
 
-      <section class="passkey-qa__section" aria-labelledby="passkey-qa-credentials">
+      <section
+        v-if="capabilities?.management"
+        class="passkey-qa__section"
+        aria-labelledby="passkey-qa-credentials"
+      >
         <div class="passkey-qa__section-heading">
           <h2 id="passkey-qa-credentials">{{ t("passkeyQa.credentials") }}</h2>
           <UiButton

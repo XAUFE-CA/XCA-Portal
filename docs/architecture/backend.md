@@ -129,7 +129,7 @@ go run ./cmd/xcactl revoke --id INVITATION_ID
 
 ## Passkey 管理
 
-`PASSKEY_MANAGEMENT_ENABLED` 默认 `false`，只允许在隔离的 `APP_ENV=test` 环境显式设为 `true`。关闭时四个管理接口返回 `404`，不影响独立的登录开关。门户不提供 Passkey 交互或可用性声明。
+`PASSKEY_MANAGEMENT_ENABLED` 默认 `false`，部署可显式设为 `true`。关闭时四个管理接口返回 `404`，不影响独立的登录开关。
 
 启用任一 Passkey 开关时必须显式设置 `WEBAUTHN_RP_ID` 与 `WEBAUTHN_RP_NAME`。RP ID 是浏览器来源的主机名或其有效域名后缀，不能是公共后缀或 IP 地址。`PUBLIC_ORIGIN` 使用浏览器序列化的来源，不带路径或显式默认端口。只支持 HTTPS 或本机 `http://localhost`，后者使用 `localhost` 作为 RP ID。即使两个开关均关闭，只要填写了任一 RP 参数，启动时也校验两者。
 
@@ -156,7 +156,7 @@ go run ./cmd/xcactl revoke --id INVITATION_ID
 
 ## Passkey 登录
 
-`PASSKEY_AUTHENTICATION_ENABLED` 默认 `false`，只允许在隔离的 `APP_ENV=test` 环境显式启用。它与管理开关独立，共用 RP 和来源配置。关闭时两个登录接口在处理请求前返回 `404 invalid_request`。门户和终端没有 Passkey 登录交互。
+`PASSKEY_AUTHENTICATION_ENABLED` 默认 `false`，部署可显式启用。它与管理开关独立，共用 RP 与来源配置。关闭时两个登录接口在处理请求前返回 `404 invalid_request`，OTP 保持可用。
 
 | 方法 | `/api/v1/auth/passkeys/authentication` 下的路径 | 成功结果 |
 | --- | --- | --- |
@@ -182,7 +182,7 @@ go run ./cmd/xcactl revoke --id INVITATION_ID
 
 来源由可信代理规则计算，来源额度使用 HMAC 摘要，不按账户或凭据 ID 分配额度。被来源拦截的请求不消耗全局额度。验证额度在断言事务之前单独提交，失败或回滚不退还尝试次数。超限返回 `429 rate_limited` 与 `Retry-After`。固定窗交界可连续使用相邻两窗额度，但不能越过未完成挑战的全局上限。新建选项时清理过期认证挑战，认证请求分批使用数据库锁清理过期的认证限流记录。
 
-隔离测试环境提供 `/auth/passkey` 浏览器入口。`app/features/auth/passkey/` 包含浏览器适配 `browser.ts` 和流程协调 `workflow.ts`，`app/features/auth/session/` 管理应用级身份状态与认证请求。测试页面要求服务端私有配置 `NUXT_PASSKEY_QA=true`，否则服务端中间件和可用性接口均返回 `404`。该开关不进入公开运行时配置，生产环境不得启用。
+`/auth/passkey` 是部署方显式开放的浏览器验证入口，不加入主导航。必须在 Nitro 服务端设置 `NUXT_PASSKEY_QA=true`；否则页面与探测接口均返回 `404`。`GET /api/v1/auth/passkeys/capabilities` 只报告 Go 当前生效的管理、登录开关，不返回账户、会话、凭据或密钥。两项均关闭时验证页返回 `404`，探测不可用或结果不完整时返回 `503`。前端只显示后端已启用的操作；隐藏验证页不关闭后端接口。启用的页面与探测响应使用 `no-store`；禁用时的 `404` 由 Nitro 标记 `no-cache`，浏览器每次复用前须重新验证。
 
 浏览器优先调用 `PublicKeyCredential.parseCreationOptionsFromJSON()`、`parseRequestOptionsFromJSON()` 与 `toJSON()`；缺少这些接口时使用受测的 Base64URL 与 ArrayBuffer 转换。标准响应中未请求的扩展输出会拒绝，而非静默丢弃。注册和断言仍由 Go 服务端验证，浏览器结果不构成认证成功。认证器材料、Assertion 与注册私钥不写入 LocalStorage；LocalStorage 只保存取消操作标识。
 
@@ -217,4 +217,4 @@ Go 检查依次执行 `gofmt`、`go vet ./...`、`go test ./...`、`go build ./.
 
 OpenAPI 是两端接口字段与公开错误的唯一来源。认证端点须按定义统一响应：邮箱是否可用都返回相同的 `202`，无身份时返回 `identity: null`，验证码失败和限流按定义返回错误，注销成功返回无正文的 `204`。网络错误不得当作游客或注销成功。中断的身份写入必须经持久化取消屏障确认后才能开始下一次写入；如果屏障失败，保持待核对状态。
 
-浏览器写请求必须提供与 `PUBLIC_ORIGIN` 一致的 `Origin`，只接受 JSON，不开放跨域凭据 CORS。生产会话使用 `__Host-xca_session` Cookie，要求 `Secure`、`HttpOnly`、`Path=/`、`SameSite=Lax` 且没有 `Domain`；本地 HTTP 使用独立的 `xca_session_dev`。认证响应和错误均禁止缓存。注销只在服务端撤销成功后清除 Cookie。
+浏览器写请求必须提供与 `PUBLIC_ORIGIN` 一致的 `Origin`，只接受 JSON，不开放跨域凭据 CORS。HTTPS 会话使用 `__Host-xca_session` Cookie，要求 `Secure`、`HttpOnly`、`Path=/`、`SameSite=Lax` 且没有 `Domain`；本地 HTTP 使用独立的 `xca_session_dev`。认证响应和错误均禁止缓存。注销只在服务端撤销成功后清除 Cookie。

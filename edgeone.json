@@ -1,0 +1,5 @@
+{
+  "installCommand": "npx --yes bun@1.4.5 install --frozen-lockfile --linker hoisted",
+  "buildCommand": "npm run build",
+  "nodeVersion": "24.18.0"
+}

@@ -243,7 +243,7 @@ test("a pending about query cannot restore the page after returning home", async
   const started = Promise.withResolvers<void>();
   const query = Promise.withResolvers<void>();
   const completed = Promise.withResolvers<void>();
-  await page.route("**/__nuxt_content/**", async (route) => {
+  await page.route("**/api/documents/about", async (route) => {
     started.resolve();
     await query.promise;
     await route.fulfill({ response: await route.fetch() });

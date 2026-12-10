@@ -11,8 +11,9 @@ func TestPasskeyAuthenticationSwitch(t *testing.T) {
 		{name: "authentication only", env: "test", authentication: "true", rp: "localhost", wantAuth: true},
 		{name: "management only", env: "test", management: "true", rp: "localhost", wantManage: true},
 		{name: "both", env: "test", authentication: "true", management: "true", rp: "localhost", wantAuth: true, wantManage: true},
-		{name: "not allowed in development", env: "development", authentication: "true", rp: "localhost", wantError: true},
-		{name: "not allowed in production", env: "production", authentication: "true", rp: "example.org", wantError: true},
+		{name: "development localhost", env: "development", authentication: "true", rp: "localhost", wantAuth: true},
+		{name: "production portal", env: "production", authentication: "true", management: "true", rp: "portal.xcac.net", wantAuth: true, wantManage: true},
+		{name: "production requires HTTPS", env: "production", authentication: "true", rp: "localhost", wantError: true},
 		{name: "invalid RP", env: "test", authentication: "true", rp: "example.org", wantError: true},
 		{name: "invalid explicit switch", env: "test", authentication: "TRUE", rp: "localhost", wantError: true},
 	} {
@@ -25,7 +26,10 @@ func TestPasskeyAuthenticationSwitch(t *testing.T) {
 				env["DATABASE_URL"] = "postgres://test:password@db.example.org/xca?sslmode=verify-full"
 				env["MAIL_TRANSPORT"], env["SMTP_HOST"], env["SMTP_PORT"] = "smtp", "smtp.example.org", "465"
 				env["SMTP_TLS_MODE"], env["SMTP_USERNAME"], env["SMTP_PASSWORD"] = "implicit", "service", "example-test-password"
-				env["PUBLIC_ORIGIN"] = "https://portal.example.org"
+				env["PUBLIC_ORIGIN"] = "https://portal.xcac.net"
+				if tc.rp == "localhost" {
+					env["PUBLIC_ORIGIN"] = "http://localhost:4102"
+				}
 			} else if tc.rp != "" {
 				env["PUBLIC_ORIGIN"] = "http://localhost:4102"
 			}

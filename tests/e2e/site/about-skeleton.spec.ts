@@ -4,7 +4,7 @@ import { useBriefEntry } from "../support/entry";
 // These tests pin content and image loading states plus the geometry around them.
 // 这些用例固定正文与图片的加载状态及其周围几何。
 
-const contentQuery = "**/__nuxt_content/**";
+const contentQuery = "**/api/documents/about";
 const bannerImage =
   '<svg xmlns="http://www.w3.org/2000/svg" width="2172" height="724"><rect width="2172" height="724" fill="gray"/></svg>';
 

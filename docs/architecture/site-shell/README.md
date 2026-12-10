@@ -2,7 +2,7 @@
 
 Status: adopted
 
-本文描述站点框架的组成、页面来源与源码职责，并索引各专题。导航与偏好控件见 [站点导航与偏好控件](navigation.md)，页脚见 [页脚](footer.md)，上下文菜单见 [上下文菜单](context-menu.md)，页面过渡与层级见 [页面过渡与层级](transitions.md)，关于学社页面见 [关于学社页面](about.md)。开发准备见 [工程质量规则](../engineering-quality.md#本地开发与共享依赖)，语言资源与内容维护见 [翻译规则](../../terminology/translation.md)，首页场景见 [入场场景](../intro-scene.md)。
+本文描述站点框架的组成、页面来源与源码职责，并索引各专题。导航与偏好控件见 [站点导航与偏好控件](navigation.md)，页脚见 [页脚](footer.md)，上下文菜单见 [上下文菜单](context-menu.md)，页面过渡与层级见 [页面过渡与层级](transitions.md)，关于学社页面见 [关于学社页面](about.md)。开发准备见 [工程质量规则](../engineering-quality.md#共享-ui-依赖)，语言资源与内容维护见 [翻译规则](../../terminology/translation.md)，首页场景见 [入场场景](../intro-scene.md)。
 
 ## 页面与内容来源
 
@@ -27,7 +27,7 @@ Status: adopted
 | [useSiteTheme.ts](../../../app/composables/useSiteTheme.ts)、[useSiteLocale.ts](../../../app/composables/useSiteLocale.ts) | 主题与语言的公共状态 |
 | [glass.client.ts](../../../app/plugins/glass.client.ts) | 唯一共享 Glass Renderer 的挂载、刷新与销毁 |
 | [view-transition.client.ts](../../../app/plugins/view-transition.client.ts) | 路由视图过渡的共享节奏标记 |
-| [content.config.ts](../../../content.config.ts) | `about` 内容集合与 frontmatter Schema |
+| [portal-documents.ts](../../../scripts/build/portal-documents.ts)、[文档接口](../../../server/api/documents/) | 构建时校验并解析仓库内 Markdown，保留 MDC 与 Shiki 高亮，编入 Nitro；每份文档一次返回两种语言，不依赖 SQLite、运行时解析器或可写磁盘 |
 | [SiteFooter.vue](../../../app/components/site/SiteFooter.vue) | 全站页脚：联合标识与标语、版权与作者署名、源码与文章许可、ICP 备案号、共享库署名与构建提交链接 |
 | [build-info.ts](../../../scripts/build/build-info.ts) | 构建期读取 Git 提交并生成 commit 链接，无 Git 时按 CI 环境变量降级 |
 | [copyright.ts](../../../app/utils/copyright.ts) | 版权年份区间规则 |

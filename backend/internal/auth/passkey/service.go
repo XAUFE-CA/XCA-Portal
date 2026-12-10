@@ -49,7 +49,7 @@ func NewPasskeys(pool *pgxpool.Pool, cfg config.Config) (*Passkeys, error) {
 	if !p.Enabled && !p.AuthenticationEnabled {
 		return nil, nil
 	}
-	if cfg.Environment != "test" || p.RPID == "" || p.RPName == "" || cfg.PublicOrigin == "" ||
+	if p.RPID == "" || p.RPName == "" || cfg.PublicOrigin == "" ||
 		p.Enabled && p.RecentOTP <= 0 ||
 		p.AuthenticationEnabled && (cfg.SessionTTL <= 0 || len(cfg.RateLimitHMACKey) < 32) {
 		return nil, errors.New("invalid passkey configuration")

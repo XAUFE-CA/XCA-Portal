@@ -23,6 +23,7 @@ import (
 
 const (
 	ListPath                = "/api/v1/auth/passkeys"
+	CapabilitiesPath        = ListPath + "/capabilities"
 	RegistrationOptionsPath = ListPath + "/registration/options"
 	RegistrationVerifyPath  = ListPath + "/registration/verify"
 	RevokePath              = ListPath + "/revoke"
@@ -43,12 +44,13 @@ func New(passkeys *passkey.Passkeys, cfg *config.Config, cookie transport.Sessio
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	transport.SetSecurityHeaders(w)
 	authentication := r.URL.Path == AuthenticationOptionsPath || r.URL.Path == AuthenticationVerifyPath
-	if (authentication && !h.passkeys.AuthenticationEnabled()) || (!authentication && !h.passkeys.ManagementEnabled()) {
+	if r.URL.Path != CapabilitiesPath &&
+		((authentication && !h.passkeys.AuthenticationEnabled()) || (!authentication && !h.passkeys.ManagementEnabled())) {
 		transport.WriteError(w, http.StatusNotFound, "invalid_request")
 		return
 	}
 	method := http.MethodPost
-	if r.URL.Path == ListPath {
+	if r.URL.Path == ListPath || r.URL.Path == CapabilitiesPath {
 		method = http.MethodGet
 	}
 	if r.Method != method {
@@ -75,6 +77,11 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, h.maxBody)
 	}
 	switch r.URL.Path {
+	case CapabilitiesPath:
+		writePasskeyJSON(w, http.StatusOK, struct {
+			Management     bool `json:"management"`
+			Authentication bool `json:"authentication"`
+		}{h.passkeys.ManagementEnabled(), h.passkeys.AuthenticationEnabled()}, nil)
 	case RegistrationOptionsPath:
 		if !decodePasskeyObject(w, r, nil, &struct{}{}) {
 			return

@@ -32,9 +32,6 @@ func loadPasskeys(c *Config, lookup func(string) (string, bool)) error {
 		switch value(lookup, flag.name, "false") {
 		case "false":
 		case "true":
-			if c.Environment != "test" {
-				return invalid(flag.name)
-			}
 			*flag.target = true
 		default:
 			return invalid(flag.name)

@@ -6,7 +6,7 @@ info:
     name: MIT
     url: https://opensource.org/license/mit
   description: >-
-    Contract for portal authentication and test-only Passkey management and sign-in. Browsers use the same origin as
+    Contract for portal authentication and explicitly enabled Passkey management and sign-in. Browsers use the same origin as
     the portal; deployment controls the exposure of health check endpoints. Authentication
     responses, including errors and cookies, use Cache-Control: no-store. Network
     errors are failures, never a successful guest session. OIDC is not implemented.
@@ -147,12 +147,43 @@ paths:
           $ref: "#/components/responses/InvalidRequest"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /api/v1/auth/passkeys/capabilities:
+    get:
+      operationId: getPasskeyCapabilities
+      summary: Read the independently enabled Passkey operations
+      description: Returns deployment switches only, without account, session, or credential data.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/OptionalOrigin"
+      responses:
+        "200":
+          description: Current Passkey capabilities.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [management, authentication]
+                properties:
+                  management:
+                    type: boolean
+                  authentication:
+                    type: boolean
+        "403":
+          $ref: "#/components/responses/InvalidOrigin"
+        "405":
+          $ref: "#/components/responses/PasskeyMethodNotAllowed"
+        "413":
+          $ref: "#/components/responses/TooLarge"
   /api/v1/auth/passkeys/authentication/options:
     post:
       operationId: getPasskeyAuthenticationOptions
       summary: Start a discoverable Passkey sign-in
       description: >-
-        Test-only; when Passkey sign-in is disabled, the route returns 404 before
+        When Passkey sign-in is disabled, the route returns 404 before
         request validation. Requires a single exact same-origin Origin and
         unambiguous application/json. The challenge expires after two minutes
         and is used once upon successful verification. No session, account
@@ -200,7 +231,7 @@ paths:
       operationId: verifyPasskeyAuthentication
       summary: Verify a discoverable Passkey assertion and establish a session
       description: >-
-        Test-only. Requires the same strict same-origin JSON as options and a new
+        Requires the same strict same-origin JSON as options and a new
         operation UUID. User verification and a discoverable userHandle are
         required. Invalid, expired, used, and ineligible assertions share the
         same response. A successful verification sets a session cookie but does
@@ -266,7 +297,7 @@ paths:
       operationId: getPasskeyRegistrationOptions
       summary: Start a Passkey registration using a recent email OTP session
       description: >-
-        Test-only; disabled routes return 404 before request validation. Requires a
+        Disabled routes return 404 before request validation. Requires a
         single exact same-origin Origin and unambiguous application/json. Duplicate
         or unknown JSON fields and trailing data are rejected. No CORS is enabled.
         The challenge is session-bound, expires after two minutes, and is used once.
@@ -313,7 +344,7 @@ paths:
       operationId: verifyPasskeyRegistration
       summary: Verify the browser registration result and save a Passkey
       description: >-
-        Test-only. Requires the originating session with a recent email OTP, a
+        Requires the originating session with a recent email OTP, a
         new operation UUID, and the same strict same-origin JSON as options. Do not
         retry the submission; use operation abandonment to reconcile interruptions.
         This does not log in, update the session cookie, or return key material.
@@ -375,17 +406,13 @@ paths:
       operationId: listPasskeys
       summary: List the authenticated account's active Passkeys
       description: >-
-        Test-only. Recent email OTP is not required. Same-origin browsers may
+        Recent email OTP is not required. Same-origin browsers may
         omit Origin; if supplied, it must exactly match the configured origin
         and occur only once. No CORS is enabled.
       security:
         - sessionCookie: []
       parameters:
-        - name: Origin
-          in: header
-          schema:
-            type: string
-            format: uri
+        - $ref: "#/components/parameters/OptionalOrigin"
       responses:
         "200":
           description: Active Passkey summaries, or an empty array.
@@ -420,7 +447,7 @@ paths:
       operationId: revokePasskey
       summary: Revoke an active Passkey using a recent email OTP session
       description: >-
-        Test-only. Requires a new operation UUID and the same strict same-origin
+        Requires a new operation UUID and the same strict same-origin
         JSON as options. Unknown, revoked, and other accounts' credential records
         are indistinguishable. Revocation does not log out the current session.
       security:
@@ -585,7 +612,7 @@ components:
       in: cookie
       name: __Host-xca_session
       description: >-
-        Production uses __Host-xca_session with Secure, HttpOnly, Path=/ and
+        HTTPS uses __Host-xca_session with Secure, HttpOnly, Path=/ and
         SameSite=Lax, without Domain. Local HTTP development uses a different
         cookie name with HttpOnly, Path=/ and SameSite=Lax. Cookie credentials
         are never returned in JSON. Cross-origin credentialed CORS is not enabled.
@@ -607,6 +634,13 @@ components:
         missing or mismatched origins are rejected. Together with JSON-only
         requests this protects the write endpoints against cross-site requests.
         The browser supplies this header; application JavaScript must not set it.
+      schema:
+        type: string
+        format: uri
+    OptionalOrigin:
+      name: Origin
+      in: header
+      description: If supplied, must occur once and exactly match PUBLIC_ORIGIN.
       schema:
         type: string
         format: uri

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readBuildInfo } from "./scripts/build/build-info";
+import { compilePortalDocuments } from "./scripts/build/portal-documents";
 
 // The footer quotation is the only display copy, so its two faces are requested with the
 // characters those strings actually contain: Google Fonts then returns one small file per face.
@@ -57,13 +58,12 @@ export default defineNuxtConfig({
     passkeyQa: "false",
     public: { buildInfo: readBuildInfo() ?? undefined },
   },
-  modules: ["@nuxt/content"],
-  // Keep production Nuxt Content SQLite in memory so read-only serverless runtimes never hit EROFS.
-  // 生产环境将 Nuxt Content 的 SQLite 保持在内存中，避免只读云函数文件系统触发 EROFS。
-  content: {
-    database: {
-      type: "sqlite",
-      filename: ":memory:",
+  modules: ["@nuxtjs/mdc"],
+  mdc: { components: { prose: false } },
+  nitro: {
+    virtual: {
+      "#portal-documents": () =>
+        compilePortalDocuments(new URL("./content/pages/", import.meta.url)),
     },
   },
   devServer: { port: 4100 },

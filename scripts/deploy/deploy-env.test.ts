@@ -82,6 +82,24 @@ test("validateEnv accepts valid config and enforces immutable digest on producti
   );
 });
 
+test("deployment Passkey opt-in requires RP metadata for the browser host", () => {
+  const values = makeValidValues("", {
+    PUBLIC_ORIGIN: "https://portal.xcac.net",
+    PASSKEY_MANAGEMENT_ENABLED: "true",
+    PASSKEY_AUTHENTICATION_ENABLED: "false",
+    WEBAUTHN_RP_ID: "portal.xcac.net",
+    WEBAUTHN_RP_NAME: "XCA",
+  });
+  const validate = (changes: Record<string, string>) =>
+    validateEnv({ ...values, ...changes, POSTGRES_CA_CERT_PATH: "/etc/xca/pg.crt" }, false);
+  expect(() => validate({})).not.toThrow();
+  expect(() => validate({ WEBAUTHN_RP_ID: "api.xcac.net" })).toThrow(/WEBAUTHN_RP_ID/);
+  expect(() => validate({ WEBAUTHN_RP_NAME: "" })).toThrow(/WEBAUTHN_RP_NAME/);
+  expect(() => validate({ PASSKEY_AUTHENTICATION_ENABLED: "TRUE" })).toThrow(
+    /PASSKEY_AUTHENTICATION_ENABLED/,
+  );
+});
+
 test("validateEnv rejects malformed Postgres URLs, origins, ports, and CIDRs", () => {
   const dir = makeTempDir();
   const cert = join(dir, "ca.crt");

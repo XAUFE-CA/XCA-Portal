@@ -8,7 +8,6 @@ import {
   UiSkeleton,
   UiTableOfContents,
 } from "@neoverse-ui/vue";
-import type { AboutCollectionItem } from "@nuxt/content";
 import {
   type Component,
   computed,
@@ -20,6 +19,7 @@ import {
   shallowRef,
   watch,
 } from "vue";
+import type { AboutDocument } from "#shared/types/portal-documents";
 import "~/assets/css/about.css";
 import "~/assets/css/about-responsive.css";
 import SiteActionLink from "~/features/about/components/SiteActionLink.vue";
@@ -29,8 +29,8 @@ import AboutChapter from "./AboutChapter.global.vue";
 import AboutSectionSkeleton from "./AboutSectionSkeleton.vue";
 import { useAboutScrollStage } from "./useAboutScrollStage";
 
-// Wrap MDC components with an explicit render hook so ContentRenderer mounts them synchronously.
-// 为 MDC 组件提供显式 render 包装，使 ContentRenderer 同步挂载章节与按钮而不再二次异步闪烁。
+// Wrap MDC components with an explicit render hook so they mount synchronously.
+// 为 MDC 组件提供显式 render 包装，使章节与按钮同步挂载。
 function asSyncContentComponent(component: Component) {
   return defineComponent({
     inheritAttrs: false,
@@ -53,7 +53,7 @@ const chapterOrder = [
 ] as const;
 
 const props = withDefaults(
-  defineProps<{ page: AboutCollectionItem | null; pending?: boolean; errorText?: string }>(),
+  defineProps<{ page: AboutDocument | null; pending?: boolean; errorText?: string }>(),
   { pending: false, errorText: "" },
 );
 const { t } = useSiteLocale();
@@ -359,9 +359,10 @@ watch(
             </UiCard>
           </div>
           <Suspense v-if="enteredWithSkeleton" @resolve="handleContentResolve">
-            <ContentRenderer
+            <MDCRenderer
               v-if="page && !loading"
-              :value="page"
+              :body="page.body"
+              :data="page"
               :prose="false"
               :components="contentComponents"
               class="about-card__content"
@@ -371,9 +372,10 @@ watch(
               <AboutSectionSkeleton />
             </template>
           </Suspense>
-          <ContentRenderer
+          <MDCRenderer
             v-else-if="page && !loading"
-            :value="page"
+            :body="page.body"
+            :data="page"
             :prose="false"
             :components="contentComponents"
             class="about-card__content"

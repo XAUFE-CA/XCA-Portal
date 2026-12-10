@@ -29,7 +29,7 @@ deploy/
 ## 约束
 
 - 生产与预览环境共用 `compose.yaml`，通过独立 `COMPOSE_PROJECT_NAME`、环境变量文件、宿主机回环端口、数据库与 HMAC 密钥隔离。
-- `compose.yaml` 保持 `APP_ENV=production` 与两个 Passkey 开关关闭，只复用外部 PostgreSQL 网络，不创建数据库或 Mailpit 容器。
+- `compose.yaml` 保持 `APP_ENV=production`，两个 Passkey 开关默认关闭，可按独立环境文件显式启用。只复用外部 PostgreSQL 网络，不创建数据库或 Mailpit 容器。
 - 宿主机端口映射固定绑定 `127.0.0.1`，不向公网网卡直接暴露 Go API；CA 私钥（`ca.key`）留在离线目录，严禁挂载至任何运行容器。
 - 迁移任务与运行服务分别注入 `MIGRATE_DATABASE_URL` 与 `API_DATABASE_URL`；`api` 依赖 `migrate` 成功退出后才启动。
 - 真实环境变量文件放在仓库外受控目录（例如 `/etc/xca/`）并限制权限为 `0600`。

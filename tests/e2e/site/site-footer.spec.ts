@@ -160,6 +160,11 @@ test("the tagline frame keeps its height while the copy changes", async ({ page 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/about", { waitUntil: "domcontentloaded" });
   await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight }));
+  // The sizing copy re-wraps when the display webfonts replace their fallbacks, which is a font
+  // load, not the copy change this case measures. Other specs wait for fonts before measuring.
+  // 定宽幽灵在展示字体替换回退字体时会重新折行，这是字体加载而不是本用例测量的文案切换；
+  // 与其他用例一致，先等字体就绪再测量。
+  await page.evaluate(() => document.fonts.ready);
   const measurement = await page.evaluate(async () => {
     const host = document.querySelector<HTMLElement>(".site-footer__tagline");
     const button = host?.querySelector("button");

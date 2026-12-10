@@ -2,7 +2,7 @@
 
 本手册面向 XCA-Portal 首次真实服务器部署（预览环境 `xca.shenshijun.space`），严格遵循最小权限、不可变镜像摘要、PostgreSQL TLS 1.3 + `X25519MLKEM768` 与不破坏既有宝塔数据的边界。命令默认在腾讯云 Ubuntu 26.04 LTS（`x86_64`）以具备 Docker 与 `/etc/xca` 权限的受控运维账号执行。
 
-> 正式环境（`portal.xcac.net` / `api.xcac.net`）在 D1 阶段**不提前启动**，仅在预览环境完成完整验收后按相同流程启用。涉及修改既有 PostgreSQL Compose、宝塔 Nginx、DNS 与生产凭据前，须先取得服务器变更授权。
+> 第 1–9 步以过渡期 Staging 为例。D1-10F5 的真实 HTTPS Passkey 验收必须使用 `portal.xcac.net` / `api.xcac.net`，按正式模板使用独立数据库、凭据、端口与 API 站点，不把正式域名绑到旧预览实例。涉及实际服务器、DNS 与 Makers 部署操作前，须先取得变更授权。
 
 ## 1. 检查服务器资源、工具链、端口与 Docker 网络
 
@@ -205,29 +205,23 @@ nginx -t && nginx -s reload
 
 ## 10. 部署 EdgeOne Makers 前端
 
-在 EdgeOne Makers 创建 Staging 项目并绑定预览域名 `xca.shenshijun.space`（确保在 Linux Node 环境构建，使 `better-sqlite3` 与云函数运行时 ABI 一致），配置服务端环境变量：
+按 [SSR 部署与环境变量](README.md#5-宝塔-nginx-与-edgeone-makers-配置)配置正式门户。部署时确认构建命令为 `npm run build`（`nuxt build`）而不是 `npm run generate`，且静态资源与 Nitro 服务端函数同时发布。禁止将预览或 Go 服务的私有凭据写入浏览器配置。
 
-| 变量名 | Staging 取值 |
-| --- | --- |
-| `NUXT_BACKEND_API` | `https://api.xca.shenshijun.space` |
-| `NUXT_BACKEND_PROXY_SECRET` | 与 `/etc/xca/api-staging.proxy.env` 一致的共享密钥 |
-| `NUXT_TRUST_EDGEONE_IP` | `true` |
-| `NUXT_SITE_NOINDEX` | `true` |
-| `NUXT_PASSKEY_QA` | `false`（或不设置） |
-
-> 未来切换至正式环境 `portal.xcac.net` 时：部署正式项目使用 `NUXT_BACKEND_API=https://api.xcac.net`、`NUXT_SITE_NOINDEX=false` 及独立生产共享密钥；上线并验收完成后，再将 `xca.shenshijun.space` 永久 301 重定向至 `portal.xcac.net` 并退役 `api.xca.shenshijun.space`。由于 `__Host-xca_session` 为 Host-only Cookie，切换域名后用户需在 `portal.xcac.net` 重新认证。
+先由 GHCR 摘要发布包含 Passkey 能力接口的 Go 镜像，再部署兼容该接口的门户。验证能力接口结果与 Go 开关一致。初次接入可先关闭验证页，完成 OTP 与代理检查后，显式开放需要验证的管理、登录开关及验证页；真实验收结束后按上线决策关闭验证页或回退相关 Go 开关。
 
 ## 11. 完成真实环境安全、认证及功能验收
 
 按序核对以下真实验收项（任何一项失败均不得宣布上线）：
 
-1. **只读文件系统与前端渲染**：访问 `https://xca.shenshijun.space/` 与 `/about`，确认 `@nuxt/content`（`:memory:`）无 `EROFS` 报错；检查 `https://xca.shenshijun.space/robots.txt` 返回 `Disallow: /` 且响应头含 `X-Robots-Tag: noindex, nofollow, noarchive`。
-2. **边缘入口与代理防绕过**：直接访问 `https://api.xca.shenshijun.space/api/v1/auth/session` 无密钥返回 `403`；访问 `/healthz` 与 `/readyz` 返回 `404`；通过浏览器/curl 携带伪造 `X-Forwarded-For` 与错误 `Origin` 访问写接口被拒绝（`403`）。
+1. **SSR 与静态资源**：在目标域名访问 `/` 与 `/about`，确认初始 HTML 已包含正文，静态资源与 `/api/documents/about` 可访问；本次发布若包含法律文本，再核对 `/privacy` 与 `/terms` 的正文与 `/api/documents/{privacy,terms}`。预览项目另核对 `robots.txt` 与 `X-Robots-Tag`。
+2. **边缘入口与代理**：无共享密钥访问上游 `/api/v1/auth/session` 返回 `403`，健康检查返回 `404`；正式门户的同源 Session 查询保留上游状态与 `no-store`，来自其他 Origin 的认证写请求被拒绝。
 3. **EdgeOne `eo-connecting-ip` 实测**：在 EdgeOne 真实请求下触发限流或查验后端日志/数据库限流分桶，确认 `NUXT_TRUST_EDGEONE_IP=true` 能获取到真实客户端来源 IP 且不受客户端伪造头影响（本地无法证明该平台注入行为，必须在 D1 实测）。
-4. **数据库最小权限实测**：使用 `xca_staging_app` 连接并确认对 `public.schema_migrations` 的查询与修改均被拒绝，且 `CREATE TABLE` 等 DDL 均被拒绝。
+4. **数据库最小权限实测**：用被验收环境的运行角色（如 `xca_prod_app`）连接，确认不能查询或修改 `public.schema_migrations`，也不能执行 `CREATE TABLE` 等 DDL。
 5. **端到端 1A 认证闭环**：
-   - 执行 `deploy.mjs xcactl --config-file /etc/xca/api-staging.env --migrate-file /etc/xca/api-staging.migrate.env -- create --allow-production --email <tester@domain> --login <test-user> --display-name "Test User" --ttl 24h`（一次性令牌仅显示在终端，不落 Docker 日志）。
-   - 在 `https://xca.shenshijun.space` 通过终端发起邀请激活，确认真实 SMTP 投递 6 位 OTP 邮件成功。
+   - 使用被验收环境的配置和受控邮箱执行 `deploy.mjs xcactl ... create --allow-production`（见 [运维命令](README.md#4-镜像发布tlspqc-校验与运维)）；一次性令牌仅显示在终端。
+   - 在将要验收的门户域名通过终端发起邀请激活，确认真实 SMTP 投递 6 位 OTP 邮件成功。
    - 完成验证码登录，核对浏览器 Cookie 为 `__Host-xca_session`（`Secure`、`HttpOnly`、`SameSite=Lax`、`Path=/`、无 `Domain`），认证响应含 `Cache-Control: no-store`。
    - 验证刷新保持登录与退出登录后会话失效。
 6. **备份与恢复核验**：执行一次 `deploy.mjs backup` 确认备份校验通过，留存初始部署审计记录与当前运行镜像 Digest。
+7. **正式 HTTPS Passkey**：使用获授权的测试账户与真实平台或硬件认证器，检查关闭时验证页返回 `404`，开启时验证页按开关显示注册、登录或管理。检查 WebAuthn Origin 为 `https://portal.xcac.net`、RP ID 为 `portal.xcac.net`；完成 OTP 后注册，退出后通过可发现凭据登录，刷新确认会话、重新 OTP 后撤销凭据并退出。核对挑战失效、近期 OTP、Host-only Secure Cookie 与禁用缓存。使用同一正式 RP 测试复用凭据，不将 localhost 虚拟认证器视为此步证据。
+8. **域名切换**：正式 HTTPS 验收通过后，在旧门户的接入层仅匹配主机 `xca.shenshijun.space`，将路径和查询参数原样永久 `301` 至 `https://portal.xcac.net`，保留旧主机的 HTTPS 证书。核对首页及深链并避免循环；不重定向 `api.xcac.net`。旧域名的会话与凭据不跨域，用户须重新认证。

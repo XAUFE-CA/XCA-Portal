@@ -64,6 +64,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/auth/passkeys/capabilities": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read the independently enabled Passkey operations
+     * @description Returns deployment switches only, without account, session, or credential data.
+     */
+    get: operations["getPasskeyCapabilities"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/auth/passkeys/authentication/options": {
     parameters: {
       query?: never;
@@ -75,7 +95,7 @@ export interface paths {
     put?: never;
     /**
      * Start a discoverable Passkey sign-in
-     * @description Test-only; when Passkey sign-in is disabled, the route returns 404 before request validation. Requires a single exact same-origin Origin and unambiguous application/json. The challenge expires after two minutes and is used once upon successful verification. No session, account identifier, credential list, or extensions are required or disclosed. Issuance is limited per source address, globally, and by the number of active challenges. Invalid source resolution fails closed.
+     * @description When Passkey sign-in is disabled, the route returns 404 before request validation. Requires a single exact same-origin Origin and unambiguous application/json. The challenge expires after two minutes and is used once upon successful verification. No session, account identifier, credential list, or extensions are required or disclosed. Issuance is limited per source address, globally, and by the number of active challenges. Invalid source resolution fails closed.
      */
     post: operations["getPasskeyAuthenticationOptions"];
     delete?: never;
@@ -95,7 +115,7 @@ export interface paths {
     put?: never;
     /**
      * Verify a discoverable Passkey assertion and establish a session
-     * @description Test-only. Requires the same strict same-origin JSON as options and a new operation UUID. User verification and a discoverable userHandle are required. Invalid, expired, used, and ineligible assertions share the same response. A successful verification sets a session cookie but does not grant recent email OTP privileges. Verification is limited per source address, globally, and per flow. Do not retry the submission; use operation abandonment to reconcile interruptions.
+     * @description Requires the same strict same-origin JSON as options and a new operation UUID. User verification and a discoverable userHandle are required. Invalid, expired, used, and ineligible assertions share the same response. A successful verification sets a session cookie but does not grant recent email OTP privileges. Verification is limited per source address, globally, and per flow. Do not retry the submission; use operation abandonment to reconcile interruptions.
      */
     post: operations["verifyPasskeyAuthentication"];
     delete?: never;
@@ -115,7 +135,7 @@ export interface paths {
     put?: never;
     /**
      * Start a Passkey registration using a recent email OTP session
-     * @description Test-only; disabled routes return 404 before request validation. Requires a single exact same-origin Origin and unambiguous application/json. Duplicate or unknown JSON fields and trailing data are rejected. No CORS is enabled. The challenge is session-bound, expires after two minutes, and is used once. No authenticator attachment or extensions are requested.
+     * @description Disabled routes return 404 before request validation. Requires a single exact same-origin Origin and unambiguous application/json. Duplicate or unknown JSON fields and trailing data are rejected. No CORS is enabled. The challenge is session-bound, expires after two minutes, and is used once. No authenticator attachment or extensions are requested.
      */
     post: operations["getPasskeyRegistrationOptions"];
     delete?: never;
@@ -135,7 +155,7 @@ export interface paths {
     put?: never;
     /**
      * Verify the browser registration result and save a Passkey
-     * @description Test-only. Requires the originating session with a recent email OTP, a new operation UUID, and the same strict same-origin JSON as options. Do not retry the submission; use operation abandonment to reconcile interruptions. This does not log in, update the session cookie, or return key material.
+     * @description Requires the originating session with a recent email OTP, a new operation UUID, and the same strict same-origin JSON as options. Do not retry the submission; use operation abandonment to reconcile interruptions. This does not log in, update the session cookie, or return key material.
      */
     post: operations["verifyPasskeyRegistration"];
     delete?: never;
@@ -153,7 +173,7 @@ export interface paths {
     };
     /**
      * List the authenticated account's active Passkeys
-     * @description Test-only. Recent email OTP is not required. Same-origin browsers may omit Origin; if supplied, it must exactly match the configured origin and occur only once. No CORS is enabled.
+     * @description Recent email OTP is not required. Same-origin browsers may omit Origin; if supplied, it must exactly match the configured origin and occur only once. No CORS is enabled.
      */
     get: operations["listPasskeys"];
     put?: never;
@@ -175,7 +195,7 @@ export interface paths {
     put?: never;
     /**
      * Revoke an active Passkey using a recent email OTP session
-     * @description Test-only. Requires a new operation UUID and the same strict same-origin JSON as options. Unknown, revoked, and other accounts' credential records are indistinguishable. Revocation does not log out the current session.
+     * @description Requires a new operation UUID and the same strict same-origin JSON as options. Unknown, revoked, and other accounts' credential records are indistinguishable. Revocation does not log out the current session.
      */
     post: operations["revokePasskey"];
     delete?: never;
@@ -663,6 +683,8 @@ export interface components {
     OperationID: string;
     /** @description Browser POST requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
     Origin: string;
+    /** @description If supplied, must occur once and exactly match PUBLIC_ORIGIN. */
+    OptionalOrigin: string;
   };
   requestBodies: never;
   headers: {
@@ -791,6 +813,36 @@ export interface operations {
       413: components["responses"]["TooLarge"];
       415: components["responses"]["InvalidRequest"];
       503: components["responses"]["Unavailable"];
+    };
+  };
+  getPasskeyCapabilities: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description If supplied, must occur once and exactly match PUBLIC_ORIGIN. */
+        Origin?: components["parameters"]["OptionalOrigin"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current Passkey capabilities. */
+      200: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            management: boolean;
+            authentication: boolean;
+          };
+        };
+      };
+      403: components["responses"]["InvalidOrigin"];
+      405: components["responses"]["PasskeyMethodNotAllowed"];
+      413: components["responses"]["TooLarge"];
     };
   };
   getPasskeyAuthenticationOptions: {
@@ -984,7 +1036,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
-        Origin?: string;
+        /** @description If supplied, must occur once and exactly match PUBLIC_ORIGIN. */
+        Origin?: components["parameters"]["OptionalOrigin"];
       };
       path?: never;
       cookie?: never;
