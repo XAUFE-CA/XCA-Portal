@@ -20,7 +20,7 @@ paths:
       description: >-
         Syntactically valid, non-rate-limited requests receive indistinguishable
         202 responses for real and ineligible accounts or invitations. A single
-        recipient's delivery failure does not change the public response. A new
+        recipient's delivery failure or exhausted delivery budget does not change the public response. A new
         request invalidates earlier unused challenges for the same email address.
       security: []
       parameters:
@@ -307,7 +307,7 @@ paths:
       operationId: getPasskeyStepUpOptions
       summary: Start an authenticated Passkey step-up
       description: >-
-        Starts or replaces a two-minute challenge bound to the active session, account, and requested management purpose. Requires an existing Passkey. Does not send email.
+        Starts or replaces a two-minute challenge bound to the active session, account, and requested management purpose. Requires an existing Passkey. Does not send email. Options are limited per active session and account.
       security:
         - sessionCookie: []
       parameters:
@@ -342,6 +342,8 @@ paths:
           $ref: "#/components/responses/TooLarge"
         "415":
           $ref: "#/components/responses/PasskeyUnsupportedMedia"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "503":
           $ref: "#/components/responses/Unavailable"
   /api/v1/auth/passkeys/step-up/verify:
@@ -349,7 +351,7 @@ paths:
       operationId: verifyPasskeyStepUp
       summary: Verify a Passkey for a single management action
       description: >-
-        Grants up to two minutes to use this flow ID once for the requested action in the same session. Does not log in, modify the cookie, or grant email OTP freshness.
+        Grants up to two minutes to use this flow ID once for the requested action in the same session. Does not log in, modify the cookie, or grant email OTP freshness. Verification is limited per active session, account, and bound flow.
       security:
         - sessionCookie: []
       parameters:
@@ -387,6 +389,8 @@ paths:
           $ref: "#/components/responses/TooLarge"
         "415":
           $ref: "#/components/responses/PasskeyUnsupportedMedia"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "503":
           $ref: "#/components/responses/Unavailable"
   /api/v1/auth/passkeys/registration/options:

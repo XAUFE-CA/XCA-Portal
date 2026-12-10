@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { UiButton, UiCard, UiNotice, UiSpinner } from "@neoverse-ui/vue";
+import { UiButton, UiCard, UiNotice } from "@neoverse-ui/vue";
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import AuthEmailForm from "~/components/auth/AuthEmailForm.vue";
+import AuthSessionStatus from "~/components/auth/AuthSessionStatus.vue";
 import PasskeyCredentialList from "~/components/auth/PasskeyCredentialList.vue";
 import {
   getPasskeyWorkflow,
@@ -30,6 +31,7 @@ const snapshot = ref<AuthSnapshot>({
 });
 const credentials = ref<PasskeySummary[]>([]);
 const supported = ref<boolean>();
+const writesReady = ref<boolean>();
 const conditionalAvailable = ref(false);
 const loginMethod = ref<"choice" | "email">("choice");
 const cooldown = ref(0);
@@ -63,9 +65,14 @@ const errorKeys: Record<PasskeyManagementErrorCode, MessageKey> = {
   operation_abandoned: "passkeyQa.error.operationAbandoned",
   rate_limited: "passkeyQa.error.rateLimited",
   service_unavailable: "passkeyQa.error.unavailable",
+  write_coordination_unavailable: "account.writeCoordinationUnavailable",
 };
 
 function showError(code: PasskeyManagementErrorCode) {
+  if (code === "write_coordination_unavailable") {
+    writesReady.value = false;
+    return;
+  }
   notice.value = { tone: "error", key: errorKeys[code], code };
 }
 
@@ -98,7 +105,7 @@ async function withCeremony(
   name: string,
   task: (signal: AbortSignal, onPhase: PasskeyPhaseListener) => Promise<void>,
 ) {
-  if (running.value) return;
+  if (running.value || writesReady.value !== true) return;
   running.value = name;
   cancelable.value = true;
   notice.value = undefined;
@@ -277,10 +284,10 @@ onMounted(async () => {
   snapshot.value = auth.getSnapshot();
   stop = auth.start();
   cooldownTimer = setInterval(syncCooldown, 250);
-  const outcome = await workflow.value.settle();
-  outcomeNotice(outcome);
   if (snapshot.value.status === "authenticated") void loadCredentials();
   syncCooldown();
+  writesReady.value = await auth.canCoordinateWrites();
+  if (writesReady.value) outcomeNotice(await workflow.value.settle());
 });
 
 watch(
@@ -326,46 +333,17 @@ useSeoMeta({
         {{ t("passkeyQa.error.unsupported") }}
       </UiNotice>
 
-      <section class="passkey-qa__section" aria-labelledby="passkey-qa-session">
-        <h2 id="passkey-qa-session">{{ t("passkeyQa.session") }}</h2>
-        <p class="passkey-qa__status" data-testid="qa-status" :data-status="snapshot.status">
-          <template v-if="snapshot.status === 'authenticated' && snapshot.identity">
-            {{ t("passkeyQa.authenticated") }}
-            <strong data-testid="qa-identity">{{ snapshot.identity.user }}</strong>
-          </template>
-          <template v-else-if="snapshot.status === 'guest'">{{ t("passkeyQa.guest") }}</template>
-          <template v-else-if="snapshot.status === 'error'">
-            {{ t("passkeyQa.error.unavailable") }}
-            <UiButton variant="ghost" @click="getAuthClient().getSession()">
-              {{ t("passkeyQa.refresh") }}
-            </UiButton>
-          </template>
-          <template v-else>
-            <UiSpinner size="sm" :label="t('passkeyQa.checking')" />
-          </template>
-        </p>
-        <UiNotice
-          v-if="snapshot.needsReconciliation"
-          class="passkey-qa__warning"
-          variant="warning"
-          role="status"
-        >
-          {{ t("passkeyQa.reconcile") }}
-        </UiNotice>
-        <div v-if="snapshot.status === 'authenticated'" class="passkey-qa__actions">
-          <UiButton
-            data-testid="qa-logout"
-            variant="secondary"
-            :disabled="Boolean(running)"
-            @click="logout()"
-          >
-            {{ t(qa ? "passkeyQa.logout" : "account.changeAccount") }}
-          </UiButton>
-        </div>
-      </section>
+      <AuthSessionStatus
+        :snapshot="snapshot"
+        :running="Boolean(running)"
+        :writes-ready="writesReady"
+        :qa="qa"
+        @refresh="getAuthClient().getSession()"
+        @logout="logout()"
+      />
 
       <section
-        v-if="snapshot.status === 'guest'"
+        v-if="snapshot.status === 'guest' && writesReady === true"
         class="passkey-qa__section"
         aria-labelledby="auth-method-title"
       >
@@ -393,7 +371,7 @@ useSeoMeta({
       </section>
 
       <AuthEmailForm
-        v-if="snapshot.status === 'guest' && loginMethod === 'email'"
+        v-if="snapshot.status === 'guest' && writesReady === true && loginMethod === 'email'"
         v-model:email="email"
         v-model:invitation="invitation"
         v-model:code="code"
@@ -419,7 +397,7 @@ useSeoMeta({
           <UiButton
             v-if="capabilities?.management"
             data-testid="qa-register"
-            :disabled="!supported || Boolean(running)"
+            :disabled="!supported || writesReady !== true || Boolean(running)"
             :loading="running === 'register'"
             @click="register"
           >
@@ -448,7 +426,7 @@ useSeoMeta({
         </div>
         <PasskeyCredentialList
           :credentials="credentials"
-          :running="Boolean(running)"
+          :running="Boolean(running) || writesReady !== true"
           @revoke="revoke"
         />
       </section>
@@ -459,7 +437,7 @@ useSeoMeta({
           (notice?.code === 'recent_otp_required' || notice?.code === 'recovery_otp_required')
         "
         variant="secondary"
-        :disabled="Boolean(running)"
+        :disabled="Boolean(running) || writesReady !== true"
         @click="logout('email')"
       >
         {{ t("account.otpRecovery") }}

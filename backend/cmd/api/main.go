@@ -178,7 +178,7 @@ func run(logger *slog.Logger) error {
 	maintenanceDone := make(chan struct{})
 	go func() {
 		defer close(maintenanceDone)
-		maintainAuth(maintenanceCtx, pool, cfg.DependencyTimeout, cfg.EmailLimits().DailyBudget, logger)
+		maintainAuth(maintenanceCtx, pool, cfg.DependencyTimeout, cfg.EmailLimits(), logger)
 	}()
 	defer func() {
 		cancelMaintenance()

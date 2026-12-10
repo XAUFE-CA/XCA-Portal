@@ -24,6 +24,7 @@ const failure = { ok: false, code: "service_unavailable" } as const;
 
 function client(): AuthClient {
   return {
+    canCoordinateWrites: async () => true,
     getSnapshot: () => ({ status: "guest", identity: null, needsReconciliation: false }),
     codeRetryAfter: () => 0,
     subscribe: () => () => undefined,
@@ -211,4 +212,21 @@ test("ordinary, login and OTP deadlines interrupt their respective work", async 
   } finally {
     globalThis.setTimeout = original;
   }
+});
+
+test("unavailable write coordination keeps terminal identity reads available without starting login", async () => {
+  const api = client();
+  api.canCoordinateWrites = async () => false;
+  api.requestCode = async () => {
+    throw new Error("OTP must not be sent");
+  };
+  const session = sessionWith(createTerminalAuth(api));
+  await session.execute("login");
+  expect(session.interaction).toBeNull();
+  expect(JSON.stringify(session.entries)).toContain(
+    "cannot safely coordinate account changes between tabs",
+  );
+  api.getSession = async () => ({ ok: true, value: identity });
+  await session.execute("whoami");
+  expect(session.identity().user).toBe("member");
 });

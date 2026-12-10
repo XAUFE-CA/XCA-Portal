@@ -3,7 +3,8 @@ package config
 import "strconv"
 
 type OTPLimits struct {
-	PerIP, PerEmail, DailyBudget int
+	PerIP, PerEmail                                        int
+	DailyRequestBudget, DailyMailBudget, MonthlyMailBudget int
 }
 
 func (c Config) EmailLimits() OTPLimits {
@@ -14,8 +15,14 @@ func (c Config) EmailLimits() OTPLimits {
 	if limits.PerEmail == 0 {
 		limits.PerEmail = 3
 	}
-	if limits.DailyBudget == 0 {
-		limits.DailyBudget = 100
+	if limits.DailyRequestBudget == 0 {
+		limits.DailyRequestBudget = 3000
+	}
+	if limits.DailyMailBudget == 0 {
+		limits.DailyMailBudget = 100
+	}
+	if limits.MonthlyMailBudget == 0 {
+		limits.MonthlyMailBudget = 3000
 	}
 	return limits
 }
@@ -31,7 +38,9 @@ func loadOTPLimits(c *Config, lookup func(string) (string, bool)) error {
 	}{
 		{"OTP_LIMIT_PER_IP", &c.OTPLimits.PerIP, 1000},
 		{"OTP_LIMIT_PER_EMAIL", &c.OTPLimits.PerEmail, 20},
-		{"OTP_DAILY_MAIL_BUDGET", &c.OTPLimits.DailyBudget, 10000},
+		{"OTP_DAILY_REQUEST_BUDGET", &c.OTPLimits.DailyRequestBudget, 100000},
+		{"OTP_DAILY_MAIL_BUDGET", &c.OTPLimits.DailyMailBudget, 10000},
+		{"OTP_MONTHLY_MAIL_BUDGET", &c.OTPLimits.MonthlyMailBudget, 310000},
 	} {
 		raw, ok := lookup(item.name)
 		if !ok {

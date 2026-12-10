@@ -132,6 +132,8 @@
   "account.title": "门户账号",
   "account.description": "登录后可管理门户账号与通行密钥。",
   "account.signin": "登录",
+  "account.readOnly": "账号（只读）",
+  "account.writeCoordinationUnavailable": "当前浏览器无法安全协调多个标签页的账号操作，暂不能登录、退出或更改通行密钥。请使用新版浏览器通过 HTTPS 打开本站。",
   "account.personal": "个人中心",
   "account.method": "选择登录方式",
   "account.emailMethod": "使用邮件验证码",

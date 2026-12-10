@@ -107,8 +107,8 @@ it("serializes two browser tabs and fences an aborted earlier verification", asy
   const locks = {
     request: (
       _name: string,
-      options: LockOptions | (() => Promise<unknown>),
-      callback?: () => Promise<unknown>,
+      options: LockOptions | ((lock: Lock) => Promise<unknown>),
+      callback?: (lock: Lock) => Promise<unknown>,
     ) => {
       const task = typeof options === "function" ? options : callback;
       if (!task) throw new Error("Missing lock callback");
@@ -117,7 +117,7 @@ it("serializes two browser tabs and fences an aborted earlier verification", asy
       previous = freed.promise;
       return before.then(async () => {
         try {
-          return await task();
+          return await task({ name: _name, mode: "exclusive" });
         } finally {
           freed.resolve();
         }

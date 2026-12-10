@@ -33,7 +33,9 @@ export const COMPOSE_MANAGED_KEYS = [
   "OTP_HMAC_KEY_VERSION",
   "OTP_LIMIT_PER_IP",
   "OTP_LIMIT_PER_EMAIL",
+  "OTP_DAILY_REQUEST_BUDGET",
   "OTP_DAILY_MAIL_BUDGET",
+  "OTP_MONTHLY_MAIL_BUDGET",
   "OTP_PREVIOUS_HMAC_KEYS",
   "SESSION_TTL",
   "PASSKEY_MANAGEMENT_ENABLED",
@@ -467,7 +469,9 @@ export function validateEnv(values, checkCertFile, options = {}) {
   for (const [key, max] of [
     ["OTP_LIMIT_PER_IP", 1000],
     ["OTP_LIMIT_PER_EMAIL", 20],
+    ["OTP_DAILY_REQUEST_BUDGET", 100000],
     ["OTP_DAILY_MAIL_BUDGET", 10000],
+    ["OTP_MONTHLY_MAIL_BUDGET", 310000],
   ]) {
     const raw = values[key];
     if (raw !== undefined && (!/^[1-9][0-9]*$/.test(raw) || Number(raw) > max)) {

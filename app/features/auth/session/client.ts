@@ -14,6 +14,8 @@ import {
 } from "./http";
 import { startTabSync, type TabSync } from "./tab-sync";
 
+import { WriteCoordinator } from "./write-coordination";
+
 export type { AuthIdentity, AuthResult, PasskeyAuthResult } from "./http";
 export type AuthSnapshot = {
   status: "unknown" | "checking" | "guest" | "authenticated" | "error";
@@ -22,6 +24,7 @@ export type AuthSnapshot = {
 };
 
 export interface AuthClient {
+  canCoordinateWrites(): Promise<boolean>;
   getSnapshot(): AuthSnapshot;
   codeRetryAfter(email: string): number;
   subscribe(listener: (snapshot: AuthSnapshot) => void): () => void;
@@ -62,7 +65,7 @@ class BrowserAuthClient implements AuthClient {
   private version = 0;
   private pendingWrite = false;
   private pendingCode = false;
-  private coordinating = false;
+  private readonly writes = new WriteCoordinator();
   private codeDeadline: { email: string; until: number } | undefined;
   // An interrupted write may commit after any single session query.
   // 中断的写入可能在任意一次会话查询后提交。
@@ -342,26 +345,21 @@ class BrowserAuthClient implements AuthClient {
     return this.serializeLocked(task, { ok: false, code: "service_unavailable" }, signal);
   }
 
-  private async serializeLocked<T extends { ok: boolean }>(
+  canCoordinateWrites(): Promise<boolean> {
+    return this.writes.canWrite();
+  }
+
+  private serializeLocked<T>(
     task: () => Promise<T>,
     unavailable: T,
     signal?: AbortSignal,
-  ): Promise<T> {
-    signal?.throwIfAborted();
-    if (typeof window !== "undefined") {
-      const locks = window.navigator?.locks;
-      if (!locks) return unavailable;
-      return signal
-        ? locks.request("xca-auth-identity-write-v1", { signal }, task)
-        : locks.request("xca-auth-identity-write-v1", task);
-    }
-    if (this.coordinating) return unavailable;
-    this.coordinating = true;
-    try {
-      return await task();
-    } finally {
-      this.coordinating = false;
-    }
+  ): Promise<T | { ok: false; code: "write_coordination_unavailable" }> {
+    return this.writes.run<T | { ok: false; code: "write_coordination_unavailable" }>(
+      task,
+      { ok: false, code: "write_coordination_unavailable" },
+      unavailable,
+      signal,
+    );
   }
 
   async verifyCode(

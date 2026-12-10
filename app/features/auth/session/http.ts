@@ -6,7 +6,8 @@ export type AuthErrorCode =
   | "invalid_or_expired_code"
   | "already_authenticated"
   | "rate_limited"
-  | "service_unavailable";
+  | "service_unavailable"
+  | "write_coordination_unavailable";
 export type AuthFailure = { ok: false; code: AuthErrorCode; retryAfterSeconds?: number };
 export type AuthResult<T> = { ok: true; value: T } | AuthFailure;
 export type PasskeyAuthErrorCode =

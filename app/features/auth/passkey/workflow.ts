@@ -26,7 +26,8 @@ export type PasskeyManagementErrorCode =
   | "credential_not_found"
   | "operation_abandoned"
   | "rate_limited"
-  | "service_unavailable";
+  | "service_unavailable"
+  | "write_coordination_unavailable";
 export type PasskeyManagementResult<T> =
   | { ok: true; value: T }
   | { ok: false; code: PasskeyManagementErrorCode; retryAfterSeconds?: number };
@@ -40,6 +41,7 @@ type StepUpPurpose = "register" | "revoke";
 const MANAGEMENT_PATH = "/api/v1/auth/passkeys";
 
 interface SensitiveAccess {
+  canCoordinateWrites(): Promise<boolean>;
   coordinateSensitive<T>(
     task: () => Promise<T>,
     signal?: AbortSignal,
@@ -249,6 +251,8 @@ class BrowserPasskeyWorkflow implements PasskeyWorkflow {
     signal?: AbortSignal,
     onPhase?: PasskeyPhaseListener,
   ): Promise<PasskeyManagementResult<string>> {
+    if (!(await this.auth.canCoordinateWrites()))
+      return { ok: false, code: "write_coordination_unavailable" };
     onPhase?.("options");
     const options = await send(
       this.fetcher,
@@ -279,6 +283,8 @@ class BrowserPasskeyWorkflow implements PasskeyWorkflow {
   }
 
   async registrationOptions(signal?: AbortSignal, stepUpId?: string) {
+    if (!(await this.auth.canCoordinateWrites()))
+      return { ok: false, code: "write_coordination_unavailable" } as const;
     const response = await send(
       this.fetcher,
       `${REGISTRATION_PATH}options`,
@@ -345,6 +351,8 @@ class BrowserPasskeyWorkflow implements PasskeyWorkflow {
   }
 
   async authenticationOptions(signal?: AbortSignal) {
+    if (!(await this.auth.canCoordinateWrites()))
+      return { ok: false, code: "write_coordination_unavailable" } as const;
     const response = await send(
       this.fetcher,
       `${AUTHENTICATION_PATH}options`,

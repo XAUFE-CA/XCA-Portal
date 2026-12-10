@@ -16,6 +16,7 @@ import SiteIcon from "./SiteIcon.vue";
 const props = defineProps<{ labelled?: boolean }>();
 const { selectedLocale, t, setLocale } = useSiteLocale();
 const { theme, setTheme } = useSiteTheme();
+const writesReady = ref<boolean>();
 const accountStatus = ref(getAuthClient().getSnapshot().status);
 let stopAuth: (() => void) | undefined;
 let unsubscribe: (() => void) | undefined;
@@ -26,6 +27,9 @@ onMounted(() => {
     accountStatus.value = status;
   });
   stopAuth = auth.start();
+  void auth.canCoordinateWrites().then((ready) => {
+    writesReady.value = ready;
+  });
 });
 onBeforeUnmount(() => {
   unsubscribe?.();
@@ -99,8 +103,23 @@ function selectTheme(value: string) {
         />
       </UiControlSurface>
     </div>
-    <UiAction :as="NuxtLink" to="/auth/login" variant="ghost" size="sm" data-xca-theme-anchor>
-      {{ t(accountStatus === "guest" ? "account.signin" : "account.personal") }}
+    <UiAction
+      :as="NuxtLink"
+      to="/auth/login"
+      variant="ghost"
+      size="sm"
+      data-xca-theme-anchor
+      :title="writesReady === false ? t('account.writeCoordinationUnavailable') : undefined"
+    >
+      {{
+        t(
+          writesReady === false
+            ? "account.readOnly"
+            : writesReady && accountStatus === "guest"
+              ? "account.signin"
+              : "account.personal",
+        )
+      }}
     </UiAction>
   </div>
 </template>

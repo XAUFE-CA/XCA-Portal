@@ -61,7 +61,8 @@ export type AuthResult<T> =
         | "invalid_or_expired_code"
         | "already_authenticated"
         | "rate_limited"
-        | "service_unavailable";
+        | "service_unavailable"
+        | "write_coordination_unavailable";
       retryAfterSeconds?: number;
     };
 export interface AuthGateway {

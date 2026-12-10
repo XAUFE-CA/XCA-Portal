@@ -197,9 +197,9 @@ func (s *Service) deliver(flow, email, code string, eligible bool) {
 	defer s.release()
 	// A fixed worker lifetime avoids revealing eligibility through capacity.
 	// 固定任务占用时长，避免通过容量状态推断账户资格。
-	ctx, cancel := context.WithTimeout(s.ctx, s.mailTimeout+s.confirmationTimeout)
+	ctx, cancel := context.WithTimeout(s.ctx, s.mailTimeout+2*s.confirmationTimeout)
 	defer cancel()
-	if eligible {
+	if eligible && s.admitDelivery(ctx, flow) {
 		sendCtx, cancelSend := context.WithTimeout(ctx, s.mailTimeout)
 		err := s.sender.Send(sendCtx, mail.Message{To: email, Code: code, ExpiresIn: challengeTTL})
 		cancelSend()

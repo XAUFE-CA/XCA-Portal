@@ -44,6 +44,9 @@ func (p *Passkeys) StepUpOptions(ctx context.Context, token, purpose string) (*P
 	if !validStepUpPurpose(purpose) {
 		return nil, auth.ErrInvalidRequest
 	}
+	if err := p.reserveStepUp(ctx, token, purpose, "", nil); err != nil {
+		return nil, err
+	}
 	tx, digest, err := p.begin(ctx, token)
 	if err != nil {
 		return nil, err
@@ -95,6 +98,9 @@ func (p *Passkeys) VerifyStepUp(ctx context.Context, token, purpose, flowID stri
 	flow, err := decodeStepUpID(flowID)
 	if err != nil || !validStepUpPurpose(purpose) {
 		return auth.ErrInvalidRequest
+	}
+	if err := p.reserveStepUp(ctx, token, purpose, flowID, flow); err != nil {
+		return err
 	}
 	tx, digest, err := p.begin(ctx, token)
 	if err != nil {

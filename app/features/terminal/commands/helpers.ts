@@ -22,6 +22,7 @@ export function authError(
     already_authenticated: "account.alreadyAuthenticated",
     rate_limited: "auth.rateLimited",
     service_unavailable: "auth.unavailable",
+    write_coordination_unavailable: "account.writeCoordinationUnavailable",
   } as const;
   if (result.code === "rate_limited" && result.retryAfterSeconds)
     return line(ctx.t("account.rateLimited", { seconds: result.retryAfterSeconds }), "error");

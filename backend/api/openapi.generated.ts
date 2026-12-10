@@ -15,7 +15,7 @@ export interface paths {
     put?: never;
     /**
      * Request a sign-in or invitation activation code
-     * @description Syntactically valid, non-rate-limited requests receive indistinguishable 202 responses for real and ineligible accounts or invitations. A single recipient's delivery failure does not change the public response. A new request invalidates earlier unused challenges for the same email address.
+     * @description Syntactically valid, non-rate-limited requests receive indistinguishable 202 responses for real and ineligible accounts or invitations. A single recipient's delivery failure or exhausted delivery budget does not change the public response. A new request invalidates earlier unused challenges for the same email address.
      */
     post: operations["requestEmailCode"];
     delete?: never;
@@ -135,7 +135,7 @@ export interface paths {
     put?: never;
     /**
      * Start an authenticated Passkey step-up
-     * @description Starts or replaces a two-minute challenge bound to the active session, account, and requested management purpose. Requires an existing Passkey. Does not send email.
+     * @description Starts or replaces a two-minute challenge bound to the active session, account, and requested management purpose. Requires an existing Passkey. Does not send email. Options are limited per active session and account.
      */
     post: operations["getPasskeyStepUpOptions"];
     delete?: never;
@@ -155,7 +155,7 @@ export interface paths {
     put?: never;
     /**
      * Verify a Passkey for a single management action
-     * @description Grants up to two minutes to use this flow ID once for the requested action in the same session. Does not log in, modify the cookie, or grant email OTP freshness.
+     * @description Grants up to two minutes to use this flow ID once for the requested action in the same session. Does not log in, modify the cookie, or grant email OTP freshness. Verification is limited per active session, account, and bound flow.
      */
     post: operations["verifyPasskeyStepUp"];
     delete?: never;
@@ -1052,6 +1052,7 @@ export interface operations {
       405: components["responses"]["PasskeyMethodNotAllowed"];
       413: components["responses"]["TooLarge"];
       415: components["responses"]["PasskeyUnsupportedMedia"];
+      429: components["responses"]["RateLimited"];
       503: components["responses"]["Unavailable"];
     };
   };
@@ -1095,6 +1096,7 @@ export interface operations {
       405: components["responses"]["PasskeyMethodNotAllowed"];
       413: components["responses"]["TooLarge"];
       415: components["responses"]["PasskeyUnsupportedMedia"];
+      429: components["responses"]["RateLimited"];
       503: components["responses"]["Unavailable"];
     };
   };

@@ -117,7 +117,16 @@ test("deployment validates and controls the independent SMTP timeout", () => {
 test("deployment bounds OTP limits and ignores host overrides", () => {
   const values = makeValidValues("/etc/xca/pg.crt");
   expect(() =>
-    validateEnv({ ...values, OTP_DAILY_MAIL_BUDGET: "40", OTP_LIMIT_PER_EMAIL: "2" }, false),
+    validateEnv(
+      {
+        ...values,
+        OTP_DAILY_REQUEST_BUDGET: "800",
+        OTP_DAILY_MAIL_BUDGET: "40",
+        OTP_MONTHLY_MAIL_BUDGET: "400",
+        OTP_LIMIT_PER_EMAIL: "2",
+      },
+      false,
+    ),
   ).not.toThrow();
   expect(() => validateEnv({ ...values, OTP_DAILY_MAIL_BUDGET: "0" }, false)).toThrow(
     /OTP_DAILY_MAIL_BUDGET/,
@@ -125,7 +134,20 @@ test("deployment bounds OTP limits and ignores host overrides", () => {
   expect(() => validateEnv({ ...values, OTP_LIMIT_PER_IP: "1001" }, false)).toThrow(
     /OTP_LIMIT_PER_IP/,
   );
-  expect(buildSanitizedDockerEnv({ OTP_DAILY_MAIL_BUDGET: "999", PATH: "/usr/bin" })).toEqual({
+  expect(() => validateEnv({ ...values, OTP_MONTHLY_MAIL_BUDGET: "310001" }, false)).toThrow(
+    /OTP_MONTHLY_MAIL_BUDGET/,
+  );
+  expect(() => validateEnv({ ...values, OTP_DAILY_REQUEST_BUDGET: "100001" }, false)).toThrow(
+    /OTP_DAILY_REQUEST_BUDGET/,
+  );
+  expect(
+    buildSanitizedDockerEnv({
+      OTP_DAILY_MAIL_BUDGET: "999",
+      OTP_MONTHLY_MAIL_BUDGET: "9999",
+      OTP_DAILY_REQUEST_BUDGET: "999",
+      PATH: "/usr/bin",
+    }),
+  ).toEqual({
     PATH: "/usr/bin",
   });
 });

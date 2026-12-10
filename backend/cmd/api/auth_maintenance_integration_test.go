@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/config"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/testdb"
 	"github.com/XAUFE-CA/XCA-Portal/backend/migrations"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -36,7 +37,7 @@ func TestAuthMaintenanceRetainsLiveState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	authMaintenanceOnce(ctx, pool, 5*time.Second, 100, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	authMaintenanceOnce(ctx, pool, 5*time.Second, (config.Config{}).EmailLimits(), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	var limits, challenges string
 	err = pool.QueryRow(ctx, `SELECT COALESCE((SELECT string_agg(scope, ',') FROM auth_rate_limits), ''),
   COALESCE((SELECT string_agg(flow_id, ',') FROM email_challenges), '')`).Scan(&limits, &challenges)

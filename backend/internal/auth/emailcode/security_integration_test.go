@@ -223,7 +223,7 @@ func TestRateLimitWindowBoundaries(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := env.pool.Exec(ctx, `UPDATE auth_rate_limits SET count = $1 WHERE scope = 'otp_daily'`, env.cfg.EmailLimits().DailyBudget); err != nil {
+	if _, err := env.pool.Exec(ctx, `UPDATE auth_rate_limits SET count = $1 WHERE scope = $2`, env.cfg.EmailLimits().DailyRequestBudget, RequestDailyScope); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := env.pool.Begin(ctx)
@@ -322,7 +322,7 @@ func TestAtomicLimitsAndRestart(t *testing.T) {
 func TestDailyBudgetCountsAdmittedIneligibleRequestsButNotCooldown(t *testing.T) {
 	env := setupIntegration(t)
 	ctx := context.Background()
-	env.cfg.OTPLimits.DailyBudget = 2
+	env.cfg.OTPLimits.DailyRequestBudget = 2
 	service, err := New(ctx, env.pool, env.cfg, env.sender, nil, 8)
 	if err != nil {
 		t.Fatal(err)
@@ -340,7 +340,7 @@ func TestDailyBudgetCountsAdmittedIneligibleRequestsButNotCooldown(t *testing.T)
 		}
 	}
 	var count, issued int
-	if err := env.pool.QueryRow(ctx, `SELECT count FROM auth_rate_limits WHERE scope = 'otp_daily'`).Scan(&count); err != nil {
+	if err := env.pool.QueryRow(ctx, `SELECT count FROM auth_rate_limits WHERE scope = $1`, RequestDailyScope).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	if err := env.pool.QueryRow(ctx, `SELECT count(*) FROM email_challenges`).Scan(&issued); err != nil {

@@ -12,8 +12,9 @@ import (
 )
 
 const (
-	limitWindow = 15 * time.Minute
-	resendDelay = time.Minute
+	limitWindow       = 15 * time.Minute
+	resendDelay       = time.Minute
+	RequestDailyScope = "otp_request_daily"
 )
 
 func lockLimitSubjects(ctx context.Context, tx pgx.Tx, ipDigest, emailDigest []byte) error {
@@ -62,8 +63,8 @@ func (s *Service) applyLimits(ctx context.Context, tx pgx.Tx, ipDigest, emailDig
 	if retry > 0 {
 		var exhausted bool
 		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM auth_rate_limits
-			WHERE scope = 'otp_daily' AND subject_digest = $1 AND window_start = $2 AND count >= $3)`,
-			digest, day, s.limits.DailyBudget).Scan(&exhausted)
+			WHERE scope = $4 AND subject_digest = $1 AND window_start = $2 AND count >= $3)`,
+			digest, day, s.limits.DailyRequestBudget, RequestDailyScope).Scan(&exhausted)
 		if err != nil {
 			return 0, err
 		}
@@ -74,11 +75,11 @@ func (s *Service) applyLimits(ctx context.Context, tx pgx.Tx, ipDigest, emailDig
 	}
 	// Charge every admitted attempt before eligibility to avoid revealing delivery or account status.
 	// 在资格检查前为每个获准尝试计数，避免泄露投递或账户状态。
-	count, until, err := ratelimit.Count(ctx, tx, "otp_daily", digest, now, day, day.Add(24*time.Hour), s.limits.DailyBudget, false)
+	count, until, err := ratelimit.Count(ctx, tx, RequestDailyScope, digest, now, day, day.Add(24*time.Hour), s.limits.DailyRequestBudget, false)
 	if err != nil {
 		return 0, err
 	}
-	if count > s.limits.DailyBudget {
+	if count > s.limits.DailyRequestBudget {
 		return until.Sub(now), nil
 	}
 	for _, limit := range limits {

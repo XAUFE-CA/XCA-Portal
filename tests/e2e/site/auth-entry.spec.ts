@@ -65,3 +65,47 @@ test("unsupported WebAuthn falls back to explicit email choice and signed-in tab
   await expect(page.getByTestId("qa-request-code")).toHaveCount(0);
   expect(loginRequests).toBe(0);
 });
+
+test("without Web Locks an existing account stays readable without write calls", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "locks", { configurable: true, value: undefined });
+  });
+  const identity = { user: "member", label: "Member" };
+  const writes: string[] = [];
+  await page.route("**/api/v1/auth/**", (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() !== "GET") {
+      writes.push(path);
+      return route.abort();
+    }
+    if (path === "/api/v1/auth/session") return route.fulfill({ json: { identity } });
+    if (path === "/api/v1/auth/passkeys/capabilities") {
+      return route.fulfill({ json: { authentication: true, management: true } });
+    }
+    return route.fulfill({
+      json: {
+        credentials: [
+          {
+            id: "11111111-1111-4111-8111-111111111111",
+            label: null,
+            created_at: "2026-11-22T00:00:00Z",
+            last_used_at: null,
+            backup_eligible: false,
+            backup_state: false,
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("/auth/login");
+  await expect(page.getByTestId("auth-read-only")).toBeVisible();
+  await expect(page.getByTestId("qa-identity")).toHaveText("member");
+  await expect(page.getByTestId("qa-logout")).toBeDisabled();
+  await expect(page.getByTestId("qa-register")).toBeDisabled();
+  await expect(page.getByTestId("qa-revoke")).toBeDisabled();
+  await expect(page.getByTestId("qa-choose-email")).toHaveCount(0);
+  expect(writes).toEqual([]);
+});

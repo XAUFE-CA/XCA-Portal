@@ -21,6 +21,10 @@ export function createTerminalAuth(client: AuthClient = getAuthClient()): AuthGa
         );
         return { ok: true, value: session.value };
       }
+      if (!(await client.canCoordinateWrites())) {
+        return { ok: false, code: "write_coordination_unavailable" };
+      }
+      signal.throwIfAborted();
       const passkeys = typeof window === "undefined" ? undefined : getPasskeyWorkflow();
       const passkeyAvailable =
         passkeys?.supported() &&
@@ -49,6 +53,8 @@ export function createTerminalAuth(client: AuthClient = getAuthClient()): AuthGa
       if (method === "passkey" && passkeys) {
         const result = await passkeys.login(signal);
         if (result.ok) return result;
+        if (result.code === "write_coordination_unavailable")
+          return { ok: false, code: result.code };
         if (result.code === "already_authenticated") {
           const active = await client.getSession(signal);
           if (active.ok && active.value) return { ok: true, value: active.value };

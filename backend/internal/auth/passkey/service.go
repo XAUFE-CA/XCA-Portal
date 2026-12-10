@@ -50,8 +50,8 @@ func NewPasskeys(pool *pgxpool.Pool, cfg config.Config) (*Passkeys, error) {
 		return nil, nil
 	}
 	if p.RPID == "" || p.RPName == "" || cfg.PublicOrigin == "" ||
-		p.Enabled && p.RecentOTP <= 0 ||
-		p.AuthenticationEnabled && (cfg.SessionTTL <= 0 || len(cfg.RateLimitHMACKey) < 32) {
+		len(cfg.RateLimitHMACKey) < 32 || p.Enabled && p.RecentOTP <= 0 ||
+		p.AuthenticationEnabled && cfg.SessionTTL <= 0 {
 		return nil, errors.New("invalid passkey configuration")
 	}
 	resident := true

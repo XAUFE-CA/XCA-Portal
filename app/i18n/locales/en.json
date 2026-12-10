@@ -132,6 +132,8 @@
   "account.title": "Portal account",
   "account.description": "Sign in to manage your portal account and Passkeys.",
   "account.signin": "Sign in",
+  "account.readOnly": "Account (read-only)",
+  "account.writeCoordinationUnavailable": "This browser cannot safely coordinate account changes between tabs. Sign-in, sign-out, and Passkey changes are unavailable here. Open this site in an up-to-date browser over HTTPS.",
   "account.personal": "Account",
   "account.method": "Choose how to sign in",
   "account.emailMethod": "Use an email code",
