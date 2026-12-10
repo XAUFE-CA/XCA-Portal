@@ -123,6 +123,12 @@ export interface CommandDefinition {
   subcommands?: CommandDefinition[];
   complete?(args: string[], context: CommandContext): string[];
   sensitive?: boolean;
+  // Sensitive commands may opt in to remembering only an argument-free invocation.
+  // 敏感命令可选择仅将不带参数的调用写入历史。
+  recordInvocation?: boolean;
+  // Keep identity-bearing output out of saved transcripts without dropping the command itself.
+  // 身份相关输出不写入终端记录，命令本身仍正常保留。
+  privateOutput?: boolean;
   timeoutMs?: number;
   execute(
     args: string[],

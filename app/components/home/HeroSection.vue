@@ -17,7 +17,7 @@ import {
 } from "~/features/context-menu";
 import { CaIntroMark, IntroSkipHint, useIntroPresentation } from "~/features/intro";
 import { createTerminalAuth } from "~/features/terminal/client-auth";
-import { useTerminalSession } from "~/features/terminal/client-session";
+import { restoreTerminalOnMount, useTerminalSession } from "~/features/terminal/client-session";
 import TerminalFocusBackdrop from "~/features/terminal/components/TerminalFocusBackdrop.vue";
 import TerminalHost from "~/features/terminal/components/TerminalHost.vue";
 import type { TerminalServices } from "~/features/terminal/core/types";
@@ -166,6 +166,7 @@ let stopAuth: (() => void) | undefined;
 let unsubscribeAuth: (() => void) | undefined;
 
 onMounted(() => {
+  restoreTerminalOnMount(session);
   const auth = getAuthClient();
   services.auth = createTerminalAuth(auth);
   const syncAuth = (snapshot: AuthSnapshot) => {

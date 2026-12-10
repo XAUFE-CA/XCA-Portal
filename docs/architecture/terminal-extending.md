@@ -52,6 +52,8 @@ Status: adopted
 
 顶层命令按组注册。文件组包括 `pwd`、`ls`、`cd`、`cat`、`less`、`basename`、`dirname`、`head`、`tail`、`wc`、`grep`、`sort`、`tree`、`find`，系统组包括 `echo`、`date`、`uname`、`hostname`、`env`、`printenv`、`id`、`seq`、`sleep`，会话组包括 `help`、`man`、`clear`、`whoami`、`login`、`logout`，站点组只包含 `xca`。
 
+同一浏览器标签页刷新时，恢复普通输出、命令历史、虚拟工作目录和终端背景。已清空的输出保持为空；认证交互、敏感命令的输出、未提交输入和认证身份不写入浏览器存储，也不重放旧命令。不带参数的 `login` 会以命令名写入历史，认证输入和输出仍不保存。
+
 `xca history` 列出当前会话的历史命令，`xca history clear` 清除全部历史并保留输出。`clear` 只清除输出，两者状态独立。`basename` 与 `dirname` 只处理字符串，不解析虚拟路径。`id` 用 `ctx.identity().user` 生成 `uid`、`gid` 与 `groups`，不读取主机账户。`sleep` 只接受 0 到 5 秒，等待期间由传入的 `AbortSignal` 中止并清理定时器，取消后不追加输出。
 
 批量输出上限为 200 行。`seq` 的区间、`head` 与 `tail` 的 `-n`、`grep` 的匹配行和 `sort` 的输入行超过上限时返回 `error.outputLimit` 或 `error.lineCount` 错误行。`tree` 与 `find` 最多列出 120 个节点，`tree` 的最大深度为 8 层，超出时追加 `command.truncated` 提示。

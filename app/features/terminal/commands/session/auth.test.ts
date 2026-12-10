@@ -91,7 +91,22 @@ test("login keeps invitation and OTP out of transcript, history and completion",
   expect(visible).not.toContain("private-invitation");
   expect(visible).not.toContain("123456");
   expect(visible).not.toContain("member@example.test");
+  expect(session.history).toEqual(["login"]);
   expect(session.complete("log")).not.toContain("login");
+});
+
+test("login records only its canonical name, never supplied arguments", async () => {
+  const session = sessionWith(createTerminalAuth(client()));
+  await session.execute("login never-store-this");
+  expect(session.history).toEqual([]);
+  expect(JSON.stringify(session.entries)).not.toContain("never-store-this");
+
+  const work = session.execute("LOGIN");
+  session.cancel();
+  await work;
+  expect(session.history).toEqual(["login"]);
+  await session.execute("xca history");
+  expect(JSON.stringify(session.entries)).toContain("login");
 });
 
 test("failed identity queries and logout preserve identity; confirmed guest clears it", async () => {
