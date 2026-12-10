@@ -7,6 +7,9 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/netip"
+	"strconv"
+	"time"
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/emailcode"
@@ -31,6 +34,8 @@ type handler struct {
 	maxBody                  int64
 	cookie                   transport.SessionCookie
 	code                     emailCodeHandler
+	trusted                  []netip.Prefix
+	sessionLimit             sessionLimit
 }
 
 func New(service *emailcode.Service, sessions *session.Sessions, allowPasskeyCompensation bool, cfg *config.Config, cookie transport.SessionCookie) http.Handler {
@@ -41,6 +46,7 @@ func New(service *emailcode.Service, sessions *session.Sessions, allowPasskeyCom
 		origin:                   cfg.PublicOrigin,
 		maxBody:                  cfg.MaxBodyBytes,
 		cookie:                   cookie,
+		trusted:                  cfg.TrustedProxies,
 		code:                     emailCodeHandler{service: service, origin: cfg.PublicOrigin, maxBody: cfg.MaxBodyBytes, trusted: cfg.TrustedProxies, sessions: sessions, cookie: cookie},
 	}
 }
@@ -148,7 +154,17 @@ func (h *handler) verify(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) session(w http.ResponseWriter, r *http.Request) {
-	identity, err := h.sessions.Get(r.Context(), h.cookie.Token(r))
+	ip, err := transport.SourceIP(r, h.trusted)
+	if err != nil {
+		transport.WriteError(w, http.StatusServiceUnavailable, "service_unavailable")
+		return
+	}
+	if retry := h.sessionLimit.admit(ip, time.Now()); retry > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(retry))
+		transport.WriteError(w, http.StatusTooManyRequests, "rate_limited")
+		return
+	}
+	identity, err := h.sessions.ReadBrowser(r.Context(), h.cookie.Token(r))
 	if err != nil {
 		transport.WriteError(w, http.StatusServiceUnavailable, "service_unavailable")
 		return

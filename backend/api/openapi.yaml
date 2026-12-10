@@ -747,6 +747,7 @@ paths:
       description: >-
         A successful response with identity null means guest. A network error
         or service failure is not a guest response and must not clear identity.
+        Requests are subject to source and instance rate limits.
       security:
         - sessionCookie: []
         - {}
@@ -762,6 +763,8 @@ paths:
                 $ref: "#/components/schemas/Session"
         "413":
           $ref: "#/components/responses/TooLarge"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "503":
           $ref: "#/components/responses/Unavailable"
   /api/v1/auth/logout:

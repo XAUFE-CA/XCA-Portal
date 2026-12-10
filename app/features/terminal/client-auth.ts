@@ -5,7 +5,7 @@ import type { AuthGateway } from "./core/types";
 
 export function createTerminalAuth(client: AuthClient = getAuthClient()): AuthGateway {
   return {
-    getSession: (signal) => client.getSession(signal),
+    getSession: (signal) => client.getSessionForDisplay?.(signal) ?? client.getSession(signal),
     logout: (signal) => client.logout(signal),
     async login(ctx, signal) {
       const session = await client.getSession(signal);

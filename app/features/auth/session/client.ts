@@ -1,4 +1,5 @@
 import type { components } from "../../../../backend/api/openapi.generated";
+import { DisplaySession } from "./display-session";
 import {
   type AcceptedCode,
   type AuthIdentity,
@@ -27,6 +28,7 @@ class BrowserAuthClient implements AuthClient {
   };
   private readonly listeners = new Set<(snapshot: AuthSnapshot) => void>();
   private version = 0;
+  private readonly displaySession = new DisplaySession();
   private profileRevision = 0;
   private pendingWrite = false;
   private pendingCode = false;
@@ -161,6 +163,12 @@ class BrowserAuthClient implements AuthClient {
     };
   }
 
+  async getSessionForDisplay(signal?: AbortSignal): Promise<AuthResult<AuthIdentity | null>> {
+    return this.displaySession.read(this.version, this.getSnapshot(), signal, () =>
+      this.getSession(signal),
+    );
+  }
+
   async getSession(signal?: AbortSignal): Promise<AuthResult<AuthIdentity | null>> {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const version = ++this.version;
@@ -189,6 +197,7 @@ class BrowserAuthClient implements AuthClient {
       return { ok: false, code: "service_unavailable" };
     const identity = response?.response.status === 200 ? sessionFrom(response.body) : undefined;
     if (identity !== undefined) {
+      this.displaySession.confirmed(version);
       this.update({
         status: identity ? "authenticated" : "guest",
         identity,
@@ -198,7 +207,9 @@ class BrowserAuthClient implements AuthClient {
       return { ok: true, value: identity };
     }
     this.update({ status: "error" });
-    return failure(response, "session");
+    const result = failure(response, "session");
+    this.displaySession.rejected(result);
+    return result;
   }
 
   notifyPasskeyInventory(): void {

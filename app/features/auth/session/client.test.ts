@@ -73,6 +73,30 @@ it("uses the OpenAPI endpoints and only changes identity after verification or l
   expect(new Headers(calls[1]?.init.headers).get("content-type")).toBe("application/json");
 });
 
+it("only display checks reuse a confirmed session and locally honor 429", async () => {
+  const responses = [
+    json({ identity }),
+    json({ error: { code: "rate_limited" } }, 429, { "Retry-After": "7" }),
+    json({ identity: null }),
+  ];
+  const client = createAuthClient({ fetch: async () => nextResponse(responses) });
+  expect(await client.getSessionForDisplay?.()).toEqual({ ok: true, value: identity });
+  expect(await client.getSessionForDisplay?.()).toEqual({ ok: true, value: identity });
+  expect(await client.getSession()).toEqual({
+    ok: false,
+    code: "rate_limited",
+    retryAfterSeconds: 7,
+  });
+  expect(await client.getSessionForDisplay?.()).toEqual({
+    ok: false,
+    code: "rate_limited",
+    retryAfterSeconds: 7,
+  });
+  expect(responses).toHaveLength(1);
+  expect(await client.getSession()).toEqual({ ok: true, value: null });
+  expect(await client.getSessionForDisplay?.()).toEqual({ ok: true, value: null });
+});
+
 it("maps documented errors and retains identity on service failure", async () => {
   const responses = [
     json({ identity }),

@@ -121,11 +121,7 @@ export function failure(
   if (status === 409 && code === "already_authenticated") return { ok: false, code };
   if (operation === "verify" && status === 400 && code === "invalid_or_expired_code")
     return { ok: false, code };
-  if (
-    (operation === "request" || operation === "verify") &&
-    status === 429 &&
-    code === "rate_limited"
-  ) {
+  if (operation !== "logout" && status === 429 && code === "rate_limited") {
     const seconds = retryAfter(headers);
     return seconds && Number.isSafeInteger(seconds)
       ? { ok: false, code, retryAfterSeconds: seconds }

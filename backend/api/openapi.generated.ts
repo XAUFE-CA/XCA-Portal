@@ -325,7 +325,7 @@ export interface paths {
     };
     /**
      * Read the current browser session
-     * @description A successful response with identity null means guest. A network error or service failure is not a guest response and must not clear identity.
+     * @description A successful response with identity null means guest. A network error or service failure is not a guest response and must not clear identity. Requests are subject to source and instance rate limits.
      */
     get: operations["getSession"];
     put?: never;
@@ -1589,6 +1589,7 @@ export interface operations {
         };
       };
       413: components["responses"]["TooLarge"];
+      429: components["responses"]["RateLimited"];
       503: components["responses"]["Unavailable"];
     };
   };
