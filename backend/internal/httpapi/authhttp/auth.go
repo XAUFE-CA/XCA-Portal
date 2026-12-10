@@ -41,7 +41,7 @@ func New(service *emailcode.Service, sessions *session.Sessions, allowPasskeyCom
 		origin:                   cfg.PublicOrigin,
 		maxBody:                  cfg.MaxBodyBytes,
 		cookie:                   cookie,
-		code:                     emailCodeHandler{service: service, origin: cfg.PublicOrigin, maxBody: cfg.MaxBodyBytes, trusted: cfg.TrustedProxies},
+		code:                     emailCodeHandler{service: service, origin: cfg.PublicOrigin, maxBody: cfg.MaxBodyBytes, trusted: cfg.TrustedProxies, sessions: sessions, cookie: cookie},
 	}
 }
 
@@ -126,6 +126,9 @@ func (h *handler) verify(w http.ResponseWriter, r *http.Request) {
 	operationID := r.Header.Get("X-XCA-Auth-Operation")
 	if len(r.Header.Values("X-XCA-Auth-Operation")) != 1 || !session.ValidOperationID(operationID) {
 		transport.WriteError(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	if !transport.RequireGuest(w, r, h.sessions, h.cookie) {
 		return
 	}
 	token, identity, err := h.sessions.VerifyWithOperation(r.Context(), h.service, body.FlowID, body.Code, operationID)

@@ -62,10 +62,11 @@ Status: adopted
 
 - 网络与访问控制：[compose.override.example.yaml](../../deploy/postgres/compose.override.example.yaml) 将既有 PostgreSQL 18.4 持久化接入 `xca_net`、清除 `0.0.0.0:35432` 公网映射并挂载 `/etc/xca/pki/postgres-tls/`；[pg_hba.tls.conf.example](../../deploy/postgres/pg_hba.tls.conf.example) 拒绝一切 TCP 明文连接并将 `hostssl` 收敛到精确 `xca_net` 子网、目标数据库与对应角色，结尾以 `hostssl all all 0.0.0.0/0 reject` 兜底，不再泛信任全部 RFC 1918 私网段。
 - 最小权限与 `schema_migrations` 保护：[init-db.sql.template](../../deploy/postgres/init-db.sql.template) 在设置 `ALTER DEFAULT PRIVILEGES` **之前**预先创建 `public.schema_migrations`（属主为迁移角色）并撤销 `PUBLIC` 与运行角色的全部权限，避免首次迁移触发默认权限向运行角色授予迁移表写权限。
+- 容器管理：初始化、备份与恢复独立配置容器 OS 用户和数据库管理角色；初始化显式连接管理数据库，备份与恢复连接业务目标库。HBA 仅生成新候选文件，现用规则由运维人员合并并审核，详见 [D1 操作手册](../../deploy/RUNBOOK-D1.md)。
 - 逻辑备份与恢复：`deploy.mjs backup` 对 `pg_dump -Fc` 执行 `pg_restore --list` 完整性校验、原子写入 `0600` 文件并生成 `.sha256`；`deploy.mjs restore --confirm` 先核对校验和与归档 TOC，恢复后立即执行权限修复 SQL，将所有 `public` 对象属主迁回迁移角色、重授业务表 DML 并再次撤销 `schema_migrations` 写权限。
 
 ## 部署工具安全、Nitro 与宝塔 Nginx 联调
 
 - 部署 CLI 隔离与原子回滚：[deploy.mjs](../../deploy/scripts/deploy.mjs) 执行 Docker Compose 前剥离全部受管宿主机环境变量，确保 `--config-file` / `--migrate-file` 校验值与 Compose 实际生效值一致；`rollback` 先通过临时 `0600` 覆盖文件启动并等待目标版本健康就绪，成功后才原子写回环境文件，失败时原配置保持不变。交互输入 `SMTP_PASSWORD` 采用无回显终端读取且不展示既有密码。
-- EdgeOne Makers 使用 [SSR 部署配置](../../deploy/README.md#5-宝塔-nginx-与-edgeone-makers-配置)。[Nitro 代理](../../server/utils/backend-proxy.ts) 校验 `/api/v1/` 同源目标、只转发白名单请求头、注入私有共享密钥；受信任时仅采纳经 `isIP()` 校验的 `eo-connecting-ip`。正式 [Nginx 模板](../../deploy/nginx/api.xcac.net.conf.template) 保留浏览器 Origin、阻断健康检查、剥离共享密钥与多余代理头、禁止响应缓存。
+- EdgeOne Makers 使用 [SSR 部署配置](../../deploy/README.md#5-宝塔-nginx-与-edgeone-makers-配置)。[Nitro 代理](../../server/utils/backend-proxy.ts) 校验 `/api/v1/` 同源目标、只转发白名单请求头、注入私有共享密钥；受信任时仅采纳经 `isIP()` 校验的 `eo-connecting-ip`。正式 [Nginx 模板](../../deploy/nginx/api.xcac.net.conf.template) 保留浏览器 Origin、阻断健康检查、剥离共享密钥与多余代理头、禁止响应缓存。[EdgeOne 回源请求头文档](https://edgeone.ai/document/zh/54211) 不证明 Makers 会覆盖客户端提供的同名头。在真实入口确认信任链之前，保持 `NUXT_TRUST_EDGEONE_IP=false`。
 - 日志与留存：Go 日志输出 JSON 到标准错误且不记录凭据与正文；Compose 配置 `json-file` 轮换上限，数据库备份保留 30 天并滚动轮换，宿主机与 Nginx 访问及网络安全日志保留不少于 6 个月、其他运行日志保留 30 天，长期归档由部署方配置并验证。

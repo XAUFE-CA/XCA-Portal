@@ -574,3 +574,42 @@ it("updates identity only after a verified Passkey response and retains a lost r
   });
   expect(denied.getSnapshot().needsReconciliation).toBe(false);
 });
+
+it("does not resend OTP while an accepted server cooldown remains in effect", async () => {
+  const paths: string[] = [];
+  const client = createAuthClient({
+    fetch: async (url) => {
+      paths.push(url);
+      return json(accepted, 202, { "Retry-After": "30" });
+    },
+  });
+  expect(await client.requestCode({ email: "Member@example.invalid" })).toEqual({
+    ok: true,
+    value: { ...accepted, retryAfterSeconds: 30 },
+  });
+  expect(await client.requestCode({ email: "member@example.invalid" })).toMatchObject({
+    ok: false,
+    code: "rate_limited",
+    retryAfterSeconds: expect.any(Number),
+  });
+  expect(paths).toEqual(["/api/v1/auth/email/code"]);
+});
+
+it("coalesces duplicate send clicks while the first request is pending", async () => {
+  const delivered = deferred<Response>();
+  let calls = 0;
+  const client = createAuthClient({
+    fetch: async () => {
+      calls += 1;
+      return delivered.promise;
+    },
+  });
+  const first = client.requestCode({ email: "member@example.invalid" });
+  expect(await client.requestCode({ email: "member@example.invalid" })).toEqual({
+    ok: false,
+    code: "service_unavailable",
+  });
+  delivered.resolve(json(accepted, 202));
+  expect(await first).toEqual({ ok: true, value: accepted });
+  expect(calls).toBe(1);
+});

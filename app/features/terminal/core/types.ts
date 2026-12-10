@@ -56,7 +56,12 @@ export type AuthResult<T> =
   | { ok: true; value: T }
   | {
       ok: false;
-      code: "invalid_request" | "invalid_or_expired_code" | "rate_limited" | "service_unavailable";
+      code:
+        | "invalid_request"
+        | "invalid_or_expired_code"
+        | "already_authenticated"
+        | "rate_limited"
+        | "service_unavailable";
       retryAfterSeconds?: number;
     };
 export interface AuthGateway {

@@ -25,9 +25,10 @@ const failure = { ok: false, code: "service_unavailable" } as const;
 function client(): AuthClient {
   return {
     getSnapshot: () => ({ status: "guest", identity: null, needsReconciliation: false }),
+    codeRetryAfter: () => 0,
     subscribe: () => () => undefined,
     start: () => () => undefined,
-    getSession: async () => ({ ok: true, value: identity }),
+    getSession: async () => ({ ok: true, value: null }),
     requestCode: async () => ({
       ok: true,
       value: { flow_id: "flow", expires_at: "2030-01-01T00:00:00Z" },
@@ -71,6 +72,7 @@ test("login keeps invitation and OTP out of transcript, history and completion",
   };
   const session = sessionWith(createTerminalAuth(api));
   const work = session.execute("login");
+  await tick();
   menu(session).select("invitation");
   await tick();
   prompt(session).submit("member@example.test");
@@ -93,6 +95,7 @@ test("login keeps invitation and OTP out of transcript, history and completion",
 
 test("failed identity queries and logout preserve identity; confirmed guest clears it", async () => {
   const api = client();
+  api.getSession = async () => ({ ok: true, value: identity });
   const session = sessionWith(createTerminalAuth(api));
   await session.execute("whoami");
   expect(session.identity().user).toBe("member");
@@ -114,6 +117,7 @@ test("verification errors stay public and a repeated login does not repeat the w
   const session = sessionWith(createTerminalAuth(api));
   async function login() {
     const work = session.execute("login");
+    await tick();
     menu(session).select("existing");
     await tick();
     prompt(session).submit("member@example.test");
@@ -126,7 +130,10 @@ test("verification errors stay public and a repeated login does not repeat the w
   expect(JSON.stringify(session.entries)).toContain("The code is invalid or expired.");
   api.verifyCode = async () => ({ ok: true, value: identity });
   await login();
-  await login();
+  api.getSession = async () => ({ ok: true, value: identity });
+  await session.execute("login");
+  expect(session.interaction).toBeNull();
+  expect(JSON.stringify(session.entries)).toContain("Signed in as Member.");
   expect(JSON.stringify(session.entries).match(/Welcome, Member/g)?.length).toBe(1);
   await session.execute("logout");
   expect(session.identity().user).toBe("guest");
@@ -150,6 +157,7 @@ test("cancelling login prevents a late response from changing identity", async (
   api.verifyCode = () => pending.promise;
   const session = sessionWith(createTerminalAuth(api));
   const work = session.execute("login");
+  await tick();
   menu(session).select("existing");
   await tick();
   prompt(session).submit("member@example.test");
@@ -185,6 +193,7 @@ test("ordinary, login and OTP deadlines interrupt their respective work", async 
     await slow;
     const login = session.execute("login");
     expect(timers.at(-1)?.delay).toBe(12 * 60_000);
+    await tick();
     menu(session).select("existing");
     await tick();
     prompt(session).submit("member@example.test");

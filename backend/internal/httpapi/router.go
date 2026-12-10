@@ -25,9 +25,10 @@ func NewAuthHandler(pool *pgxpool.Pool, service *emailcode.Service, cfg config.C
 		return nil, err
 	}
 	cookies := transport.NewSessionCookie(cfg.Environment == "production", cfg.SessionTTL)
+	sessions := session.NewSessions(pool, cfg.SessionTTL)
 	return &router{
-		auth:     authhttp.New(service, session.NewSessions(pool, cfg.SessionTTL), passkeys.ManagementEnabled(), &cfg, cookies),
-		passkeys: passkeyhttp.New(passkeys, &cfg, cookies),
+		auth:     authhttp.New(service, sessions, passkeys.ManagementEnabled(), &cfg, cookies),
+		passkeys: passkeyhttp.New(passkeys, &cfg, cookies, sessions),
 		probes:   NewHandler(pool.Ping, cfg.DependencyTimeout, cfg.MaxBodyBytes),
 	}, nil
 }
@@ -35,7 +36,8 @@ func NewAuthHandler(pool *pgxpool.Pool, service *emailcode.Service, cfg config.C
 func (h *router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case passkeyhttp.ListPath, passkeyhttp.RegistrationOptionsPath, passkeyhttp.RegistrationVerifyPath, passkeyhttp.RevokePath,
-		passkeyhttp.AuthenticationOptionsPath, passkeyhttp.AuthenticationVerifyPath, passkeyhttp.CapabilitiesPath:
+		passkeyhttp.AuthenticationOptionsPath, passkeyhttp.AuthenticationVerifyPath, passkeyhttp.CapabilitiesPath,
+		passkeyhttp.StepUpOptionsPath, passkeyhttp.StepUpVerifyPath:
 		h.passkeys.ServeHTTP(w, r)
 	case authhttp.EmailCodePath, authhttp.EmailVerifyPath, authhttp.SessionPath, authhttp.LogoutPath, authhttp.AbandonPath:
 		h.auth.ServeHTTP(w, r)

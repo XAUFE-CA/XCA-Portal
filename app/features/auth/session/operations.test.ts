@@ -105,7 +105,13 @@ it("serializes two browser tabs and fences an aborted earlier verification", asy
   };
   let previous = Promise.resolve();
   const locks = {
-    request: (_name: string, task: () => Promise<unknown>) => {
+    request: (
+      _name: string,
+      options: LockOptions | (() => Promise<unknown>),
+      callback?: () => Promise<unknown>,
+    ) => {
+      const task = typeof options === "function" ? options : callback;
+      if (!task) throw new Error("Missing lock callback");
       const before = previous;
       const freed = deferred<void>();
       previous = freed.promise;

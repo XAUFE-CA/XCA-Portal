@@ -15,10 +15,13 @@ export type PasskeyManagementErrorCode =
   | PasskeyBrowserFailure
   | "authentication_required"
   | "recent_otp_required"
+  | "recovery_otp_required"
+  | "already_authenticated"
   | "invalid_request"
   | "invalid_or_expired_code"
   | "invalid_or_expired_registration"
   | "invalid_or_expired_authentication"
+  | "invalid_or_expired_step_up"
   | "credential_exists"
   | "credential_not_found"
   | "operation_abandoned"
@@ -32,6 +35,8 @@ export type PasskeyOperationOutcome = "" | "registration_revoked" | "revocation_
 const OPERATION_KEY = "xca-passkey-operation-v1";
 const REGISTRATION_PATH = "/api/v1/auth/passkeys/registration/";
 const AUTHENTICATION_PATH = "/api/v1/auth/passkeys/authentication/";
+const STEP_UP_PATH = "/api/v1/auth/passkeys/step-up/";
+type StepUpPurpose = "register" | "revoke";
 const MANAGEMENT_PATH = "/api/v1/auth/passkeys";
 
 interface SensitiveAccess {
@@ -58,10 +63,17 @@ export type PasskeyPhaseListener = (phase: PasskeyCeremonyPhase) => void;
 
 export interface PasskeyWorkflow {
   supported(): boolean;
+  conditionalAvailable(): Promise<boolean>;
+  stepUp(
+    purpose: StepUpPurpose,
+    signal?: AbortSignal,
+    onPhase?: PasskeyPhaseListener,
+  ): Promise<PasskeyManagementResult<string>>;
   registrationOptions(signal?: AbortSignal): Promise<PasskeyManagementResult<PasskeyOptions>>;
   register(
     signal?: AbortSignal,
     onPhase?: PasskeyPhaseListener,
+    stepUpId?: string,
   ): Promise<PasskeyManagementResult<PasskeySummary>>;
   authenticationOptions(
     signal?: AbortSignal,
@@ -69,9 +81,14 @@ export interface PasskeyWorkflow {
   login(
     signal?: AbortSignal,
     onPhase?: PasskeyPhaseListener,
+    mediation?: "conditional",
   ): Promise<PasskeyManagementResult<components["schemas"]["Identity"]>>;
   list(signal?: AbortSignal): Promise<PasskeyManagementResult<PasskeySummary[]>>;
-  revoke(id: string, signal?: AbortSignal): Promise<PasskeyManagementResult<null>>;
+  revoke(
+    id: string,
+    signal?: AbortSignal,
+    stepUpId?: string,
+  ): Promise<PasskeyManagementResult<null>>;
   settle(signal?: AbortSignal): Promise<PasskeyOperationOutcome | "failed">;
 }
 
@@ -92,6 +109,10 @@ function managementFailure(
   const mapped = [
     "authentication_required",
     "recent_otp_required",
+    "recovery_otp_required",
+    "already_authenticated",
+    "invalid_or_expired_authentication",
+    "invalid_or_expired_step_up",
     "invalid_request",
     "invalid_or_expired_registration",
     "credential_exists",
@@ -162,6 +183,10 @@ class BrowserPasskeyWorkflow implements PasskeyWorkflow {
     return this.browser.supported();
   }
 
+  conditionalAvailable(): Promise<boolean> {
+    return this.browser.conditionalAvailable?.() ?? Promise.resolve(false);
+  }
+
   private persist(operation?: string): boolean {
     try {
       if (operation) this.storage?.setItem(OPERATION_KEY, operation);
@@ -219,11 +244,45 @@ class BrowserPasskeyWorkflow implements PasskeyWorkflow {
     return outcome === "registration_revoked" || outcome === "revocation_committed" ? outcome : "";
   }
 
-  async registrationOptions(signal?: AbortSignal) {
+  async stepUp(
+    purpose: StepUpPurpose,
+    signal?: AbortSignal,
+    onPhase?: PasskeyPhaseListener,
+  ): Promise<PasskeyManagementResult<string>> {
+    onPhase?.("options");
+    const options = await send(
+      this.fetcher,
+      `${STEP_UP_PATH}options`,
+      { purpose },
+      signal,
+      this.timeoutMs,
+    );
+    if (options?.response.status !== 200 || !record(options.body))
+      return managementFailure(options, "options");
+    const { flow_id, publicKey } = options.body;
+    if (typeof flow_id !== "string" || !record(publicKey))
+      return { ok: false, code: "service_unavailable" };
+    onPhase?.("browser");
+    const assertion = await this.browser.get(publicKey, signal);
+    if (!assertion.ok) return assertion;
+    onPhase?.("submit");
+    const verified = await send(
+      this.fetcher,
+      `${STEP_UP_PATH}verify`,
+      { flow_id, purpose, credential: assertion.value },
+      signal,
+      this.timeoutMs,
+    );
+    return verified?.response.status === 204
+      ? { ok: true, value: flow_id }
+      : managementFailure(verified, "verify");
+  }
+
+  async registrationOptions(signal?: AbortSignal, stepUpId?: string) {
     const response = await send(
       this.fetcher,
       `${REGISTRATION_PATH}options`,
-      {},
+      stepUpId ? { step_up_id: stepUpId } : {},
       signal,
       this.timeoutMs,
     );
@@ -239,21 +298,22 @@ class BrowserPasskeyWorkflow implements PasskeyWorkflow {
     return { ok: true, value: options as unknown as PasskeyOptions } as const;
   }
 
-  async register(signal?: AbortSignal, onPhase?: PasskeyPhaseListener) {
+  async register(signal?: AbortSignal, onPhase?: PasskeyPhaseListener, stepUpId?: string) {
     onPhase?.("options");
-    const options = await this.registrationOptions(signal);
+    const options = await this.registrationOptions(signal, stepUpId);
     if (!options.ok) return options;
     onPhase?.("browser");
     const credential = await this.browser.create(options.value.publicKey, signal);
     if (!credential.ok) return credential;
     onPhase?.("submit");
-    return this.verifyRegistration(options.value.flow_id, credential.value, signal);
+    return this.verifyRegistration(options.value.flow_id, credential.value, signal, stepUpId);
   }
 
   private async verifyRegistration(
     flowId: string,
     credential: PasskeyRegistrationCredential,
     signal?: AbortSignal,
+    stepUpId?: string,
   ) {
     return this.sensitive(async () => {
       const settled = await this.settleLocked(signal);
@@ -263,7 +323,7 @@ class BrowserPasskeyWorkflow implements PasskeyWorkflow {
       const response = await send(
         this.fetcher,
         `${REGISTRATION_PATH}verify`,
-        { flow_id: flowId, credential },
+        { flow_id: flowId, credential, ...(stepUpId ? { step_up_id: stepUpId } : {}) },
         signal,
         this.timeoutMs,
         { "X-XCA-Auth-Operation": operation },
@@ -304,12 +364,12 @@ class BrowserPasskeyWorkflow implements PasskeyWorkflow {
     return { ok: true, value: options as unknown as PasskeyAuthenticationOptions } as const;
   }
 
-  async login(signal?: AbortSignal, onPhase?: PasskeyPhaseListener) {
+  async login(signal?: AbortSignal, onPhase?: PasskeyPhaseListener, mediation?: "conditional") {
     onPhase?.("options");
     const options = await this.authenticationOptions(signal);
     if (!options.ok) return options;
     onPhase?.("browser");
-    const assertion = await this.browser.get(options.value.publicKey, signal);
+    const assertion = await this.browser.get(options.value.publicKey, signal, mediation);
     if (!assertion.ok) return assertion;
     onPhase?.("submit");
     return this.auth.verifyPasskey(
@@ -327,7 +387,7 @@ class BrowserPasskeyWorkflow implements PasskeyWorkflow {
       : ({ ok: false, code: "service_unavailable" } as const);
   }
 
-  async revoke(id: string, signal?: AbortSignal) {
+  async revoke(id: string, signal?: AbortSignal, stepUpId?: string) {
     return this.sensitive(async () => {
       const settled = await this.settleLocked(signal);
       if (settled === "failed") return { ok: false, code: "service_unavailable" } as const;
@@ -336,7 +396,7 @@ class BrowserPasskeyWorkflow implements PasskeyWorkflow {
       const response = await send(
         this.fetcher,
         `${MANAGEMENT_PATH}/revoke`,
-        { credential_id: id },
+        { credential_id: id, ...(stepUpId ? { step_up_id: stepUpId } : {}) },
         signal,
         this.timeoutMs,
         { "X-XCA-Auth-Operation": operation },

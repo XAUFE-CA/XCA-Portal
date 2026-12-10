@@ -40,7 +40,7 @@ func TestPasskeyRoutesDisabledBeforeValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{passkeyListPath, passkeyOptionsPath, passkeyVerifyPath, passkeyRevokePath} {
+	for _, path := range []string{passkeyListPath, passkeyOptionsPath, passkeyVerifyPath, passkeyRevokePath, passkeyListPath + "/step-up/options", passkeyListPath + "/step-up/verify"} {
 		r := httptest.NewRequest(http.MethodDelete, path, strings.NewReader("not JSON"))
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, r)
