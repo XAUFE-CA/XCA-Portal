@@ -266,9 +266,9 @@ func ArchiveActivity(ctx context.Context, tx pgx.Tx, viewer domain.Viewer, actor
 func AddOrganizer(ctx context.Context, tx pgx.Tx, actorID, activityID, targetUserID string) (domain.Organizer, error) {
 	var org domain.Organizer
 	var eligible bool
-	var loginName, displayName string
-	err := tx.QueryRow(ctx, `SELECT u.status = 'active' AND COALESCE(m.status = 'active', false), u.login_name, u.display_name
-		FROM users u LEFT JOIN memberships m ON m.user_id = u.id WHERE u.id = $1`, targetUserID).Scan(&eligible, &loginName, &displayName)
+	err := tx.QueryRow(ctx, `SELECT u.status = 'active' AND COALESCE(m.status = 'active', false), u.login_name, COALESCE(p.real_name, '')
+		FROM users u LEFT JOIN memberships m ON m.user_id = u.id
+		LEFT JOIN account_profiles p ON p.user_id = u.id WHERE u.id = $1`, targetUserID).Scan(&eligible, &org.LoginName, &org.RealName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return org, domain.ErrNotFound
 	}
@@ -287,8 +287,6 @@ func AddOrganizer(ctx context.Context, tx pgx.Tx, actorID, activityID, targetUse
 		return org, domain.ErrUnavailable
 	}
 	org.UserID = targetUserID
-	org.LoginName = loginName
-	org.DisplayName = displayName
 	return org, nil
 }
 

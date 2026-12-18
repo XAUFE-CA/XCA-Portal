@@ -4,17 +4,19 @@ import { computed, ref, shallowRef, watch } from "vue";
 import MemberReadState from "~/components/admin/MemberReadState.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { useAdmin } from "~/features/admin/context";
+import { adminIdentity } from "~/features/admin/identity";
 import {
   accountStatuses,
   departments,
+  directoryStatuses,
   memberPage,
   membersPath,
-  statuses,
 } from "~/features/admin/member-records";
 import { useAdminQuery } from "~/features/admin/query";
 
 const { t } = useSiteLocale();
 const admin = useAdmin();
+const identityLabel = computed(() => `${t("adminMembers.realName")} · ${t("adminMembers.login")}`);
 const q = ref("");
 const status = ref<string | number>("");
 const department = ref<string | number>("");
@@ -25,7 +27,7 @@ const choices = computed(() => {
   return {
     status: [
       all,
-      ...(["none", ...statuses] as const).map((value) => ({
+      ...directoryStatuses.map((value) => ({
         value,
         label: t(`adminMembers.status.${value}`),
       })),
@@ -160,9 +162,25 @@ function page(next: boolean) {
       </form>
     </UiCard>
     <UiCard as="section" surface="auto" class="admin-panel admin-stack">
-      <h2>{{ t("adminMembers.results") }}</h2>
       <MemberReadState :state="state" variant="table" @refresh="refresh">
         <template v-if="data">
+          <dl class="admin-facts member-stats" :aria-label="t('adminMembers.stats')">
+            <div>
+              <dt>{{ t("adminMembers.total") }}</dt>
+              <dd>{{ data.statuses.active + data.statuses.suspended }}</dd>
+            </div>
+            <div v-for="key in directoryStatuses" :key="key">
+              <dt>{{ t(`adminMembers.status.${key}`) }}</dt>
+              <dd>{{ data.statuses[key] }}</dd>
+            </div>
+          </dl>
+          <p class="member-stats-hint">{{ t("adminMembers.statsHint") }}</p>
+          <div class="admin-actions">
+            <h2>{{ t("adminMembers.results") }}</h2>
+            <span role="status">{{
+              t("adminMembers.matches", { count: data.matched_accounts })
+            }}</span>
+          </div>
           <UiTable
             v-if="data.members.length"
             class="admin-table"
@@ -170,8 +188,7 @@ function page(next: boolean) {
           >
             <thead>
               <tr>
-                <th scope="col">{{ t("adminMembers.displayName") }}</th>
-                <th scope="col">{{ t("adminMembers.login") }}</th>
+                <th scope="col">{{ identityLabel }}</th>
                 <th scope="col">{{ t("adminMembers.accountStatus") }}</th>
                 <th scope="col">{{ t("adminMembers.membershipStatus") }}</th>
                 <th scope="col">{{ t("adminMembers.departments") }}</th>
@@ -179,12 +196,11 @@ function page(next: boolean) {
             </thead>
             <tbody>
               <tr v-for="member in data.members" :key="member.user_id">
-                <td :data-label="t('adminMembers.displayName')">
+                <td :data-label="identityLabel">
                   <NuxtLink :to="`/admin/members/${member.user_id}`" no-prefetch>{{
-                    member.display_name
+                    adminIdentity(member)
                   }}</NuxtLink>
                 </td>
-                <td :data-label="t('adminMembers.login')">{{ member.login_name }}</td>
                 <td :data-label="t('adminMembers.accountStatus')">
                   {{ t(`adminMembers.account.${member.account_status}`) }}
                 </td>
@@ -230,3 +246,18 @@ function page(next: boolean) {
     </UiCard>
   </section>
 </template>
+
+<style scoped>
+.member-stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+}
+.member-stats dd {
+  font-size: var(--neoverse-font-size-xl);
+  font-weight: var(--neoverse-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.member-stats-hint {
+  color: var(--neoverse-color-text-secondary);
+  font-size: var(--neoverse-font-size-sm);
+}
+</style>

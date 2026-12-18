@@ -47,6 +47,44 @@ export const alternate: AccountCenter = {
   },
   membership: null,
 };
+const applicant: components["schemas"]["MemberSummary"] = {
+  user_id: "77bff44f-62f4-4e4f-aa94-c36251208114",
+  login_name: "Private-Pending",
+  real_name: "Private Pending Applicant",
+  account_status: "active",
+  membership_status: "pending",
+  joined_at: null,
+  department_slugs: [],
+  version: 1,
+};
+export const directory: components["schemas"]["MemberPage"] = {
+  statuses: { none: 0, pending: 1, active: 1, suspended: 0, left: 0 },
+  matched_accounts: 2,
+  members: [
+    applicant,
+    {
+      user_id: member.account.id,
+      login_name: member.profile.login_name,
+      real_name: member.profile.real_name,
+      account_status: member.account.status,
+      membership_status: "active",
+      joined_at: member.membership?.joined_at ?? null,
+      department_slugs: ["hardware", "networks"],
+      version: 4,
+    },
+  ],
+  next_cursor: null,
+};
+export const overview: components["schemas"]["AdminOverview"] = {
+  membership: {
+    active_invitations: 0,
+    statuses: directory.statuses,
+    departments: { ai: 0, hardware: 1, networks: 1, events: 0 },
+    pending: [applicant],
+    recent: [],
+  },
+  rbac: null,
+};
 const unavailable = { error: { code: "service_unavailable" } };
 
 function createState() {

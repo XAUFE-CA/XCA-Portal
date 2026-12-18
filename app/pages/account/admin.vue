@@ -6,16 +6,20 @@ import AccountReveal from "~/components/account/AccountReveal.vue";
 import { TERMINAL_LOGIN_LINK } from "~/config/site";
 import type { AccountController } from "~/features/account/use-account";
 import { provideAdmin } from "~/features/admin/context";
+import { adminIdentity } from "~/features/admin/identity";
 import { allowsModule, moduleAt } from "~/features/admin/modules";
 import type { PermissionController } from "~/features/authorization/controller";
 import "~/components/admin/admin.css";
 
-definePageMeta({ path: "/admin" });
+definePageMeta({ path: "/admin", glassEdgePass: "css" });
 
 const props = defineProps<{ account: AccountController; permissions: PermissionController }>();
 const { status, info, retry } = props.account;
 const actor = computed(() => (status.value === "ready" ? (info.value?.account.id ?? "") : ""));
-const ctx = provideAdmin(actor, props.permissions);
+const actorName = computed(() =>
+  actor.value && info.value ? adminIdentity(info.value.profile) : "",
+);
+const ctx = provideAdmin(actor, actorName, props.permissions);
 const { live, notice } = ctx;
 const { state } = props.permissions;
 const { t } = useSiteLocale();

@@ -194,11 +194,11 @@ type CheckpointMark struct {
 }
 
 type Organizer struct {
-	ID          string    `json:"id"`
-	UserID      string    `json:"user_id"`
-	LoginName   string    `json:"login_name"`
-	DisplayName string    `json:"display_name"`
-	AssignedAt  time.Time `json:"assigned_at"`
+	ID         string    `json:"id"`
+	UserID     string    `json:"user_id"`
+	LoginName  string    `json:"login_name"`
+	RealName   string    `json:"real_name"`
+	AssignedAt time.Time `json:"assigned_at"`
 }
 
 type Checkpoint struct {
@@ -280,8 +280,13 @@ type Registration struct {
 type AdminRegistration struct {
 	Registration
 	LoginName       string `json:"login_name"`
-	DisplayName     string `json:"display_name"`
+	RealName        string `json:"real_name"`
 	AttendanceCount int    `json:"attendance_count"`
+}
+
+type AttendancePage struct {
+	Attendance []AttendanceRecord `json:"attendance"`
+	NextCursor *string            `json:"next_cursor"`
 }
 
 type AttendanceRecord struct {
@@ -292,7 +297,7 @@ type AttendanceRecord struct {
 	CheckpointKind     string     `json:"checkpoint_kind"`
 	UserID             string     `json:"user_id"`
 	LoginName          string     `json:"login_name"`
-	DisplayName        string     `json:"display_name"`
+	RealName           string     `json:"real_name"`
 	Status             string     `json:"status"`
 	VerificationMethod string     `json:"verification_method"`
 	IsLate             bool       `json:"is_late"`

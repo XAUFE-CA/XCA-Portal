@@ -1,5 +1,7 @@
 # 术语、缩写与用词对照
 
+Status: adopted
+
 适用范围：全仓库 Markdown 与产品文案。项目名、产品名和技术专名保留官方英文写法，普通概念用中文。代码组件名（Parser、Registry、Session、VirtualWorkspace 等）保留英文大小写，叙述概念时用对应中文词。全称与解释只在本表维护，首次出现也不展开。禁用词与改写也在此维护。
 
 ## 术语表
@@ -17,12 +19,14 @@
 | 终端 | 浏览器内模拟终端 | 不写“终端机” |
 | 报告厅 | Auditorium，完整入场末段的室内场景 | 包含中央过道、阶梯座椅与舞台，屏幕直接使用真实终端，不指独立页面或真实场馆 |
 | 传送门 | Portal，道路与报告厅之间可穿过的开口 | 进入前只在开口内显示室内，穿过后显示完整报告厅，不指黑屏或交叉淡化 |
+| 真实姓名 | Real name，`real_name` | 本人填写，不从公开展示名推断 |
 | 用户名 | Username，`login_name` | 保留字母大小写，查重不区分大小写。不写“登录名” |
+| 公开展示名 | Public display name，`display_name` | 可用于终端和经授权的应用，不代表真实姓名 |
 | 会话 | Session | 正文写“会话”，`Session` 只指代码类 |
 | 认证 | 确认访问者身份的过程 | 与授权和成员资格区分 |
-| 已认证主体 | Authenticated Principal，由服务端根据有效会话解析的身份 | 使用稳定账号标识；不等同于角色或授权结果 |
+| 已认证主体 | Authenticated Principal，由服务端根据有效会话解析的身份 | 使用稳定账户标识，不等同于角色或授权结果 |
 | 角色访问控制 | RBAC（Role-Based Access Control） | 角色分配和所含权限共同决定允许的操作 |
-| 内容管理员 | Content administrator，`membership_admin` | 管理邀请、成员与部门，不泛指所有内容 |
+| 内容管理员 | Content administrator，`membership_admin` | 管理邀请、成员与部门，审核创意大厅作品，不泛指所有内容 |
 | 活动管理员 | Activity administrator，`activity_admin` | 与单个活动的负责人区分 |
 | 角色管理员 | Role administrator，`access_admin` | 只指角色，不单独授予。三项角色同时有效才可管理角色 |
 | 角色组 | Role bundle，固定的授权预设 | 只展开为独立角色，不是运行时身份 |

@@ -88,12 +88,10 @@ function page(next: boolean) {
                 }}</UiBadge>
               </td>
               <td :data-label="t('adminInvitations.creator')" class="invitation-secondary">
-                <span v-if="row.creator_id" :title="row.creator_id">{{
-                  row.creator_id === admin.actor.value
-                    ? t("adminInvitations.me")
-                    : `${row.creator_id.slice(0, 8)}…${row.creator_id.slice(-4)}`
-                }}</span>
-                <template v-else>{{ row.operator ?? unknown() }}</template>
+                {{ row.creator_login_name ?? row.operator ?? unknown() }}
+                <span v-if="row.creator_id === admin.actor.value">
+                  · {{ t("adminInvitations.me") }}</span
+                >
               </td>
               <td :data-label="t('adminInvitations.createdAt')">{{ time(row.created_at) }}</td>
               <td :data-label="t('adminInvitations.expiresAt')">{{ time(row.expires_at) }}</td>

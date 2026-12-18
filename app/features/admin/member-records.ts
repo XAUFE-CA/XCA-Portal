@@ -10,7 +10,8 @@ export type Status = Schemas["MemberStatus"];
 export type Department = Schemas["DepartmentSlug"];
 export const membersPath = "/api/v1/admin/members";
 export const departments = ["ai", "hardware", "networks", "events"] as const satisfies Department[];
-export const statuses = ["pending", "active", "suspended", "left"] as const satisfies Status[];
+const statuses = ["active", "suspended", "pending", "left"] as const satisfies Status[];
+export const directoryStatuses = [...statuses, "none"] as const;
 export const accountStatuses = ["active", "disabled"] as const;
 
 function isOneOf<T extends string>(list: readonly T[], value: unknown): value is T {
@@ -26,7 +27,7 @@ function summary(value: unknown): value is MemberSummary {
   const {
     user_id,
     login_name,
-    display_name,
+    real_name,
     account_status,
     membership_status,
     joined_at,
@@ -37,10 +38,10 @@ function summary(value: unknown): value is MemberSummary {
     isUUID(user_id) &&
     typeof login_name === "string" &&
     login_name.length > 0 &&
-    typeof display_name === "string" &&
-    display_name.length > 0 &&
+    typeof real_name === "string" &&
+    /^[^\p{Cc}]{0,64}$/u.test(real_name) &&
     isOneOf(accountStatuses, account_status) &&
-    (membership_status === "none" || isOneOf(statuses, membership_status)) &&
+    isOneOf(directoryStatuses, membership_status) &&
     (joined_at === null || timestamp(joined_at)) &&
     Array.isArray(department_slugs) &&
     department_slugs.length <= departments.length &&
@@ -53,6 +54,17 @@ function summary(value: unknown): value is MemberSummary {
   );
 }
 
+function membershipCounts(value: unknown): value is MemberPage["statuses"] {
+  return (
+    record(value) &&
+    Object.keys(value).length === directoryStatuses.length &&
+    directoryStatuses.every((status) => {
+      const count = value[status];
+      return typeof count === "number" && Number.isSafeInteger(count) && count >= 0;
+    })
+  );
+}
+
 export function memberPage(raw: unknown): MemberPage | undefined {
   if (
     !record(raw) ||
@@ -61,10 +73,16 @@ export function memberPage(raw: unknown): MemberPage | undefined {
     !raw.members.every((row): row is MemberSummary => summary(row) && Object.keys(row).length === 8)
   )
     return;
-  const { members, next_cursor } = raw;
-  if (next_cursor !== null && (!isUUID(next_cursor) || members.at(-1)?.user_id !== next_cursor))
+  const { members, next_cursor, statuses, matched_accounts } = raw;
+  if (
+    !membershipCounts(statuses) ||
+    typeof matched_accounts !== "number" ||
+    !Number.isSafeInteger(matched_accounts) ||
+    matched_accounts < members.length ||
+    (next_cursor !== null && (!isUUID(next_cursor) || members.at(-1)?.user_id !== next_cursor))
+  )
     return;
-  return { members, next_cursor };
+  return { members, next_cursor, statuses, matched_accounts };
 }
 
 function statusChange(row: unknown): row is Schemas["MemberStatusChange"] {

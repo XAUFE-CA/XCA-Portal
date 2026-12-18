@@ -202,8 +202,9 @@ func LoadDetail(ctx context.Context, tx pgx.Tx, whereClause, arg string, viewer 
 
 	if adminView {
 		out.Organizers = []domain.Organizer{}
-		orgRows, err := tx.Query(ctx, `SELECT o.id::text, o.user_id::text, u.login_name, u.display_name, o.assigned_at
+		orgRows, err := tx.Query(ctx, `SELECT o.id::text, o.user_id::text, u.login_name, COALESCE(p.real_name, ''), o.assigned_at
 			FROM activity_organizers o JOIN users u ON u.id = o.user_id
+			LEFT JOIN account_profiles p ON p.user_id = u.id
 			WHERE o.activity_id = $1 AND o.revoked_at IS NULL ORDER BY o.assigned_at ASC, o.id ASC`, out.ID)
 		if err != nil {
 			return out, domain.ErrUnavailable
@@ -211,7 +212,7 @@ func LoadDetail(ctx context.Context, tx pgx.Tx, whereClause, arg string, viewer 
 		defer orgRows.Close()
 		for orgRows.Next() {
 			var org domain.Organizer
-			if err := orgRows.Scan(&org.ID, &org.UserID, &org.LoginName, &org.DisplayName, &org.AssignedAt); err != nil {
+			if err := orgRows.Scan(&org.ID, &org.UserID, &org.LoginName, &org.RealName, &org.AssignedAt); err != nil {
 				return out, domain.ErrUnavailable
 			}
 			out.Organizers = append(out.Organizers, org)

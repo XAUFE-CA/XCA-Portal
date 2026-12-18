@@ -4,7 +4,7 @@ import type { AssignmentRequest } from "../authorization/assignments";
 import { type DelegableRole, isRoleBundle, type RolePreset } from "../authorization/role-presets";
 
 export type RoleSelection =
-  | { action: "grant"; userId: string; preset: RolePreset; login: string; name: string }
+  | { action: "grant"; userId: string; preset: RolePreset; identity: string }
   | { action: "revoke"; userId: string; role: DelegableRole; assignmentId: string };
 
 export function roleIntent(target: RoleSelection, reason: string): AssignmentRequest {

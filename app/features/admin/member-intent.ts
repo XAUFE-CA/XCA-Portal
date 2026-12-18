@@ -1,5 +1,6 @@
 import { isUUID } from "../../utils/uuid";
 import { validAdminReason } from "../authorization/reason";
+import { adminIdentity } from "./identity";
 import { type Department, departments, type MemberSummary, type Status } from "./member-records";
 
 export const nextStatuses: Record<MemberSummary["membership_status"], readonly Status[]> = {
@@ -72,7 +73,7 @@ export function captureMemberIntent(
   const base: Review = {
     actor,
     id: member.user_id,
-    name: member.display_name,
+    name: adminIdentity(member),
     version: member.version,
     reason,
     previousStatus: member.membership_status,

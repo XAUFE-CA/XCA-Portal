@@ -472,6 +472,30 @@ func (s *Service) TransitionPulseSession(ctx context.Context, token, activityID,
 	return out, mapAuthzErr(err)
 }
 
+func (s *Service) ListAttendance(ctx context.Context, token, activityID, checkpointID, cursor string) (AttendancePage, error) {
+	var page AttendancePage
+	aid, ok := domain.CanonicalUUID(activityID)
+	if !ok {
+		return page, ErrInvalid
+	}
+	if checkpointID != "" {
+		if checkpointID, ok = domain.CanonicalUUID(checkpointID); !ok {
+			return page, ErrInvalid
+		}
+	}
+	if cursor != "" {
+		if cursor, ok = domain.CanonicalUUID(cursor); !ok {
+			return page, ErrInvalid
+		}
+	}
+	err := s.authz.RunActivityRead(ctx, token, aid, authorization.ActivityAttendanceManage, true, func(tx authorization.ActivityAdminReadTx) error {
+		var err error
+		page, err = tx.ListAttendance(aid, checkpointID, cursor)
+		return err
+	})
+	return page, mapAuthzErr(err)
+}
+
 func (s *Service) GetPulseConsole(ctx context.Context, token, activityID, checkpointID string) (PulseConsoleState, error) {
 	var state PulseConsoleState
 	aid, ok := domain.CanonicalUUID(activityID)

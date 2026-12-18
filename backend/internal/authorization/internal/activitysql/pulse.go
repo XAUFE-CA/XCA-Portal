@@ -337,24 +337,38 @@ func LoadPulseConsole(ctx context.Context, tx pgx.Tx, pulseKey []byte, publicOri
 			}
 		}
 	}
-	out.Attendance = []domain.AttendanceRecord{}
+	page, err := ListAttendance(ctx, tx, aid, selected, "", 200)
+	out.Attendance = page.Attendance
+	return out, err
+}
+
+func ListAttendance(ctx context.Context, tx pgx.Tx, aid, checkpointID, cursor string, limit int) (domain.AttendancePage, error) {
+	out := domain.AttendancePage{Attendance: []domain.AttendanceRecord{}}
 	attRows, err := tx.Query(ctx, `SELECT
 		att.id::text, att.activity_id::text, att.checkpoint_id::text, cp.title, cp.kind,
-		att.user_id::text, u.login_name, u.display_name, att.status, att.verification_method,
+		att.user_id::text, u.login_name, COALESCE(p.real_name, ''), att.status, att.verification_method,
 		att.is_late, att.checked_in_at, att.override_reason, att.revoked_at, att.revoke_reason, att.supersedes_id::text
 	FROM activity_attendance att
 	JOIN activity_current_checkpoints cp ON cp.id = att.checkpoint_id
 	JOIN users u ON u.id = att.user_id
-	WHERE att.activity_id = $1 AND ($2 = '' OR att.checkpoint_id = $2::uuid)
-	ORDER BY att.checked_in_at DESC, att.id DESC LIMIT 200`, aid, selected)
+	LEFT JOIN account_profiles p ON p.user_id = att.user_id
+	WHERE att.activity_id = $1 AND ($2 = '' OR att.checkpoint_id = NULLIF($2, '')::uuid)
+	  AND ($3 = '' OR (att.checked_in_at, att.id) < (
+		SELECT prev.checked_in_at, prev.id FROM activity_attendance prev
+		WHERE prev.activity_id = $1 AND prev.id = NULLIF($3, '')::uuid))
+	ORDER BY att.checked_in_at DESC, att.id DESC LIMIT $4`, aid, checkpointID, cursor, limit+1)
 	if err != nil {
 		return out, domain.ErrUnavailable
 	}
 	defer attRows.Close()
 	for attRows.Next() {
+		if len(out.Attendance) == limit {
+			out.NextCursor = &out.Attendance[limit-1].ID
+			break
+		}
 		var rec domain.AttendanceRecord
 		if err := attRows.Scan(&rec.ID, &rec.ActivityID, &rec.CheckpointID, &rec.CheckpointTitle, &rec.CheckpointKind,
-			&rec.UserID, &rec.LoginName, &rec.DisplayName, &rec.Status, &rec.VerificationMethod,
+			&rec.UserID, &rec.LoginName, &rec.RealName, &rec.Status, &rec.VerificationMethod,
 			&rec.IsLate, &rec.CheckedInAt, &rec.OverrideReason, &rec.RevokedAt, &rec.RevokeReason, &rec.SupersedesID); err != nil {
 			return out, domain.ErrUnavailable
 		}
@@ -894,6 +908,18 @@ func ExecuteCheckIn(
 	return pass, false, err
 }
 
+func attendanceIdentity(ctx context.Context, tx pgx.Tx, rec *domain.AttendanceRecord) error {
+	err := tx.QueryRow(ctx, `SELECT u.login_name, COALESCE(p.real_name, '') FROM users u
+		LEFT JOIN account_profiles p ON p.user_id = u.id WHERE u.id = $1`, rec.UserID).Scan(&rec.LoginName, &rec.RealName)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrNotFound
+	}
+	if err != nil {
+		return domain.ErrUnavailable
+	}
+	return nil
+}
+
 func ManualCheckIn(ctx context.Context, tx pgx.Tx, actorID, activityID, checkpointID, targetUserID string, isLate bool, reason string) (domain.AttendanceRecord, error) {
 	var rec domain.AttendanceRecord
 	var cpTitle, cpKind string
@@ -903,9 +929,9 @@ func ManualCheckIn(ctx context.Context, tx pgx.Tx, actorID, activityID, checkpoi
 		}
 		return rec, domain.ErrUnavailable
 	}
-	var loginName, displayName string
-	if err := tx.QueryRow(ctx, `SELECT login_name, display_name FROM users WHERE id = $1`, targetUserID).Scan(&loginName, &displayName); err != nil {
-		return rec, domain.ErrNotFound
+	rec.UserID = targetUserID
+	if err := attendanceIdentity(ctx, tx, &rec); err != nil {
+		return rec, err
 	}
 	var regID *string
 	_ = tx.QueryRow(ctx, `SELECT id::text FROM activity_registrations WHERE activity_id = $1 AND user_id = $2`, activityID, targetUserID).Scan(&regID)
@@ -930,9 +956,6 @@ func ManualCheckIn(ctx context.Context, tx pgx.Tx, actorID, activityID, checkpoi
 	rec.CheckpointID = checkpointID
 	rec.CheckpointTitle = cpTitle
 	rec.CheckpointKind = cpKind
-	rec.UserID = targetUserID
-	rec.LoginName = loginName
-	rec.DisplayName = displayName
 	rec.Status = "valid"
 	rec.VerificationMethod = domain.MethodManual
 	rec.IsLate = isLate
@@ -960,6 +983,8 @@ func RevokeAttendance(ctx context.Context, tx pgx.Tx, actorID, activityID, atten
 	if err != nil {
 		return rec, domain.ErrUnavailable
 	}
-	_ = tx.QueryRow(ctx, `SELECT login_name, display_name FROM users WHERE id = $1`, rec.UserID).Scan(&rec.LoginName, &rec.DisplayName)
+	if err := attendanceIdentity(ctx, tx, &rec); err != nil {
+		return rec, err
+	}
 	return rec, nil
 }

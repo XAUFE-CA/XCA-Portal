@@ -467,18 +467,6 @@ form.activity-stack:has(> .activity-section) {
     .activity-calendar-empty {
     display: block;
   }
-  .pulse-attendance,
-  .pulse-attendance :is(tbody, tr, td) {
-    display: block;
-  }
-  .pulse-attendance thead {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-  .pulse-attendance td {
-    padding-block: var(--neoverse-space-1);
-    border: none;
-  }
 }
 
 @media (max-width: 32rem) {

@@ -26,8 +26,8 @@ const assertion: PasskeyAssertionCredential = {
 };
 const summary: MemberSummary = {
   user_id: member,
-  login_name: "fixture",
-  display_name: "Directory fixture",
+  login_name: "FixtureUser",
+  real_name: "Directory fixture",
   account_status: "active",
   membership_status: "active",
   joined_at: "2026-10-01T00:00:00Z",
@@ -64,21 +64,34 @@ const browser: Pick<PasskeyBrowser, "supported" | "get"> = {
 
 test("directory reads cannot expose undeclared account fields or another selection's history", () => {
   const detail = { ...summary, status_history: [], department_history: [] };
+  const page = {
+    statuses: { active: 9, suspended: 2, pending: 1, left: 0, none: 6 },
+    matched_accounts: 6,
+    next_cursor: null,
+  };
+  expect(memberDetail(detail, member)?.real_name).toBe(summary.real_name);
   expect(memberDetail(detail, other)).toBeUndefined();
   expect(memberDetail({ ...detail, authentication_method: "unknown" }, member)).toBeUndefined();
   expect(
-    memberPage({ members: [{ ...summary, email: "hidden@example.invalid" }], next_cursor: null }),
+    memberPage({ ...page, members: [{ ...summary, email: "hidden@example.invalid" }] }),
   ).toBeUndefined();
-  const none = {
+  const none: MemberSummary = {
     ...summary,
     membership_status: "none",
+    real_name: "",
     joined_at: null,
     version: 0,
     department_slugs: [],
   };
-  expect(memberPage({ members: [none], next_cursor: null })?.members[0]?.membership_status).toBe(
-    "none",
-  );
+  const result = { ...page, members: [none] };
+  expect(memberPage(result)).toEqual(result);
+  expect(memberPage({ ...result, statuses: { ...page.statuses, active: -1 } })).toBeUndefined();
+  expect(memberPage({ ...result, matched_accounts: 0 })).toBeUndefined();
+});
+
+test("member reviews preserve the username and never infer a missing real name", () => {
+  expect(review().name).toBe("Directory fixture · FixtureUser");
+  expect(review({ ...summary, real_name: "" }).name).toBe("FixtureUser");
 });
 
 test("preparing a review excludes self changes, skipped transitions, and department additions while suspended", () => {

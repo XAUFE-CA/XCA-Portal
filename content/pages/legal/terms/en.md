@@ -3,7 +3,7 @@ document: terms
 locale: en
 title: Terms of Service
 description: Terms for accessing and using XCA Portal, including accounts, authentication, the account center, membership and permissions, unified identity authorization, acceptable use, intellectual property, and liability.
-updated: "2026-12-16"
+updated: "2026-12-18"
 status: effective
 ---
 
@@ -43,7 +43,7 @@ The Portal provides public pages, a browser terminal, email OTP and Passkey (whe
 
 ### 2.2 Unified identity service
 
-The Portal provides the information required for sign-in to a registered application only after the account explicitly authorizes it. The `openid` scope provides a stable account identifier; the `profile` scope provides the login name and display name; the `email` scope provides the email address. The Portal does not provide roles, membership, departments, invitations, profile bio, avatars, or authentication credentials to applications, and does not issue refresh tokens. Application admission, business permissions, and data retention are determined by the application operator; an application authorization does not grant XCA membership or system permissions.
+The Portal provides the information required for sign-in to a registered application only after the account explicitly authorizes it. The `openid` scope provides a stable account identifier; the `profile` scope provides the username and public display name; the `email` scope provides the email address. The Portal does not provide roles, membership, departments, invitations, profile bio, avatars, or authentication credentials to applications, and does not issue refresh tokens. Application admission, business permissions, and data retention are determined by the application operator; an application authorization does not grant XCA membership or system permissions.
 
 ### 2.3 Features not provided
 

@@ -209,6 +209,15 @@ func (h *handler) serveAdminSubresource(w http.ResponseWriter, r *http.Request, 
 		respond(w, http.StatusOK, struct {
 			Registrations []activity.AdminRegistration `json:"registrations"`
 		}{items}, err)
+	case "attendance":
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", "GET")
+			transport.WriteError(w, http.StatusMethodNotAllowed, "invalid_request")
+			return
+		}
+		query := r.URL.Query()
+		page, err := h.service.ListAttendance(r.Context(), token, activityID, query.Get("checkpoint_id"), query.Get("cursor"))
+		respond(w, http.StatusOK, page, err)
 	case "pulse":
 		if r.Method != http.MethodGet {
 			w.Header().Set("Allow", "GET")

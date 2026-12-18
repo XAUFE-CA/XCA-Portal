@@ -28,7 +28,7 @@ type MemberFilter struct {
 type MemberSummary struct {
 	UserID           string     `json:"user_id"`
 	LoginName        string     `json:"login_name"`
-	DisplayName      string     `json:"display_name"`
+	RealName         string     `json:"real_name"`
 	AccountStatus    string     `json:"account_status"`
 	MembershipStatus string     `json:"membership_status"`
 	JoinedAt         *time.Time `json:"joined_at"`
@@ -37,8 +37,10 @@ type MemberSummary struct {
 }
 
 type MemberPage struct {
-	Members    []MemberSummary `json:"members"`
-	NextCursor *string         `json:"next_cursor"`
+	Statuses        MembershipCounts `json:"statuses"`
+	MatchedAccounts int64            `json:"matched_accounts"`
+	Members         []MemberSummary  `json:"members"`
+	NextCursor      *string          `json:"next_cursor"`
 }
 
 func validMemberFilter(f MemberFilter) bool {
@@ -64,14 +66,27 @@ func validMemberFilter(f MemberFilter) bool {
 		strings.TrimSpace(f.Q) != "" && strings.IndexFunc(f.Q, unicode.IsControl) == -1)
 }
 
-const memberSummarySQL = `SELECT u.id::text, u.login_name, u.display_name, u.status, COALESCE(m.status, 'none'),
+const membershipCountsSQL = `count(*) FILTER (WHERE m.user_id IS NULL), count(*) FILTER (WHERE m.status='pending'),
+	count(*) FILTER (WHERE m.status='active'), count(*) FILTER (WHERE m.status='suspended'), count(*) FILTER (WHERE m.status='left')`
+
+const memberSourceSQL = ` FROM users u LEFT JOIN memberships m ON m.user_id=u.id
+	LEFT JOIN account_profiles p ON p.user_id=u.id`
+
+const memberSummarySQL = `SELECT u.id::text, u.login_name, COALESCE(p.real_name, ''), u.status, COALESCE(m.status, 'none'),
 	m.joined_at, ARRAY(SELECT d.slug FROM membership_departments md JOIN departments d ON d.slug=md.department_slug
-		WHERE md.user_id=u.id AND md.ended_at IS NULL ORDER BY d.position), COALESCE(m.version, 0)
-	FROM users u LEFT JOIN memberships m ON m.user_id=u.id`
+		WHERE md.user_id=u.id AND md.ended_at IS NULL ORDER BY d.position), COALESCE(m.version, 0)` + memberSourceSQL
+
+const memberFilterSQL = `($1='' OR COALESCE(m.status, 'none')=$1)
+	AND ($2='' OR EXISTS (SELECT FROM membership_departments md
+		WHERE md.user_id=u.id AND md.department_slug=$2 AND md.ended_at IS NULL))
+	AND ($3='' OR u.status=$3)
+	AND ($4='' OR strpos(lower(u.login_name COLLATE "C"),lower($4 COLLATE "C"))>0
+		OR strpos(lower(u.display_name),lower($4))>0 OR strpos(lower(p.real_name),lower($4))>0
+		OR u.id=NULLIF($5,'')::uuid)`
 
 func scanMember(row scanner) (MemberSummary, error) {
 	var m MemberSummary
-	err := row.Scan(&m.UserID, &m.LoginName, &m.DisplayName, &m.AccountStatus, &m.MembershipStatus, &m.JoinedAt, &m.DepartmentSlugs, &m.Version)
+	err := row.Scan(&m.UserID, &m.LoginName, &m.RealName, &m.AccountStatus, &m.MembershipStatus, &m.JoinedAt, &m.DepartmentSlugs, &m.Version)
 	return m, err
 }
 
@@ -85,15 +100,16 @@ func (d domainRead) Members(f MemberFilter) (MemberPage, error) {
 		if !validID {
 			searchID = ""
 		}
-		rows, err := tx.Query(ctx, memberSummarySQL+`
-			WHERE ($1='' OR COALESCE(m.status, 'none')=$1)
-			  AND ($2='' OR EXISTS (SELECT FROM membership_departments md
-				WHERE md.user_id=u.id AND md.department_slug=$2 AND md.ended_at IS NULL))
-			  AND ($3='' OR u.status=$3)
-			  AND ($4='' OR strpos(u.login_name,lower($4))>0 OR strpos(lower(u.display_name),lower($4))>0
-				OR u.id=NULLIF($6,'')::uuid)
-			  AND ($5='' OR u.id>NULLIF($5,'')::uuid)
-			ORDER BY u.id LIMIT $7`, f.Status, f.Department, f.AccountStatus, f.Q, f.Cursor, searchID, f.Limit+1)
+		s := &page.Statuses
+		err := tx.QueryRow(ctx, `SELECT `+membershipCountsSQL+`, count(*) FILTER (WHERE `+memberFilterSQL+`)`+memberSourceSQL,
+			f.Status, f.Department, f.AccountStatus, f.Q, searchID).
+			Scan(&s.None, &s.Pending, &s.Active, &s.Suspended, &s.Left, &page.MatchedAccounts)
+		if err != nil {
+			return ErrUnavailable
+		}
+		rows, err := tx.Query(ctx, memberSummarySQL+` WHERE `+memberFilterSQL+`
+			AND ($6='' OR u.id>NULLIF($6,'')::uuid)
+			ORDER BY u.id LIMIT $7`, f.Status, f.Department, f.AccountStatus, f.Q, searchID, f.Cursor, f.Limit+1)
 		if err != nil {
 			return ErrUnavailable
 		}

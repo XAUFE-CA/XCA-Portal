@@ -5,7 +5,7 @@
   "adminRoles.bundleHint": "Activity and content roles can be granted individually. Only global administrators can assign roles.",
   "adminRoles.preset": "Role or bundle",
   "adminRoles.candidates": "Eligible members",
-  "adminRoles.searchLabel": "Search by login name, display name or full account UUID",
+  "adminRoles.searchLabel": "Search by real name, username, public display name or full account UUID",
   "adminRoles.clearSearch": "Clear search text",
   "adminRoles.searchLimit": "Enter up to 64 characters without control characters.",
   "adminRoles.search": "Search",

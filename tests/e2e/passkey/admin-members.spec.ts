@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { startAdmin } from "./admin-session";
-import { dbExec } from "./support";
+import { dbExec, dbScalar } from "./support";
 
 async function browseDirectory(page: Page, login: string) {
   const prefix = `pages-${login.slice(-8)}`;
@@ -14,7 +14,12 @@ async function browseDirectory(page: Page, login: string) {
   await page.getByRole("button", { name: "Apply filters" }).click();
   const links = page.getByRole("table", { name: "Directory results" }).getByRole("link");
   await expect(links).toHaveCount(10);
+  const total = dbScalar("SELECT count(*) FROM memberships WHERE status IN ('active','suspended')");
+  const memberCount = page.getByText("Total members", { exact: true }).locator("+ dd");
+  await expect(memberCount).toHaveText(total);
+  await expect(page.getByText("Matching accounts: 11", { exact: true })).toBeVisible();
   const first = await links.allTextContents();
+  expect(first.every((name) => name.trim().startsWith(prefix))).toBe(true);
   const next = page.getByRole("button", { name: "Next page" });
   const [continuation] = await Promise.all([
     page.waitForResponse((r) => new URL(r.url()).searchParams.has("cursor")),
@@ -24,6 +29,8 @@ async function browseDirectory(page: Page, login: string) {
   expect(params.get("limit")).toBe("10");
   expect(params.get("q")).toBe(prefix);
   await expect(links).toHaveCount(1);
+  await expect(memberCount).toHaveText(total);
+  await expect(page.getByText("Matching accounts: 11", { exact: true })).toBeVisible();
   expect(new Set([...first, ...(await links.allTextContents())]).size).toBe(11);
   await expect(next).toBeDisabled();
   await page.getByRole("button", { name: "Previous page" }).click();
@@ -39,6 +46,8 @@ async function reviewStatus(page: Page, status: string, reason: string) {
 }
 
 async function admitFromDirectory(page: Page, login: string, target: string) {
+  dbExec(`INSERT INTO account_profiles(user_id,real_name,bio,avatar_style)
+    VALUES('${target}','Directory Applicant','','default')`);
   await page.goto("/admin/members");
   await browseDirectory(page, login);
   await page.getByLabel("Search accounts").fill(login);
@@ -52,12 +61,15 @@ async function admitFromDirectory(page: Page, login: string, target: string) {
   expect((await search).status()).toBe(200);
   const results = page.getByRole("table", { name: "Directory results" });
   await expect(results).toContainText("No membership record");
-  await results.getByRole("link", { name: login, exact: true }).click();
+  const identity = `Directory Applicant · ${login}`;
+  await results.getByRole("link", { name: identity, exact: true }).click();
   await expect(page.getByTestId("member-summary")).toContainText(target);
+  await expect(page.getByTestId("member-summary")).toContainText(identity);
   await expect(page.getByRole("button", { name: "Change department assignments" })).toHaveCount(0);
   await expect(page.getByText(/latest 50 entries/)).toBeVisible();
 
   await reviewStatus(page, "Pending", "Open a membership record");
+  await expect(page.getByTestId("member-review")).toContainText(identity);
   const verified = page.waitForResponse(
     (res) => new URL(res.url()).pathname === `/api/v1/admin/members/${target}/step-up/verify`,
   );

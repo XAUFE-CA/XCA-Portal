@@ -104,7 +104,7 @@ Web 撤销需要 `invitation.revoke`，带角色的邀请另需全局管理员�
 - `GET /api/v1/account/permissions`：返回 `user_id`、有效角色及权限。UUID 来自该事务解析的会话，即使权限集合为空也返回 UUID。响应不包含分配历史、其他账户或拒绝细节。
 - `GET /api/v1/rbac/roles` 与 `GET /api/v1/rbac/assignments`：全局管理员读取角色目录或按账户、角色、撤销状态过滤分配。列表默认 25 条、最多 100 条，按授予时间及分配 UUID 降序，继续时保留相同过滤条件。
 - `active_only=true` 只表示分配尚未撤销。响应的 `effective` 还按 [权限矩阵](#权限矩阵) 核对账户、成员和所需角色集合。
-- `GET /api/v1/rbac/candidates`：按 `role` 或 `bundle` 查询符合条件的其他有效成员，两者互斥。`role` 默认为 `membership_admin`，也可指定 `activity_admin`。按角色组查询时只列出缺少至少一项所需角色的账户。仅返回 UUID、登录名及显示名。
+- `GET /api/v1/rbac/candidates`：按 `role` 或 `bundle` 查询符合条件的其他有效成员，两者互斥。`role` 默认为 `membership_admin`，也可指定 `activity_admin`。按角色组查询时只列出缺少至少一项所需角色的账户。仅返回 UUID、用户名及真实姓名。
 - `POST /api/v1/rbac/assignments`、`DELETE /api/v1/rbac/assignments/{id}`：只能管理他人的全局内容管理员或活动管理员分配。授予和撤销都要求目标账户与成员资格有效，撤销保留历史。重复授予、已撤销或不再生效的分配返回 409；不可委派角色、自身分配与不存在的撤销目标统一返回 404。
 - `POST /api/v1/rbac/assignments/bundle`：为他人提交 `user_id`、`bundle`、`scope: "global"`、`reason` 和 `step_up_id`。成功返回 `201`，`assignments` 只包含本次新增的分配。
 - `POST /api/v1/rbac/step-up/options` 与 `POST /api/v1/rbac/step-up/verify`：角色组使用 `purpose: "rbac_bundle"`，`target` 包含 `user_id`、`bundle` 和 `scope: "global"`。证明绑定用途、目标、角色组、完整的展开集合和作用域，不能与单项授予互换。`full_admin` 使用专用 `rbac_full_admin` 证明，只接受 Passkey。其他操作优先使用 Passkey，也可显式选择当前会话近期的 OTP 记录，不发送新邮件。

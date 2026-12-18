@@ -187,6 +187,10 @@ func TestInvitationHTTPConflictAndTerminalStates(t *testing.T) {
 	if _, err := f.pool.Exec(t.Context(), `UPDATE invitations SET user_id=$1, used_at=clock_timestamp(), active_slot=false WHERE id=$2`, f.ordinaryID, usedID); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := f.pool.Exec(t.Context(), `UPDATE users SET login_name=CASE WHEN id=$1 THEN 'NewHandle' ELSE 'CurrentCreator' END
+		WHERE id IN ($1,$2)`, f.ordinaryID, f.managerID); err != nil {
+		t.Fatal(err)
+	}
 	expired, _, err := invitation.NewStore(f.pool).Create(t.Context(), invitation.CreateInput{LoginName: "past", Email: "past@example.invalid", DisplayName: "Past", TTL: invitation.MinTTL})
 	if err != nil {
 		t.Fatal(err)
@@ -197,8 +201,17 @@ func TestInvitationHTTPConflictAndTerminalStates(t *testing.T) {
 		if json.Unmarshal([]byte(response), &page) != nil || len(page.Invitations) != 1 || page.Invitations[0].ID != tc.id || strings.Contains(response, created.Token) {
 			t.Fatal("wrong terminal status or recovered credential")
 		}
-		if tc.status == "used" && (page.Invitations[0].UserID == nil || *page.Invitations[0].UserID != f.ordinaryID) {
-			t.Fatal("missing activation account")
+		if tc.status == "used" {
+			var detail az.AdminInvitation
+			if err := json.Unmarshal([]byte(f.request(t, f.manager, "", "GET", invitePath+"/"+usedID, "", "", 200)), &detail); err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range []az.AdminInvitation{page.Invitations[0], detail} {
+				if item.UserID == nil || *item.UserID != f.ordinaryID || item.LoginName != "NewHandle" ||
+					item.CreatorLoginName == nil || *item.CreatorLoginName != "CurrentCreator" {
+					t.Fatal("invitation must show the current recipient and creator usernames")
+				}
+			}
 		}
 		f.request(t, f.manager, "", "POST", inviteOptions, `{"method":"passkey","target":{"invitation_id":"`+tc.id+`","reason":"Too late"}}`, adminOrigin, 409)
 	}

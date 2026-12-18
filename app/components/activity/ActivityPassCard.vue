@@ -41,7 +41,9 @@ const { categoryNames } = useActivityCategories();
         <dt>{{ t("activity.pass.participant") }}</dt>
         <dd>
           <strong><bdi>{{ pass.display_name }}</bdi></strong>
-          <bdi class="pass-handle">@{{ pass.login_name }}</bdi>
+          <bdi v-if="pass.login_name !== pass.display_name" class="pass-handle"
+            >@{{ pass.login_name }}</bdi
+          >
         </dd>
       </div>
       <div>

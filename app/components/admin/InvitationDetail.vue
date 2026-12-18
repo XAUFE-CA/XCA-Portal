@@ -75,8 +75,18 @@ function finish(result?: InvitationResult) {
             <dd>{{ row.id }}</dd>
           </div>
           <div>
-            <dt>{{ t("adminMembers.login") }}</dt>
-            <dd>{{ row.login_name }}</dd>
+            <dt>{{ t("adminInvitations.login") }}</dt>
+            <dd>
+              <NuxtLink
+                v-if="row.user_id && admin.can('membership.read')"
+                :to="`/admin/members/${row.user_id}`"
+                no-prefetch
+                >{{
+                  row.login_name
+                }}</NuxtLink
+              >
+              <template v-else>{{ row.login_name }}</template>
+            </dd>
           </div>
           <div>
             <dt>{{ t("adminInvitations.email") }}</dt>
@@ -102,7 +112,7 @@ function finish(result?: InvitationResult) {
           </div>
           <div>
             <dt>{{ t(row.operator ? "adminAudit.operator" : "adminInvitations.creator") }}</dt>
-            <dd>{{ row.creator_id ?? row.operator ?? unknown() }}</dd>
+            <dd>{{ row.creator_login_name ?? row.operator ?? unknown() }}</dd>
           </div>
           <div>
             <dt>{{ t("adminInvitations.reason") }}</dt>
@@ -115,20 +125,6 @@ function finish(result?: InvitationResult) {
           <div v-if="row.revoked_at">
             <dt>{{ t("adminInvitations.revokedAt") }}</dt>
             <dd>{{ time(row.revoked_at) }}</dd>
-          </div>
-          <div v-if="row.status === 'used'">
-            <dt>{{ t("adminMembers.id") }}</dt>
-            <dd>
-              <NuxtLink
-                v-if="row.user_id && admin.can('membership.read')"
-                :to="`/admin/members/${row.user_id}`"
-                no-prefetch
-                >{{
-                  row.user_id
-                }}</NuxtLink
-              >
-              <template v-else>{{ row.user_id ?? unknown() }}</template>
-            </dd>
           </div>
         </dl>
         <p v-if="row.status !== 'active'">{{ t(`adminInvitations.note.${row.status}`) }}</p>

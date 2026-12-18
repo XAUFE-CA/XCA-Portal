@@ -40,9 +40,18 @@
   padding: clamp(var(--neoverse-space-3), 2vw, var(--neoverse-space-5));
 }
 
+/* Sample the backdrop once per card, not again behind each field, badge and action.
+   Nested blur can leave stale horizontal tiles when Chromium repaints a hovered control.
+   每张卡片只采样一次背景，避免字段、徽标和按钮重复模糊，在 Chromium 重绘悬停控件时留下横纹。 */
+.admin-stack :is(.admin-panel, .activity-panel) :not(dialog, dialog *, [popover], [popover] *) {
+  --neoverse-material-glass-subtle-filter: none;
+  --neoverse-control-button-filter: none;
+  --neoverse-form-control-filter: none;
+}
+
 /* The card can still blur repainted headers even when the table itself has no filter.
    即使表格已关闭滤镜，卡片的背景采样仍会在表头重绘时留下残影。 */
-.admin-panel:has(.admin-table) {
+.admin-stack :is(.admin-panel, .activity-panel):has(.admin-table, .pulse-attendance) {
   --neoverse-material-filter: none;
   --neoverse-material-background: var(--neoverse-material-background-fallback);
   --neoverse-table-elevated-shadow: var(--neoverse-surface-inset-outline-rest);

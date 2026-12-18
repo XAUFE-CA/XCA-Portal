@@ -32,9 +32,9 @@ func (f CandidateFilter) roles() []Role {
 }
 
 type Candidate struct {
-	UserID      string `json:"user_id"`
-	LoginName   string `json:"login_name"`
-	DisplayName string `json:"display_name"`
+	UserID    string `json:"user_id"`
+	LoginName string `json:"login_name"`
+	RealName  string `json:"real_name"`
 }
 
 type CandidatePage struct {
@@ -56,12 +56,14 @@ func (s *Service) Candidates(ctx context.Context, token string, f CandidateFilte
 		if !ok {
 			searchID = ""
 		}
-		rows, err := tx.Query(ctx, `SELECT u.id::text, u.login_name, u.display_name
+		rows, err := tx.Query(ctx, `SELECT u.id::text, u.login_name, COALESCE(p.real_name,'')
 			FROM users u JOIN memberships m ON m.user_id=u.id
+			LEFT JOIN account_profiles p ON p.user_id=u.id
 			WHERE u.status='active' AND m.status='active' AND u.id<>$1
 			  AND (SELECT count(*) FROM role_assignments a WHERE a.user_id=u.id
 				AND a.role_id=ANY($2::text[]) AND a.scope='global' AND a.revoked_at IS NULL) < cardinality($2)
-			  AND ($3='' OR strpos(u.login_name,lower($3))>0 OR strpos(lower(u.display_name),lower($3))>0
+			  AND ($3='' OR strpos(lower(u.login_name COLLATE "C"),lower($3 COLLATE "C"))>0
+				OR strpos(lower(p.real_name),lower($3))>0 OR strpos(lower(u.display_name),lower($3))>0
 				OR u.id=NULLIF($4,'')::uuid)
 			  AND ($5='' OR u.id>NULLIF($5,'')::uuid)
 			ORDER BY u.id LIMIT $6`, actor.UserID, roles, f.Q, searchID, f.Cursor, f.Limit+1)
@@ -75,7 +77,7 @@ func (s *Service) Candidates(ctx context.Context, token string, f CandidateFilte
 				break
 			}
 			var c Candidate
-			if rows.Scan(&c.UserID, &c.LoginName, &c.DisplayName) != nil {
+			if rows.Scan(&c.UserID, &c.LoginName, &c.RealName) != nil {
 				return ErrUnavailable
 			}
 			page.Candidates = append(page.Candidates, c)

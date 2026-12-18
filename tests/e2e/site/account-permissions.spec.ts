@@ -191,13 +191,13 @@ test("mobile role grants show only two individual roles and two bundles, with no
     const candidate = {
       user_id: alternate.account.id,
       login_name: login,
-      display_name: "Candidate",
+      real_name: "Candidate",
     };
     return route.fulfill({ json: { candidates: [candidate], next_cursor: null } });
   });
   await page.goto("/admin/roles");
   const candidates = page.getByRole("region", { name: "Eligible members" });
-  await expect(candidates).toContainText("membership_admin");
+  await expect(candidates).toContainText("Candidate · membership_admin");
   await expect(page.getByRole("heading", { name: "Role catalog" })).toHaveCount(0);
   const selector = candidates.getByRole("combobox", { name: "Role or bundle" });
   for (const [label, preset] of [

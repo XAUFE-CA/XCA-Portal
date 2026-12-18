@@ -37,6 +37,7 @@ const invitation: Invitation = {
   user_id: null,
   revoked_at: null,
   creator_id: actor,
+  creator_login_name: "Operator",
   operator: null,
   reason: "Approved",
 };

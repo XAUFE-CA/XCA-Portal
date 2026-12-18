@@ -19,6 +19,7 @@ import { adminModules, allowsModule } from "./modules";
 
 export interface AdminContext {
   actor: ComputedRef<string>;
+  actorName: ComputedRef<string>;
   live: ComputedRef<boolean>;
   can(permission: Permission): boolean;
   refresh(): Promise<void>;
@@ -28,7 +29,13 @@ export interface AdminContext {
   changed(): void;
 }
 
-function adminContext(actor: ComputedRef<string>, controller: PermissionController) {
+const key: InjectionKey<AdminContext> = Symbol("admin-context");
+
+export function provideAdmin(
+  actor: ComputedRef<string>,
+  actorName: ComputedRef<string>,
+  controller: PermissionController,
+) {
   const notice = shallowRef<MessageKey>();
   const can = (permission: Permission) => controller.can(permission, { type: "global" });
   const live = computed(
@@ -75,8 +82,9 @@ function adminContext(actor: ComputedRef<string>, controller: PermissionControll
   function notify(owner: string, key: MessageKey) {
     if (owner && owner === actor.value) notice.value = key;
   }
-  return {
+  const ctx: AdminContext = {
     actor,
+    actorName,
     live,
     can,
     refresh,
@@ -85,14 +93,10 @@ function adminContext(actor: ComputedRef<string>, controller: PermissionControll
     notify,
     changed: invalidatePermissions,
   };
-}
-
-const key: InjectionKey<AdminContext> = Symbol("admin-context");
-export function provideAdmin(actor: ComputedRef<string>, controller: PermissionController) {
-  const ctx = adminContext(actor, controller);
   provide(key, ctx);
   return ctx;
 }
+
 export function useAdmin() {
   const ctx = inject(key);
   if (!ctx) throw new Error("Admin context required");

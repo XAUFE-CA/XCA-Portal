@@ -7,8 +7,8 @@
   },
   "exceptions": {
     "backend/api/openapi.generated.ts": {
-      "ceiling": 6451,
-      "reason": "2026-12-18: The generated portal contract includes case-preserving usernames, active membership for submissions and the gallery.review permission. Its exact length follows the OpenAPI schema and cannot be split by hand."
+      "ceiling": 6517,
+      "reason": "2026-12-18: The generated contract includes gallery review permissions, member counts, current invitation usernames and paginated attendance. Its exact length follows the OpenAPI schema and cannot be split by hand."
     },
     "app/features/intro/rendering/auditorium/intro-auditorium-pass.ts:createAuditoriumPass#1": {
       "ceiling": 106,

@@ -17,18 +17,19 @@ type InvitationFilter struct {
 
 type AdminInvitation struct {
 	invitation.Preset
-	ID          string     `json:"id"`
-	MaskedEmail string     `json:"masked_email"`
-	LoginName   string     `json:"login_name"`
-	Status      string     `json:"status"`
-	CreatedAt   time.Time  `json:"created_at"`
-	ExpiresAt   time.Time  `json:"expires_at"`
-	UsedAt      *time.Time `json:"used_at"`
-	RevokedAt   *time.Time `json:"revoked_at"`
-	UserID      *string    `json:"user_id"`
-	CreatorID   *string    `json:"creator_id"`
-	Operator    *string    `json:"operator"`
-	Reason      *string    `json:"reason"`
+	ID               string     `json:"id"`
+	MaskedEmail      string     `json:"masked_email"`
+	LoginName        string     `json:"login_name"`
+	Status           string     `json:"status"`
+	CreatedAt        time.Time  `json:"created_at"`
+	ExpiresAt        time.Time  `json:"expires_at"`
+	UsedAt           *time.Time `json:"used_at"`
+	RevokedAt        *time.Time `json:"revoked_at"`
+	UserID           *string    `json:"user_id"`
+	CreatorID        *string    `json:"creator_id"`
+	CreatorLoginName *string    `json:"creator_login_name"`
+	Operator         *string    `json:"operator"`
+	Reason           *string    `json:"reason"`
 }
 
 type InvitationPage struct {
@@ -40,13 +41,15 @@ type InvitationPage struct {
 // 目录查询不读取凭据摘要、原始邮箱或显示名称。
 const invitationSelect = `SELECT i.id::text,
 	CASE WHEN position('@' IN i.email)>2 THEN left(i.email,1) ELSE '' END || '…@' || split_part(i.email,'@',2),
-	i.login_name, ` + invitation.StatusSQL + `, i.created_at, i.expires_at, i.used_at, i.revoked_at, i.user_id::text,
-	a.actor_id::text, a.operator, a.reason, i.account_type, i.department_slugs, i.roles FROM invitations i
-	LEFT JOIN audit_events a ON a.invitation_id=i.id AND a.domain='membership' AND a.operation='invitation.created'`
+	COALESCE(recipient.login_name, i.login_name), ` + invitation.StatusSQL + `, i.created_at, i.expires_at, i.used_at, i.revoked_at, i.user_id::text,
+	a.actor_id::text, creator.login_name, a.operator, a.reason, i.account_type, i.department_slugs, i.roles FROM invitations i
+	LEFT JOIN users recipient ON recipient.id=i.user_id
+	LEFT JOIN audit_events a ON a.invitation_id=i.id AND a.domain='membership' AND a.operation='invitation.created'
+	LEFT JOIN users creator ON creator.id=a.actor_id`
 
 func scanInvitation(row scanner) (item AdminInvitation, err error) {
 	err = row.Scan(&item.ID, &item.MaskedEmail, &item.LoginName, &item.Status, &item.CreatedAt, &item.ExpiresAt,
-		&item.UsedAt, &item.RevokedAt, &item.UserID, &item.CreatorID, &item.Operator, &item.Reason,
+		&item.UsedAt, &item.RevokedAt, &item.UserID, &item.CreatorID, &item.CreatorLoginName, &item.Operator, &item.Reason,
 		&item.AccountType, &item.DepartmentSlugs, &item.Roles)
 	return
 }

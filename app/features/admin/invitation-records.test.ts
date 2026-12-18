@@ -315,6 +315,7 @@ const row: Invitation = {
   user_id: null,
   revoked_at: null,
   creator_id: actor,
+  creator_login_name: "Operator",
   operator: null,
   reason: "Approved",
 };
@@ -350,6 +351,7 @@ test("legacy records keep missing attribution and a used invitation can link its
     status: "used",
     used_at: row.created_at,
     creator_id: null,
+    creator_login_name: null,
     reason: null,
     user_id: actor,
   };

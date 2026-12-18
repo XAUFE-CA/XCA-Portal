@@ -209,8 +209,16 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="context.authenticated" class="activity-meta">
           <span>
-            {{ t("activity.pass.participant") }} · {{ context.user_display_name }}
-            <template v-if="context.user_login_name">({{ context.user_login_name }})</template>
+            {{ t("activity.pass.participant") }} ·
+            {{ context.user_display_name || context.user_login_name }}
+            <template
+              v-if="
+                context.user_display_name &&
+                context.user_login_name &&
+                context.user_login_name !== context.user_display_name
+              "
+              >({{ context.user_login_name }})</template
+            >
           </span>
           <span v-if="context.require_passkey">{{ t("activity.checkpoint.passkey") }}</span>
         </div>

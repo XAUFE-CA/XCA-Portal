@@ -8,11 +8,11 @@ import {
   UiField,
   UiInput,
   UiNotice,
-  UiTable,
 } from "@neoverse-ui/vue";
 import { computed, ref } from "vue";
 import { manualActivityAttendance, revokeActivityAttendance } from "~/features/activity/api";
-import { type AttendanceRecord, activityErrorKey, formatDateTime } from "~/features/activity/types";
+import { type AttendanceRecord, activityErrorKey } from "~/features/activity/types";
+import ActivityAttendanceTable from "./ActivityAttendanceTable.vue";
 import ActivityStepUpDialog from "./ActivityStepUpDialog.vue";
 
 const props = defineProps<{
@@ -22,7 +22,7 @@ const props = defineProps<{
   attendance: readonly AttendanceRecord[];
 }>();
 const emit = defineEmits<{ refresh: [] }>();
-const { locale, t } = useSiteLocale();
+const { t } = useSiteLocale();
 
 const manualOpen = ref(false);
 const manualUserId = ref("");
@@ -108,7 +108,7 @@ async function onStepUpVerified(payload: { reason: string; stepUpId: string }) {
 </script>
 
 <template>
-  <UiCard class="activity-panel" surface="auto">
+  <UiCard class="activity-panel" surface="solid">
     <div class="activity-toolbar">
       <h2>{{ t("activity.admin.records") }}</h2>
       <div class="activity-inline-actions">
@@ -146,39 +146,18 @@ async function onStepUpVerified(payload: { reason: string; stepUpId: string }) {
 
     <UiNotice v-if="errorText" variant="warning" role="status">{{ errorText }}</UiNotice>
 
-    <UiTable v-if="attendance.length" class="pulse-attendance">
-      <thead>
-        <tr>
-          <th>{{ t("activity.pass.participant") }}</th>
-          <th>{{ t("activity.console.methodTime") }}</th>
-          <th>{{ t("adminRoles.state") }}</th>
-          <th>{{ t("adminRoles.action") }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="rec in attendance" :key="rec.id">
-          <td>{{ rec.display_name }} · {{ rec.login_name }}</td>
-          <td>
-            {{ t(`activity.method.${rec.verification_method}`) }} ·
-            {{ formatDateTime(rec.checked_in_at, locale) }}
-          </td>
-          <td>
-            {{ t(`activity.mark.${rec.status}`) }}
-            <template v-if="rec.is_late"> · {{ t("activity.pass.late") }}</template>
-          </td>
-          <td>
-            <UiButton
-              v-if="rec.status === 'valid'"
-              size="sm"
-              variant="ghost"
-              @click="stepUpAction = { kind: 'revoke', attendanceId: rec.id }"
-            >
-              {{ t("activity.console.revokeAttendance") }}
-            </UiButton>
-          </td>
-        </tr>
-      </tbody>
-    </UiTable>
+    <ActivityAttendanceTable v-if="attendance.length" :attendance="attendance">
+      <template #action="{ record }">
+        <UiButton
+          v-if="record.status === 'valid'"
+          size="sm"
+          variant="ghost"
+          @click="stepUpAction = { kind: 'revoke', attendanceId: record.id }"
+        >
+          {{ t("activity.console.revokeAttendance") }}
+        </UiButton>
+      </template>
+    </ActivityAttendanceTable>
     <p v-else class="activity-muted">{{ t("activity.console.noAttendance") }}</p>
 
     <UiDialog

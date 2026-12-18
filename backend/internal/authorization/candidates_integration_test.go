@@ -42,6 +42,8 @@ func TestRBACCandidatesEligibilityAndLiteralSearch(t *testing.T) {
 	check(t, err, nil)
 	_, err = f.db.Exec(f.ctx, `UPDATE users SET display_name='50%\AI' WHERE id=$1`, former)
 	check(t, err, nil)
+	_, err = f.db.Exec(f.ctx, `INSERT INTO account_profiles(user_id,real_name,bio,avatar_style) VALUES($1,'林明','','default')`, former)
+	check(t, err, nil)
 
 	ids := []string{former, other}
 	slices.Sort(ids)
@@ -49,7 +51,7 @@ func TestRBACCandidatesEligibilityAndLiteralSearch(t *testing.T) {
 		query string
 		want  []string
 	}{
-		{"", ids}, {"NAME_", []string{former}}, {`%\a`, []string{former}},
+		{"", ids}, {"NAME_", []string{former}}, {`%\a`, []string{former}}, {"林明", []string{former}},
 		{name, []string{other}}, {strings.ToUpper(former), []string{former}}, {"example.invalid", nil},
 	} {
 		page, err := f.service.Candidates(f.ctx, token, az.CandidateFilter{Q: row.query, Limit: 50})

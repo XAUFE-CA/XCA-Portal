@@ -276,7 +276,7 @@ export interface paths {
     };
     /**
      * List accounts and their current membership
-     * @description Requires membership.read. Accounts without a membership use status none and version zero. Results are ordered by ascending account UUID.
+     * @description Requires membership.read. Accounts without a membership use status none and version zero. Status counts cover the entire directory. The matching account count applies all filters before UUID pagination. Results are ordered by ascending account UUID.
      */
     get: operations["listAdminMembers"];
     put?: never;
@@ -1360,6 +1360,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/activities/{id}/attendance": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List valid and revoked check-ins for current activity checkpoints, newest first */
+    get: operations["listActivityAttendance"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/activities/{id}/attendance/manual": {
     parameters: {
       query?: never;
@@ -1562,6 +1579,7 @@ export interface components {
       account_type: components["schemas"]["InvitationAccountType"];
       department_slugs: components["schemas"]["InvitationDepartments"];
       roles: components["schemas"]["InvitationRoles"];
+      /** @description Current username of the activated account, otherwise the invited username. */
       login_name: string;
       status: components["schemas"]["InvitationStatus"];
       /** Format: date-time */
@@ -1576,6 +1594,7 @@ export interface components {
       user_id: string | null;
       /** Format: uuid */
       creator_id: string | null;
+      creator_login_name: string | null;
       operator: string | null;
       reason: string | null;
     };
@@ -1674,11 +1693,20 @@ export interface components {
     DepartmentSlug: "ai" | "hardware" | "networks" | "events";
     /** @description Shared revision for membership status and department assignments. Zero means no membership exists. */
     MemberVersion: number;
+    /** @description All portal accounts grouped by membership status, independent of filters and pagination. Current members are active or suspended. */
+    MembershipCounts: {
+      none: number;
+      pending: number;
+      active: number;
+      suspended: number;
+      left: number;
+    };
     MemberSummary: {
       /** Format: uuid */
       user_id: string;
       login_name: string;
-      display_name: string;
+      /** @description Empty if not provided. */
+      real_name: string;
       account_status: components["schemas"]["AccountStatus"];
       membership_status: components["schemas"]["DirectoryMembershipStatus"];
       /** Format: date-time */
@@ -1687,6 +1715,9 @@ export interface components {
       version: components["schemas"]["MemberVersion"];
     };
     MemberPage: {
+      statuses: components["schemas"]["MembershipCounts"];
+      /** @description Number of accounts matching all filters across all pages, including accounts with no membership record. */
+      matched_accounts: number;
       members: components["schemas"]["MemberSummary"][];
       /** Format: uuid */
       next_cursor: string | null;
@@ -1695,7 +1726,8 @@ export interface components {
       /** Format: uuid */
       user_id: string;
       login_name: string;
-      display_name: string;
+      /** @description Empty if not provided. */
+      real_name: string;
       account_status: components["schemas"]["AccountStatus"];
       membership_status: components["schemas"]["DirectoryMembershipStatus"];
       /** Format: date-time */
@@ -1752,7 +1784,7 @@ export interface components {
       /** Format: uuid */
       user_id: string;
       login_name: string;
-      display_name: string;
+      real_name: string;
     };
     CandidatePage: {
       candidates: components["schemas"]["AssignmentCandidate"][];
@@ -1841,13 +1873,7 @@ export interface components {
     MembershipOverview: {
       /** @description Number of active invitations, or null without invitation.read. */
       active_invitations: number | null;
-      statuses: {
-        none: number;
-        pending: number;
-        active: number;
-        suspended: number;
-        left: number;
-      };
+      statuses: components["schemas"]["MembershipCounts"];
       departments: {
         ai: number;
         hardware: number;
@@ -2478,7 +2504,7 @@ export interface components {
       /** Format: uuid */
       user_id: string;
       login_name: string;
-      display_name: string;
+      real_name: string;
       /** Format: date-time */
       assigned_at: string;
     };
@@ -2559,7 +2585,7 @@ export interface components {
     };
     AdminActivityRegistration: components["schemas"]["ActivityRegistration"] & {
       login_name: string;
-      display_name: string;
+      real_name: string;
       attendance_count: number;
     };
     AdminRegistrationList: {
@@ -2703,6 +2729,11 @@ export interface components {
       reason: string;
       step_up_id: components["schemas"]["PasskeyBase64url"];
     };
+    AttendancePage: {
+      attendance: components["schemas"]["AttendanceRecord"][];
+      /** Format: uuid */
+      next_cursor: string | null;
+    };
     AttendanceRecord: {
       /** Format: uuid */
       id: string;
@@ -2715,7 +2746,7 @@ export interface components {
       /** Format: uuid */
       user_id: string;
       login_name: string;
-      display_name: string;
+      real_name: string;
       /** @enum {string} */
       status: "valid" | "revoked";
       verification_method: components["schemas"]["AttendanceMethod"];
@@ -3362,7 +3393,7 @@ export interface components {
     /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
     ExpectedUser: string;
     AdminID: string;
-    /** @description Case-insensitive literal substring of login or display name, or an exact account UUID. Must contain a non-whitespace character and no control characters. */
+    /** @description Case-insensitive literal substring of username, real name or public display name, or an exact account UUID. Must contain a non-whitespace character and no control characters. */
     DirectorySearch: string;
     /** @description Continue strictly after the account UUID returned by the previous page. */
     DirectoryCursor: string;
@@ -3970,7 +4001,7 @@ export interface operations {
   listAdminMembers: {
     parameters: {
       query?: {
-        /** @description Case-insensitive literal substring of login or display name, or an exact account UUID. Must contain a non-whitespace character and no control characters. */
+        /** @description Case-insensitive literal substring of username, real name or public display name, or an exact account UUID. Must contain a non-whitespace character and no control characters. */
         q?: components["parameters"]["DirectorySearch"];
         status?: components["schemas"]["DirectoryMembershipStatus"];
         department?: components["schemas"]["DepartmentSlug"];
@@ -4267,7 +4298,7 @@ export interface operations {
   listRBACCandidates: {
     parameters: {
       query?: {
-        /** @description Case-insensitive literal substring of login or display name, or an exact account UUID. Must contain a non-whitespace character and no control characters. */
+        /** @description Case-insensitive literal substring of username, real name or public display name, or an exact account UUID. Must contain a non-whitespace character and no control characters. */
         q?: components["parameters"]["DirectorySearch"];
         /** @description A single delegable role. */
         role?: components["schemas"]["DelegableRBACRole"];
@@ -6203,6 +6234,41 @@ export interface operations {
         };
         content?: never;
       };
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["AdminForbidden"];
+      404: components["responses"]["ActivityNotFound"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  listActivityAttendance: {
+    parameters: {
+      query?: {
+        checkpoint_id?: string;
+        /** @description Last check-in ID from the previous page. */
+        cursor?: string;
+      };
+      header?: {
+        /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
+        "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Up to 50 check-ins, without live challenges or projection tokens. */
+      200: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AttendancePage"];
+        };
+      };
+      400: components["responses"]["ActivityError"];
       401: components["responses"]["AccountAuthenticationRequired"];
       403: components["responses"]["AdminForbidden"];
       404: components["responses"]["ActivityNotFound"];

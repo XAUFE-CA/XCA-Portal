@@ -176,6 +176,16 @@ func TestDeletedCheckpointKeepsAttendanceOutsideCurrentResults(t *testing.T) {
 	if err != nil || pass.CompletedCount != 1 || pass.RequiredCount != 2 {
 		t.Fatalf("expected a valid check-in before deletion: %v", err)
 	}
+	first, err := f.service.ListAttendance(f.ctx, admin, act.ID, "", "")
+	if err != nil || len(first.Attendance) != 1 || first.Attendance[0].RealName != "" || first.Attendance[0].LoginName != "history-member" {
+		t.Fatalf("missing member without a real name: %v", err)
+	}
+	for _, filter := range []struct{ checkpoint, cursor string }{{exit.ID, ""}, {"", first.Attendance[0].ID}} {
+		page, err := f.service.ListAttendance(f.ctx, admin, act.ID, filter.checkpoint, filter.cursor)
+		if err != nil || len(page.Attendance) != 0 || page.NextCursor != nil {
+			t.Fatalf("unexpected check-in for filter %+v: %v", filter, err)
+		}
+	}
 	if _, err := f.service.TransitionPulseSession(f.ctx, admin, act.ID, entry.ID, "close"); err != nil {
 		t.Fatal(err)
 	}
@@ -187,6 +197,9 @@ func TestDeletedCheckpointKeepsAttendanceOutsideCurrentResults(t *testing.T) {
 	}
 	if _, err := f.service.OpenPulseSession(f.ctx, admin, act.ID, entry.ID); !errors.Is(err, activity.ErrNotFound) {
 		t.Fatalf("reopening a deleted checkpoint: %v", err)
+	}
+	if page, err := f.service.ListAttendance(f.ctx, admin, act.ID, "", ""); err != nil || len(page.Attendance) != 0 {
+		t.Fatalf("deleted checkpoint appeared in attendance: %v", err)
 	}
 	if _, err := f.service.GetPulseConsole(f.ctx, admin, act.ID, entry.ID); !errors.Is(err, activity.ErrNotFound) {
 		t.Fatalf("console selected deleted checkpoint: %v", err)

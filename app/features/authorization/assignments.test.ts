@@ -45,7 +45,7 @@ const bundlePath = `${assignments}/bundle`;
 
 function bundleRequest(preset: RoleBundle) {
   return roleIntent(
-    { action: "grant", userId: member, preset, login: "candidate", name: "Member" },
+    { action: "grant", userId: member, preset, identity: "Member · candidate" },
     grant.reason,
   );
 }

@@ -5,6 +5,7 @@ import MemberEditor from "~/components/admin/MemberEditor.vue";
 import MemberReadState from "~/components/admin/MemberReadState.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { useAdmin } from "~/features/admin/context";
+import { adminIdentity } from "~/features/admin/identity";
 import { memberDetail, membersPath } from "~/features/admin/member-records";
 import { useAdminQuery } from "~/features/admin/query";
 import { isUUID } from "~/utils/uuid";
@@ -47,15 +48,11 @@ const dates = computed(
           class="admin-panel admin-stack"
           data-testid="member-summary"
         >
-          <h2>{{ member.display_name }}</h2>
+          <h2>{{ adminIdentity(member) }}</h2>
           <dl class="admin-facts">
             <div>
               <dt>{{ t("adminMembers.id") }}</dt>
               <dd>{{ member.user_id }}</dd>
-            </div>
-            <div>
-              <dt>{{ t("adminMembers.login") }}</dt>
-              <dd>{{ member.login_name }}</dd>
             </div>
             <div>
               <dt>{{ t("adminMembers.accountStatus") }}</dt>

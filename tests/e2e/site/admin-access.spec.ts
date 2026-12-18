@@ -1,8 +1,10 @@
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import {
   alternate,
+  directory,
   installAccountFixture,
   member,
+  overview,
   profileLink,
   sectionsButton,
 } from "../support/account-center";
@@ -19,27 +21,7 @@ const grants = [
   "audit.membership.read",
   "gallery.review",
 ];
-const overview = {
-  membership: {
-    active_invitations: 0,
-    statuses: { none: 0, pending: 1, active: 1, suspended: 0, left: 0 },
-    departments: { ai: 0, hardware: 0, networks: 0, events: 0 },
-    pending: [
-      {
-        user_id: "77bff44f-62f4-4e4f-aa94-c36251208114",
-        login_name: "private-pending",
-        display_name: "Private Pending Applicant",
-        account_status: "active",
-        membership_status: "pending",
-        joined_at: null,
-        department_slugs: [],
-        version: 1,
-      },
-    ],
-    recent: [],
-  },
-  rbac: null,
-};
+const pendingIdentity = "Private Pending Applicant · Private-Pending";
 
 test("administration deep links stay private on SSR, distinguish guests and deny ordinary accounts", async ({
   page,
@@ -173,6 +155,9 @@ test("editable invitations localize duplicate errors, isolate defaults and disca
   await review.click();
   const preview = page.getByTestId("invitation-preview");
   await expect(preview.locator("tbody tr").first()).toContainText("Society member · Events");
+  await expect(page.getByText("Operator", { exact: true }).locator("+ dd")).toHaveText(
+    `${member.profile.real_name} · ${member.profile.login_name}`,
+  );
   await expect(preview.locator("tbody tr").last()).toContainText("Portal account");
   await page.getByTestId("invitation-edit").press("Enter");
   await custom.press("Space");
@@ -241,6 +226,7 @@ test("a stored global invitation is readable but only revocable by a full admini
     created_at: "2026-01-01T00:00:00Z",
     expires_at: "2027-01-01T00:00:00Z",
     creator_id: member.account.id,
+    creator_login_name: "CurrentCreator",
     reason: "Approved",
     used_at: null,
     revoked_at: null,
@@ -251,6 +237,7 @@ test("a stored global invitation is readable but only revocable by a full admini
   await page.goto(`/admin/invitations?id=${id}`);
   const detail = page.getByTestId("invitation-detail-preset");
   await expect(detail).toContainText("Global administrator");
+  await expect(page.getByTestId("invitation-summary")).toContainText("CurrentCreator");
   await page.getByTestId("invitation-revoke").click();
   await page.getByTestId("invitation-reason").fill("Composition changed");
   await page.getByTestId("invitation-review").click();
@@ -571,7 +558,7 @@ test("the portal keeps administration inside the account sidebar and guards a dr
   await expect(page.getByTestId("profile-bio")).toHaveValue("Unsaved changes");
   await page.getByTestId("account-admin-entry").click();
   await page.getByRole("button", { name: /放弃改动|Discard changes/ }).click();
-  await expect(page.getByRole("link", { name: "Private Pending Applicant" })).toBeVisible();
+  await expect(page.getByRole("link", { name: pendingIdentity, exact: true })).toBeVisible();
   await expect(account).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".site-header-wrap")).toHaveCount(1);
   await expect(page.locator(".site-controls")).toHaveCount(1);
@@ -592,9 +579,7 @@ test("switching account and admin sections keeps the live sidebar outside page t
 }) => {
   await installMemberAdmin(context);
   await context.route("**/api/v1/admin/overview", (route) => route.fulfill({ json: overview }));
-  await context.route("**/api/v1/admin/members?*", (route) =>
-    route.fulfill({ json: { members: [], next_cursor: null } }),
-  );
+  await context.route("**/api/v1/admin/members?*", (route) => route.fulfill({ json: directory }));
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/account");
   const entry = page.getByTestId("account-admin-entry");
@@ -614,9 +599,11 @@ test("switching account and admin sections keeps the live sidebar outside page t
     };
   });
   await entry.click();
-  await expect(page.getByRole("link", { name: "Private Pending Applicant" })).toBeVisible();
+  await expect(page.getByRole("link", { name: pendingIdentity, exact: true })).toBeVisible();
   await page.getByRole("link", { name: /^(成员管理|Members)$/ }).click();
-  await expect(page.getByTestId("admin-members")).toBeVisible();
+  const members = page.getByTestId("admin-members");
+  await expect(members.getByRole("link", { name: pendingIdentity, exact: true })).toBeVisible();
+  await expect(members.getByText(/^(成员总数|Total members)$/).locator("+ dd")).toHaveText("1");
   await profileLink(page).click();
   await expect(page.getByTestId("profile-bio")).toBeVisible();
   await page.goBack();

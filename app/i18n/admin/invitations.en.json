@@ -76,7 +76,7 @@
   "adminInvitations.note.expired": "This invitation has expired and cannot be used or revoked. Create a new invitation if needed.",
   "adminInvitations.note.revoked": "This invitation has been revoked. The original link no longer works.",
   "adminInvitations.creationHint": "Use an email and, if specified, a username not already taken by an account or active invitation. Share the links yourself after creation.",
-  "adminInvitations.identityHint": "An email address is enough to identify each recipient. Leave the username blank to generate one at random. The public display name defaults to the username. Members enter their real name privately at first sign-in.",
+  "adminInvitations.identityHint": "An email address is enough to identify each recipient. Leave the username blank to generate one at random. The public display name defaults to the username. Members enter their own real name at first sign-in.",
   "adminInvitations.email": "Recipient email",
   "adminInvitations.optional.login": "Username (optional)",
   "adminInvitations.optional.display": "Public display name (optional)",

@@ -8,10 +8,10 @@ Status: adopted
 
 | 路由 | 内容来源 |
 | --- | --- |
-| `/privacy` | [中文隐私政策](../../../content/pages/legal/privacy/zh-CN.md)与 [英文隐私政策](../../../content/pages/legal/privacy/en.md) |
-| `/terms` | [中文服务条款](../../../content/pages/legal/terms/zh-CN.md)与 [英文服务条款](../../../content/pages/legal/terms/en.md) |
+| `/privacy` | [中文隐私政策](../../../content/pages/legal/privacy/zh-CN.md) 与 [英文隐私政策](../../../content/pages/legal/privacy/en.md) |
+| `/terms` | [中文服务条款](../../../content/pages/legal/terms/zh-CN.md) 与 [英文服务条款](../../../content/pages/legal/terms/en.md) |
 
-[正文构建脚本](../../../scripts/build/portal-documents.ts)校验 `document`、`locale`、`title`、`description`、`updated` 与 `status`。`status` 为 `draft` 时页面显示草案提示；为 `effective` 时对外声明生效。当前两份文本均为 `effective`，最后修订日期为 `2026-12-16`；文本不维护数字版本号，页面直接以该日期作为版本。
+[正文构建脚本](../../../scripts/build/portal-documents.ts) 校验 `document`、`locale`、`title`、`description`、`updated` 与 `status`。页面使用正文中的 `updated` 作为修订日期，不另设版本号。`status` 为 `draft` 时显示草案提示，为 `effective` 时声明生效。
 
 ## 源码职责
 
@@ -28,26 +28,13 @@ Status: adopted
 
 服务条款覆盖公开页面、终端、邀请账户、个人中心、管理后台、成员与权限以及统一身份授权。统一身份描述为门户向经审核登记的接入应用提供 OIDC 授权，不把应用登录等同于成员资格或系统权限，也不宣称门户接受第三方 OIDC 账户登录。Passkey 与 OIDC 是否启用取决于部署配置；文本按能力与部署条件描述，启用时以界面显示为准。
 
-当前约定：
+## 发布前核对
 
-- 个人信息请求、账户删除与资料更正处于 `me@shenshijun.space`；
-- 尚无自助账户注销入口，当前通过电子邮件处理权利请求；
-- 访问与网络安全日志保留不少于 6 个月，其他运行日志保留 30 天；
-- 数据库备份保留 30 天并滚动轮换；
-- 文章许可与页脚一致，采用 CC BY-NC-SA 4.0；
-- 争议可以协商解决，协商不成时依法向有管辖权的人民法院提起诉讼，不指定特定法院或仲裁机构；
-- Passkey 只保存公钥凭据、签名计数与状态，不接收指纹、面容或其他生物识别数据；
-- 统一身份只向经审核登记的接入应用提供 `openid`、`profile` 与 `email` 范围，不返回角色、成员资格、部门或认证凭据；账户可在个人中心查看并撤销应用授权。
-
-发布前仍需核对：
-
-- 账户注销入口的上线时间与执行责任人；
-- 日志轮换与备份策略是否按上述期限配置；
-- 境外字体与资产请求的实际接收方、处理地点、合法依据与跨境处理安排；当前外部字体可能在首屏自动加载，尚不能据此认定已取得单独同意；
-- 运营主体正式名称与联系方式是否变更；
-- OIDC 启用环境的 Issuer、客户端、密钥、后通道退出与代理日志是否符合 [OIDC 运维说明](../oidc-operations.md)。
-
-页脚已按 `status: effective` 加入隐私政策与服务条款入口。后续修改需同步中英文编号、`updated` 与[页脚浏览器回归](../../../tests/e2e/site/site-footer.spec.ts)；草案阶段必须把 `status` 改回 `draft` 并移除页脚入口。
+- 以双语正文为准，核对运营主体、联系方式、个人信息请求和账户注销渠道，以及日志与备份的实际保留期限。
+- 对照 [个人资料的可见范围](../accounts.md#接口与数据边界)，区分授权管理人员可见的名单和公开页面、投影、导出及 OIDC 声明。不得用公开展示名代替真实姓名。
+- 核对境外字体与资产请求的接收方、处理地点、合法依据与跨境处理安排。首屏自动加载不代表已取得单独同意。
+- 启用 OIDC 时，按 [OIDC 运维说明](../oidc-operations.md) 核对 Issuer、客户端、密钥、后通道退出与代理日志。
+- 同步中英文编号、`updated`、`status` 与 [页脚浏览器回归](../../../tests/e2e/site/site-footer.spec.ts)。改为草案时移除页脚入口。
 
 ## 验证
 

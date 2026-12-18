@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { useAdmin } from "~/features/admin/context";
+import { adminIdentity } from "~/features/admin/identity";
 import type { RoleSelection } from "~/features/admin/role-change";
 import { useRolePage } from "~/features/admin/role-paging";
 import { parseRoleCandidates } from "~/features/admin/role-records";
@@ -101,7 +102,7 @@ function applySearch() {
           <tbody>
             <tr v-for="row in data.candidates" :key="row.user_id">
               <td :data-label="t('adminRoles.account')">
-                {{ row.display_name }} · {{ row.login_name }}
+                <bdi>{{ adminIdentity(row) }}</bdi>
               </td>
               <td :data-label="t('adminRoles.accountId')">{{ row.user_id }}</td>
               <td :data-label="t('adminRoles.action')">
@@ -114,8 +115,7 @@ function applySearch() {
                       action: 'grant',
                       userId: row.user_id,
                       preset,
-                      login: row.login_name,
-                      name: row.display_name,
+                      identity: adminIdentity(row),
                     })
                   "
                   >{{

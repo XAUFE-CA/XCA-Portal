@@ -24,7 +24,7 @@ function username(value: unknown) {
 }
 
 function invitation(value: unknown): value is Invitation {
-  if (!record(value) || Object.keys(value).length !== 15) return false;
+  if (!record(value) || Object.keys(value).length !== 16) return false;
   const {
     id,
     masked_email,
@@ -38,6 +38,7 @@ function invitation(value: unknown): value is Invitation {
     revoked_at,
     user_id,
     creator_id,
+    creator_login_name,
     operator,
     reason,
   } = value;
@@ -55,6 +56,7 @@ function invitation(value: unknown): value is Invitation {
     (status === "revoked" ? timestamp(revoked_at) : revoked_at === null) &&
     (user_id === null || (status === "used" && isUUID(user_id))) &&
     (creator_id === null || isUUID(creator_id)) &&
+    (creator_login_name === null || (creator_id !== null && username(creator_login_name))) &&
     (operator === null ||
       (typeof operator === "string" && /^[^\p{Cc}@]{1,120}$/u.test(operator))) &&
     (reason === null || (typeof reason === "string" && /^[^\p{Cc}@]{1,240}$/u.test(reason)))

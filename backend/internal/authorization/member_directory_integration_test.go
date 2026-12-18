@@ -37,7 +37,10 @@ func TestMemberDirectoryFiltersCurrentFactsAndSearchesLiterally(t *testing.T) {
 	name := strings.Repeat("界", 64)
 	_, err = f.db.Exec(f.ctx, `UPDATE users SET display_name=$2 WHERE id=$1`, unaffiliated, name)
 	check(t, err, nil)
-	_, err = f.db.Exec(f.ctx, `UPDATE users SET display_name='Research 50%\AI' WHERE id=$1`, active)
+	_, err = f.db.Exec(f.ctx, `UPDATE users SET login_name='Search_Member', display_name='Research 50%\AI' WHERE id=$1`, active)
+	check(t, err, nil)
+	_, err = f.db.Exec(f.ctx, `INSERT INTO account_profiles(user_id,real_name,bio,avatar_style)
+		VALUES($1,'林 Ada','Unlisted biography','default')`, active)
 	check(t, err, nil)
 	for _, row := range []struct {
 		filter az.MemberFilter
@@ -51,6 +54,8 @@ func TestMemberDirectoryFiltersCurrentFactsAndSearchesLiterally(t *testing.T) {
 		{az.MemberFilter{Status: "none", AccountStatus: "disabled"}, unaffiliated},
 		{az.MemberFilter{Q: strings.ToUpper(active)}, active},
 		{az.MemberFilter{Q: "SEARCH_"}, active},
+		{az.MemberFilter{Q: "林 aDA"}, active},
+		{az.MemberFilter{Q: "Unlisted biography"}, ""},
 		{az.MemberFilter{Q: `%\a`}, active},
 		{az.MemberFilter{Q: name}, unaffiliated},
 		{az.MemberFilter{Q: "example.invalid"}, ""},
@@ -58,14 +63,22 @@ func TestMemberDirectoryFiltersCurrentFactsAndSearchesLiterally(t *testing.T) {
 		row.filter.Limit = 50
 		page, err := f.memberPage(token, row.filter)
 		check(t, err, nil)
+		if page.Statuses != (az.MembershipCounts{Active: 1, Suspended: 1, Pending: 1, Left: 1, None: 1}) {
+			t.Fatalf("directory counts changed for filter %+v: %+v", row.filter, page.Statuses)
+		}
 		if row.id == "" {
-			if page.Members == nil || len(page.Members) != 0 || page.NextCursor != nil {
+			if page.MatchedAccounts != 0 || page.Members == nil || len(page.Members) != 0 || page.NextCursor != nil {
 				t.Fatalf("%+v returned %+v; expected empty page", row.filter, page)
 			}
 			continue
 		}
-		if len(page.Members) != 1 || page.Members[0].UserID != row.id || page.NextCursor != nil {
+		if page.MatchedAccounts != 1 || len(page.Members) != 1 || page.Members[0].UserID != row.id || page.NextCursor != nil {
 			t.Fatalf("%+v returned %+v; expected only %s", row.filter, page, row.id)
+		}
+		member := page.Members[0]
+		if row.id == active && (member.RealName != "林 Ada" || member.LoginName != "Search_Member") ||
+			row.id != active && member.RealName != "" {
+			t.Fatalf("directory confused profile name, username or display name: %+v", member)
 		}
 	}
 }
@@ -82,7 +95,7 @@ func TestMemberDirectoryUUIDPaginationIgnoresNameChanges(t *testing.T) {
 	filter := az.MemberFilter{Status: "none", Q: "paged-", Limit: 2}
 	first, err := f.memberPage(token, filter)
 	check(t, err, nil)
-	if len(first.Members) != 2 || first.Members[0].UserID != ids[0] || first.Members[1].UserID != ids[1] ||
+	if first.MatchedAccounts != 3 || len(first.Members) != 2 || first.Members[0].UserID != ids[0] || first.Members[1].UserID != ids[1] ||
 		first.NextCursor == nil || *first.NextCursor != ids[1] {
 		t.Fatalf("unexpected first page %+v for %v", first, ids)
 	}
@@ -91,7 +104,8 @@ func TestMemberDirectoryUUIDPaginationIgnoresNameChanges(t *testing.T) {
 	filter.Cursor = *first.NextCursor
 	second, err := f.memberPage(token, filter)
 	check(t, err, nil)
-	if len(second.Members) != 1 || second.Members[0].UserID != ids[2] || second.NextCursor != nil {
+	if second.Statuses != first.Statuses || second.MatchedAccounts != 2 ||
+		len(second.Members) != 1 || second.Members[0].UserID != ids[2] || second.NextCursor != nil {
 		t.Fatalf("unexpected continuation %+v", second)
 	}
 }

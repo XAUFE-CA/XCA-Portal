@@ -35,7 +35,9 @@ import {
   statusBadgeVariant,
 } from "~/features/activity/types";
 import { useAdmin } from "~/features/admin/context";
+import { adminIdentity } from "~/features/admin/identity";
 import type { MessageKey } from "~/i18n";
+import ActivityAttendance from "./ActivityAttendance.vue";
 import ActivityCheckpointForm from "./ActivityCheckpointForm.vue";
 import ActivityRecords from "./ActivityRecords.vue";
 import ActivityStepUpDialog from "./ActivityStepUpDialog.vue";
@@ -68,6 +70,7 @@ const stepUp = ref<
 >();
 const panels = computed(() => [
   { value: "registrations", label: t("activity.admin.manageRegistrations") },
+  { value: "attendance", label: t("activity.admin.manageAttendance") },
   { value: "checkpoints", label: t("activity.admin.manageCheckpoints") },
   { value: "organizers", label: t("activity.admin.manageOrganizers") },
   { value: "audit", label: t("activity.admin.audit") },
@@ -205,13 +208,13 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
           </div>
         </div>
         <UiAction
+          v-if="published"
           :as="NuxtLink"
           :to="`/activities/${detail.slug}/console`"
-          :variant="published ? 'primary' : 'secondary'"
-          >{{
-            t(published ? "activity.openConsole" : "activity.admin.records")
-          }}</UiAction
+          variant="primary"
         >
+          {{ t("activity.openConsole") }}
+        </UiAction>
       </div>
       <p v-if="detail.status !== 'published'" class="activity-muted">
         {{ t(`activity.admin.lifecycle.${detail.status}`) }}
@@ -273,6 +276,7 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
       :audit="panel === 'audit'"
       @refresh="emit('refresh')"
     />
+    <ActivityAttendance v-if="panel === 'attendance'" :detail="detail" />
     <KeepAlive>
       <UiCard v-if="panel === 'checkpoints'" class="activity-panel" surface="auto">
         <ActivityCheckpointForm
@@ -385,7 +389,7 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
       </form>
       <p v-else class="activity-muted">{{ t("activity.admin.organizerPermission") }}</p>
       <div v-for="org in detail.organizers" :key="org.id" class="activity-toolbar">
-        <span>{{ org.display_name }} · {{ org.login_name }}</span>
+        <bdi>{{ adminIdentity(org) }}</bdi>
         <UiButton
           v-if="admin.can('activity.manage')"
           :disabled="pending"

@@ -3,7 +3,7 @@ document: privacy
 locale: en
 title: Privacy Policy
 description: How XCA Portal processes personal information in public browsing, accounts, authentication, the account center, membership and permissions, unified identity authorization, and external resource requests.
-updated: "2026-12-16"
+updated: "2026-12-18"
 status: effective
 ---
 
@@ -57,8 +57,8 @@ Passkey verification is performed by the authenticator on the user's device. The
 | Data | Source | Purpose |
 | --- | --- | --- |
 | Email address | Invitation or sign-in request | Identify the account and deliver verification codes |
-| Username and display name | Both are optional on invitations. If omitted, the Portal generates a random username and uses the username as the display name. The display name matches the username after member setup or a username change. | Identify the account in the terminal, activities, and authorized apps |
-| Real name and academic details | Newly invited members enter their own real name and academic details at first sign-in. All users must select a college, major, entry year and class to save profile changes. | Create a personal profile. These fields are not used as the terminal label or shared with connected apps. |
+| Username and public display name | Both are optional on invitations. If omitted, the Portal generates a random username and uses it as the public display name. The public display name matches the username after member setup or a username change. | Identify the account in the terminal, activities, and authorized apps |
+| Real name and academic details | Newly invited members enter their own real name and academic details at first sign-in. All users must select a college, major, entry year and class to save profile changes. | Create a personal profile. Authorized staff can check real names when managing members and roles. Activity administrators and organizers can check real names on organizer, registration and attendance lists for activities they manage. These lists exclude academic details. Neither field is used as the terminal label or shared with connected apps. |
 | Bio and avatar | Users may write a bio and choose a preset avatar. | Display the profile in the account center |
 | Account status and timestamps | Server records | Determine account availability, audit, and security |
 | Invitation records | Administrator creates an invitation | Bind the target email, activate the account, revoke and expire the invitation; the database stores only the invitation token digest |
@@ -113,7 +113,7 @@ Where unified identity is enabled for a deployment, the Portal acts as a unified
 The available scopes are only `openid`, `profile`, and `email`:
 
 - `openid` provides a stable account identifier (`sub`) and necessary protocol and authentication information in the identity token (such as issuer, audience, timestamps, session identifier and applicable authentication method), allowing the application to recognize the account and verify sign-in;
-- `profile` returns the login name and display name;
+- `profile` returns the username and public display name;
 - `email` returns the email address without asserting that the email is verified.
 
 The Portal does not return roles, membership, departments, invitations, profile bio, avatar, authentication credentials, or Portal session credentials to applications, and does not issue refresh tokens. An application may use an access token only with the Portal's UserInfo endpoint.
@@ -154,7 +154,7 @@ The Portal does not make automated decisions that produce legal or similarly sig
 | --- | --- | --- | --- |
 | Mail provider | Requesting or verifying an email OTP | Recipient email address, verification email, delivery metadata | Deliver the verification code |
 | PostgreSQL hosting environment | Accounts, authentication, membership, and unified identity | Accounts, profiles, invitations, verification-code digests, session digests, rate-limit digests, membership and departments, role assignments, operation audits, application grants, and protocol records | Storage and security |
-| Authorized applications | The account allows the application to read data on the consent page | Stable account identifier; login name and display name under the `profile` scope; email address under the `email` scope; session identifiers in logout notifications | Application sign-in, identity recognition, and logout notification |
+| Authorized applications | The account allows the application to read data on the consent page | Stable account identifier; username and public display name under the `profile` scope; email address under the `email` scope; session identifiers in logout notifications | Application sign-in, identity recognition, and logout notification |
 | `cdn.jsdelivr.net` | Loading shared UI fonts | IP address, browser identifier, request URL, referrer | Font display |
 | `fonts.googleapis.com` and `fonts.gstatic.com` | Loading footer quotation fonts | IP address, browser identifier, request URL, referrer | Font display |
 | `assets.shenshijun.space` | Opening the About page | IP address, browser identifier, referrer | Banner images |

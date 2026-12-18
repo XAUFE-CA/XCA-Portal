@@ -15,6 +15,8 @@ import AuditEvents from "~/components/admin/AuditEvents.vue";
 import RoleCatalog from "~/components/admin/RoleCatalog.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { useAdmin } from "~/features/admin/context";
+import { adminIdentity } from "~/features/admin/identity";
+import { departments, directoryStatuses } from "~/features/admin/member-records";
 import { useAdminQuery } from "~/features/admin/query";
 import { isUUID } from "~/utils/uuid";
 import type { components } from "../../../backend/api/openapi.generated";
@@ -26,8 +28,6 @@ const { data, state, refresh } = useAdminQuery<components["schemas"]["AdminOverv
 );
 const membership = computed(() => (can("membership.read") ? data.value?.membership : undefined));
 const rbac = computed(() => (can("rbac.assignment.read") ? data.value?.rbac : undefined));
-const statuses = ["active", "pending", "suspended", "left", "none"] as const;
-const departments = ["ai", "hardware", "networks", "events"] as const;
 const assignmentCounts = ["total", "effective", "revoked"] as const;
 // Department memberships may overlap; scale each count to the largest department, not a total.
 // 同一人可加入多个部门；条形长度相对人数最多的部门，不表示占总人数的比例。
@@ -61,7 +61,7 @@ const largest = computed(() =>
       </header>
       <section class="overview-stats" :aria-label="t('adminOverview.statuses')">
         <UiStatCard
-          v-for="status in statuses"
+          v-for="status in directoryStatuses"
           :key="status"
           surface="auto"
           :label="t(status === 'none' ? 'adminOverview.none' : `adminMembers.status.${status}`)"
@@ -96,17 +96,16 @@ const largest = computed(() =>
           <h3>{{ t("adminOverview.pending") }}</h3>
           <ul v-if="membership.pending.length" class="admin-stack overview-pending">
             <li v-for="member in membership.pending" :key="member.user_id">
-              <UiAvatar :name="member.display_name" shape="circle" size="sm" />
+              <UiAvatar :name="member.real_name || member.login_name" shape="circle" size="sm" />
               <NuxtLink
                 v-if="isUUID(member.user_id)"
                 :to="`/admin/members/${member.user_id}`"
                 :prefetch="false"
                 >{{
-                  member.display_name
+                  adminIdentity(member)
                 }}</NuxtLink
               >
-              <span v-else>{{ member.display_name }}</span>
-              <small>@{{ member.login_name }}</small>
+              <span v-else>{{ adminIdentity(member) }}</span>
             </li>
           </ul>
           <p v-else>{{ t("adminOverview.noPending") }}</p>
@@ -218,11 +217,7 @@ const largest = computed(() =>
   list-style: none;
 }
 .overview-pending li {
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   overflow-wrap: anywhere;
-}
-.overview-pending small {
-  text-align: end;
-  color: var(--neoverse-color-text-secondary);
 }
 </style>

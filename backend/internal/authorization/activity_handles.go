@@ -46,6 +46,7 @@ type ActivityMemberWriteTx interface {
 type ActivityAdminReadTx interface {
 	GetAdminDetail(activityID string) (domain.ActivityDetail, error)
 	ListRegistrations(activityID, statusFilter string) ([]domain.AdminRegistration, error)
+	ListAttendance(activityID, checkpointID, cursor string) (domain.AttendancePage, error)
 	LoadPulseConsole(pulseKey []byte, publicOrigin, activityID, checkpointID string) (domain.PulseConsoleState, error)
 	LoadPulseDisplay(pulseKey []byte, publicOrigin, activityID, checkpointID string) (domain.PulseDisplayState, error)
 	ListAudit(activityID, operation string, limit int) (domain.AuditPage, error)
@@ -222,6 +223,16 @@ func (h activityAdminRead) ListRegistrations(activityID, statusFilter string) ([
 	err := h.lease.runAdmin(false, false, ActivityRegistrationManage, activityID, "", func(ctx context.Context, tx pgx.Tx, _ ActivityPrincipal) error {
 		var err error
 		out, err = activitysql.ListRegistrations(ctx, tx, activityID, statusFilter)
+		return err
+	})
+	return out, err
+}
+
+func (h activityAdminRead) ListAttendance(activityID, checkpointID, cursor string) (domain.AttendancePage, error) {
+	var out domain.AttendancePage
+	err := h.lease.runAdmin(false, false, ActivityAttendanceManage, activityID, "", func(ctx context.Context, tx pgx.Tx, _ ActivityPrincipal) error {
+		var err error
+		out, err = activitysql.ListAttendance(ctx, tx, activityID, checkpointID, cursor, 50)
 		return err
 	})
 	return out, err

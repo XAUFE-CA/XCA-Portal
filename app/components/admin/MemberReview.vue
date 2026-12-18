@@ -2,6 +2,7 @@
 import { UiButton, UiNotice } from "@neoverse-ui/vue";
 import { onMounted, useTemplateRef } from "vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
+import { useAdmin } from "~/features/admin/context";
 import type { MemberIntent } from "~/features/admin/member-intent";
 import type { Department } from "~/features/admin/member-records";
 import type { StepUpMethod } from "~/features/admin/member-step-up";
@@ -9,6 +10,7 @@ import type { StepUpMethod } from "~/features/admin/member-step-up";
 defineProps<{ intent: MemberIntent; busy: boolean }>();
 const emit = defineEmits<{ confirm: [method?: StepUpMethod]; cancel: [] }>();
 const { t } = useSiteLocale();
+const { actorName } = useAdmin();
 const heading = useTemplateRef<HTMLHeadingElement>("heading");
 onMounted(() => heading.value?.focus());
 function names(values: readonly Department[]) {
@@ -25,11 +27,12 @@ function names(values: readonly Department[]) {
     <dl class="admin-facts">
       <div>
         <dt>{{ t("adminMembers.target") }}</dt>
-        <dd>{{ intent.name }} · {{ intent.id }}</dd>
+        <dd>{{ intent.name }}</dd>
+        <dd>{{ intent.id }}</dd>
       </div>
       <div>
         <dt>{{ t("adminMembers.actor") }}</dt>
-        <dd>{{ intent.actor }}</dd>
+        <dd><bdi>{{ actorName }}</bdi></dd>
       </div>
       <div>
         <dt>{{ t("adminMembers.version") }}</dt>

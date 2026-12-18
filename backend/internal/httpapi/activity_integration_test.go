@@ -87,6 +87,10 @@ func TestActivityHTTPAPIOriginNoStoreAndProjectionIsolation(t *testing.T) {
 	}
 	adminID, adminTok := seed("http-act-admin", "activity_admin")
 	memberID, memberTok := seed("http-member", "")
+	if _, err := pool.Exec(ctx, `INSERT INTO account_profiles(user_id,real_name,bio,avatar_style)
+		VALUES ($1,'林明','','default')`, memberID); err != nil {
+		t.Fatal(err)
+	}
 
 	doReq := func(method, path, token, origin string, body any, extraHeaders map[string]string) *httptest.ResponseRecorder {
 		var reader *bytes.Reader
@@ -221,7 +225,8 @@ func TestActivityHTTPAPIOriginNoStoreAndProjectionIsolation(t *testing.T) {
 		"X-XCA-Pulse-Display": tokResp.DisplayToken,
 	})
 	if display.Code != http.StatusOK || !strings.Contains(display.Body.String(), `"categories":["workshop","tech_talk"]`) ||
-		strings.Contains(display.Body.String(), "http-member") || strings.Contains(display.Body.String(), "@example.invalid") {
+		strings.Contains(display.Body.String(), "http-member") || strings.Contains(display.Body.String(), "@example.invalid") ||
+		strings.Contains(display.Body.String(), "林明") {
 		t.Fatalf("projection display failed or leaked PII: %d %s", display.Code, display.Body.String())
 	}
 	var projection struct {
@@ -338,6 +343,26 @@ func TestActivityHTTPAPIOriginNoStoreAndProjectionIsolation(t *testing.T) {
 	}, nil)
 	if validLateExec.Code != http.StatusCreated || !strings.Contains(validLateExec.Body.String(), `"is_late":true`) {
 		t.Fatalf("expected 201 with is_late:true for matching bound proof, got %d %s", validLateExec.Code, validLateExec.Body.String())
+	}
+	base := "/api/v1/admin/activities/" + detail.ID
+	if _, err := pool.Exec(ctx, `UPDATE users SET login_name='NewHandle', display_name='NewHandle' WHERE id=$1`, memberID); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/registrations", "/attendance", "/attendance?checkpoint_id=" + cpID, "/pulse"} {
+		res := doReq(http.MethodGet, base+path, adminTok, "", nil, nil)
+		if res.Code != http.StatusOK || res.Header().Get("Cache-Control") != "no-store" ||
+			!strings.Contains(res.Body.String(), `"real_name":"林明"`) || !strings.Contains(res.Body.String(), `"login_name":"NewHandle"`) {
+			t.Fatalf("missing private identity on %s: %d", path, res.Code)
+		}
+		if strings.HasPrefix(path, "/attendance") && strings.Contains(res.Body.String(), `"challenge"`) {
+			t.Fatal("attendance list leaked a live challenge")
+		}
+	}
+	if res := doReq(http.MethodGet, base+"/attendance", memberTok, "", nil, nil); res.Code != http.StatusForbidden || strings.Contains(res.Body.String(), "林明") {
+		t.Fatalf("ordinary participant received roster access: %d", res.Code)
+	}
+	if res := doReq(http.MethodGet, base+"/attendance?cursor=bad", adminTok, "", nil, nil); res.Code != http.StatusBadRequest {
+		t.Fatalf("invalid attendance cursor returned %d", res.Code)
 	}
 	replayExec := doReq(http.MethodPost, "/api/v1/admin/activities/"+detail.ID+"/attendance/manual", adminTok, cfg.PublicOrigin, map[string]any{
 		"checkpoint_id": cpID,

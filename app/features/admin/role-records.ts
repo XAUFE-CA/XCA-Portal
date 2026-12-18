@@ -43,7 +43,7 @@ function candidate(value: unknown): value is Candidate {
   return (
     record(value) &&
     isUUID(value.user_id) &&
-    typeof value.display_name === "string" &&
+    typeof value.real_name === "string" &&
     typeof value.login_name === "string"
   );
 }

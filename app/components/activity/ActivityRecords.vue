@@ -14,6 +14,7 @@ import {
   activityErrorKey,
   formatDateTime,
 } from "~/features/activity/types";
+import { adminIdentity } from "~/features/admin/identity";
 import type { MessageKey } from "~/i18n";
 
 const props = defineProps<{ detail: ActivityDetail; actorId: string; audit: boolean }>();
@@ -123,7 +124,7 @@ watch([() => props.detail, () => props.audit], load, { immediate: true });
           </thead>
           <tbody>
             <tr v-for="r in registrations" :key="r.id">
-              <td>{{ r.display_name }} · {{ r.login_name }}</td>
+              <td><bdi>{{ adminIdentity(r) }}</bdi></td>
               <td>{{ t(`activity.reg.${r.status}`) }}</td>
               <td>
                 <UiButton

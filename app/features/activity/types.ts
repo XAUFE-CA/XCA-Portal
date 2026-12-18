@@ -34,6 +34,7 @@ export type ActivityOrganizer = Schemas["ActivityOrganizer"];
 export type ActivityRegistration = Schemas["ActivityRegistration"];
 export type AdminActivityRegistration = Schemas["AdminActivityRegistration"];
 export type AttendanceRecord = Schemas["AttendanceRecord"];
+export type AttendancePage = Schemas["AttendancePage"];
 export type PulseSession = Schemas["PulseSession"];
 export type PulseLiveChallenge = Schemas["PulseLiveChallenge"];
 export type PulseStats = Schemas["PulseStats"];

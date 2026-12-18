@@ -2,6 +2,7 @@
 import { UiButton, UiNotice, UiTable } from "@neoverse-ui/vue";
 import { computed, onMounted, useTemplateRef } from "vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
+import { useAdmin } from "~/features/admin/context";
 import { type InvitationIntent, invitationScope } from "~/features/admin/invitation-intent";
 import { describePreset } from "~/features/admin/invitation-preset";
 import type { StepUpMethod } from "~/features/admin/member-step-up";
@@ -10,6 +11,7 @@ const props = defineProps<{ intent: InvitationIntent; busy: boolean }>();
 const full = computed(() => invitationScope(props.intent) === "full");
 const emit = defineEmits<{ confirm: [method: StepUpMethod]; cancel: []; edit: [] }>();
 const { t } = useSiteLocale();
+const { actorName } = useAdmin();
 const heading = useTemplateRef<HTMLHeadingElement>("heading");
 onMounted(() => heading.value?.focus());
 </script>
@@ -59,7 +61,7 @@ onMounted(() => heading.value?.focus());
   <dl class="admin-facts">
     <div>
       <dt>{{ t("adminMembers.actor") }}</dt>
-      <dd>{{ intent.actor }}</dd>
+      <dd><bdi>{{ actorName }}</bdi></dd>
     </div>
     <template v-if="intent.kind === 'create'">
       <div>

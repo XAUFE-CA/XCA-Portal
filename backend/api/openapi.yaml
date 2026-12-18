@@ -731,7 +731,7 @@ paths:
     get:
       operationId: listAdminMembers
       summary: List accounts and their current membership
-      description: Requires membership.read. Accounts without a membership use status none and version zero. Results are ordered by ascending account UUID.
+      description: Requires membership.read. Accounts without a membership use status none and version zero. Status counts cover the entire directory. The matching account count applies all filters before UUID pagination. Results are ordered by ascending account UUID.
       security:
         - sessionCookie: []
       parameters:
@@ -2960,6 +2960,37 @@ paths:
         "403": { $ref: "#/components/responses/AdminForbidden" }
         "404": { $ref: "#/components/responses/ActivityNotFound" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/activities/{id}/attendance:
+    get:
+      operationId: listActivityAttendance
+      summary: List valid and revoked check-ins for current activity checkpoints, newest first
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ExpectedUser"
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: checkpoint_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: cursor
+          in: query
+          description: Last check-in ID from the previous page.
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Up to 50 check-ins, without live challenges or projection tokens.
+          headers: { Cache-Control: { $ref: "#/components/headers/NoStore" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AttendancePage" }
+        "400": { $ref: "#/components/responses/ActivityError" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/AdminForbidden" }
+        "404": { $ref: "#/components/responses/ActivityNotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /api/v1/admin/activities/{id}/attendance/manual:
     post:
       operationId: manualActivityAttendance
@@ -3195,7 +3226,7 @@ components:
     DirectorySearch:
       in: query
       name: q
-      description: Case-insensitive literal substring of login or display name, or an exact account UUID. Must contain a non-whitespace character and no control characters.
+      description: Case-insensitive literal substring of username, real name or public display name, or an exact account UUID. Must contain a non-whitespace character and no control characters.
       schema: { type: string, minLength: 1, maxLength: 64 }
     DirectoryCursor:
       in: query
@@ -3373,6 +3404,7 @@ components:
           revoked_at,
           user_id,
           creator_id,
+          creator_login_name,
           operator,
           reason,
         ]
@@ -3382,7 +3414,11 @@ components:
         account_type: { $ref: "#/components/schemas/InvitationAccountType" }
         department_slugs: { $ref: "#/components/schemas/InvitationDepartments" }
         roles: { $ref: "#/components/schemas/InvitationRoles" }
-        login_name: { type: string, minLength: 1, maxLength: 128 }
+        login_name:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Current username of the activated account, otherwise the invited username.
         status: { $ref: "#/components/schemas/InvitationStatus" }
         created_at: { type: string, format: date-time }
         expires_at: { type: string, format: date-time }
@@ -3390,6 +3426,7 @@ components:
         revoked_at: { type: [string, "null"], format: date-time }
         user_id: { type: [string, "null"], format: uuid }
         creator_id: { type: [string, "null"], format: uuid }
+        creator_login_name: { type: [string, "null"], minLength: 1, maxLength: 128 }
         operator: { type: [string, "null"], minLength: 1, maxLength: 120 }
         reason: { type: [string, "null"], minLength: 1, maxLength: 240 }
     InvitationPage:
@@ -3546,6 +3583,17 @@ components:
       type: integer
       minimum: 0
       maximum: 9007199254740991
+    MembershipCounts:
+      description: All portal accounts grouped by membership status, independent of filters and pagination. Current members are active or suspended.
+      type: object
+      additionalProperties: false
+      required: [none, pending, active, suspended, left]
+      properties:
+        none: { type: integer, minimum: 0 }
+        pending: { type: integer, minimum: 0 }
+        active: { type: integer, minimum: 0 }
+        suspended: { type: integer, minimum: 0 }
+        left: { type: integer, minimum: 0 }
     MemberSummary:
       type: object
       additionalProperties: false
@@ -3553,7 +3601,7 @@ components:
         [
           user_id,
           login_name,
-          display_name,
+          real_name,
           account_status,
           membership_status,
           joined_at,
@@ -3563,7 +3611,7 @@ components:
       properties:
         user_id: { type: string, format: uuid }
         login_name: { type: string, minLength: 1, maxLength: 128 }
-        display_name: { type: string, minLength: 1 }
+        real_name: { type: string, maxLength: 64, description: Empty if not provided. }
         account_status: { $ref: "#/components/schemas/AccountStatus" }
         membership_status: { $ref: "#/components/schemas/DirectoryMembershipStatus" }
         joined_at: { type: [string, "null"], format: date-time }
@@ -3578,8 +3626,13 @@ components:
     MemberPage:
       type: object
       additionalProperties: false
-      required: [members, next_cursor]
+      required: [statuses, matched_accounts, members, next_cursor]
       properties:
+        statuses: { $ref: "#/components/schemas/MembershipCounts" }
+        matched_accounts:
+          description: Number of accounts matching all filters across all pages, including accounts with no membership record.
+          type: integer
+          minimum: 0
         members:
           { type: array, maxItems: 50, items: { $ref: "#/components/schemas/MemberSummary" } }
         next_cursor: { type: [string, "null"], format: uuid }
@@ -3590,7 +3643,7 @@ components:
         [
           user_id,
           login_name,
-          display_name,
+          real_name,
           account_status,
           membership_status,
           joined_at,
@@ -3602,7 +3655,7 @@ components:
       properties:
         user_id: { type: string, format: uuid }
         login_name: { type: string, minLength: 1, maxLength: 128 }
-        display_name: { type: string, minLength: 1 }
+        real_name: { type: string, maxLength: 64, description: Empty if not provided. }
         account_status: { $ref: "#/components/schemas/AccountStatus" }
         membership_status: { $ref: "#/components/schemas/DirectoryMembershipStatus" }
         joined_at: { type: [string, "null"], format: date-time }
@@ -3701,11 +3754,11 @@ components:
     AssignmentCandidate:
       type: object
       additionalProperties: false
-      required: [user_id, login_name, display_name]
+      required: [user_id, login_name, real_name]
       properties:
         user_id: { type: string, format: uuid }
         login_name: { type: string, minLength: 1, maxLength: 128 }
-        display_name: { type: string, minLength: 1 }
+        real_name: { type: string, maxLength: 64 }
     CandidatePage:
       type: object
       additionalProperties: false
@@ -3831,16 +3884,7 @@ components:
           description: Number of active invitations, or null without invitation.read.
           type: [integer, "null"]
           minimum: 0
-        statuses:
-          type: object
-          additionalProperties: false
-          required: [none, pending, active, suspended, left]
-          properties:
-            none: { type: integer, minimum: 0 }
-            pending: { type: integer, minimum: 0 }
-            active: { type: integer, minimum: 0 }
-            suspended: { type: integer, minimum: 0 }
-            left: { type: integer, minimum: 0 }
+        statuses: { $ref: "#/components/schemas/MembershipCounts" }
         departments:
           type: object
           additionalProperties: false
@@ -4836,12 +4880,12 @@ components:
     ActivityOrganizer:
       type: object
       additionalProperties: false
-      required: [id, user_id, login_name, display_name, assigned_at]
+      required: [id, user_id, login_name, real_name, assigned_at]
       properties:
         id: { type: string, format: uuid }
         user_id: { type: string, format: uuid }
         login_name: { type: string }
-        display_name: { type: string }
+        real_name: { type: string, maxLength: 64 }
         assigned_at: { type: string, format: date-time }
     ActivityCheckpoint:
       type: object
@@ -4947,10 +4991,10 @@ components:
       allOf:
         - $ref: "#/components/schemas/ActivityRegistration"
         - type: object
-          required: [login_name, display_name, attendance_count]
+          required: [login_name, real_name, attendance_count]
           properties:
             login_name: { type: string }
-            display_name: { type: string }
+            real_name: { type: string, maxLength: 64 }
             attendance_count: { type: integer }
     AdminRegistrationList:
       type: object
@@ -5177,6 +5221,16 @@ components:
         is_late: { type: boolean }
         reason: { type: string, minLength: 1, maxLength: 240 }
         step_up_id: { $ref: "#/components/schemas/PasskeyBase64url" }
+    AttendancePage:
+      type: object
+      additionalProperties: false
+      required: [attendance, next_cursor]
+      properties:
+        attendance:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/AttendanceRecord" }
+        next_cursor: { type: [string, "null"], format: uuid }
     AttendanceRecord:
       type: object
       additionalProperties: false
@@ -5189,7 +5243,7 @@ components:
           checkpoint_kind,
           user_id,
           login_name,
-          display_name,
+          real_name,
           status,
           verification_method,
           is_late,
@@ -5207,7 +5261,7 @@ components:
         checkpoint_kind: { $ref: "#/components/schemas/CheckpointKind" }
         user_id: { type: string, format: uuid }
         login_name: { type: string }
-        display_name: { type: string }
+        real_name: { type: string, maxLength: 64 }
         status: { type: string, enum: [valid, revoked] }
         verification_method: { $ref: "#/components/schemas/AttendanceMethod" }
         is_late: { type: boolean }

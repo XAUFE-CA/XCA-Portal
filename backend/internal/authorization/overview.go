@@ -84,9 +84,7 @@ func membershipOverview(ctx context.Context, tx pgx.Tx, canReadAudit bool) (*Mem
 	var m MembershipOverview
 	s, d := &m.Statuses, &m.Departments
 	err := tx.QueryRow(ctx, `SELECT * FROM (
-		SELECT count(*) FILTER (WHERE m.user_id IS NULL), count(*) FILTER (WHERE m.status='pending'),
-			count(*) FILTER (WHERE m.status='active'), count(*) FILTER (WHERE m.status='suspended'), count(*) FILTER (WHERE m.status='left')
-		FROM users u LEFT JOIN memberships m ON m.user_id=u.id
+		SELECT `+membershipCountsSQL+` FROM users u LEFT JOIN memberships m ON m.user_id=u.id
 	) statuses CROSS JOIN (
 		SELECT count(*) FILTER (WHERE department_slug='ai'), count(*) FILTER (WHERE department_slug='hardware'),
 			count(*) FILTER (WHERE department_slug='networks'), count(*) FILTER (WHERE department_slug='events')

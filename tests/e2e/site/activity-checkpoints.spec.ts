@@ -238,3 +238,112 @@ test("a closed checkpoint can be deleted with an audit trail while a paused one 
   await expect(page.getByText(`目标 ID: ${closed.id}`)).toBeVisible();
   await expect(page.getByText(`操作者账号 ID: ${member.account.id}`)).toBeVisible();
 });
+
+const mark = {
+  id: "11c2f75d-70ab-43d4-8a70-27a5a702db90",
+  checkpoint_id: original.id,
+  checkpoint_title: original.title,
+  real_name: "林明",
+  login_name: "LinMing",
+  status: "valid",
+  verification_method: "qr",
+  checked_in_at: activity.starts_at,
+  is_late: false,
+};
+
+test("attendance pages stay in management, reset on checkpoint changes and do not repeat usernames", async ({
+  page,
+}) => {
+  const exit = { ...original, id: "4e43f05c-cedc-45a3-935b-2231073a4c79", title: "离场" };
+  await page.route(path, (route) =>
+    route.fulfill({ json: { ...activity, status: "completed", checkpoints: [original, exit] } }),
+  );
+  await page.route(`${path}/attendance*`, (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(route.request().headers()["x-xca-expected-user"]).toBe(member.account.id);
+    if (query.has("checkpoint_id")) {
+      expect(query.has("cursor")).toBe(false);
+      return route.fulfill({ json: { attendance: [], next_cursor: null } });
+    }
+    if (query.get("cursor") === mark.id)
+      return route.fulfill({
+        json: { attendance: [{ ...mark, real_name: "", status: "revoked" }], next_cursor: null },
+      });
+    return route.fulfill({ json: { attendance: [mark], next_cursor: mark.id } });
+  });
+  await page.getByTestId("admin-act-select").click();
+  await page.getByRole("radio", { name: "签到名单" }).click();
+  const table = page.getByRole("table", { name: "签到记录" });
+  await expect(table).toContainText("林明 · LinMing");
+  await expect(table).toContainText("入场");
+  await expect(table).toContainText("已签到");
+  await expect(page.getByRole("button", { name: "撤销签到" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/admin\/activities$/);
+  await test
+    .info()
+    .attach("attendance", { body: await page.screenshot(), contentType: "image/png" });
+  await page.getByRole("button", { name: "下一页" }).click();
+  await expect(table).toContainText("已撤销");
+  await expect(table.getByRole("cell").first()).toHaveText("LinMing");
+  await page.getByRole("combobox", { name: "签到节点" }).click();
+  await page.getByRole("option", { name: "离场", exact: true }).click();
+  await expect(page.getByText("暂无签到记录。")).toBeVisible();
+  await expect(page.getByRole("button", { name: "上一页" })).toHaveCount(0);
+});
+
+test("the console centers check-in status and revoke controls on the same row", async ({
+  page,
+}) => {
+  await page.route(`**/api/v1/activities/${activity.slug}`, (route) =>
+    route.fulfill({ json: activity }),
+  );
+  await page.route(`${path}/pulse*`, (route) =>
+    route.fulfill({
+      json: {
+        activity_id: id,
+        activity_title: activity.title,
+        activity_status: "completed",
+        active_checkpoint_id: original.id,
+        checkpoints: [original],
+        attendance: [
+          mark,
+          { ...mark, id: member.account.id, status: "revoked", login_name: "Other", real_name: "" },
+        ],
+        stats: {
+          registered_count: 1,
+          eligible_count: 1,
+          checked_in_count: 1,
+          attendance_rate: 100,
+          pending_count: 0,
+          late_count: 0,
+          absent_count: 0,
+          revoked_count: 1,
+        },
+      },
+    }),
+  );
+  await page.goto(`/activities/${activity.slug}/console`);
+  const table = page.getByRole("table", { name: "签到记录" });
+  const action = table.getByRole("button", { name: "撤销签到" });
+  await expect(action).toHaveCount(1);
+  await expect(table).toContainText("林明 · LinMing");
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 840 });
+    await action.hover();
+    const centers = await table.getByText("已签到", { exact: true }).evaluate((cell) => {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      const label = range.getBoundingClientRect();
+      const button = cell.closest("tr")?.querySelector("button")?.getBoundingClientRect();
+      if (!button) throw new Error("Missing revoke button on the checked-in row");
+      return Math.abs(label.y + label.height / 2 - button.y - button.height / 2);
+    });
+    expect(centers).toBeLessThanOrEqual(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await test
+      .info()
+      .attach(`console-${width}`, { body: await table.screenshot(), contentType: "image/png" });
+  }
+});

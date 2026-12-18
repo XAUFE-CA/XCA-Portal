@@ -220,10 +220,11 @@ func ListRegistrations(ctx context.Context, tx pgx.Tx, activityID, statusFilter 
 			  AND (w.waitlist_seq < r.waitlist_seq OR (w.waitlist_seq = r.waitlist_seq AND w.id <= r.id))
 		) END,
 		r.registered_at, r.promoted_at, r.cancelled_at, r.note,
-		u.login_name, u.display_name,
+		u.login_name, COALESCE(p.real_name, ''),
 		(SELECT count(*)::int FROM activity_current_attendance att WHERE att.activity_id = r.activity_id AND att.user_id = r.user_id AND att.status = 'valid')
 	FROM activity_registrations r
 	JOIN users u ON u.id = r.user_id
+	LEFT JOIN account_profiles p ON p.user_id = u.id
 	WHERE r.activity_id = $1 AND ($2 = '' OR r.status = $2)
 	ORDER BY CASE r.status WHEN 'registered' THEN 0 WHEN 'waitlisted' THEN 1 WHEN 'cancelled' THEN 2 ELSE 3 END,
 		r.waitlist_seq ASC NULLS LAST, r.registered_at ASC, r.id ASC`, activityID, statusFilter)
@@ -236,7 +237,7 @@ func ListRegistrations(ctx context.Context, tx pgx.Tx, activityID, statusFilter 
 		if err := rows.Scan(
 			&item.ID, &item.ActivityID, &item.UserID, &item.Status, &item.WaitlistPosition,
 			&item.RegisteredAt, &item.PromotedAt, &item.CancelledAt, &item.Note,
-			&item.LoginName, &item.DisplayName, &item.AttendanceCount,
+			&item.LoginName, &item.RealName, &item.AttendanceCount,
 		); err != nil {
 			return nil, domain.ErrUnavailable
 		}
@@ -276,11 +277,12 @@ func AdjustRegistration(ctx context.Context, tx pgx.Tx, actorID, activityID, tar
 		return out, domain.ErrConflict
 	}
 
-	var loginName, displayName, userStatus string
+	var userStatus string
 	var isActiveMember bool
-	if err := tx.QueryRow(ctx, `SELECT u.login_name, u.display_name, u.status, COALESCE(m.status = 'active', false)
-		FROM users u LEFT JOIN memberships m ON m.user_id = u.id WHERE u.id = $1`, targetUserID).Scan(
-		&loginName, &displayName, &userStatus, &isActiveMember,
+	if err := tx.QueryRow(ctx, `SELECT u.login_name, COALESCE(p.real_name, ''), u.status, COALESCE(m.status = 'active', false)
+		FROM users u LEFT JOIN memberships m ON m.user_id = u.id
+		LEFT JOIN account_profiles p ON p.user_id = u.id WHERE u.id = $1`, targetUserID).Scan(
+		&out.LoginName, &out.RealName, &userStatus, &isActiveMember,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return out, domain.ErrNotFound
@@ -381,8 +383,6 @@ func AdjustRegistration(ctx context.Context, tx pgx.Tx, actorID, activityID, tar
 		return out, domain.ErrUnavailable
 	}
 	out.Registration = *loaded
-	out.LoginName = loginName
-	out.DisplayName = displayName
 	_ = tx.QueryRow(ctx, `SELECT count(*)::int FROM activity_current_attendance WHERE activity_id = $1 AND user_id = $2 AND status = 'valid'`, activityID, targetUserID).Scan(&out.AttendanceCount)
 	return out, nil
 }

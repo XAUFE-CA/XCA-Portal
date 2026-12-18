@@ -47,6 +47,9 @@ func TestOverviewPermissionMatrixAndCurrentFacts(t *testing.T) {
 	for i := range 6 {
 		id, _ := f.user(t, fmt.Sprintf("applicant-%d", i), false)
 		check(t, accounts.SetMembershipStatus(f.ctx, id, "pending"), nil)
+		_, err = f.db.Exec(f.ctx, `INSERT INTO account_profiles(user_id,real_name,bio,avatar_style)
+			VALUES($1,'Pending applicant','Private biography','default')`, id)
+		check(t, err, nil)
 		pendingIDs = append(pendingIDs, id)
 	}
 
@@ -77,7 +80,8 @@ func TestOverviewPermissionMatrixAndCurrentFacts(t *testing.T) {
 				}
 				seen := map[string]bool{}
 				for i, p := range m.Pending {
-					if !strings.HasPrefix(p.LoginName, "applicant-") || p.MembershipStatus != "pending" || seen[p.UserID] || p.Version != 1 {
+					if p.RealName != "Pending applicant" || !strings.HasPrefix(p.LoginName, "applicant-") ||
+						p.MembershipStatus != "pending" || seen[p.UserID] || p.Version != 1 {
 						t.Fatalf("unexpected pending member: %+v", p)
 					}
 					seen[p.UserID] = true
@@ -108,10 +112,11 @@ func TestOverviewPermissionMatrixAndCurrentFacts(t *testing.T) {
 			if !tc.membership && !strings.Contains(text, `"membership":null`) || !tc.rbac && !strings.Contains(text, `"rbac":null`) {
 				t.Fatalf("inaccessible section not serialized as null: %s", body)
 			}
-			if !tc.membership && strings.Contains(text, "applicant-") || !tc.rbac && strings.Contains(text, "local test operator") {
+			if !tc.membership && (strings.Contains(text, "applicant-") || strings.Contains(text, "Pending applicant")) ||
+				!tc.rbac && strings.Contains(text, "local test operator") {
 				t.Fatal("overview exposed another domain's applicant name or operator")
 			}
-			for _, private := range []string{tc.token, "@example.invalid", `"email"`, `"sessions"`, `"credentials"`, `"authentication_method"`, `"permissions"`, `"status_history"`} {
+			for _, private := range []string{tc.token, "@example.invalid", "Private biography", `"email"`, `"sessions"`, `"credentials"`, `"authentication_method"`, `"permissions"`, `"status_history"`} {
 				if strings.Contains(text, private) {
 					t.Fatal("overview exposed private account, session or member detail")
 				}

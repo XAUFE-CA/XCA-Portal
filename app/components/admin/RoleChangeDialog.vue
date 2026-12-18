@@ -119,7 +119,7 @@ async function submit() {
           >{{ t(`accountPermissions.${preset}`) }} ·
           {{ t("accountPermissions.global") }}</strong
         >
-        <p v-if="target.action === 'grant'">{{ target.name }} · {{ target.login }}</p>
+        <p v-if="target.action === 'grant'"><bdi>{{ target.identity }}</bdi></p>
         <p>{{ t("adminRoles.accountId") }}: {{ target.userId }}</p>
         <p v-if="target.action === 'revoke'">
           {{ t("adminRoles.assignmentId") }}: {{ target.assignmentId }}

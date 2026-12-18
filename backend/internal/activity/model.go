@@ -97,6 +97,7 @@ type (
 	Registration          = domain.Registration
 	AdminRegistration     = domain.AdminRegistration
 	AttendanceRecord      = domain.AttendanceRecord
+	AttendancePage        = domain.AttendancePage
 	AuditEvent            = domain.AuditEvent
 	PulseSession          = domain.PulseSession
 	PulseLiveChallenge    = domain.PulseLiveChallenge

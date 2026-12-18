@@ -95,7 +95,7 @@ func TestRBACCandidatesHTTPMinimalProjectionAndPagination(t *testing.T) {
 		}
 		for index, got := range page.Candidates {
 			i := span.start + index
-			want := map[string]string{"user_id": id(i), "login_name": fmt.Sprintf("page%d", 27-i), "display_name": fmt.Sprintf("Display %d", i)}
+			want := map[string]string{"user_id": id(i), "login_name": fmt.Sprintf("page%d", 27-i), "real_name": ""}
 			if !maps.Equal(got, want) {
 				t.Fatalf("candidate %d: got %v, want %v", i, got, want)
 			}

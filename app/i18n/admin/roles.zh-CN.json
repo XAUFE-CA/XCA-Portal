@@ -5,7 +5,7 @@
   "adminRoles.bundleHint": "活动管理员和内容管理员可单独授予。只有全局管理员可以分配角色。",
   "adminRoles.preset": "角色或角色组",
   "adminRoles.candidates": "可授予角色的成员",
-  "adminRoles.searchLabel": "按登录名、显示名称或完整账户 UUID 查找",
+  "adminRoles.searchLabel": "按真实姓名、用户名、公开展示名或完整账户 UUID 查找",
   "adminRoles.clearSearch": "清空搜索词",
   "adminRoles.searchLimit": "请输入不超过 64 个字符的搜索词，不含控制字符。",
   "adminRoles.search": "搜索",
