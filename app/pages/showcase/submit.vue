@@ -1,15 +1,23 @@
 <script setup lang="ts">
 import { UiButton, UiEmptyState, UiSkeleton } from "@neoverse-ui/vue";
-import { useVibeContent } from "~/features/vibe-hall/useVibeContent";
+import { useGalleryAccount } from "~/features/vibe-hall/useGalleryAccount";
+import { useVibeContent, useVibeLocalReview } from "~/features/vibe-hall/useVibeContent";
 import VibeSubmission from "~/features/vibe-hall/VibeSubmission.vue";
 
 const { t } = useSiteLocale();
+const { account, refresh: refreshAccount } = useGalleryAccount(useVibeLocalReview());
 const { data, status, refresh } = await useVibeContent();
 useSeoMeta({ title: () => t("vibe.submit") });
 </script>
 
 <template>
-  <VibeSubmission v-if="data" :categories="data.catalogue.categories" />
+  <VibeSubmission
+    v-if="data"
+    :key="account.session?.userId"
+    :account="account"
+    :categories="data.catalogue.categories"
+    @refresh="refreshAccount"
+  />
   <div v-else class="page-container vibe-submit-fallback">
     <h1>{{ t("vibe.submit") }}</h1>
     <UiSkeleton v-if="status === 'idle' || status === 'pending'" variant="title" width="12rem" />

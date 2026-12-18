@@ -1,27 +1,74 @@
-import { onMounted, ref, shallowRef } from "vue";
-import { type GalleryMine, galleryMine } from "./gallery";
+import { onBeforeUnmount, onMounted, shallowRef } from "vue";
+import { type AuthSnapshot, getAuthClient } from "../auth/session/client";
+import { type GalleryMine, GallerySession } from "./gallery";
+
+export type GalleryAccount =
+  | { state: "loading" | "guest" | "error"; session?: GallerySession; mine?: undefined }
+  | { state: "ready"; session: GallerySession; mine: GalleryMine };
 
 export function useGalleryAccount(localReview: boolean) {
-  const mine = shallowRef<GalleryMine>();
-  const state = ref<"loading" | "guest" | "ready" | "error">("loading");
+  const account = shallowRef<GalleryAccount>({ state: "loading" });
   let revision = 0;
+  let unsubscribe: (() => void) | undefined;
+  let stop: (() => void) | undefined;
+
+  function clear(state: "loading" | "guest" | "error") {
+    ++revision;
+    account.value.session?.dispose();
+    account.value = { state };
+  }
+
   async function refresh() {
+    const { session } = account.value;
+    if (!session) {
+      const auth = getAuthClient();
+      if (auth.getSnapshot().needsReconciliation) {
+        // An uncertain sign-out must be settled under the identity write lock.
+        // 退出结果不确定时，需要先在身份写锁内核对结果。
+        await auth.coordinateSensitive(() => auth.getSession());
+      } else {
+        await auth.revalidateSession();
+      }
+      return;
+    }
     const attempt = ++revision;
-    if (!mine.value) state.value = "loading";
+    if (!account.value.mine) account.value = { state: "loading", session };
     try {
-      const result = await galleryMine();
-      if (attempt !== revision) return;
-      mine.value = result;
-      state.value = "ready";
+      const mine = await session.mine();
+      if (attempt === revision) account.value = { state: "ready", session, mine };
     } catch (error) {
       if (attempt !== revision) return;
-      mine.value = undefined;
-      state.value =
-        error instanceof Error && "statusCode" in error && error.statusCode === 401
-          ? "guest"
-          : "error";
+      if (error instanceof Error && "statusCode" in error && error.statusCode === 401) {
+        clear("guest");
+      } else {
+        account.value = { state: "error", session };
+      }
     }
   }
-  if (!localReview) onMounted(refresh);
-  return { mine, state, refresh };
+
+  function sessionChanged(snapshot: AuthSnapshot) {
+    if (snapshot.status === "guest") return clear("guest");
+    if (snapshot.status === "error") return clear("error");
+    if (snapshot.status !== "authenticated" || !snapshot.identity) return clear("loading");
+    if (snapshot.needsReconciliation) return clear("error");
+    const id = snapshot.identity.user_id;
+    if (account.value.session?.userId === id) return;
+    clear("loading");
+    account.value = { state: "loading", session: new GallerySession(id) };
+    void refresh();
+  }
+
+  onMounted(() => {
+    if (localReview) return;
+    const auth = getAuthClient();
+    unsubscribe = auth.subscribe(sessionChanged);
+    stop = auth.start();
+    sessionChanged(auth.getSnapshot());
+  });
+  onBeforeUnmount(() => {
+    unsubscribe?.();
+    stop?.();
+    clear("loading");
+  });
+  return { account, refresh };
 }

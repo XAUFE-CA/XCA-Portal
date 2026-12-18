@@ -14,7 +14,6 @@ import { computed, nextTick, reactive, ref, useId, useTemplateRef } from "vue";
 import { NuxtLink } from "#components";
 import { SITE } from "~/config/site";
 import GalleryReviews from "./GalleryReviews.vue";
-import { submitProject } from "./gallery";
 import { saveLocalProject } from "./local-projects";
 import ProjectField from "./ProjectField.vue";
 import ProjectTags from "./ProjectTags.vue";
@@ -25,15 +24,16 @@ import {
   parseTags,
   previewSources,
 } from "./projects";
-import { useGalleryAccount } from "./useGalleryAccount";
+import type { GalleryAccount } from "./useGalleryAccount";
 import { useProjectThumbnail } from "./useProjectThumbnail";
 import { useVibeLocalReview } from "./useVibeContent";
 import VibeSubmitPreview from "./VibeSubmitPreview.vue";
 
-const props = defineProps<{ categories: readonly ProjectCategory[] }>();
+const props = defineProps<{ categories: readonly ProjectCategory[]; account: GalleryAccount }>();
+const emit = defineEmits<{ refresh: [] }>();
 const { locale, t } = useSiteLocale();
 const localReview = useVibeLocalReview();
-const { mine, state, refresh } = useGalleryAccount(localReview);
+const mine = computed(() => props.account.mine);
 const canSubmit = computed(() => localReview || mine.value?.member || mine.value?.canReview);
 let requestId = "";
 let lastContent = "";
@@ -199,17 +199,17 @@ async function submit(event: SubmitEvent) {
         requestId = crypto.randomUUID();
         lastContent = serialized;
       }
-      await submitProject(requestId, content);
+      if (props.account.state !== "ready") return;
+      await props.account.session.submit(requestId, content);
     }
     saved.value = true;
   } catch {
     saveFailed.value = true;
-    if (!localReview) await refresh();
   } finally {
     saving.value = false;
   }
   if (saved.value && localReview) await navigateTo(SITE.routes.vibe);
-  else if (saved.value) await refresh();
+  else if (!localReview) emit("refresh");
 }
 </script>
 
@@ -230,16 +230,18 @@ async function submit(event: SubmitEvent) {
 
     <section v-if="!localReview" class="vibe-submission__section" aria-live="polite">
       <UiNotice v-if="saved" variant="success">{{ t("vibe.received") }}</UiNotice>
-      <UiSkeleton v-if="state === 'loading'" variant="title" width="12rem" />
-      <UiNotice v-else-if="state === 'guest'">
+      <UiSkeleton v-if="account.state === 'loading'" variant="title" width="12rem" />
+      <UiNotice v-else-if="account.state === 'guest'">
         {{ t("vibe.loginHint") }}
         <UiAction :as="NuxtLink" :to="SITE.routes.home" variant="ghost" size="sm">
           {{ t("nav.home") }}
         </UiAction>
       </UiNotice>
-      <UiNotice v-else-if="state === 'error'" variant="warning">
+      <UiNotice v-else-if="account.state === 'error'" variant="warning">
         {{ t("vibe.accountError") }}
-        <UiButton variant="ghost" size="sm" @click="refresh">{{ t("vibe.retry") }}</UiButton>
+        <UiButton variant="ghost" size="sm" @click="emit('refresh')">{{
+          t("vibe.retry")
+        }}</UiButton>
       </UiNotice>
       <template v-else-if="mine">
         <UiNotice v-if="!canSubmit">{{ t("vibe.membersOnly") }}</UiNotice>
@@ -252,7 +254,7 @@ async function submit(event: SubmitEvent) {
           </template>
           <div class="vibe-submission__section">
             <div>
-              <UiButton size="sm" variant="ghost" @click="refresh">{{
+              <UiButton size="sm" variant="ghost" @click="emit('refresh')">{{
                 t("vibe.refresh")
               }}</UiButton>
             </div>
@@ -264,7 +266,12 @@ async function submit(event: SubmitEvent) {
             </article>
           </div>
         </UiDisclosure>
-        <GalleryReviews v-if="mine.canReview" :labels="labels" @reviewed="refresh" />
+        <GalleryReviews
+          v-if="mine.canReview && account.session"
+          :session="account.session"
+          :labels="labels"
+          @reviewed="emit('refresh')"
+        />
       </template>
     </section>
     <div v-if="canSubmit && !saved" class="vibe-submission__layout">

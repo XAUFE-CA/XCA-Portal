@@ -4,16 +4,15 @@ import { onMounted, ref, shallowRef } from "vue";
 import {
   type Decision,
   type GalleryProject,
-  galleryPending,
+  type GallerySession,
   galleryProjects,
-  reviewProject,
 } from "./gallery";
 import ProjectField from "./ProjectField.vue";
 import ProjectPublication from "./ProjectPublication.vue";
 import ProjectTags from "./ProjectTags.vue";
 import ProjectThumbnail from "./ProjectThumbnail.vue";
 
-defineProps<{ labels: ReadonlyMap<string, string> }>();
+const props = defineProps<{ labels: ReadonlyMap<string, string>; session: GallerySession }>();
 const emit = defineEmits<{ reviewed: [] }>();
 const { t } = useSiteLocale();
 const pending = shallowRef<GalleryProject[]>([]);
@@ -26,7 +25,10 @@ async function refresh() {
   busy.value = true;
   failed.value = false;
   try {
-    [pending.value, published.value] = await Promise.all([galleryPending(), galleryProjects()]);
+    [pending.value, published.value] = await Promise.all([
+      props.session.pending(),
+      galleryProjects(props.session.signal),
+    ]);
   } catch {
     pending.value = [];
     published.value = [];
@@ -41,7 +43,8 @@ async function decide(id: string, decision: Decision) {
   if (busy.value) return;
   busy.value = true;
   try {
-    await reviewProject(id, decision, reasons.value[id]?.trim() ?? "");
+    await props.session.review(id, decision, reasons.value[id]?.trim() ?? "");
+    if (props.session.signal.aborted) return;
     delete reasons.value[id];
     emit("reviewed");
     await refresh();
