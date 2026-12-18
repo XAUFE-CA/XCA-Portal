@@ -71,6 +71,7 @@ Scope 为仓库相对路径，可含 `*` 通配符。Args 记录该范围固定�
 | app/utils/glass-motion.test.ts | module | bun-test | — | — |
 | scripts/build/build-info.test.ts | unit | bun-test | — | — |
 | scripts/build/portal-documents.test.ts | module | bun-test | — | isolated |
+| scripts/deploy/backend-scope.test.ts | module | bun-test | — | isolated |
 | scripts/deploy/database.test.ts | module | bun-test | — | isolated |
 | scripts/deploy/deployment.test.ts | module | bun-test | — | isolated |
 | scripts/deploy/deploy-env.test.ts | module | bun-test | — | isolated |

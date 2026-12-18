@@ -52,8 +52,10 @@ scripts/
 
 | 文件 | 职责 |
 | --- | --- |
+| ci/backend-scope.ts | 按最近发布的提交和本次改动判断后端镜像的验收与发布范围 |
 | ci/oci-layout.mjs | 校验多架构 OCI 镜像布局、加载镜像 DiffID 一致性与远端推送摘要一致性 |
 | ci/verify-backend-container.mjs | 验证后端容器的非 root 权限、OCI 标签、四入口、文件系统与 Compose 解析 |
+| deploy/backend-scope.test.ts | 后端镜像跨次补发、仅验收改动与手动发布条件测试 |
 | deploy/deploy-env.test.ts | 部署结构化校验、无回显密码交互、幂等初始化与宿主机环境隔离 |
 | deploy/database.test.ts | PostgreSQL 身份、迁移约束、归档校验与恢复前检查 |
 | deploy/deployment.test.ts | 部署命令、更新、停写、互斥、中断恢复、回滚与脱敏 |
