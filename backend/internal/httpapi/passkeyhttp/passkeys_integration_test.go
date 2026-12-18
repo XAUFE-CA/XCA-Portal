@@ -216,7 +216,7 @@ func seedPasskeyHTTPSession(t *testing.T, pool *pgxpool.Pool, name string, recen
 	digest := sha256.Sum256([]byte(token))
 	var userID string
 	if err := pool.QueryRow(t.Context(), `INSERT INTO users (email, login_name, display_name)
-		VALUES ($1, $2, $2) ON CONFLICT (login_name) DO UPDATE SET login_name = EXCLUDED.login_name RETURNING id::text`,
+		VALUES ($1, $2, $2) ON CONFLICT ((lower(login_name COLLATE "C"))) DO UPDATE SET login_name = EXCLUDED.login_name RETURNING id::text`,
 		name+"@example.invalid", name).Scan(&userID); err != nil {
 		t.Fatal(err)
 	}
