@@ -127,7 +127,7 @@ async function requestCode(page: Page, request: APIRequestContext, user: Subject
   dbExec(`UPDATE auth_rate_limits SET expires_at = clock_timestamp() - interval '1 second'
     WHERE scope = 'email_cooldown'`);
   const previous = new Set(await mailpitMessages(request, user.email));
-  const requested = page.waitForResponse(origin + reauth + "otp/request");
+  const requested = page.waitForResponse(`${origin + reauth}otp/request`);
   await page.getByTestId("oidc-reauth-otp").click();
   const response = await requested;
   expect(response.status()).toBe(200);
@@ -144,14 +144,14 @@ async function enterCode(page: Page, code: string) {
   await expect(input).toBeEnabled();
   await input.focus();
   await page.keyboard.insertText(code);
-  const verified = page.waitForResponse(origin + reauth + "otp/verify");
+  const verified = page.waitForResponse(`${origin + reauth}otp/verify`);
   await page.getByTestId("oidc-reauth-verify").click();
   return verified;
 }
 
 async function passkey(page: Page) {
-  const options = page.waitForResponse(origin + reauth + "passkey/options");
-  const verified = page.waitForResponse(origin + reauth + "passkey/verify");
+  const options = page.waitForResponse(`${origin + reauth}passkey/options`);
+  const verified = page.waitForResponse(`${origin + reauth}passkey/verify`);
   await page.getByTestId("oidc-reauth").click();
   expect((await options).status()).toBe(200);
   return verified;
@@ -175,7 +175,7 @@ async function prove(page: Page, request: APIRequestContext, user: Subject, meth
   const replay = await post(
     page,
     user,
-    reauth + method + "/verify",
+    `${reauth + method}/verify`,
     result.request().postDataJSON(),
   );
   expect(replay.status()).toBe(409);
@@ -251,7 +251,7 @@ for (const method of ["passkey", "otp"] as const) {
       expect(await returned(page, user)).toMatchObject(original.claims);
       expect(calls).toEqual([
         reauth + (method === "otp" ? "otp/request" : "passkey/options"),
-        reauth + method + "/verify",
+        `${reauth + method}/verify`,
       ]);
       await original.unchanged();
       await checkB();
@@ -331,10 +331,10 @@ test("@live-passkey OIDC denial and expired proof leave existing grants and sess
   expect((await expired).status()).toBe(409);
   await invalid(page);
   expect(calls).toEqual([
-    reauth + "passkey/options",
-    reauth + "passkey/verify",
-    reauth + "passkey/options",
-    reauth + "passkey/verify",
+    `${reauth}passkey/options`,
+    `${reauth}passkey/verify`,
+    `${reauth}passkey/options`,
+    `${reauth}passkey/verify`,
   ]);
   for (const check of guards) await check();
   await original.unchanged();
@@ -363,7 +363,7 @@ test("@live-passkey OIDC OTP cannot cross accounts, sessions, purposes or a newe
     await panel(page, user, profile, "reauth");
     const pending = handle(page);
     const proof = await requestCode(page, request, user);
-    const limited = await post(page, user, reauth + "otp/request", { request: pending });
+    const limited = await post(page, user, `${reauth}otp/request`, { request: pending });
     expect(limited.status()).toBe(429);
     expect(Number(limited.headers()["retry-after"])).toBeGreaterThan(0);
     const guest = await request.post("/api/v1/auth/email/verify", {
@@ -379,7 +379,7 @@ test("@live-passkey OIDC OTP cannot cross accounts, sessions, purposes or a newe
     await same.context().addCookies(binding);
     await different.context().addCookies(binding);
     const verify = (target: Page, owner: Subject, request: string) =>
-      post(target, owner, reauth + "otp/verify", { ...proof, request });
+      post(target, owner, `${reauth}otp/verify`, { ...proof, request });
     expect((await verify(same, user, pending)).status()).toBe(409);
     expect((await verify(different, someoneElse, pending)).status()).toBe(409);
     expect((await verify(page, someoneElse, pending)).status()).toBe(409);

@@ -73,9 +73,6 @@
 /* Typewriter copy reuses the shared mirrored-caret glyph geometry from the terminal prompt and
    text inputs: a two-hairline bar with pill ends and the shared breathing animation.
    打字机文案复用终端提示与输入框的共享镜像光标字形：双细线宽度、胶囊端点和共享呼吸动画。 */
-.xca-typewriter__caret:not(.xca-typewriter__caret--ready) {
-  visibility: hidden;
-}
 .xca-typewriter__caret {
   position: absolute;
   left: 0;
@@ -91,6 +88,9 @@
     calc(var(--xca-typewriter-caret-y, 0px) - 50%)
   );
   pointer-events: none;
+}
+.xca-typewriter__caret:not(.xca-typewriter__caret--ready) {
+  visibility: hidden;
 }
 .xca-typewriter__caret--hidden {
   visibility: hidden;

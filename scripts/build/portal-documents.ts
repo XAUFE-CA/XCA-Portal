@@ -14,11 +14,11 @@ import yaml from "@shikijs/langs/yaml";
 import githubDark from "@shikijs/themes/github-dark";
 import githubLight from "@shikijs/themes/github-light";
 import { parse as parseYaml } from "yaml";
-import {
-  type PortalDocuments,
-  type VibeCatalogue,
-  type VibeHallContent,
-  type VibeHallDocument,
+import type {
+  PortalDocuments,
+  VibeCatalogue,
+  VibeHallContent,
+  VibeHallDocument,
 } from "../../shared/types/portal-documents";
 
 // Only the grammars and themes the portal documents can use are bundled into the server.

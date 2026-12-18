@@ -48,7 +48,7 @@ watch(
 );
 function finish(result?: InvitationResult) {
   editing.value = false;
-  void nextTick(() => heading.value?.focus());
+  void nextTick().then(() => heading.value?.focus());
   if (!result) return;
   notice.value = invitationMessage(result, "revoke");
   if (result === "denied" || result === "signIn") admin.changed();

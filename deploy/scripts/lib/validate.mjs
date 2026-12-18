@@ -186,7 +186,7 @@ export function parsePostgresURL(rawUrl, label, requireVerifyFull = true) {
       throw new Error(`${label} must enforce sslmode=verify-full`);
     }
     const rootCert = parsed.searchParams.get("sslrootcert");
-    if (!rootCert || !rootCert.startsWith("/")) {
+    if (!rootCert?.startsWith("/")) {
       throw new Error(`${label} must set an absolute container sslrootcert path`);
     }
   }

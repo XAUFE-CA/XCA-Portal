@@ -55,7 +55,7 @@ function start(value: MemberDraft["kind"]) {
   selected.value = [...props.member.department_slugs];
   status.value = undefined;
   reason.value = "";
-  void nextTick(() => formHeading.value?.focus());
+  void nextTick().then(() => formHeading.value?.focus());
 }
 function cancel() {
   attempt.value?.cancel();
@@ -63,7 +63,7 @@ function cancel() {
   attempt.value = undefined;
   kind.value = undefined;
   reason.value = "";
-  void nextTick(() => editHeading.value?.focus());
+  void nextTick().then(() => editHeading.value?.focus());
 }
 function toggle(slug: Department, checked: boolean) {
   selected.value = checked

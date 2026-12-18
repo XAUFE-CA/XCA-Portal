@@ -132,7 +132,7 @@ async function create(
     48 * 3_600_000,
   );
   const secret = page.getByTestId("invitation-secret");
-  const link = (await secret.innerText()).trim();
+  const link = (await secret.textContent())?.trim();
   expect(
     /^[\w-]{43}$/.test(token) && link === `${new URL(page.url()).origin}/#invite=${token}`,
   ).toBe(true);
@@ -185,7 +185,7 @@ async function checkCopyRefused(page: Page, token: string) {
   await expect(page.getByTestId("invitation-copy-feedback")).toContainText(
     "Could not copy the link",
   );
-  expect((await page.getByTestId("invitation-secret").innerText()).includes(token)).toBe(true);
+  expect((await page.getByTestId("invitation-secret").textContent())?.includes(token)).toBe(true);
   await page.evaluate(() => Reflect.deleteProperty(navigator, "clipboard"));
 }
 
