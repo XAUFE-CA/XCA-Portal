@@ -141,7 +141,7 @@ onMounted(loadList);
                 {{ formatDateRange(item.starts_at, item.ends_at, locale) }}
                 <div class="activity-muted">{{ t(`activity.format.${item.format}`) }}</div>
               </td>
-              <td>
+              <td class="admin-table-action">
                 <UiButton
                   size="sm"
                   variant="secondary"

@@ -105,7 +105,7 @@ function applySearch() {
                 <bdi>{{ adminIdentity(row) }}</bdi>
               </td>
               <td :data-label="t('adminRoles.accountId')">{{ row.user_id }}</td>
-              <td :data-label="t('adminRoles.action')">
+              <td :data-label="t('adminRoles.action')" class="admin-table-action">
                 <UiButton
                   v-if="row.user_id !== admin.actor.value"
                   size="sm"

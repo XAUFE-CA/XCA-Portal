@@ -126,7 +126,7 @@ watch([() => props.detail, () => props.audit], load, { immediate: true });
             <tr v-for="r in registrations" :key="r.id">
               <td><bdi>{{ adminIdentity(r) }}</bdi></td>
               <td>{{ t(`activity.reg.${r.status}`) }}</td>
-              <td>
+              <td class="admin-table-action">
                 <UiButton
                   v-if="
                     r.status === 'registered' &&

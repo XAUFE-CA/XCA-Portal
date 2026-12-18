@@ -49,12 +49,23 @@
   --neoverse-form-control-filter: none;
 }
 
-/* The card can still blur repainted headers even when the table itself has no filter.
-   即使表格已关闭滤镜，卡片的背景采样仍会在表头重绘时留下残影。 */
-.admin-stack :is(.admin-panel, .activity-panel):has(.admin-table, .pulse-attendance) {
-  --neoverse-material-filter: none;
-  --neoverse-material-background: var(--neoverse-material-background-fallback);
-  --neoverse-table-elevated-shadow: var(--neoverse-surface-inset-outline-rest);
+/* The refraction layer spans the entire card and resamples the backdrop independently of blur.
+   折射层覆盖整张卡片，关闭模糊后仍会在滚动时重新采样背景。 */
+.site-shell:has(.admin-stack :is(.admin-table, .pulse-attendance)) {
+  :is(.site-header, .workspace-sidebar, .admin-panel, .activity-panel) {
+    --neoverse-material-edge-display: none;
+  }
+  :is(.admin-panel, .activity-panel) {
+    --neoverse-material-filter: none;
+    --neoverse-material-background: var(--neoverse-material-background-fallback);
+    --neoverse-table-elevated-shadow: var(--neoverse-surface-inset-outline-rest);
+  }
+}
+
+/* Highlight the current row immediately instead of animating every cell the pointer passes.
+   行高亮即时生效，避免滚动时逐个播放指针经过的单元格动画。 */
+:where(.admin-stack) :is(.admin-table, .pulse-attendance) td {
+  transition: none;
 }
 .admin-toolbar,
 .admin-facts {
@@ -111,6 +122,9 @@
 }
 .admin-table th {
   font-size: var(--neoverse-font-size-sm);
+}
+.admin-table td.admin-table-action {
+  white-space: nowrap;
 }
 @media (max-width: 54rem) {
   .admin-table,

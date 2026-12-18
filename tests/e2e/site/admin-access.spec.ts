@@ -447,6 +447,14 @@ test("audit headers keep a visible rim without sampling the backdrop", async ({
   await expect(table.getByRole("link")).toBeVisible();
   await expect(panel).toHaveCSS("backdrop-filter", "none");
   await expect(table).toHaveCSS("backdrop-filter", "none");
+  const surfaces = page.locator(".site-header, .workspace-sidebar, .admin-panel");
+  const sampling = await surfaces.evaluateAll((elements) =>
+    elements.some((element) => {
+      const edge = getComputedStyle(element, "::before");
+      return edge.display !== "none" && edge.content !== "none" && edge.backdropFilter !== "none";
+    }),
+  );
+  expect(sampling).toBe(false);
 
   const header = table.getByRole("columnheader").first();
   await header.scrollIntoViewIfNeeded();

@@ -180,7 +180,7 @@ function filterAccount() {
                 </template>
                 <template v-else>{{ t("adminRoles.unrevoked") }}</template>
               </td>
-              <td :data-label="t('adminRoles.action')">
+              <td :data-label="t('adminRoles.action')" class="admin-table-action">
                 <UiButton
                   v-if="
                     admin.can('rbac.assignment.revoke') &&
