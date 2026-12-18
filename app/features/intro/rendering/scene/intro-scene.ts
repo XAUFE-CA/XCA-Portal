@@ -31,6 +31,7 @@ export interface IntroScene {
   scene: Scene;
   world: Group;
   mark: Group;
+  passes: Record<keyof typeof INTRO_LAYERS, Group>;
   selectRoad(camera: PerspectiveCamera, growth: number, full: boolean): void;
   selectSeats(camera: PerspectiveCamera | null): void;
   dispose(): void;
@@ -143,7 +144,7 @@ function geometryFor(source: Float32Array, material: number, triangles: number[]
   const along = new Float32Array(count);
   const colors = material === 0 ? new Float32Array(count * 3) : null;
   const shade = material === 0 ? new Color() : null;
-  const city = material > 4.5 && material < 8.5 && material !== 7;
+  const city = surfaceLayer(material) === "city";
   let ledShape = 0;
   for (let vertex = 0; vertex < count; vertex++) {
     const offset = (triangles[Math.floor(vertex / 3)] ?? 0) + (vertex % 3) * 7;
@@ -247,14 +248,18 @@ function surfaceBatches(source: Float32Array) {
   return materials;
 }
 
+function surfaceLayer(id: number): keyof typeof INTRO_LAYERS {
+  if (id > 4.5 && id < 8.5 && id !== 7) return "city";
+  return id >= 9 ? "auditorium" : "exterior";
+}
+
 function surfaceMesh(geometry: BufferGeometry, id: number, materials: Pick<IntroMaterials, "get">) {
   const mesh = new Mesh(geometry, materials.get(id));
   mesh.name = `intro.surface.${id}`;
   mesh.renderOrder = id === 1 ? 1 : id === 4 ? 2 : 0;
-  const city = id > 4.5 && id < 8.5 && id !== 7;
-  mesh.layers.set(
-    city ? INTRO_LAYERS.city : id >= 9 ? INTRO_LAYERS.auditorium : INTRO_LAYERS.exterior,
-  );
+  const layer = surfaceLayer(id);
+  const city = layer === "city";
+  mesh.layers.set(INTRO_LAYERS[layer]);
   mesh.castShadow =
     (city && id !== 6 && id !== CITY_TRAFFIC_MATERIAL) ||
     id === 1 ||
@@ -274,6 +279,8 @@ export function createIntroScene(
   const scene = new Scene();
   const world = new Group();
   const mark = new Group();
+  const passes = { city: new Group(), exterior: new Group(), auditorium: new Group() };
+  world.add(passes.city, passes.exterior, passes.auditorium);
   scene.add(world, mark);
   const geometries: BufferGeometry[] = [];
   const road: Mesh[] = [];
@@ -287,18 +294,19 @@ export function createIntroScene(
     }
   }
   build(source, (mesh, id) => {
-    (id === 0 ? mark : world).add(mesh);
+    (id === 0 ? mark : passes[surfaceLayer(id)]).add(mesh);
     if (id >= 1 && id <= 4) road.push(mesh);
   });
   const surfaces: Mesh[] = [];
   if (seating) build(seating.chair, (mesh) => surfaces.push(mesh));
-  const seats = createSeats(world, surfaces, seating?.origins ?? []);
+  const seats = createSeats(world, passes.auditorium, surfaces, seating?.origins ?? []);
   return {
     scene,
     selectRoad: roadVisibility(world, road),
     selectSeats: seats.select,
     world,
     mark,
+    passes,
     dispose() {
       seats.dispose();
       for (const geometry of geometries) geometry.dispose();

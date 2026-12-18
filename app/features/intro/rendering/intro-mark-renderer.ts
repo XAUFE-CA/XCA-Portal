@@ -13,6 +13,7 @@ import {
 import { AUDITORIUM_MESH } from "./auditorium/intro-auditorium-mesh";
 import { type AuditoriumPass, createAuditoriumPass } from "./auditorium/intro-auditorium-pass";
 import { type CityLayer, createCityLayer } from "./city/intro-city-layer";
+import type { IntroPanoramas } from "./environment/intro-panoramas";
 import { createIntroLighting, type IntroLighting } from "./environment/intro-scene-lighting";
 import { createIntroPalette, type IntroPalette } from "./environment/intro-scene-palette";
 import { createIntroSky, type IntroSky } from "./environment/intro-sky";
@@ -57,10 +58,11 @@ function createPipeline(
   canvas: HTMLCanvasElement,
   context: WebGL2RenderingContext,
   paths: SVGPathElement[],
+  panoramas: IntroPanoramas,
 ): Pipeline {
   const width = Math.max(1, root.clientWidth);
   const height = Math.max(1, root.clientHeight);
-  const { renderer, sceneRatio } = createRenderer(canvas, context, width, height);
+  const { renderer, sceneRatio, reflectionSize } = createRenderer(canvas, context, width, height);
   const releases: (() => void)[] = [
     () => {
       renderer.dispose();
@@ -81,15 +83,14 @@ function createPipeline(
     const radius = width <= 767 ? 0 : tokenLength(root, "--neoverse-radius-lg");
     const scene = createIntroScene(createMarkMesh(paths, radius), materials, AUDITORIUM_MESH);
     releases.unshift(() => scene.dispose());
-    const sky = createIntroSky(renderer);
+    const sky = createIntroSky(renderer, panoramas);
     releases.unshift(() => sky.dispose());
-    const lighting = createIntroLighting(scene.scene, renderer, sky);
+    const lighting = createIntroLighting(scene.scene, renderer, sky, reflectionSize);
     releases.unshift(() => lighting.dispose());
     const city = createCityLayer(renderer, width * sceneRatio, height * sceneRatio);
     releases.unshift(() => city.dispose());
     const view = createIntroCamera(width, height, journeyPerspective(width));
     const palette = createIntroPalette(canvas);
-    sky.update(palette);
     const fog = new Fog(palette.haze, 9000, 65000);
     scene.scene.fog = fog;
     return {
@@ -211,27 +212,37 @@ interface RenderElements {
   aura: HTMLElement;
 }
 
+async function prepareExterior(state: Pipeline, signal: AbortSignal) {
+  const { sky, palette, lighting, renderer, scene, view } = state;
+  await sky.prepare(signal);
+  signal.throwIfAborted();
+  sky.update(palette);
+  state.materials.setEnvironment(lighting.update(palette, state.frame.travel.value));
+  lighting.useExterior();
+  renderer.shadowMap.needsUpdate = true;
+  renderer.setRenderTarget(state.city.target);
+  view.camera.layers.set(INTRO_LAYERS.city);
+  const city = renderer.compileAsync(scene.passes.city, view.camera, scene.scene);
+  renderer.setRenderTarget(null);
+  view.camera.layers.set(INTRO_LAYERS.exterior);
+  await Promise.all([
+    city,
+    renderer.compileAsync(scene.passes.exterior, view.camera, scene.scene),
+    renderer.compileAsync(scene.mark, view.camera, scene.scene),
+  ]);
+}
+
 async function warmPipeline(state: Pipeline, elements: RenderElements, signal: AbortSignal) {
-  await state.sky.prepare(signal);
-  signal.throwIfAborted();
+  const { renderer, scene, view } = state;
   state.materials.update(state.palette);
-  state.sky.update(state.palette);
-  state.materials.setEnvironment(state.lighting.update(state.palette, state.frame.travel.value));
-  state.lighting.useExterior();
-  state.renderer.shadowMap.needsUpdate = true;
-  // Precompile each layer against its actual render target and light set before SVG strokes begin.
-  // 在 SVG 描边开始前，按各层实际的渲染目标与灯光集预编译着色器。
-  state.renderer.setRenderTarget(state.city.target);
-  state.view.camera.layers.set(INTRO_LAYERS.city);
-  await state.renderer.compileAsync(state.scene.scene, state.view.camera);
-  signal.throwIfAborted();
-  state.renderer.setRenderTarget(null);
-  state.view.camera.layers.set(INTRO_LAYERS.exterior);
-  await state.renderer.compileAsync(state.scene.scene, state.view.camera);
-  signal.throwIfAborted();
+  // Three.js filters lights by camera layer but compiles every mesh in the supplied subtree.
+  // Three.js 按相机图层筛选灯光，但会编译传入子树的全部网格。
   state.lighting.useAuditorium();
-  state.view.camera.layers.set(INTRO_LAYERS.auditorium);
-  await state.renderer.compileAsync(state.scene.scene, state.view.camera);
+  view.camera.layers.set(INTRO_LAYERS.auditorium);
+  await Promise.all([
+    renderer.compileAsync(scene.passes.auditorium, view.camera, scene.scene),
+    prepareExterior(state, signal),
+  ]);
   signal.throwIfAborted();
   readCamera(state, elements.camera);
   draw(state, elements, true);
@@ -424,6 +435,7 @@ export async function mountMarkRenderer(
   canvas: HTMLCanvasElement,
   context: WebGL2RenderingContext,
   paths: SVGPathElement[],
+  panoramas: IntroPanoramas,
   unavailable: () => void,
   signal: AbortSignal,
 ): Promise<(() => void) | null> {
@@ -434,7 +446,7 @@ export async function mountMarkRenderer(
   const aura = root.querySelector<HTMLElement>(".xca-ca-intro__aura");
   if (!camera || !front || !travel || !aura) return null;
   try {
-    const state = createPipeline(root, canvas, context, paths);
+    const state = createPipeline(root, canvas, context, paths, panoramas);
     const elements = {
       root,
       canvas,

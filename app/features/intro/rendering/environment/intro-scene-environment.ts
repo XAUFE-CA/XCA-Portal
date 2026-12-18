@@ -7,7 +7,7 @@ import {
   MeshStandardMaterial,
   PerspectiveCamera,
   PMREMGenerator,
-  type Scene,
+  Scene,
   type Texture,
   Vector4,
   WebGLCubeRenderTarget,
@@ -31,10 +31,10 @@ function captureCity(
   generator: PMREMGenerator,
   scene: Scene,
   sky: IntroSky,
-  base: Texture,
+  size: number,
   travel: number,
 ) {
-  const target = new WebGLCubeRenderTarget(512, { type: HalfFloatType, depthBuffer: true });
+  const target = new WebGLCubeRenderTarget(size, { type: HalfFloatType, depthBuffer: true });
   target.texture.colorSpace = LinearSRGBColorSpace;
   const camera = new CubeCamera(JOURNEY.near, 60000, target);
   camera.layers.set(INTRO_LAYERS.city);
@@ -58,6 +58,7 @@ function captureCity(
     mip: renderer.getActiveMipmapLevel(),
   };
   const materials = new Map<MeshStandardMaterial, Texture | null>();
+  let base: WebGLRenderTarget | undefined;
   try {
     scene.traverse((object) => {
       if (!(object instanceof Mesh) || !object.layers.isEnabled(INTRO_LAYERS.city)) return;
@@ -68,9 +69,6 @@ function captureCity(
         material.envMap = null;
       }
     });
-    // The bootstrap uses the same photographic radiance, without recursively reflecting the old city.
-    // 初始环境使用相同的摄影全景辐射值，不递归反射旧的城市环境。
-    scene.environment = base;
     scene.environmentIntensity = 1;
     scene.background = null;
     renderer.shadowMap.enabled = false;
@@ -81,9 +79,18 @@ function captureCity(
       renderer.clear();
       if (view instanceof PerspectiveCamera) sky.draw(view, 1);
     };
+    // Reuse the city faces for sky-only lighting. Filtering the 4K panorama directly would
+    // build a temporary 1024px PMREM even when the final reflections use only 256px faces.
+    // 天空光照和城市反射复用同一组立方体面，避免按 4K 原图额外生成 1024 像素的临时反射。
+    const background = new Scene();
+    background.onBeforeRender = scene.onBeforeRender;
+    camera.update(renderer, background);
+    base = generator.fromCubemap(target.texture);
+    scene.environment = base.texture;
     camera.update(renderer, scene);
     return generator.fromCubemap(target.texture);
   } finally {
+    base?.dispose();
     scene.environment = previous.environment;
     scene.environmentIntensity = previous.intensity;
     scene.background = previous.background;
@@ -105,6 +112,7 @@ export function createIntroEnvironment(
   renderer: WebGLRenderer,
   scene: Scene,
   sky: IntroSky,
+  reflectionSize: number,
 ): IntroEnvironment {
   const generator = new PMREMGenerator(renderer);
   const cache = new Map<string, WebGLRenderTarget>();
@@ -140,16 +148,7 @@ export function createIntroEnvironment(
       ].join(":");
       const existing = cache.get(key);
       if (existing) return existing.texture;
-      // The sky owns the source bitmap/texture; only the PMREM targets belong to this cache.
-      // 天空拥有原始位图和纹理，此缓存只拥有 PMREM 渲染目标。
-      let target: WebGLRenderTarget;
-      let base: WebGLRenderTarget | undefined;
-      try {
-        base = generator.fromEquirectangular(source);
-        target = captureCity(renderer, generator, scene, sky, base.texture, travel);
-      } finally {
-        base?.dispose();
-      }
+      const target = captureCity(renderer, generator, scene, sky, reflectionSize, travel);
       if (cache.size === 2) {
         const oldest = cache.entries().next().value;
         if (oldest) {

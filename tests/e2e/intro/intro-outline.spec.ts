@@ -6,15 +6,18 @@ declare global {
   interface Window {
     outlineSamples: number[];
     outlineFinished: boolean;
+    introSetup: { renderer: number; programs: number; outline: number };
   }
 }
 
 test("CA outline advances without jumping while a cold renderer initializes @cinematic", async ({
   page,
-}) => {
+}, testInfo) => {
   await page.addInitScript(() => {
     const samples: number[] = [];
-    Object.assign(window, { outlineSamples: samples, outlineFinished: false });
+    const setup = { renderer: 0, programs: 0, outline: 0 };
+    Object.assign(window, { outlineSamples: samples, outlineFinished: false, introSetup: setup });
+    performance.setResourceTimingBufferSize(2000);
     let delayed = false;
     const context = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args) {
@@ -27,6 +30,20 @@ test("CA outline advances without jumping while a cold renderer initializes @cin
           // Keep the simulated driver call synchronous.
           // 保持模拟驱动调用的同步行为。
         }
+        const gl = Reflect.apply(context, this, args);
+        if (gl instanceof WebGL2RenderingContext) {
+          const getParameter = gl.getParameter.bind(gl);
+          gl.getParameter = (parameter) => {
+            if (!setup.renderer) setup.renderer = performance.now();
+            return getParameter(parameter);
+          };
+          const linkProgram = gl.linkProgram.bind(gl);
+          gl.linkProgram = (program) => {
+            if (!setup.outline) setup.programs++;
+            linkProgram(program);
+          };
+        }
+        return gl;
       }
       return Reflect.apply(context, this, args);
     } as typeof context;
@@ -40,6 +57,7 @@ test("CA outline advances without jumping while a cold renderer initializes @cin
         !frames.some((frame) => "strokeDashoffset" in frame)
       )
         return animation;
+      setup.outline = performance.now();
       samples.push(1);
       const sample = () => {
         const offset = Number.parseFloat(getComputedStyle(this).strokeDashoffset);
@@ -53,7 +71,28 @@ test("CA outline advances without jumping while a cold renderer initializes @cin
   });
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => window.outlineFinished, undefined, { timeout: SCENE_TIMEOUT });
-  const samples = await page.evaluate(() => window.outlineSamples);
+  const { samples, setup, skies } = await page.evaluate(() => ({
+    samples: window.outlineSamples,
+    setup: window.introSetup,
+    skies: performance
+      .getEntriesByType("resource")
+      .filter((entry) => new URL(entry.name).pathname.startsWith("/intro/"))
+      .map((entry) => ({ path: new URL(entry.name).pathname, start: entry.startTime })),
+  }));
+  await testInfo.attach("cold-intro", {
+    contentType: "application/json",
+    body: JSON.stringify({ ...setup, skies }),
+  });
+  // Both requests must already be in flight when Three.js first queries the probed context.
+  // Three.js 首次查询探测得到的上下文时，两张全景都应已发起请求。
+  expect(skies.map(({ path }) => path).sort()).toEqual([
+    "/intro/sky-day.webp",
+    "/intro/sky-night.webp",
+  ]);
+  for (const sky of skies) expect(sky.start).toBeLessThanOrEqual(setup.renderer);
+  expect(setup.programs).toBeGreaterThan(0);
+  expect(setup.outline).toBeGreaterThan(setup.renderer);
+  await expect(page.locator(".xca-ca-intro")).toHaveAttribute("data-render-engine", "three");
   const maximumJump = samples.reduce(
     (maximum, value, index) => Math.max(maximum, Math.abs(value - (samples[index - 1] ?? value))),
     0,
@@ -62,6 +101,21 @@ test("CA outline advances without jumping while a cold renderer initializes @cin
   expect(samples.some((value) => value > 0.3 && value < 0.7)).toBe(true);
   await page.keyboard.press("Escape");
   await expect(page.locator(".xca-ca-intro")).toHaveCount(0);
+});
+
+test("a failed panorama releases the loading scene and plays the flat mark @cinematic", async ({
+  page,
+}) => {
+  await page.route("**/intro/sky-night.webp", (route) => route.abort());
+  await Promise.all([
+    page.waitForRequest("**/intro/sky-night.webp"),
+    page.goto("/", { waitUntil: "domcontentloaded" }),
+  ]);
+  const scene = page.locator(".xca-ca-intro");
+  await expect(scene).toHaveAttribute("data-intro-scene", "flat", { timeout: SCENE_TIMEOUT });
+  await expect(scene.locator(".xca-ca-intro__loading, canvas")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(scene).toHaveCount(0);
 });
 
 test.describe("integrated GPU Intro at DPR 2", () => {

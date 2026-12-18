@@ -86,7 +86,7 @@ export function createRenderer(
   // 核显与软件层将透射通道分辨率减半，同时保留全部原始材质。
   if (tier !== "discrete") renderer.transmissionResolutionScale = 0.5;
   renderer.setDrawingBufferSize(width, height, markRatio);
-  return { renderer, sceneRatio };
+  return { renderer, sceneRatio, reflectionSize: tier === "discrete" ? 512 : 256 };
 }
 
 /**

@@ -30,7 +30,7 @@ Status: adopted
 | [intro-scene-palette.ts](../../app/features/intro/rendering/environment/intro-scene-palette.ts)、[intro-scene-materials.ts](../../app/features/intro/rendering/scene/intro-scene-materials.ts) | 场景配色、PBR 表面与传送门可见性 |
 | [intro-auditorium-pass.ts](../../app/features/intro/rendering/auditorium/intro-auditorium-pass.ts) | 门洞投影与报告厅局部视口 |
 | [intro-scene-lighting.ts](../../app/features/intro/rendering/environment/intro-scene-lighting.ts)、[intro-scene-environment.ts](../../app/features/intro/rendering/environment/intro-scene-environment.ts) | 分层光照、城市反射捕获与 PMREM、室外和室内阴影 |
-| [intro-sky.ts](../../app/features/intro/rendering/environment/intro-sky.ts) | 日夜天空全景预载与世界方向采样 |
+| [intro-panoramas.ts](../../app/features/intro/rendering/environment/intro-panoramas.ts)、[intro-sky.ts](../../app/features/intro/rendering/environment/intro-sky.ts) | 日夜天空全景下载、解码、纹理上传与世界方向采样 |
 | [intro-city-layer.ts](../../app/features/intro/rendering/city/intro-city-layer.ts) | 城市深度缓冲、HDR 离屏绘制与整体合成 |
 | [intro-journey.css](../../app/assets/css/intro-journey.css)、[intro-flat.css](../../app/assets/css/intro-flat.css) | 场景布局与路牌样式，以及二维标识布局 |
 
@@ -44,15 +44,17 @@ Status: adopted
 
 道路、城市与报告厅的静态网格转换为 `BufferGeometry`，按材质合批并修正 Y 轴转换后的绕序。Three.js 相机读取现有 CSS 相机矩阵，不增加动画时钟。城市先绘制到离屏纹理，CA、道路与室内随后在主画布共用深度缓冲，牌面继续由 DOM 和 CSS 展示。标识透明度、厚度增长与摄像机运动共用填色进度。
 
-场景使用 Three.js 的 WebGL2 渲染管线、`MeshStandardMaterial` 与 `MeshPhysicalMaterial`。室外从道路附近、办公楼主体立面的高度捕获六个方向的天空全景、楼宇与 LED 屏幕，避免低位街景反射把上层幕墙压成黑窗格。每个方向为 512 × 512 的半浮点目标，捕获后生成 PMREM，临时目标随即释放，最终反射缓存至多两套配色。
+场景使用 Three.js 的 WebGL2 渲染管线、`MeshStandardMaterial` 与 `MeshPhysicalMaterial`。室外从道路附近、办公楼主体立面的高度捕获六个方向的天空全景、楼宇与 LED 屏幕，避免低位街景反射把上层幕墙压成黑窗格。天空光照和城市反射复用同一组半浮点目标，独显每面 512 × 512，核显、移动设备与软件渲染每面 256 × 256。可见天空沿用原图分辨率。捕获后生成 PMREM，临时目标随即释放，最终反射缓存至多两套配色。
 
 捕获使用天空全景作为首轮照明，暂时解除旧反射贴图，避免递归反射。室外材质显式绑定贴图，使玻璃、金属和矿物表面的反射强度分别生效，不被场景级强度覆盖。表面梯度参与 PBR 法线计算，玻璃、金属及织物光泽由材质模型处理。
 
 报告厅不生成环境贴图，保持独立灯光、不透明材质与深度写入。真实终端的极光玻璃仍由唯一共享运行时绘制。选择依据见 [Three.js 渲染决策](../adr/0001-three-intro-rendering.md)。
 
-完整空间入场在 SVG 描边前等待 `prepareRenderer(gl, signal)`。该准备动态导入渲染模块，复用探测得到的 WebGL2 上下文创建静态网格与材质，并行下载两张天空全景，再生成 PMREM 与离屏目标，按城市、室外和报告厅三个图层及各自实际渲染目标通过 `compileAsync` 预编译着色器，并完成隐藏首绘。播放期间锁定主线程 WAAPI 变换以防合成器超前。
+完整空间入场在 SVG 描边前等待 `prepareRenderer(gl, signal)`。探测通过后，两张天空全景的下载与解码和渲染模块的动态导入并行进行。渲染模块复用探测得到的 WebGL2 上下文创建静态网格、材质与离屏目标。报告厅不使用室外反射，预编译无需等待全景。室外在生成 PMREM 后预编译。
 
-图形能力由 `probeIntroGraphics` 在动态导入前判定，要求 `failIfMajorPerformanceCaveat` 下仍能取得 WebGL2 上下文。探测失败或渲染模块初始化失败时释放上下文，改由 `playFlatMark` 描边并填充同一 CA 标识。终端不投影，直接淡入并接启动输出；该路径不下载 Three.js 或天空全景。
+Three.js 的 `compileAsync` 按相机图层筛选灯光，但会编译传入子树中的所有网格。城市、室外道路、标识与报告厅分别传入对应的网格子树，共用场景灯光并使用各自的渲染目标，避免为其他图层编译不用的着色器。所有预编译完成后执行隐藏首绘。播放期间锁定主线程 WAAPI 变换以防合成器超前。
+
+图形能力由 `probeIntroGraphics` 在动态导入前判定，要求 `failIfMajorPerformanceCaveat` 下仍能取得 WebGL2 上下文。探测失败时不下载 Three.js 或天空全景。渲染模块初始化或全景加载失败时释放上下文。两种情况都改由 `playFlatMark` 描边并填充同一 CA 标识，终端不投影，直接淡入并接启动输出。
 
 全景全部就绪后才上传纹理，单张失败会取消另一张并释放解码资源。返回后等待两次动画帧回调，再启动 SVG 描边。同一取消信号中止下载、后续启动和绘制，异步返回前检查取消及挂载状态。
 
@@ -174,7 +176,7 @@ CA 与前段道路阶段不绘制报告厅内部及其宽地面，不让远处�
 
 ## 验证
 
-`tests/e2e/intro/intro-outline.spec.ts` 人为延迟冷启动图形上下文，采样 SVG 描边进度并限制相邻采样跳变；同时模拟核显与持续慢帧，检查三维标识和道路阶段的实际绘制缓冲尺寸。[场景回归](../../app/features/intro/rendering/scene/intro-scene.test.ts) 检查 Three.js 与 CSS 的投影一致性、Y 轴转换后的绕序、法线及道路坐标。测试不代替视觉验收或性能测量。
+`tests/e2e/intro/intro-outline.spec.ts` 人为延迟冷启动图形上下文，检查全景请求早于渲染器初始化，记录描边前的程序链接次数和描边开始时刻，并限制相邻描边采样的跳变。用例还检查全景加载失败后的二维入场，并模拟核显与持续慢帧，检查三维标识和道路阶段的实际绘制缓冲尺寸。[场景回归](../../app/features/intro/rendering/scene/intro-scene.test.ts) 检查 Three.js 与 CSS 的投影一致性、Y 轴转换后的绕序、法线及道路坐标。测试不代替视觉验收或性能测量。
 
 几何与网格单元测试位于入场模块的 `core/`、`rendering/environment/` 与 `rendering/scene/`。
 

@@ -42,7 +42,12 @@ export function roadVisibility(world: Group, tiles: Mesh[]) {
   };
 }
 
-export function createSeats(world: Group, surfaces: Mesh[], origins: Seating["origins"]) {
+export function createSeats(
+  world: Group,
+  auditorium: Group,
+  surfaces: Mesh[],
+  origins: Seating["origins"],
+) {
   const frustum = localFrustum(world);
   const chair = new Box3();
   const meshes = surfaces.map((surface) => {
@@ -54,7 +59,7 @@ export function createSeats(world: Group, surfaces: Mesh[], origins: Seating["or
     mesh.name = surface.name;
     mesh.receiveShadow = mesh.castShadow = true;
     mesh.frustumCulled = false;
-    world.add(mesh);
+    auditorium.add(mesh);
     return mesh;
   });
   const seats = origins.map(([x, y, z]) => {

@@ -8,6 +8,7 @@ import type { MessageKey } from "~/i18n";
 import mark from "../../../../public/brand/ca-mark.svg?raw";
 import { JOURNEY_STATIONS, roadBend } from "../core/intro-geometry";
 import { releaseIntroGraphics } from "../core/intro-graphics";
+import { loadIntroPanoramas } from "../rendering/environment/intro-panoramas";
 
 const { t } = useSiteLocale();
 const props = defineProps<{ preparing: boolean; flat: boolean }>();
@@ -80,27 +81,32 @@ async function prepareRenderer(gl: WebGL2RenderingContext, signal: AbortSignal):
     return false;
   }
   meshSlot.value.append(canvas);
+  const panoramas = loadIntroPanoramas();
+  const releasePending = () => {
+    panoramas.dispose();
+    releaseIntroGraphics(gl);
+  };
+  signal.addEventListener("abort", releasePending, { once: true });
   try {
     // Three.js stays out of the initial bundle: only the spatial entry, after a passed probe,
     // may load it, so a GPU-less device never downloads the renderer.
     // Three.js 不进入初始包：只有探测通过的空间入场才加载它，没有 GPU 的设备因此不下载渲染器。
-    const { mountMarkRenderer } = await import("../rendering/intro-mark-renderer");
-    if (!mounted || signal.aborted || !scene.value || gl.isContextLost()) {
-      releaseIntroGraphics(gl);
-      return false;
-    }
+    const { mountMarkRenderer } = await import("../rendering/intro-mark-renderer").finally(() =>
+      signal.removeEventListener("abort", releasePending),
+    );
+    if (!mounted || panoramas.signal.aborted || !scene.value || gl.isContextLost()) return false;
     const paths = [...(front.value?.querySelectorAll("path") ?? [])];
-    releaseMesh = await mountMarkRenderer(scene.value, canvas, gl, paths, stop, signal);
+    releaseMesh = await mountMarkRenderer(scene.value, canvas, gl, paths, panoramas, stop, signal);
     if (!mounted || signal.aborted) {
       releaseMesh?.();
       return false;
     }
     meshReady.value = Boolean(releaseMesh);
-    if (!releaseMesh) releaseIntroGraphics(gl);
     return meshReady.value;
   } catch {
-    releaseIntroGraphics(gl);
     return false;
+  } finally {
+    if (!releaseMesh) releasePending();
   }
 }
 defineExpose({ prepareRenderer });

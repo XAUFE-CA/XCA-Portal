@@ -60,7 +60,7 @@ test("surface batching corrects reflected winding without losing normals or road
     2, 80, 0, -680, 0, 0, -1, 2, 0, 80, -680, 0, 0, -1, 2,
   ]);
   const scene = createIntroScene(source, { get: () => material });
-  const mesh = scene.world.children[0];
+  const mesh = scene.passes.exterior.children[0];
   if (!(mesh instanceof Mesh)) throw new Error("Surface mesh required");
   const geometry = mesh.geometry;
   const positions = geometry.getAttribute("position");
@@ -98,7 +98,7 @@ test("auditorium triangles retain their winding and hard-edge normals after inde
   const material = new MeshStandardMaterial();
   const scene = createIntroScene(source, { get: () => material });
   try {
-    const mesh = scene.world.children[0];
+    const mesh = scene.passes.auditorium.children[0];
     if (!(mesh instanceof Mesh)) throw new Error("Seat mesh required");
     const geometry = mesh.geometry;
     const positions = geometry.getAttribute("position");
@@ -131,7 +131,9 @@ test("seat instances follow the cropped camera and restore every caster for shad
   const material = new MeshStandardMaterial();
   const scene = createIntroScene(new Float32Array(), { get: () => material }, AUDITORIUM_MESH);
   try {
-    const meshes = scene.world.children.filter((object) => object instanceof InstancedMesh);
+    const meshes = scene.passes.auditorium.children.filter(
+      (object) => object instanceof InstancedMesh,
+    );
     expect(meshes).toHaveLength(3);
     const camera = new PerspectiveCamera(38, 1, 32, 10000);
     camera.position.set(JOURNEY.roadX, 0, AUDITORIUM.entrance);
@@ -168,7 +170,7 @@ test("road tiles skip unrevealed and passed sections without cutting a visible t
   const scene = createIntroScene(source, { get: () => material });
   try {
     const camera = new PerspectiveCamera(60, 1, 32, 20000);
-    const visible = () => scene.world.children.map((mesh) => mesh.visible);
+    const visible = () => scene.passes.exterior.children.map((mesh) => mesh.visible);
     scene.selectRoad(camera, 0.1, false);
     expect(visible()).toEqual([true, false, false]);
     camera.position.z = -1000;

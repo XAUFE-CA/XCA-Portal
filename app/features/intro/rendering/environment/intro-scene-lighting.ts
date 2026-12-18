@@ -194,12 +194,13 @@ export function createIntroLighting(
   scene: Scene,
   renderer: WebGLRenderer,
   sky: IntroSky,
+  reflectionSize: number,
 ): IntroLighting {
   const previousEnvironment = scene.environment;
   const previousIntensity = scene.environmentIntensity;
   const previousShadowEnabled = renderer.shadowMap.enabled;
   const previousShadowType = renderer.shadowMap.type;
-  const environment = createIntroEnvironment(renderer, scene, sky);
+  const environment = createIntroEnvironment(renderer, scene, sky, reflectionSize);
   const lights = createLights();
   const lightList = Object.values(lights).flat();
   const targets = [
