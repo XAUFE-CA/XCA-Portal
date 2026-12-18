@@ -1,4 +1,4 @@
-# 文档写作规范（AI）
+# 文档结构与写作规范
 
 适用范围：空格与标点、用词与语气两节及 [术语体系](terminology/README.md) 适用于全仓库 Markdown 与产品双语文案，含根 `AGENTS.md`、README 与 `.agents/` 过程材料。其余各节约束 `docs/**/*.md`。根 `AGENTS.md` 的强制约束继续有效，冲突时以根规则为准。本文件约束写法，不改变文档事实依据和职责划分。
 
@@ -7,16 +7,17 @@
 ```text
 docs/
   AGENTS.md                     本文件：全仓库行文规则与 docs 结构规范
+  README.md                     按任务查找现行文档、运维手册和架构决策
   testing/                      测试层级、执行计划与浏览器回归（入口 testing/README.md）
     README.md                   测试层级、执行计划与注册表一致性
     browser-regression.md       浏览器回归观测、运行要求与结果记录
   terminology/                  术语体系：术语、用词与翻译规则（入口 terminology/README.md）
   architecture/                 架构说明与现行接口，只描述当前真实情况
     backend.md                  Go 后端配置、健康检查、接口定义与本地依赖
-    backend-deployment.md       生产部署步骤、环境注入、发布与回滚
-    accounts.md                 用户资料、成员关系、部门与个人中心
+    backend-deployment.md       部署架构、环境隔离、供应链与数据库升级条件
+    accounts.md                 账户、个人资料、成员关系、部门与个人中心
     authorization.md            全局角色、角色组、授权事务与受控运维
-    admin.md                    管理模块、邀请预设、操作审计与私人界面
+    admin.md                    管理模块、成员统计、邀请预设与操作审计
     activities.md               活动中心、负责人权限与 XCA Pulse
     oidc.md                     身份提供方协议、客户端接入与退出
     oidc-operations.md          客户端、密钥、迁移和退出投递运维
@@ -35,40 +36,20 @@ docs/
       legal.md                  隐私政策与服务条款正文、生效状态与发布核对
   adr/                          独立架构决策与被替代的决策依据，现行实现细节归 architecture/
     0001-three-intro-rendering.md  首页使用 Three.js，保留 DOM、WAAPI 与唯一终端
-    0002-unified-identity.md      统一身份与应用会话边界
+    0002-unified-identity.md      统一身份与应用会话（历史决策）
     0003-oidc-provider.md         身份提供方选型、环境隔离与信任边界
     0004-membership-approval.md   首位成员初始化与邀请预设（历史决策）
     0005-global-admin.md          全局管理员、角色组与邀请审批依据
 ```
 
-过程材料（审计快照、实施计划）归 `.agents/notes/`，不进 `docs/`。新增专题文档先在本节登记条目和职责，再写作。
+## 命名与分工
 
-## 内容分工
-
-| 内容 | 唯一维护处 |
-| --- | --- |
-| 全局约束与入口 | 根 `AGENTS.md` |
-| 项目定位、主要技术、常用命令与贡献入口 | `README.md` |
-| 环境准备、共享依赖、门禁分级、规模阈值、CI 决策 | `docs/architecture/engineering-quality.md` |
-| Go 后端配置、健康检查与本地依赖 | `docs/architecture/backend.md` |
-| 用户资料、成员关系和个人中心的接口与隐私 | `docs/architecture/accounts.md` |
-| 角色组、角色分配与授权事务 | `docs/architecture/authorization.md` |
-| 邀请预设、管理操作与审计查询 | `docs/architecture/admin.md` |
-| 正式环境升级、全局管理员初始化与恢复命令 | `deploy/RUNBOOK-D4.2.md` |
-| 生产部署步骤、环境注入、发布与回滚 | `docs/architecture/backend-deployment.md` |
-| 测试层级、注册表与执行计划 | `docs/testing/README.md` |
-| 浏览器回归观测、运行要求与结果记录 | `docs/testing/browser-regression.md` |
-| 终端现行接口 | `docs/architecture/terminal-extending.md` |
-| 首页入场会话、短入场、标题与启动输出 | `docs/architecture/home-intro.md` |
-| 入场场景、报告厅与终端投影交接 | `docs/architecture/intro-scene.md` |
-| 站点框架（总览、导航、页脚、菜单、过渡、关于学社与法律文本） | `docs/architecture/site-shell/` |
-| 隐私政策与服务条款正文、生效状态与发布核对 | `content/pages/legal/`、`docs/architecture/site-shell/legal.md` |
-| 字体角色、资产许可与子集生成 | `docs/architecture/fonts.md` |
-| 采用的独立架构决策与取舍 | `docs/adr/` |
-| 术语、缩写、用词与翻译规则 | `docs/terminology/` |
-| 带日期的过程材料 | `.agents/notes/` |
-
-一处事实一处维护，其他位置只链接不复制。README 面向项目用户，不承载 Agent 指令、本地开发路径、共享库同步、字体生成和页面实现清单。维护细节按上表维护，产品介绍不提前承诺未确定的功能。文档随对应能力进入提交。独立提交文档时，只描述该提交包含的事实。未采用的设计写入过程计划，采用后再同步现行接口。目录中的专题划分描述文档职责，不代表源码已经完成模块拆分。
+- [文档索引](README.md) 按任务指向各主题的维护处。新增或移动专题时，同步本目录树、索引和原有链接。根 README 只介绍项目、技术、常用命令和贡献入口。
+- 目录入口用 `README.md`，目录约束用 `AGENTS.md`。专题文件名使用小写英文，多个词用连字符连接。名称描述职责，不含开发阶段、发布日期或“最新版”等标记。
+- `architecture/` 写现行接口与行为，`adr/` 用 `NNNN-topic.md` 记录决策依据。保留历史编号，标明替代关系。测试注册表和执行计划归 `testing/`，术语和翻译规则归 `terminology/`。
+- 部署步骤放在 `deploy/runbooks/`，按首次部署、日常更新和正式环境操作区分。历史手册放在 `history/`，文件名注明适用的数据库版本，不作为现行操作入口。
+- 页面正文放在 `content/pages/<主题>/`，中英文分别使用 `zh-CN.md` 和 `en.md`。带日期的计划、审计和历史设计归 [.agents/notes/](../.agents/AGENTS.md)，不进 `docs/`。
+- 一处事实一处维护。文档随对应能力提交，独立提交文档时只描述该提交包含的事实。
 
 ## 写前
 

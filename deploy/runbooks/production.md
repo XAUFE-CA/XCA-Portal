@@ -2,12 +2,12 @@
 
 Status: adopted
 
-本手册替代 [D4.1 手册](RUNBOOK-D4.1.md)。适用于已配置正式基础设施的 `xca_production`，不创建、重置或降级数据库。只使用同一 D4.2 发布的仓库、门户产物和经 [供应链核验](../docs/architecture/backend-deployment.md#容器镜像与-ghcr-供应链安全) 的后端镜像摘要。不得直接在正式环境演练。
+本手册替代 [v11 历史手册](history/production-v11.md)。适用于已配置正式基础设施的 `xca_production`，不创建、重置或降级数据库。只使用同一版本的仓库、门户产物和经 [供应链核验](../../docs/architecture/backend-deployment.md#容器镜像与-ghcr-供应链安全) 的后端镜像摘要。不得直接在正式环境演练。
 
 | 目标 | 执行路径 |
 | --- | --- |
 | 正式 v11 至 v19 升至 v20 | 只读预检 → 停写与备份 → 选定发布镜像 → 必要时离线恢复 → 迁移与上线 → 权限验收 |
-| 首次部署 | 先按 [部署入口](README.md) 配置独立空库、部署变量与代理。只读预检 → 确认空库与备份 → 选定发布镜像 → 迁移与上线 → 首位全局管理员 → 权限验收 |
+| 首次部署 | 先按 [部署入口](../README.md) 配置独立空库、部署变量与代理。只读预检 → 确认空库与备份 → 选定发布镜像 → 迁移与上线 → 首位全局管理员 → 权限验收 |
 | 已在 v20，需要受控恢复 | 只读预检 → 停写与备份 → 核实当前 v20 镜像 → 受控恢复 → 启动同版服务 → 权限验收 |
 | 正常增授角色 | 只读预检，核实同版 v20 和可用备份，按 [日常授权](#日常授权) 另行审批。不执行初始化或恢复 |
 
@@ -109,11 +109,11 @@ esac
 if [[ $START == 20:false ]]; then check_gallery; fi
 ```
 
-旧版创意大厅 v11 缺少正式邀请预设，旧版创意大厅 v14 缺少正式活动分类。先在隔离副本按 [创意大厅升级说明](../docs/architecture/backend-deployment.md#创意大厅授权) 核实结构与升级路径。
+旧版创意大厅 v11 缺少正式邀请预设，旧版创意大厅 v14 缺少正式活动分类。先在隔离副本按 [创意大厅升级说明](../../docs/architecture/backend-deployment.md#创意大厅授权) 核实结构与升级路径。
 
 v20 保留作品和审核记录，删除 `gallery.access`，不把旧授权转换为成员资格或角色。审批前核对现有内容管理员及含该角色的邀请。账户启用且成员状态为 `active` 时可投稿，作品通过审核后公开。审核权限 `gallery.review` 来自 `membership_admin`，包括单独授予该角色或通过 `operations_admin`、`full_admin` 授予的情形。
 
-核对 [正式模板](.env.production.example)、生产主机、实际运行摘要及网络。容器内管理连接和 `xca_net` 必须指向同一 PostgreSQL 实例。`prod config` 只校验配置，不证明运行中的镜像版本或数据库结构。`db_read` 只做授权范围内的只读核对。不要用迁移角色运行 API 或 `xcactl`。
+核对 [正式模板](../.env.production.example)、生产主机、实际运行摘要及网络。容器内管理连接和 `xca_net` 必须指向同一 PostgreSQL 实例。`prod config` 只校验配置，不证明运行中的镜像版本或数据库结构。`db_read` 只做授权范围内的只读核对。不要用迁移角色运行 API 或 `xcactl`。
 
 ### 只读核对全局管理员
 
@@ -190,7 +190,7 @@ prod backup --container "$PG_CONTAINER" --os-user "$PG_OS_USER" \
 正式升级和首次部署使用核验过的 v20 镜像。已在 v20 做应急恢复时沿用核实过的当前摘要，不切换版本。只更新镜像引用，不运行初始化脚本，不更换密钥、数据库或网络。
 
 ```bash
-read -r -p '已核验且获批的 D4.2 镜像摘要（含 sha256:）：' DIGEST
+read -r -p '已核验且获批的后端镜像摘要（含 sha256:）：' DIGEST
 [[ $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]]
 IMAGE="ghcr.io/xaufe-ca/xca-portal-backend@$DIGEST"
 node --input-type=module - "$APP" "$MIG" "$IMAGE" "$START" <<'JS'
@@ -213,7 +213,7 @@ Compose 将 `APP_ENV` 固定为 `production`。`xcactl` 使用 `xca_prod_app`，
 
 仅适用于已有角色管理员历史但有效全局管理员为零的停写库。升级前只允许此处使用本次发布的 CLI 离线恢复，不能启动旧版 Web 补授。v20 应急恢复也使用同一命令。没有历史或已有完整管理员时跳过本节。
 
-依据独立审批记录核实目标账户 UUID，不能使用邀请 UUID、登录名或角色分配 UUID。目标必须是启用账户，无成员关系或已有有效成员资格。不能借恢复清除 `pending`、`suspended`、`left` 或账户停用。无合格人选时保持停写并升级处理，不能直接写库。`OP` 对应可追溯主机身份，原因填写变更依据，不含私人资料、邮箱或凭据。
+依据独立审批记录核实目标账户 UUID，不能使用邀请 UUID、用户名或角色分配 UUID。目标必须是启用账户，无成员关系或已有有效成员资格。不能借恢复清除 `pending`、`suspended`、`left` 或账户停用。无合格人选时保持停写并升级处理，不能直接写库。`OP` 对应可追溯主机身份，原因填写变更依据，不含私人资料、邮箱或凭据。
 
 ```bash
 [[ $START == 1[1-9]:false || $START == 20:false ]]
@@ -245,9 +245,9 @@ db_read "SELECT e.correlation_id, e.actor_source, e.operation, e.role_id, e.afte
 
 ## 迁移至 v20
 
-仅限正式 v11 至 v19 或按模板建好的新空库。`migrate up` 会执行全部待用迁移。已有数据库在迁移前再次只读核对完整授权，保留邀请、分配、审计、作品和审核记录基数。旧版有授权历史却仍无完整管理员时不得继续。按 [个人资料升级检查](../docs/architecture/backend-deployment.md#个人资料升级检查) 排除非正式 v13、v14 结构，核对 [活动分类与签到节点](../docs/architecture/activities.md#运维与回退交接) 升级和回退条件。
+仅限正式 v11 至 v19 或按模板建好的新空库。`migrate up` 会执行全部待用迁移。已有数据库在迁移前再次只读核对完整授权，保留邀请、分配、审计、作品和审核记录基数。旧版有授权历史却仍无完整管理员时不得继续。按 [个人资料升级检查](../../docs/architecture/backend-deployment.md#个人资料升级检查) 排除非正式 v13、v14 结构，核对 [活动分类与签到节点](../../docs/architecture/activities.md#运维与回退交接) 升级和回退条件。
 
-v18 先执行 [用户名迁移](../backend/migrations/000019_login_case.up.sql)，再与 v19 一样执行 [迁移 000020](../backend/migrations/000020_gallery_rbac.up.sql)，沿用作品和审核记录的数据库权限。更早版本和新库还会执行 [迁移 000018](../backend/migrations/000018_gallery.up.sql)，停写并备份后须核对新连接的 `gallery.app_role`。新库由 `pg-init` 设置。已有正式库若未设置，由获批的数据库管理员执行 `ALTER DATABASE xca_production SET gallery.app_role TO 'xca_prod_app'`，再以新连接核对。
+v18 先执行 [用户名迁移](../../backend/migrations/000019_login_case.up.sql)，再与 v19 一样执行 [迁移 000020](../../backend/migrations/000020_gallery_rbac.up.sql)，沿用作品和审核记录的数据库权限。更早版本和新库还会执行 [迁移 000018](../../backend/migrations/000018_gallery.up.sql)，停写并备份后须核对新连接的 `gallery.app_role`。新库由 `pg-init` 设置。已有正式库若未设置，由获批的数据库管理员执行 `ALTER DATABASE xca_production SET gallery.app_role TO 'xca_prod_app'`，再以新连接核对。
 
 ```bash
 [[ $START == 1[1-9]:false || -z $START ]]
@@ -307,11 +307,11 @@ if [[ -n $START ]]; then
 fi
 ```
 
-[迁移 000012](../backend/migrations/000012_role_approvals.up.sql) 不补权，保留完整全局管理员并撤销其余未结束的角色管理员分配，包括停用账户的分配。按 `migration-v12` 核对逐项撤销审计。原邀请的成员审批与部门不变，角色集合均为空。计数核对不能替代在隔离副本比对历史明细。
+[迁移 000012](../../backend/migrations/000012_role_approvals.up.sql) 不补权，保留完整全局管理员并撤销其余未结束的角色管理员分配，包括停用账户的分配。按 `migration-v12` 核对逐项撤销审计。原邀请的成员审批与部门不变，角色集合均为空。计数核对不能替代在隔离副本比对历史明细。
 
 ## 启动与切换
 
-确认 `20:false` 后再启动。旧 API 依赖独立授权表，不得与新版混跑。`prod up` 会再次执行 `migrate up`，没有待执行迁移时不重复应用。首次启用 OIDC 的环境先按 [OIDC 部署交接](README.md#6-oidc-部署交接) 完成独立准备，不给日常 CLI 注入专用凭据。
+确认 `20:false` 后再启动。旧 API 依赖独立授权表，不得与新版混跑。`prod up` 会再次执行 `migrate up`，没有待执行迁移时不重复应用。首次启用 OIDC 的环境先按 [OIDC 部署交接](../README.md#6-oidc-部署交接) 完成独立准备，不给日常 CLI 注入专用凭据。
 
 ```bash
 [[ $(schema_version) == 20:false ]]
@@ -324,9 +324,9 @@ curl -fsS http://127.0.0.1:8080/readyz
 check_admins
 ```
 
-确认正式 API 使用批准的摘要、状态为 `healthy` 且两个探针均返回 `200`。在 EdgeOne Makers 切换 [同版 Nuxt SSR 与正式代理配置](README.md#5-宝塔-nginx-与-edgeone-makers-配置)。保持公共入口关闭，只对获批人员开放。刷新旧标签页，废弃旧确认窗口与未提交证明。
+确认正式 API 使用批准的摘要、状态为 `healthy` 且两个探针均返回 `200`。在 EdgeOne Makers 切换 [同版 Nuxt SSR 与正式代理配置](../README.md#5-宝塔-nginx-与-edgeone-makers-配置)。保持公共入口关闭，只对获批人员开放。刷新旧标签页，废弃旧确认窗口与未提交证明。
 
-用实际运行角色核对 [审计只读与迁移权限隔离](../docs/architecture/backend-deployment.md#d4-数据库升级检查)。确认角色目录不能增删，角色分配不能删除或改写授予历史，运行角色不拥有业务表，不可修改版本表。核对代理不缓存私人响应、不记录正文、凭据或邀请链接。
+用实际运行角色核对 [审计只读与迁移权限隔离](../../docs/architecture/backend-deployment.md#d4-数据库升级检查)。确认角色目录不能增删，角色分配不能删除或改写授予历史，运行角色不拥有业务表，不可修改版本表。核对代理不缓存私人响应、不记录正文、凭据或邀请链接。
 
 正式来源为 `https://portal.xcac.net`。上线前核对经批准的 `PASSKEY_MANAGEMENT_ENABLED=true`、`WEBAUTHN_RP_ID=portal.xcac.net` 和 `WEBAUTHN_RP_NAME=XCA`，让管理员在正式 RP 登记可用凭据。管理开关与登录开关独立。关闭管理、没有可用凭据或来源不符时不能用预览凭据或近期 OTP 代替全局管理员操作的 Passkey。
 
@@ -340,8 +340,8 @@ check_admins
 (( HISTORY == 0 ))
 read -r -p '运维操作者标识：' OP
 read -r -s -p '受邀邮箱：' EMAIL; printf '\n'
-read -r -p '登录名：' LOGIN
-read -r -p '显示名：' DISPLAY_NAME
+read -r -p '用户名：' LOGIN
+read -r -p '公开展示名：' DISPLAY_NAME
 read -r -p '批准普通邀请的原因：' REASON
 xcactl create --email "$EMAIL" --login "$LOGIN" --display-name "$DISPLAY_NAME" \
   --ttl 168h --operator "$OP" --reason "$REASON" --allow-production
@@ -349,7 +349,7 @@ unset EMAIL LOGIN DISPLAY_NAME REASON
 ```
 
 1. 邀请码仅显示一次。通过可信渠道交付并清理剪贴板，不写入查询参数、命令、文件或日志。受邀人到 `https://portal.xcac.net/` 首页终端运行 `login`，选择邀请激活，输入邀请码、受邀邮箱及 OTP。
-2. 本人在同一浏览器核实 `/api/v1/auth/session` 的登录名与 `identity.user_id`，再核实 `/api/v1/account/me` 的 `account.id` 相同。仅经受控渠道传递账户 UUID，不导出响应或 Cookie。
+2. 本人在同一浏览器核实 `/api/v1/auth/session` 的用户名与 `identity.user_id`，再核实 `/api/v1/account/me` 的 `account.id` 相同。仅经受控渠道传递账户 UUID，不导出响应或 Cookie。
 3. 运维人员独立核实身份和授予全部三项职责的审批。无成员记录时命令在同一事务内创建 `pending`、确认 `active`，再授予角色。已有 `active` 关系直接复用。没有独立的成员初始化步骤。
 
 ```bash
@@ -390,23 +390,23 @@ check_target
 
 ## 权限验收
 
-1. `check_admins` 必须显示至少一位完整全局管理员，且 `OPEN` 等于 `FULL`。本人重新读取 `/api/v1/account/membership` 和 `/api/v1/account/permissions`，核对主体、`active` 状态、三项角色与 [权限矩阵](../docs/architecture/authorization.md#权限矩阵)。核实可访问角色、邀请和两个审计域。仅内容管理员不得出现带角色的邀请选项。
+1. `check_admins` 必须显示至少一位完整全局管理员，且 `OPEN` 等于 `FULL`。本人重新读取 `/api/v1/account/membership` 和 `/api/v1/account/permissions`，核对主体、`active` 状态、三项角色与 [权限矩阵](../../docs/architecture/authorization.md#权限矩阵)。核实可访问角色、邀请和两个审计域。仅内容管理员不得出现带角色的邀请选项。
 2. 新建成员应为版本 2、加入时间非空且无部门。按关联 UUID 核对 `membership.created`、`membership.status_changed` 和每项实际新增普通角色的 `role.granted`。角色管理员的初始化和恢复分别记 `role.bootstrap`、`role.recover`。日常角色组按新增分配逐条记 `role.granted`。核对操作者、原因与获批目标，已有分配不重记。
-3. 在隔离环境用真实浏览器按 [邀请和激活](../docs/architecture/admin.md#邀请和激活) 验证全局管理员邀请、Passkey、激活角色与关联审计，确认旧邀请不会产生新角色。生产只核对获批操作，不为验收创建额外授权或尝试撤销最后一位管理员。
+3. 在隔离环境用真实浏览器按 [邀请和激活](../../docs/architecture/admin.md#邀请和激活) 验证全局管理员邀请、Passkey、激活角色与关联审计，确认旧邀请不会产生新角色。生产只核对获批操作，不为验收创建额外授权或尝试撤销最后一位管理员。
 4. 在隔离环境核对 `/api/v1/gallery/mine`。普通在籍成员应为 `member=true`、`canReview=false`，投稿未经审核不得公开。持有有效 `membership_admin` 的成员应为 `canReview=true`，仅持有 `activity_admin` 不可审核。旧授权不应影响结果。
 5. 全部符合审批结果后再恢复流量和计划任务。留存版本、健康状态、计数、备份校验值和审计关联记录，关闭维护会话。
 
 ## 故障与恢复
 
-使用 [部署 CLI](UPDATE.md) 时，先查 `status`、`history --json` 与原部署 ID。若已停服、迁移失败、库版本不明或留有锁，保持入口停写，不得重复运行 `up`、`migrate` 或自动恢复备份。按本节核对数据和权限，人工验收后才可用 `recover --deployment-id` 核销中断记录。该命令不修复数据库。
+使用 [部署 CLI](updates.md) 时，先查 `status`、`history --json` 与原部署 ID。若已停服、迁移失败、库版本不明或留有锁，保持入口停写，不得重复运行 `up`、`migrate` 或自动恢复备份。按本节核对数据和权限，人工验收后才可用 `recover --deployment-id` 核销中断记录。该命令不修复数据库。
 
 - `last_full_admin`：停止撤销、停用或成员状态转换。经批准建立另一位全局管理员并确认实际生效后，重新审查原变更。不能用暂停再恢复或补回普通角色恢复最高权限。
 - `assignment_conflict`：核对历史、启用状态、成员状态和实际分配。无成员记录不符合日常授予条件。不得绕过 `pending`、`suspended` 或 `left`。HTTP 不公开受控 CLI 的详细诊断。
 - 证明失效、邀请审批撤销或凭据丢失：核对邀请状态和审计，撤销仍有效的原邀请后重新审批。重新授予同名角色不能恢复旧审批。不要重发写请求或记录凭据。
 - 超时、输出丢失、事务结果不明：只读核对版本、目标、每条分配和关联审计，不自动重试。迁移或健康检查失败保持停写，按需在受控会话检查 `schema_version`、`prod status` 和 `prod logs --tail 100`。`dirty`、结构不符或无法核实版本时不得执行恢复命令、改号、跳过迁移或启动旧程序。
-- `prod down` 只停止项目，`rollback` 只切换镜像。存在带角色的邀请、Web 授予或撤销角色管理员的历史、`invitation_full_admin` 或 `rbac_full_admin` 证明记录时，[v12 回退](../backend/migrations/000012_role_approvals.down.sql) 不允许退至 v11。已过期、撤销、使用的记录仍计入。没有上述记录也不能直接换回旧版，旧版不执行完整角色条件。存在成员邀请时同样不得退至 v10。
+- `prod down` 只停止项目，`rollback` 只切换镜像。存在带角色的邀请、Web 授予或撤销角色管理员的历史、`invitation_full_admin` 或 `rbac_full_admin` 证明记录时，[v12 回退](../../backend/migrations/000012_role_approvals.down.sql) 不允许退至 v11。已过期、撤销、使用的记录仍计入。没有上述记录也不能直接换回旧版，旧版不执行完整角色条件。存在成员邀请时同样不得退至 v10。
 - 有签到节点或场次使用 8 至 14 秒换码间隔时，不允许退回 v12，已关闭的场次也计入。不得清除或修改历史以绕过限制。
-- 账户或邀请的用户名含大写字母时，禁止从 v19 回退到 v18，历史邀请也计入。[个人资料回退限制](../docs/architecture/backend-deployment.md#个人资料升级检查) 还保护成员档案状态、真实姓名和已填写的学院、专业及班级，回退不恢复原邮箱。
-- [v20 退至 v19](../backend/migrations/000020_gallery_rbac.down.sql) 会移除 `gallery.review` 并重建空的 `gallery.access`，不会还原旧授权。仅在另行审批的隔离实例演练，先核对 `gallery.app_role`，再核对作品、审核记录和空表的只读权限。继续退至 v17 会删除创意大厅三张表，须先保全数据并验证备份。
-- [活动回退限制](../docs/architecture/activities.md#运维与回退交接) 保护多分类关联、分类变更和节点删除审计。
-- 优先使用兼容 v20 的修复版本。保全变更后的数据库、邀请、审批、角色、成员、审计和配置。`restore --confirm` 会清理目标对象，只在另行批准的隔离实例按 [恢复说明](README.md#4-镜像发布tlspqc-校验与运维) 校验备份、恢复并核对属主和运行权限。核对新写入、会话与撤销记录，防止重新启用旧凭据或已撤销权限。另行审批数据处置和切换，禁止直接覆盖正式新写入。数据库属主与主机管理员仍须独立管控，应用审计不能防止特权人员篡改。
+- 账户或邀请的用户名含大写字母时，禁止从 v19 回退到 v18，历史邀请也计入。[个人资料回退限制](../../docs/architecture/backend-deployment.md#个人资料升级检查) 还保护成员档案状态、真实姓名和已填写的学院、专业及班级，回退不恢复原邮箱。
+- [v20 退至 v19](../../backend/migrations/000020_gallery_rbac.down.sql) 会移除 `gallery.review` 并重建空的 `gallery.access`，不会还原旧授权。仅在另行审批的隔离实例演练，先核对 `gallery.app_role`，再核对作品、审核记录和空表的只读权限。继续退至 v17 会删除创意大厅三张表，须先保全数据并验证备份。
+- [活动回退限制](../../docs/architecture/activities.md#运维与回退交接) 保护多分类关联、分类变更和节点删除审计。
+- 优先使用兼容 v20 的修复版本。保全变更后的数据库、邀请、审批、角色、成员、审计和配置。`restore --confirm` 会清理目标对象，只在另行批准的隔离实例按 [恢复说明](../README.md#4-镜像发布tlspqc-校验与运维) 校验备份、恢复并核对属主和运行权限。核对新写入、会话与撤销记录，防止重新启用旧凭据或已撤销权限。另行审批数据处置和切换，禁止直接覆盖正式新写入。数据库属主与主机管理员仍须独立管控，应用审计不能防止特权人员篡改。

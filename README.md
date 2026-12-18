@@ -21,9 +21,7 @@
 
 </div>
 
-## 关于
-
-XCA-Portal 是西安财经大学计算机学社的门户项目，为了解学社、获取信息与参与交流提供入口。
+XCA Portal 是西安财经大学计算机学社的门户，提供学社介绍、活动报名与签到、创意大厅和个人中心。开发、测试与运维资料见 [文档索引](docs/README.md)。
 
 ## 技术栈
 
@@ -47,15 +45,9 @@ bun install
 bun run dev
 ```
 
-创意大厅默认连接门户 Go API。正式学社成员登录后从 `/showcase` 进入“提交作品”，在“我的投稿”查看进度。内容管理员在同页审核作品，审核通过后公开展示。投稿和审核复用[门户成员资格与管理角色](docs/architecture/backend-deployment.md#创意大厅授权)，无需单独授权。仅预览界面时可显式设置 `NUXT_PUBLIC_VIBE_LOCAL_REVIEW=true`，此时投稿和缩略图只保存在当前浏览器。
+创意大厅默认连接门户 Go API。正式学社成员可在 `/showcase` 投稿，内容管理员在同页审核。访问条件见 [创意大厅](docs/architecture/backend.md#创意大厅)。仅预览界面时可设置 `NUXT_PUBLIC_VIBE_LOCAL_REVIEW=true`，投稿和缩略图只保存在当前浏览器。
 
-启动门户后端服务：
-
-> 请先配置好环境变量：
->
-> 1. 进入 `backend/` 目录：`cd ./backend`
-> 2. 复制 `.env.example` 为 `.env`：`cp .env.example .env`（PowerShell 执行 `Copy-Item .env.example .env`）
-> 3. 编辑 `.env` 文件，填写数据库密码、密钥和其他配置项。
+按 [Go 后端配置](docs/architecture/backend.md#配置) 将 `backend/.env.example` 复制为 `backend/.env`，填写本地数据库和密钥配置。在仓库根目录启动后端：
 
 ```sh
 bun run backend:dev
@@ -73,7 +65,7 @@ bun run backend:upgrade
 bun run backend:down
 ```
 
-配置项、密钥生成与检查命令见 [Go 后端](docs/architecture/backend.md)。生产部署见 [Go 后端部署](docs/architecture/backend-deployment.md) 与 [正式环境升级、全局管理员初始化与恢复](deploy/RUNBOOK-D4.2.md)。
+配置项、密钥生成与检查命令见 [Go 后端](docs/architecture/backend.md)。首次部署、日常更新和正式环境升级见 [部署手册](deploy/README.md)。
 
 普通邀请只激活门户账户。内容管理员可在 [邀请管理](docs/architecture/admin.md#邀请和激活) 中审批成员资格与所属部门。只有全局管理员可为成员预设 [管理角色或角色组](docs/architecture/authorization.md#角色组)，激活时须再次通过授权检查。
 
@@ -82,7 +74,7 @@ bun run backend:down
 | 命令 | 用途 |
 | --- | --- |
 | `bun run check` | 检查与生产构建 |
-| `bun run test` | 单元测试 |
+| `bun run test` | 单元和模块测试 |
 | `bun run build` | 生产构建 |
 | `bun run preview` | 预览构建产物 |
 

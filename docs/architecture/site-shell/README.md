@@ -2,7 +2,9 @@
 
 Status: adopted
 
-本文描述站点框架的组成、页面来源与源码职责，并索引各专题。导航与偏好控件见 [站点导航与偏好控件](navigation.md)，页脚见 [页脚](footer.md)，上下文菜单见 [上下文菜单](context-menu.md)，页面过渡与层级见 [页面过渡与层级](transitions.md)，关于学社页面见 [关于学社页面](about.md)，隐私政策与服务条款见 [法律文本](legal.md)。开发准备见 [工程质量规则](../engineering-quality.md#共享-ui-依赖)，语言资源与内容维护见 [翻译规则](../../terminology/translation.md)，首页场景见 [入场场景](../intro-scene.md)。
+- 全站交互：[导航与偏好控件](navigation.md)、[页脚](footer.md)、[上下文菜单](context-menu.md)、[过渡与层级](transitions.md)。
+- 页面内容：[入场场景](../intro-scene.md)、[关于学社](about.md)、[法律文本](legal.md)。
+- 开发与维护：[共享 UI 依赖](../engineering-quality.md#共享-ui-依赖)、[翻译规则](../../terminology/translation.md)。
 
 ## 页面与内容来源
 
@@ -12,12 +14,14 @@ Status: adopted
 | `/about` | [中文 Markdown](../../../content/pages/about/zh-CN.md) 与 [英文 Markdown](../../../content/pages/about/en.md)，含正文、SEO 与横幅元信息 |
 | `/showcase` | [中文 Markdown](../../../content/pages/vibe/zh-CN.md)、[英文 Markdown](../../../content/pages/vibe/en.md) 与 [作品分类](../../../content/vibe/catalogue.yml) |
 | `/showcase/submit` | 作品投稿和审核，共用大厅的主分类与作品预览 |
-| `/privacy` | [中文隐私政策](../../../content/pages/legal/privacy/zh-CN.md)与 [英文隐私政策](../../../content/pages/legal/privacy/en.md) |
-| `/terms` | [中文服务条款](../../../content/pages/legal/terms/zh-CN.md)与 [英文服务条款](../../../content/pages/legal/terms/en.md) |
+| `/activities` | [活动中心](../activities.md)，按可见性提供活动信息和报名入口 |
+| `/account` | [个人中心](../accounts.md#个人中心)，仅在浏览器确认登录后读取本人资料 |
+| `/admin` | [管理后台](../admin.md#管理模块)，按权限提供管理入口 |
+| `/privacy`、`/terms` | [隐私政策与服务条款的双语正文](legal.md#路由与内容) |
 
 旧入口 `/vibe` 与 `/vibe/submit` 分别跳转到 `/showcase` 与 `/showcase/submit`。
 
-个人中心使用 [账号、成员与个人中心](../accounts.md) 中的私有接口。已登录后主导航在末尾追加「个人中心」标签，未登录时只能从首页终端进入 `/account`。
+登录后主导航在末尾追加“个人中心”标签。未登录时直接访问 `/account`，页面提供首页终端登录入口。
 
 导航和终端跳转使用同一份路由配置。路由和数据调整时同步更新此表。
 

@@ -1,10 +1,12 @@
 # 后端更新与恢复
 
+Status: adopted
+
 在运行 Docker 的 Linux 主机上，从仓库根目录执行。已有服务的日常命令是 `node deploy/scripts/deploy.mjs update -c "$APP" -m "$MIG"`。先选版本，再核对计划。没有新迁移时只需普通确认；相同摘要且当前服务健康时不更换容器。
 
 ## 首次接入
 
-使用受信任的仓库检出，保留 `deploy/` 和[发布索引校验脚本](../scripts/ci/package-retention.mjs)。需要 Node.js 22 或更新的受支持版本、Docker Engine、Compose v2、Buildx、Cosign 和支持 `gh attestation verify` 的 GitHub CLI。Docker 服务端须为 Linux amd64 或 arm64，支持 `compose up --wait` 和 `run --pull never`。配置只读 GitHub 仓库、证明及包读取权限，按需登录 GHCR。不要把令牌放进命令、环境文件或日志。数据库容器内需要 `psql`、`pg_dump`、`pg_restore`，本地套接字须允许获批管理角色连接。
+使用受信任的仓库检出，保留 `deploy/` 和 [发布索引校验脚本](../../scripts/ci/package-retention.mjs)。需要 Node.js 22 或更新的受支持版本、Docker Engine、Compose v2、Buildx、Cosign 和支持 `gh attestation verify` 的 GitHub CLI。Docker 服务端须为 Linux amd64 或 arm64，支持 `compose up --wait` 和 `run --pull never`。配置只读 GitHub 仓库、证明及包读取权限，按需登录 GHCR。不要把令牌放进命令、环境文件或日志。数据库容器内需要 `psql`、`pg_dump`、`pg_restore`，本地套接字须允许获批管理角色连接。
 
 以下示例使用 Bash。将 `CONFIG_DIR`、`PG_CONTAINER`、`PG_ADMIN_ROLE`、`CA_CERT`、`PROXY_CIDRS` 和 `DIGEST` 设为审批通过的实际值。配置目录须在仓库外，按环境分开。`DIGEST` 是完整的 `sha256:` 加 64 位小写十六进制数，不是平台清单摘要或本地镜像 ID。
 
@@ -29,9 +31,9 @@ node "$CLI" pg-init -c "$APP" -m "$MIG" --container "$PG_CONTAINER" --admin-user
   --write-hba "$CONFIG_DIR/pg_hba.candidate"
 ```
 
-只在首次建库时执行上述初始化。确认交互提示中的镜像仍为已核验的引用。按[首次部署手册](RUNBOOK-D1.md)配置网络、数据库证书、访问规则、SMTP、门户及代理。`pg-init` 只生成待审查的 HBA 文件，不直接应用。管理角色不是 `postgres` 时，将 `DEPLOY_PG_ADMIN_USER` 设为实际角色。证书私钥、代理共享密钥及 `XCACTL_DATABASE_URL` 均不进入运行配置。预览环境用 `--env staging` 和另一套独立配置。
+只在首次建库时执行上述初始化。确认交互提示中的镜像仍为已核验的引用。按 [首次部署手册](first-deployment.md) 配置网络、数据库证书、访问规则、SMTP、门户及代理。`pg-init` 只生成待审查的 HBA 文件，不直接应用。管理角色不是 `postgres` 时，将 `DEPLOY_PG_ADMIN_USER` 设为实际角色。证书私钥、代理共享密钥及 `XCACTL_DATABASE_URL` 均不进入运行配置。预览环境用 `--env staging` 和另一套独立配置。
 
-首次启动或从旧实验结构接入不走 `update`。先完成[正式环境审批、恢复演练和版本检查](RUNBOOK-D4.2.md)，分步执行，失效即停止。以下启动命令仅适用于已获准初始化的新库，不能用于恢复中断任务。
+首次启动或从旧实验结构接入不走 `update`。先完成 [正式环境审批、恢复演练和版本检查](production.md)，分步执行，失效即停止。以下启动命令仅适用于已获准初始化的新库，不能用于恢复中断任务。
 
 ```bash
 node "$CLI" config -c "$APP" -m "$MIG" --require-digest
@@ -65,14 +67,14 @@ node "$CLI" update -c "$APP" -m "$MIG" --digest "$DIGEST" --yes --json
 
 - `COMMIT` 为发布提交的完整小写 Git 哈希。交互列表来自 GitHub Container Registry（GHCR）的单一 `sha-` 标签版本。选中后再校验；不接受 `latest`、任意分支、其他仓库或签名缺失的旧镜像。无终端、`--non-interactive` 或 `--json` 时不提示选版；更新、计划和回滚必须显式指定目标。自动应用须加 `--yes`。`--no-color` 或 `NO_COLOR` 关闭颜色。
 - `plan`、`check`、`status`、`history` 和 `--dry-run` 不拉取镜像、不启动任务容器、不写配置、锁或部署记录。允许读取远程索引、签名证明和本机状态，外部工具可能更新本机信任缓存。`status` 供诊断，数据库不可用时查看 `databaseError`；门禁使用 `check`。`history` 不访问 Docker 或数据库。
-- 实际更新先加锁。按 [发布工作流](../.github/workflows/quality.yml) 核验当前与目标 OCI 索引、Cosign 身份、OIDC 颁发者、GitHub SLSA 构建来源及提交。按提交读取迁移文件名与 Git 对象标识，禁止改写已用迁移、降级或超出已审查的 v20。升级前确认 [用户名的回退限制](../docs/architecture/backend-deployment.md#个人资料升级检查)。只按固定摘要拉取，最多三次，再核对平台、镜像 ID 和发布标签。此时取消只会留下审计记录和本机镜像缓存。
+- 实际更新先加锁。按 [发布工作流](../../.github/workflows/quality.yml) 核验当前与目标 OCI 索引、Cosign 身份、OIDC 颁发者、GitHub SLSA 构建来源及提交。按提交读取迁移文件名与 Git 对象标识，禁止改写已用迁移、降级或超出已审查的 v20。升级前确认 [用户名的回退限制](../../docs/architecture/backend-deployment.md#个人资料升级检查)。只按固定摘要拉取，最多三次，再核对平台、镜像 ID 和发布标签。此时取消只会留下审计记录和本机镜像缓存。
 - 变更前保留运行配置，使用目标镜像验证数据库 TLS 1.3 与 PQC 密钥交换。没有待用迁移时保留旧 API 至替换，单实例仍可能短暂中断。新 API 启动最多等待 75 秒；回环 `/healthz`、`/readyz` 和门户匿名 `GET /api/v1/auth/session` 每次最多 4 秒，最多三轮。禁止重定向，要求访客身份为空且响应不缓存。不要公开内部探针、注入共享密钥或关闭认证。核对容器配置、镜像和数据库版本后，才原子写回 `XCA_BACKEND_IMAGE`。
 
 ### 迁移审批
 
-升级至 v20 前按 [创意大厅授权](../docs/architecture/backend-deployment.md#创意大厅授权) 核对运行角色和审核人员。经过 v18 迁移时还须核对 `gallery.app_role`。已有正式 v18、v19 均可升级，v20 保留作品和审核记录，删除独立授权表，不复制旧授权。按 [迁移至 v20](RUNBOOK-D4.2.md#迁移至-v20) 核对数据和 `membership_admin` 的 `gallery.review` 权限。
+升级至 v20 前按 [创意大厅授权](../../docs/architecture/backend-deployment.md#创意大厅授权) 核对运行角色和审核人员。经过 v18 迁移时还须核对 `gallery.app_role`。已有正式 v18、v19 均可升级，v20 保留作品和审核记录，删除独立授权表，不复制旧授权。按 [迁移至 v20](production.md#迁移至-v20) 核对数据和 `membership_admin` 的 `gallery.review` 权限。
 
-有待用迁移一律按不兼容变更处理。先核对[正式升级限制](RUNBOOK-D4.2.md)，完成独立恢复演练和审批，暂停入口、旧实例、其他写入方及自动重启，保留部署主机经原门户入口进行访客核验的能力。不要提前移除受管 API。交互模式须另行输入完整目标摘要。自动化只能在独立审批通过后传入审核过的同一摘要，不可从候选自动生成批准值。
+有待用迁移一律按不兼容变更处理。先核对 [正式升级限制](production.md)，完成独立恢复演练和审批，暂停入口、旧实例、其他写入方及自动重启，保留部署主机经原门户入口进行访客核验的能力。不要提前移除受管 API。交互模式须另行输入完整目标摘要。自动化只能在独立审批通过后传入审核过的同一摘要，不可从候选自动生成批准值。
 
 ```bash
 node "$CLI" update -c "$APP" -m "$MIG" --digest "$DIGEST" --yes \
@@ -107,7 +109,7 @@ node "$CLI" backup -c "$APP" -m "$MIG" --out "$BACKUP_DIR/$BACKUP_NAME.dump" --j
 
 ## 回滚与中断恢复
 
-从 `history --json` 取出经审批的 `previousDigest` 作为 `PREVIOUS_DIGEST`。确认旧程序也兼容当前数据语义、权限与门户版本。回滚复用验签、备份和探测，要求相同的完整迁移链、干净版本和可核实的当前容器，不运行 `migrate` 或 `restore`。v20 不可切回依赖独立授权表的 v18 或 v19 镜像，数据库回退限制见 [故障与恢复](RUNBOOK-D4.2.md#故障与恢复)。
+从 `history --json` 取出经审批的 `previousDigest` 作为 `PREVIOUS_DIGEST`。确认旧程序也兼容当前数据语义、权限与门户版本。回滚复用验签、备份和探测，要求相同的完整迁移链、干净版本和可核实的当前容器，不运行 `migrate` 或 `restore`。v20 不可切回依赖独立授权表的 v18 或 v19 镜像，数据库回退限制见 [故障与恢复](production.md#故障与恢复)。
 
 ```bash
 node "$CLI" rollback -c "$APP" -m "$MIG" --digest "$PREVIOUS_DIGEST" --dry-run
@@ -117,7 +119,7 @@ node "$CLI" rollback -c "$APP" -m "$MIG" --image "ghcr.io/xaufe-ca/xca-portal-ba
 ```
 
 - 验签、拉取或备份失败不继续迁移。若已停服，保持停写。迁移失败须核对 `failedStage`、`error`、原归档、当前结构和 `dirty`，禁止盲目重试、强制改号或自动补权。
-- 容器启动或探测失败，仅在未跨迁移、原容器健康、原配置和镜像仍一致、数据库确认干净兼容时自动切回并重新探测。即使切回成功，本次更新仍返回失败。跨版本、结构不明、回滚失败或配置写回失败转人工，保持隔离，优先部署经批准的兼容修复版本。恢复备份须单独审批，仅在隔离实例按[恢复限制](RUNBOOK-D4.2.md#故障与恢复)演练和对账，不覆盖正式新写入。
+- 容器启动或探测失败，仅在未跨迁移、原容器健康、原配置和镜像仍一致、数据库确认干净兼容时自动切回并重新探测。即使切回成功，本次更新仍返回失败。跨版本、结构不明、回滚失败或配置写回失败转人工，保持隔离，优先部署经批准的兼容修复版本。恢复备份须单独审批，仅在隔离实例按 [恢复限制](production.md#故障与恢复) 演练和对账，不覆盖正式新写入。
 - 非正常退出时先查 `status`、`history --json` 和记录目录内的 `lock`。核实主机、进程、容器、数据库连接及迁移均已结束，确认没有其他操作者后，由管理员留存并移走失效锁。不要按 PID 或时间自动解锁，不删除历史。锁只协调同一主机、同一目录和项目，不能防止外部 Compose 或跨主机操作。
 - 对唯一未完成记录，人工恢复并核实运行配置、已签名镜像、干净数据库和代理链路一致后，使用原 ID 核销。`recover` 再次验签和探测，只写记录，不重放任务、修库或清锁。
 

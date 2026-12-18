@@ -5,12 +5,12 @@ XCA Portal 是 [XAUFE-CA](https://github.com/XAUFE-CA) 官方门户。改代码�
 - [工程质量规则](docs/architecture/engineering-quality.md)：门禁、规模阈值与分级。
 - [测试注册表](docs/testing/README.md)：测试层级、执行计划与注册表核对。
 - [Go 后端](docs/architecture/backend.md)：配置、健康检查、接口定义与本地依赖。
-- [账户与成员](docs/architecture/accounts.md)、[角色组与邀请审批决策](docs/adr/0005-global-admin.md)、[正式环境操作手册](deploy/RUNBOOK-D4.2.md)：全局管理员初始化、恢复、升级与邀请授权。
+- [账户与成员](docs/architecture/accounts.md)、[角色组与邀请审批决策](docs/adr/0005-global-admin.md)、[正式环境操作手册](deploy/runbooks/production.md)：全局管理员初始化、恢复、升级与邀请授权。
 - [OIDC 接入](docs/architecture/oidc.md)、[密钥与退出运维](docs/architecture/oidc-operations.md)：固定同源 Issuer、协议边界和独立客户端验收。
 - [全局角色与权限](docs/architecture/authorization.md)、[管理后台与操作审计](docs/architecture/admin.md)、[活动中心与 XCA Pulse](docs/architecture/activities.md)：事务授权、管理范围、活动与动态签到。
 - [终端扩展接口](docs/architecture/terminal-extending.md)：修改 `app/features/terminal/` 前必读。
 - [首页入场](docs/architecture/home-intro.md)、[入场场景](docs/architecture/intro-scene.md) 与 [站点框架](docs/architecture/site-shell/README.md)：首页动画、场景绘制与站点框架。
-- [docs/AGENTS.md](docs/AGENTS.md)：文档写法。
+- [文档索引](docs/README.md) 与 [文档结构与写作规范](docs/AGENTS.md)：按任务查找专题、确定文档位置和写法。
 
 除标注 SHOULD（需审查说明的建议）或 MAY（可选方案）的条目外，其余条文均为强制要求。
 
@@ -48,6 +48,7 @@ server/                 Nitro 服务端路由：`/api/v1/`、两个标准发现�
   middleware/           个人中心与管理路由的缓存、来源和索引策略
 backend/                Go 认证后端、接口定义、镜像构建与独立检查入口
 deploy/                 Go 后端生产与预览环境的 Docker Compose、配置模板与部署脚本
+  runbooks/             首次部署、日常更新、正式环境升级与历史手册
 content/                可直接编辑的 Markdown 正文与页面元信息
 docs/                   架构说明、测试策略、ADR、术语与写作规范
 scripts/                门禁、测试计划与构建工具
@@ -92,7 +93,7 @@ public/                 静态资产
 - **标识与范围**：官方门户使用既有 XCA 标识，不发明学社全称，不引入学校官方 Logo 或未经授权资产。后台沿用账户会话、成员状态机和全局角色授权，不另设登录或部门角色。社区业务与外部单点登录不属于管理后台范围，文案不伪造已开放能力。
 - **管理员授权**：角色组只展开为固定角色。管理角色要求账户和成员资格有效，角色管理还要求三项角色同时有效。不得单授角色管理员、隐式恢复权限或使最后一位全局管理员失效。仅通过受控 CLI 初始化或恢复全局管理员。使用授权事务中的受限句柄，逐角色审计，保留历史与关联标识。
 - **邀请与审计**：Web 与 CLI 复用 `internal/invitation`。普通邀请不授予成员资格，成员和部门不推导角色。仅全局管理员可签发带角色的成员邀请。二次认证绑定完整目标，Web 授予全局管理员及创建或撤销相应邀请仅用 Passkey。激活复核原始角色分配、当前权限与全部预设。证明消费、业务写入和审计任一失败均回滚，敏感写入不自动重试。成员和邀请审计与权限审计分域读取。邀请凭据只显示一次，链接片段由首页终端接收，不进入查询参数、日志、审计或持久状态。
-- **工具链**：前端使用 Nuxt 4、Vue 3、严格 TypeScript 和 Nuxt Content 3。后端使用独立 Go 模块，版本与检查入口见 [Go 后端](docs/architecture/backend.md)。使用 Bun 和现有锁文件，不混入其他包管理器。Neoverse-UI 使用 npm 精确版本，不检出或同步共享库工作区，不直接修补 node_modules、dist 或锁文件复制产物，共享 UI 升级策略见工程质量规则。不擅改 Nuxt 别名、SSR、PostCSS、端口和共享依赖版本。
+- **工具链**：前端使用 Nuxt 4、Vue 3、严格 TypeScript 和 MDC。后端使用独立 Go 模块，版本与检查入口见 [Go 后端](docs/architecture/backend.md)。使用 Bun 和现有锁文件，不混入其他包管理器。Neoverse-UI 使用 npm 精确版本，不检出或同步共享库工作区，不直接修补 node_modules、dist 或锁文件复制产物，共享 UI 升级策略见工程质量规则。不擅改 Nuxt 别名、SSR、PostCSS、端口和共享依赖版本。
 - **分层职责**：页面负责组合，站点组件负责展示，composables/config 负责公共能力，首页轮播语句由独立数据文件维护。终端 Core 保持纯逻辑，不依赖 Vue、DOM、展示层或命令集合。
 
   命令通过上下文能力访问服务，不直接操作 DOM、路由或操作系统 Shell。`client-session.ts` 是命令和 Session 的组装入口，components 负责终端适配，执行与展示生命周期分离。
@@ -118,7 +119,7 @@ public/                 静态资产
 | 终端当前接口 | [终端扩展接口](docs/architecture/terminal-extending.md)、`app/features/terminal/` |
 | 首页入场、入场场景与站点框架 | [首页入场](docs/architecture/home-intro.md)、[入场场景](docs/architecture/intro-scene.md)、[站点框架](docs/architecture/site-shell/README.md) 及各文档列出的源码 |
 | Go 后端与认证接口定义 | [Go 后端](docs/architecture/backend.md)、`backend/` |
-| 角色组与邀请授权 | [决策](docs/adr/0005-global-admin.md)、[管理后台](docs/architecture/admin.md)、[正式环境操作手册](deploy/RUNBOOK-D4.2.md) |
+| 角色组与邀请授权 | [决策](docs/adr/0005-global-admin.md)、[管理后台](docs/architecture/admin.md)、[正式环境操作手册](deploy/runbooks/production.md) |
 | 质量规则与决策 | [工程质量规则](docs/architecture/engineering-quality.md)、`scripts/gates/quality-budgets.json` |
 | 测试层级与执行计划 | [测试注册表](docs/testing/README.md)、`scripts/tests/test-registry.ts` |
 | 验证 | `scripts/gates/check-*.ts`、`app/**/*.test.ts`、`tests/e2e/` |
@@ -151,7 +152,7 @@ public/                 静态资产
 - 修改本文件时保持条目自包含，细节链接到专题文档。内容增长先压缩或迁移，仍超出阈值才按工程质量规则登记带原因的精确上限。
 - 公共接口和架构决策同步专题文档，历史文档标明状态。文档修改者负责核对事实与入口，审查者审核阈值例外和职责。
 - `docs/AGENTS.md` 的空格标点与行文规则、[docs/terminology/](docs/terminology/README.md) 的术语、用词与翻译规则适用于全仓库 Markdown 与产品文案，含根 AGENTS、README 与过程材料。其结构规则仅约束 `docs/` 子树，术语与缩写的全称只在对照表维护。
-- `docs/` 只放当前架构、现行接口、采用的 ADR 及写作规范。审计快照与实施计划归 `.agents/notes/`，命名、更新与归档规则见工程质量规则。`.agents/skills/` 放可复用的方法与模板，其余子目录预留给 commands 等 Agent 资源，不放过程材料。
+- `docs/` 放现行架构与接口、ADR、测试和写作规范。部署手册归 `deploy/runbooks/`，审计快照与实施计划归 `.agents/notes/`。命名和归档见 [文档分工](docs/AGENTS.md#命名与分工)。`.agents/skills/` 放可复用的方法与模板，其余子目录预留给 commands 等 Agent 资源，不放过程材料。
 - 完成前核对 Diff/status，交付修改原因、文件、实际验证结果、失败和遗留风险。
 - 只有明确请求才提交；提交信息按 [组织协作规范](https://github.com/XAUFE-CA/.github/blob/main/COLLABORATION.md#4-git-commit-message-规范) 使用 Conventional Commits，提交前直接调用 `conventional-commits` skill（`.agents/skills/conventional-commits/SKILL.md`）。多 Agent 如被授权，先按模块协调文件所有权，不相互覆盖。
 

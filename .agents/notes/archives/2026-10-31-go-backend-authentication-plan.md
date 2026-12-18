@@ -2,7 +2,7 @@
 
 Status: historical
 
-更新日期：2026-12-12。1A/1B 已交付，学校统一身份认证（CAS）决定不接入。本文归档为历史设计；现行行为以 [Go 后端](../../../docs/architecture/backend.md)、[Passkey 管理](../../../docs/architecture/backend.md#passkey-管理) 与 [D1 部署手册](../../../deploy/RUNBOOK-D1.md) 为准，D1-13 的在线验收项由部署手册第 11 节承接。
+更新日期：2026-12-12。1A/1B 已交付，学校统一身份认证（CAS）决定不接入。本文归档为历史设计；现行行为以 [Go 后端](../../../docs/architecture/backend.md)、[Passkey 管理](../../../docs/architecture/backend.md#passkey-管理) 与 [首次部署与上线验收](../../../deploy/runbooks/first-deployment.md) 为准，D1-13 的在线验收项由部署手册第 11 节承接。
 
 2026-11-15 复核记录：本地 `main`（`da029d0`）与真实 Docker Engine，补全认证返回值、终端计时、数据库限流、环境配置和分批实施方案。原有技术路线不变，第一批基础设施开始实施。
 

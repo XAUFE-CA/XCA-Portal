@@ -2,7 +2,7 @@
 
 Status: adopted
 
-门户是身份提供方，应用是独立的服务端机密客户端。使用成熟的 OIDC 客户端库，不在浏览器中兑换授权码。先按[运维说明](oidc-operations.md)取得本环境的 Issuer、Client ID 和凭据。选型与标准见[统一身份 ADR](../adr/0003-oidc-provider.md)。
+门户是身份提供方，应用是独立的服务端机密客户端。使用成熟的 OIDC 客户端库，不在浏览器中兑换授权码。先按 [运维说明](oidc-operations.md) 取得本环境的 Issuer、Client ID 和凭据。选型与标准见 [统一身份 ADR](../adr/0003-oidc-provider.md)。
 
 ## 发现与协议端点
 
@@ -27,7 +27,7 @@ Status: adopted
 4. 门户根据有效 Session 决定是否进入首页终端。优先 Passkey，邮件 OTP 只由用户明确发起。确认页展示当前账户、应用及本次请求的数据。已有同意覆盖请求时可复用；扩大范围重新确认。仅运维明确核准且从未授权过的第一方客户端可以预授权，不含邮箱。拒绝返回 `access_denied`，不扩大原授权。
 5. 回调页无第三方资源、不缓存、不记录查询参数。应用先验证并消费浏览器绑定的 `state`，拒绝重复、过期、错误会话、同时出现 `code` 和 `error` 的响应。应用服务端用 Basic、授权码、同一个 `redirect_uri` 和 `code_verifier` 兑换。收到回调后重定向清除查询，不把令牌放入 URL、浏览器存储或日志。
 
-授权码模式下，提供方按 [Core 第 3.1.2.1 节](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest)接受省略 `state` 或 `nonce`。按 [RFC 6749 第 3.1 节](https://www.rfc-editor.org/rfc/rfc6749#section-3.1)，空值视为省略，重复参数即使含空值也拒绝。表单解码后，`state` 允许空格至 `~` 的 ASCII 字符，`nonce` 为不含控制字符的 UTF-8 文本，各最多 512 字节。成功和错误回调只返回收到的有效 `state`，ID Token 只包含收到的非空 `nonce`，均不裁剪或规范化。字面加号须编码为 `%2B`。提供方接受短值不改变应用的随机性与核对要求。
+授权码模式下，提供方按 [Core 第 3.1.2.1 节](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest) 接受省略 `state` 或 `nonce`。按 [RFC 6749 第 3.1 节](https://www.rfc-editor.org/rfc/rfc6749#section-3.1)，空值视为省略，重复参数即使含空值也拒绝。表单解码后，`state` 允许空格至 `~` 的 ASCII 字符，`nonce` 为不含控制字符的 UTF-8 文本，各最多 512 字节。成功和错误回调只返回收到的有效 `state`，ID Token 只包含收到的非空 `nonce`，均不裁剪或规范化。字面加号须编码为 `%2B`。提供方接受短值不改变应用的随机性与核对要求。
 
 ### 重新认证
 
@@ -43,12 +43,12 @@ Status: adopted
 
 - ID Token 有效期 5 分钟。固定 RS256，只从可信 JWKS 按 `kid` 选公钥，未知标识刷新一次，验证失败则终止。验证签名、`iss`、`aud`（本客户端）、`exp`、`iat`、`nonce`、`sub`、`auth_time` 和 `sid`。`amr` 只在有记录时给出 `otp` 或 `passkey`，不推断多因素、硬件或用户验证强度。
 - Access Token 是不透明随机值，有效期 5 分钟，仅供本提供方 UserInfo 使用。用 HTTP 头传递，不能替代 Portal Session 或 ID Token。不签发 Refresh Token。应用撤销访问令牌成功或令牌未知均返回 200，不泄露其他客户端的令牌状态。
-- 应用只用 `(iss, sub)` 识别账户。`sub` 来自 `users.id`，不随邮箱、登录名、成员关系改变。UserInfo 的 `sub` 必须与已验证的 ID Token 完全一致。独立生成新的本地 Session，使用 Host-only、HttpOnly、安全 Cookie；限制期限并保留到 `sid` 的映射。
+- 应用只用 `(iss, sub)` 识别账户。`sub` 来自 `users.id`，不随邮箱、用户名、成员关系改变。UserInfo 的 `sub` 必须与已验证的 ID Token 完全一致。独立生成新的本地 Session，使用 Host-only、HttpOnly、安全 Cookie；限制期限并保留到 `sid` 的映射。
 
 | Scope | UserInfo 数据 |
 | --- | --- |
 | `openid` | `sub` |
-| `profile` | 登录名 `preferred_username`、显示名称 `name` |
+| `profile` | 用户名 `preferred_username`、公开展示名 `name` |
 | `email` | `email`，不声明 `email_verified` |
 
 按本次授权码的范围返回，不按历次授权并集返回。不传角色、部门、邀请、成员历史、头像、简介、认证凭据。应用自行判断准入，不能把登录成功视为成员资格或管理员权限。

@@ -1,8 +1,10 @@
-# D1 首次部署操作手册（Staging）
+# 首次部署与上线验收
 
-本手册面向 XCA-Portal 首次真实服务器部署（预览环境 `xca.shenshijun.space`），严格遵循最小权限、不可变镜像摘要、PostgreSQL TLS 1.3 + `X25519MLKEM768` 与不破坏既有宝塔数据的边界。命令默认在腾讯云 Ubuntu 26.04 LTS（`x86_64`）以具备 Docker 与 `/etc/xca` 权限的受控运维账号执行。
+Status: adopted
 
-> 第 1–9 步以过渡期 Staging 为例。D1-10F5 的真实 HTTPS Passkey 验收必须使用 `portal.xcac.net` / `api.xcac.net`，按正式模板使用独立数据库、凭据、端口与 API 站点，不把正式域名绑到旧预览实例。涉及实际服务器、DNS 与 Makers 部署操作前，须先取得变更授权。
+本手册以预览环境 `xca.shenshijun.space` 为例。使用最小权限、固定镜像摘要和 PostgreSQL TLS 1.3 + `X25519MLKEM768`，保留宝塔已有数据。命令默认在腾讯云 Ubuntu 26.04 LTS（`x86_64`）以具备 Docker 与 `/etc/xca` 权限的受控运维账户执行。
+
+> 正式 HTTPS Passkey 验收必须使用 `portal.xcac.net` / `api.xcac.net`，按正式模板使用独立数据库、凭据、端口与 API 站点，不把正式域名绑到旧预览实例。涉及实际服务器、DNS 与 Makers 部署操作前，须先取得变更授权。
 
 ## 1. 检查服务器资源、工具链、端口与 Docker 网络
 
@@ -196,7 +198,7 @@ curl -sf http://127.0.0.1:8081/healthz && curl -sf http://127.0.0.1:8081/readyz
 ```
 
 - 预期输出：`verify-tls` 输出 `"pqc_level": "level_2_hybrid_kex"`；`migrate` 退出码 `0`；`api` 容器 `healthy`；`/healthz` 与 `/readyz` 返回 `200`。
-- 失败处理：若 `migrate` 失败，Compose 阻断新 `api` 启动。保持停写，检查迁移输出、权限和数据库状态，禁止跳过迁移直接启动。`rollback` 不是数据库回退，不得让旧版程序处理成员邀请，见 [升级与恢复限制](RUNBOOK-D4.2.md#故障与恢复)。
+- 失败处理：若 `migrate` 失败，Compose 阻断新 `api` 启动。保持停写，检查迁移输出、权限和数据库状态，禁止跳过迁移直接启动。`rollback` 不是数据库回退，不得让旧版程序处理成员邀请，见 [升级与恢复限制](production.md#故障与恢复)。
 
 ## 9. 配置宝塔 Nginx、DNS 与 HTTPS
 
@@ -215,17 +217,17 @@ nginx -t && nginx -s reload
 
 ## 10. 部署 EdgeOne Makers 前端
 
-按 [SSR 部署与环境变量](README.md#5-宝塔-nginx-与-edgeone-makers-配置)配置正式门户。部署时确认构建命令为 `npm run build`（`nuxt build`）而不是 `npm run generate`，且静态资源与 Nitro 服务端函数同时发布。禁止将预览或 Go 服务的私有凭据写入浏览器配置。
+按 [SSR 部署与环境变量](../README.md#5-宝塔-nginx-与-edgeone-makers-配置) 配置正式门户。部署时确认构建命令为 `npm run build`（`nuxt build`）而不是 `npm run generate`，且静态资源与 Nitro 服务端函数同时发布。禁止将预览或 Go 服务的私有凭据写入浏览器配置。
 
 先由 GHCR 摘要发布包含 Passkey 能力接口的 Go 镜像，再部署兼容该接口的门户。验证能力接口结果与 Go 开关一致。初次接入可先关闭验证页，完成 OTP 与代理检查后，显式开放需要验证的管理、登录开关及验证页；真实验收结束后按上线决策关闭验证页或回退相关 Go 开关。
 
-## D1-12：升级现有 Staging
+### 已有预览环境的升级检查
 
-已使用签名摘要、数据库结构与当前镜像一致的环境，优先按[后端更新与恢复](UPDATE.md)执行 `plan` 和 `update`。下面的分步命令用于首次接入或维护窗口内的人工演练，不能与受管更新并行。
+已使用签名摘要、数据库结构与当前镜像一致的环境，优先按 [后端更新与恢复](updates.md) 执行 `plan` 和 `update`。首次接入或人工演练不得与受管更新并行。
 
-沿用第 8 节的配置校验、备份、TLS 检查和健康检查，不重复初始化 PostgreSQL 或修改生效的 HBA。只选择可验证的新后端镜像摘要，保留既有来源、RP ID、密钥和证书。`up` 会执行全部待用迁移。升级前先停写、备份并核对有效全局管理员，按 [正式环境操作手册](RUNBOOK-D4.2.md#迁移至-v20) 的版本限制处理旧分配，核对 [创意大厅授权](../docs/architecture/backend-deployment.md#创意大厅授权)，再迁移并切换同版服务和门户。预览环境只使用预览配置。
+沿用第 8 节的配置校验、备份、TLS 检查和健康检查，不重复初始化 PostgreSQL 或修改生效的 HBA。只选择可验证的新后端镜像摘要，保留既有来源、RP ID、密钥和证书。`up` 会执行全部待用迁移。升级前先停写、备份并核对有效全局管理员，按 [正式环境操作手册](production.md#迁移至-v20) 的版本限制处理旧分配，核对 [创意大厅授权](../../docs/architecture/backend-deployment.md#创意大厅授权)，再迁移并切换同版服务和门户。预览环境只使用预览配置。
 
-用已授权的测试账号检查双标签页、Passkey 登录、主动邮件回退和最后一把 Passkey 的邮箱恢复。分别核定 `OTP_DAILY_REQUEST_BUDGET`（默认 3000 次申请／UTC 日）、`OTP_DAILY_MAIL_BUDGET`（默认 100 次投递预占／UTC 日）和 `OTP_MONTHLY_MAIL_BUDGET`（默认 3000 次／UTC 月）。这些上限只记录门户自身的投递预占；月中升级时按服务商剩余额度设置月上限，不能假设旧用量为零。升级当天保守计入旧版日申请计数，不在同一数据库并行运行新旧发送进程。维持限流，检查汇总日志与警告，不批量发信验收。按下节检查实时代理、Cookie、缓存和数据库角色；未确认之前不得把本地验证等同于在线通过。
+用已授权的测试账户检查双标签页、Passkey 登录、主动邮件回退和最后一把 Passkey 的邮箱恢复。分别核定 `OTP_DAILY_REQUEST_BUDGET`（默认 3000 次申请／UTC 日）、`OTP_DAILY_MAIL_BUDGET`（默认 100 次投递预占／UTC 日）和 `OTP_MONTHLY_MAIL_BUDGET`（默认 3000 次／UTC 月）。这些上限只记录门户自身的投递预占；月中升级时按服务商剩余额度设置月上限，不能假设旧用量为零。升级当天保守计入旧版日申请计数，不在同一数据库并行运行新旧发送进程。维持限流，检查汇总日志与警告，不批量发信验收。按下节检查实时代理、Cookie、缓存和数据库角色；未确认之前不得把本地验证等同于在线通过。
 
 ## 11. 完成真实环境安全、认证及功能验收
 
@@ -233,14 +235,14 @@ nginx -t && nginx -s reload
 
 1. **SSR 与静态资源**：在目标域名访问 `/` 与 `/about`，确认初始 HTML 已包含正文，静态资源与 `/api/documents/about` 可访问；本次发布若包含法律文本，再核对 `/privacy` 与 `/terms` 的正文与 `/api/documents/{privacy,terms}`。预览项目另核对 `robots.txt` 与 `X-Robots-Tag`。
 2. **边缘入口与代理**：无共享密钥访问上游 `/api/v1/auth/session` 返回 `403`，健康检查返回 `404`；正式门户的同源 Session 查询保留上游状态与 `no-store`，来自其他 Origin 的认证写请求被拒绝。
-3. **EdgeOne 客户端来源（D1-11B 待验收）**：保持 `NUXT_TRUST_EDGEONE_IP=false`。由部署方在获授权的隔离入口确认 Makers 的供应商覆盖保证，再核对不同客户端、平台备用入口及 Nitro → Nginx → Go 链路的一致性。在不能证明外部请求不能影响受信任值时，不启用信任，也不放宽限流。
+3. **EdgeOne 客户端来源（待验收）**：保持 `NUXT_TRUST_EDGEONE_IP=false`。由部署方在获授权的隔离入口确认 Makers 的供应商覆盖保证，再核对不同客户端、平台备用入口及 Nitro → Nginx → Go 链路的一致性。在不能证明外部请求不能影响受信任值时，不启用信任，也不放宽限流。
 4. **数据库最小权限实测**：用被验收环境的运行角色（如 `xca_prod_app`）连接，确认不能查询或修改 `public.schema_migrations`，也不能执行 `CREATE TABLE` 等 DDL。
-5. **1A 账户激活与登录**：
-   - 使用被验收环境的配置和受控邮箱执行 `deploy.mjs xcactl ... create --allow-production`（见 [运维命令](README.md#4-镜像发布tlspqc-校验与运维)）；一次性令牌仅显示在终端。
+5. **账户激活与登录**：
+   - 使用被验收环境的配置和受控邮箱执行 `deploy.mjs xcactl ... create --allow-production`（见 [运维命令](../README.md#4-镜像发布tlspqc-校验与运维)）；一次性令牌仅显示在终端。
    - 在将要验收的门户域名通过终端发起邀请激活，确认真实 SMTP 投递 6 位 OTP 邮件成功。
    - 完成验证码登录，核对浏览器 Cookie 为 `__Host-xca_session`（`Secure`、`HttpOnly`、`SameSite=Lax`、`Path=/`、无 `Domain`），认证响应含 `Cache-Control: no-store`。
    - 验证刷新保持登录与退出登录后会话失效。
-   - CLI 邀请不创建成员或角色。首次授权须另按 [全局管理员初始化流程](RUNBOOK-D4.2.md#首位全局管理员) 审批并执行，禁止在预览环境使用正式环境命令或凭据。
+   - CLI 邀请不创建成员或角色。首次授权须另按 [全局管理员初始化流程](production.md#首位全局管理员) 审批并执行，禁止在预览环境使用正式环境命令或凭据。
 6. **备份与恢复核验**：执行一次 `deploy.mjs backup` 确认备份校验通过，留存初始部署审计记录与当前运行镜像 Digest。
 7. **正式 HTTPS Passkey**：使用获授权的测试账户与真实平台或硬件认证器，检查关闭时验证页返回 `404`，开启时验证页按开关显示注册、登录或管理。检查 WebAuthn Origin 为 `https://portal.xcac.net`、RP ID 为 `portal.xcac.net`；完成 OTP 后注册，退出后通过可发现凭据登录，刷新确认会话、重新 OTP 后撤销凭据并退出。核对挑战失效、近期 OTP、Host-only Secure Cookie 与禁用缓存。使用同一正式 RP 测试复用凭据，不将 localhost 虚拟认证器视为此步证据。
-8. **域名切换**：正式 HTTPS 验收通过后，在旧门户的接入层仅匹配主机 `xca.shenshijun.space`，将普通公开页面永久 `301` 至 `https://portal.xcac.net`，保留旧主机的 HTTPS 证书。核对首页及深链并避免循环。不重定向 `api.xcac.net`、协议端点、确认页或带授权参数的请求。旧域名的会话与凭据不跨域，用户须重新认证。启用统一身份前另按 [OIDC 部署交接](README.md#6-oidc-部署交接) 核验。
+8. **域名切换**：正式 HTTPS 验收通过后，在旧门户的接入层仅匹配主机 `xca.shenshijun.space`，将普通公开页面永久 `301` 至 `https://portal.xcac.net`，保留旧主机的 HTTPS 证书。核对首页及深链并避免循环。不重定向 `api.xcac.net`、协议端点、确认页或带授权参数的请求。旧域名的会话与凭据不跨域，用户须重新认证。启用统一身份前另按 [OIDC 部署交接](../README.md#6-oidc-部署交接) 核验。

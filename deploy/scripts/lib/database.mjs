@@ -264,7 +264,7 @@ function checkStructure(ctx, version) {
     (version >= 18 && version < 20 && (legacyAccess !== "t" || reviewer !== "")) ||
     (version >= 20 && (legacyAccess !== "f" || reviewer !== "membership_admin"))
   )
-    throw new Error("Unrecognized PostgreSQL schema; review RUNBOOK-D4.2 before migrating");
+    throw new Error("Unrecognized PostgreSQL schema; see deploy/runbooks/production.md");
 }
 
 function checkAdmins(ctx, version) {
@@ -288,14 +288,14 @@ function checkAdmins(ctx, version) {
     (version >= 12 && open !== full)
   ) {
     throw new Error(
-      "Global administrator history requires manual review under RUNBOOK-D4.2; no automatic repair",
+      "Review global administrator history per deploy/runbooks/production.md; no automatic repair",
     );
   }
 }
 
 export function checkMigration(ctx, version, stopped) {
   if (!Number.isInteger(version) || (version !== 0 && (version < 11 || version > MAX_SCHEMA))) {
-    throw new Error("Unsupported migration starting version under RUNBOOK-D4.2");
+    throw new Error("Unsupported migration starting version; see deploy/runbooks/production.md");
   }
   const current = readSchema(ctx);
   if (current.dirty || current.version !== version)
