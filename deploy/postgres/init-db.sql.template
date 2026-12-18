@@ -38,16 +38,6 @@ REVOKE ALL ON SCHEMA public FROM "__APP_ROLE__";
 GRANT USAGE, CREATE ON SCHEMA public TO "__MIGRATOR_ROLE__";
 GRANT USAGE ON SCHEMA public TO "__APP_ROLE__";
 
-DO $$
-BEGIN
-  IF to_regclass('gallery.projects') IS NOT NULL THEN
-    GRANT USAGE ON SCHEMA gallery TO "__APP_ROLE__";
-    GRANT SELECT ON gallery.access TO "__APP_ROLE__";
-    GRANT SELECT, INSERT, UPDATE (status) ON gallery.projects TO "__APP_ROLE__";
-    GRANT SELECT, INSERT ON gallery.reviews TO "__APP_ROLE__";
-  END IF;
-END $$;
-
 -- 预先创建 golang-migrate 版本表并立即撤销运行角色权限，避免首次迁移触发默认权限授予写权限。
 CREATE TABLE IF NOT EXISTS public.schema_migrations (
   version bigint NOT NULL PRIMARY KEY,
@@ -62,8 +52,8 @@ BEGIN;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "__APP_ROLE__";
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "__APP_ROLE__";
 REVOKE ALL ON TABLE public.schema_migrations FROM PUBLIC, "__APP_ROLE__";
--- Apply the same audit and OIDC restrictions as a restore before committing any grants.
--- 提交授权前，按恢复流程相同的规则收紧审计与 OIDC 权限。
+-- Apply the same runtime grants as a restore before committing.
+-- 提交前按恢复流程相同的规则设置运行角色权限。
 __RUNTIME_RESTRICTIONS__
 COMMIT;
 

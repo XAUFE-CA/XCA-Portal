@@ -23,6 +23,7 @@ const grants = {
     "invitation.create",
     "invitation.revoke",
     "audit.membership.read",
+    "gallery.review",
   ],
   activity_admin: [
     "activity.manage",

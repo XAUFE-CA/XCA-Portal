@@ -1,35 +1,35 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import { returnFocus } from "../support/account-center";
-import {
-  account,
-  dbExec,
-  dbScalar,
-  logout,
-  openQa,
-  origin,
-  otpLogin,
-  resetPasskeyState,
-} from "./support";
+import { dbExec, dbScalar, logout, openQa, origin, otpLogin, resetPasskeyState } from "./support";
 
 test.use({ reducedMotion: "reduce", trace: "off", video: "off" });
 
 test.beforeEach(() => resetPasskeyState());
 
-function grantAccess() {
-  const reviewer = account("primary");
-  const author = account("alternate");
-  dbExec(`INSERT INTO gallery.access(user_id,is_member,can_review)
-    SELECT id,login_name='${author.login}',login_name='${reviewer.login}' FROM users
-    WHERE login_name IN ('${reviewer.login}','${author.login}')`);
+// Membership history cannot be deleted, so never enroll the shared login fixtures.
+// 成员历史不可删除，使用独立账户，不改变其他用例共用的账户。
+function galleryMember(reviewer: boolean) {
+  const id = randomUUID();
+  const login = `gallery-${id}`;
+  const email = `${login}@example.invalid`;
+  dbExec(`INSERT INTO users(id,login_name,email,display_name)
+      VALUES ('${id}','${login}','${email}','Gallery member');
+    INSERT INTO memberships(user_id,status,joined_at) VALUES ('${id}','active',now());
+    ${
+      reviewer
+        ? `INSERT INTO role_assignments(user_id,role_id,scope,grant_source,grant_operator,grant_reason)
+           VALUES ('${id}','membership_admin','global','cli','gallery browser','review submissions');`
+        : ""
+    }`);
+  return { id, login, email };
 }
 
-function cleanup(title: string) {
+function cleanup(title: string, reviewer: string, author: string) {
   dbExec(`DELETE FROM gallery.reviews WHERE project_id IN
       (SELECT id FROM gallery.projects WHERE content->>'name'='${title}');
     DELETE FROM gallery.projects WHERE content->>'name'='${title}';
-    DELETE FROM gallery.access WHERE user_id IN
-      (SELECT id FROM users WHERE login_name IN ('${account("primary").login}','${account("alternate").login}'))`);
+    UPDATE memberships SET status='left' WHERE user_id IN ('${reviewer}','${author}')`);
 }
 
 async function fillSubmission(page: Page, title: string) {
@@ -66,15 +66,15 @@ test("@live-passkey a peer logout clears gallery records, reviews and an outstan
   request,
 }) => {
   const peer = await context.newPage();
-  const author = account("alternate");
-  await openQa(peer);
-  await otpLogin(peer, request, author, true);
-  await logout(peer);
-  await otpLogin(peer, request, account("primary"), true);
-  grantAccess();
+  const author = galleryMember(false);
+  const reviewer = galleryMember(true);
   const title = `Private ${randomUUID()}`;
   const release = Promise.withResolvers<void>();
   try {
+    await openQa(peer);
+    await otpLogin(peer, request, author);
+    await logout(peer);
+    await otpLogin(peer, request, reviewer);
     await submitAndReopen(page, title);
     const draft = page.getByRole("textbox", { name: "作品名称" });
     await draft.fill("Private draft");
@@ -113,7 +113,7 @@ test("@live-passkey a peer logout clears gallery records, reviews and an outstan
   } finally {
     release.resolve();
     await peer.close();
-    cleanup(title);
+    cleanup(title, reviewer.id, author.id);
   }
 });
 
@@ -125,14 +125,15 @@ test("@live-passkey gallery writes recheck a changed account before any peer not
 }) => {
   const other = await browser.newContext({ baseURL: origin });
   const title = `Private ${randomUUID()}`;
+  const author = galleryMember(false);
+  const reviewer = galleryMember(true);
   try {
     const peer = await other.newPage();
     await openQa(peer);
-    await otpLogin(peer, request, account("alternate"), true);
+    await otpLogin(peer, request, author);
     await openQa(page);
-    await otpLogin(page, request, account("primary"), true);
-    grantAccess();
-    const reviewer = await context.cookies(origin);
+    await otpLogin(page, request, reviewer);
+    const reviewerCookies = await context.cookies(origin);
     await submitAndReopen(page, title);
     const reason = page.getByRole("textbox", { name: "退回或下架原因" });
     const reject = page.getByRole("button", { name: "退回", exact: true });
@@ -146,7 +147,7 @@ test("@live-passkey gallery writes recheck a changed account before any peer not
     await expect(page.getByText("作品审核")).toHaveCount(0);
     await expect(page.getByText(title)).toHaveCount(0);
     const submit = await fillSubmission(page, title);
-    await context.addCookies(reviewer);
+    await context.addCookies(reviewerCookies);
     await submit.click();
     await expect(page.getByText("作品审核")).toBeVisible();
     await expect(page.getByRole("textbox", { name: "作品名称" })).toHaveValue("");
@@ -162,6 +163,6 @@ test("@live-passkey gallery writes recheck a changed account before any peer not
     await expect(page.getByText("Please revise", { exact: true })).toBeVisible();
   } finally {
     await other.close();
-    cleanup(title);
+    cleanup(title, reviewer.id, author.id);
   }
 });

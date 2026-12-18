@@ -103,13 +103,13 @@ func CheckRoleSchema(ctx context.Context, pool *pgxpool.Pool) error {
 		query string
 		args  []any
 	}{
-		{rbacStructureFingerprint, []any{schema, true, true, true}},
-		{fmt.Sprintf(rbacCatalogFingerprint, pgx.Identifier{schema}.Sanitize()), []any{12}},
+		{rbacStructureFingerprint, []any{schema, true, true, true, true}},
+		{fmt.Sprintf(rbacCatalogFingerprint, pgx.Identifier{schema}.Sanitize()), []any{galleryRBACMigration}},
 		{roleApprovalFingerprint, []any{schema, true}},
 	} {
 		var compatible bool
 		if err := pool.QueryRow(ctx, check.query, check.args...).Scan(&compatible); err != nil || !compatible {
-			return errors.New("cannot verify role approval schema 000012; check the schema and run migrate up before starting the API")
+			return fmt.Errorf("cannot verify role schema %06d; check the schema and run migrate up before starting the API", galleryRBACMigration)
 		}
 	}
 	return nil

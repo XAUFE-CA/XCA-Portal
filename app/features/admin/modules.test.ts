@@ -10,6 +10,7 @@ const members: Permission[] = [
   "invitation.create",
   "invitation.revoke",
   "audit.membership.read",
+  "gallery.review",
 ];
 const access: Permission[] = [
   "rbac.catalog.read",

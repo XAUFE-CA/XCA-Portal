@@ -17,6 +17,7 @@ const member: EffectivePermissions = {
     "invitation.create",
     "invitation.revoke",
     "audit.membership.read",
+    "gallery.review",
   ],
 };
 const activity: EffectivePermissions = {

@@ -30,6 +30,7 @@ const (
 	InvitationRead             Permission = "invitation.read"
 	InvitationCreate           Permission = "invitation.create"
 	InvitationRevoke           Permission = "invitation.revoke"
+	GalleryReview              Permission = "gallery.review"
 	CatalogRead                Permission = "rbac.catalog.read"
 	AssignmentRead             Permission = "rbac.assignment.read"
 	AssignmentGrant            Permission = "rbac.assignment.grant"
@@ -156,7 +157,7 @@ func reasonText(reason string) (string, bool) {
 func supported(permission Permission) bool {
 	switch permission {
 	case MembershipRead, MembershipManage, DepartmentManage, AuditMembershipRead,
-		InvitationRead, InvitationCreate, InvitationRevoke,
+		InvitationRead, InvitationCreate, InvitationRevoke, GalleryReview,
 		CatalogRead, AssignmentRead, AssignmentGrant, AssignmentRevoke, AuditRBACRead,
 		ActivityManage, ActivityPublish, ActivityRegistrationManage, ActivityAttendanceManage, ActivityAuditRead:
 		return true

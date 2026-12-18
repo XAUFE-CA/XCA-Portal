@@ -76,7 +76,7 @@ function fixture() {
     table: "present",
     row: "11|false",
     empty: "f",
-    structure: "t",
+    structure: "t|f|",
     admins: "3|2|1",
     clients: "0",
     missing: "",
@@ -253,6 +253,36 @@ test("unrecognized experimental profiles and incomplete category schemas never r
     state.row = `${version}|false`;
     expect(() => checkMigration(ctx, version, false)).toThrow(/Unrecognized/);
   }
+});
+
+test("v18 and v19 require the legacy gallery table; v20 requires only the content administrator to review", () => {
+  const { ctx, state } = fixture();
+  state.admins = "1|1|1";
+  for (const version of [18, 19]) {
+    state.row = `${version}|false`;
+    state.structure = "t|t|";
+    checkMigration(ctx, version, true);
+    state.structure = "t|f|";
+    expect(() => checkMigration(ctx, version, true)).toThrow(/Unrecognized/);
+    state.structure = "t|t|membership_admin";
+    expect(() => checkMigration(ctx, version, true)).toThrow(/Unrecognized/);
+  }
+
+  state.row = "20|false";
+  for (const structure of [
+    "f|f|membership_admin",
+    "t|t|membership_admin",
+    "t|f|",
+    "t|f|activity_admin",
+    "t|f|membership_admin,activity_admin",
+  ]) {
+    state.structure = structure;
+    expect(() => checkMigration(ctx, 20, true)).toThrow(/Unrecognized/);
+  }
+  state.structure = "t|f|membership_admin";
+  checkMigration(ctx, 20, true);
+  state.clients = "1";
+  expect(() => checkMigration(ctx, 20, true)).toThrow(/clients/);
 });
 
 test("backup publishes only a fully read archive and its SHA-256 sidecar with private modes", () => {

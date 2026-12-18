@@ -135,6 +135,18 @@ BEGIN
     REVOKE ALL ON TABLE public.activity_audit_events FROM PUBLIC, "${appRole}";
     GRANT SELECT ON TABLE public.activity_audit_events TO "${appRole}";
   END IF;
+  IF to_regclass('gallery.projects') IS NOT NULL THEN
+    REVOKE ALL ON TABLE gallery.projects, gallery.reviews FROM PUBLIC, "${appRole}";
+    GRANT USAGE ON SCHEMA gallery TO "${appRole}";
+    GRANT SELECT, INSERT, UPDATE (status) ON gallery.projects TO "${appRole}";
+    GRANT SELECT, INSERT ON gallery.reviews TO "${appRole}";
+    IF to_regclass('gallery.access') IS NOT NULL AND EXISTS (
+      SELECT FROM public.schema_migrations WHERE version < 20 AND NOT dirty
+    ) THEN
+      REVOKE ALL ON TABLE gallery.access FROM PUBLIC, "${appRole}";
+      GRANT SELECT ON gallery.access TO "${appRole}";
+    END IF;
+  END IF;
   IF to_regclass('public.oidc_provider') IS NOT NULL THEN
     REVOKE ALL ON TABLE public.oidc_provider FROM PUBLIC, "${appRole}";
     GRANT SELECT, UPDATE (singleton) ON TABLE public.oidc_provider TO "${appRole}";
@@ -170,6 +182,7 @@ export function buildPostRestorePrivilegeSql(dbName, migratorRole, appRole) {
     "\\set ON_ERROR_STOP on",
     "BEGIN;",
     `ALTER DATABASE "${dbName}" OWNER TO "${migratorRole}";`,
+    `ALTER DATABASE "${dbName}" SET gallery.app_role TO '${appRole}';`,
     `REVOKE ALL ON DATABASE "${dbName}" FROM PUBLIC;`,
     `GRANT CONNECT, TEMP ON DATABASE "${dbName}" TO "${migratorRole}";`,
     `GRANT CONNECT ON DATABASE "${dbName}" TO "${appRole}";`,
@@ -202,12 +215,8 @@ export function buildPostRestorePrivilegeSql(dbName, migratorRole, appRole) {
     "  IF to_regclass('gallery.projects') IS NOT NULL THEN",
     `    ALTER SCHEMA gallery OWNER TO "${migratorRole}";`,
     `    ALTER TABLE gallery.projects OWNER TO "${migratorRole}";`,
-    `    ALTER TABLE gallery.access OWNER TO "${migratorRole}";`,
+    `    ALTER TABLE IF EXISTS gallery.access OWNER TO "${migratorRole}";`,
     `    ALTER TABLE gallery.reviews OWNER TO "${migratorRole}";`,
-    `    GRANT USAGE ON SCHEMA gallery TO "${appRole}";`,
-    `    GRANT SELECT ON gallery.access TO "${appRole}";`,
-    `    GRANT SELECT, INSERT, UPDATE (status) ON gallery.projects TO "${appRole}";`,
-    `    GRANT SELECT, INSERT ON gallery.reviews TO "${appRole}";`,
     "  END IF;",
     "  IF to_regclass('public.schema_migrations') IS NOT NULL THEN",
     `    EXECUTE format('ALTER TABLE public.schema_migrations OWNER TO %I', '${migratorRole}');`,

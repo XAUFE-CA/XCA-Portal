@@ -1421,7 +1421,10 @@ export interface paths {
     /** List approved projects */
     get: operations["listGalleryProjects"];
     put?: never;
-    /** Submit a project for review */
+    /**
+     * Submit a project for review
+     * @description Requires active portal membership. Projects become public only after approval.
+     */
     post: operations["submitGalleryProject"];
     delete?: never;
     options?: never;
@@ -1453,10 +1456,16 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List pending submissions for review */
+    /**
+     * List pending submissions for review
+     * @description Requires gallery.review.
+     */
     get: operations["getGalleryQueue"];
     put?: never;
-    /** Approve, reject or withdraw a project */
+    /**
+     * Approve, reject or withdraw a project
+     * @description Requires gallery.review.
+     */
     post: operations["reviewGalleryProject"];
     delete?: never;
     options?: never;
@@ -1511,7 +1520,9 @@ export interface components {
     };
     GalleryList: components["schemas"]["GalleryProject"][];
     GalleryMine: {
+      /** @description Active portal membership permitting submission. */
       member: boolean;
+      /** @description Effective global gallery.review permission. */
       canReview: boolean;
       projects: components["schemas"]["GalleryList"];
     };
@@ -1883,7 +1894,8 @@ export interface components {
       | "activity.publish"
       | "activity.registration.manage"
       | "activity.attendance.manage"
-      | "activity.audit.read";
+      | "activity.audit.read"
+      | "gallery.review";
     RBACScope: {
       /** @constant */
       type: "global";

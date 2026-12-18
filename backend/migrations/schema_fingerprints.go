@@ -45,6 +45,7 @@ SELECT (SELECT count(*) = 4 FROM objects WHERE relkind = 'r'
 		AND (strpos(definition, '''activity.registration.manage''') > 0) = $4
 		AND (strpos(definition, '''activity.attendance.manage''') > 0) = $4
 		AND (strpos(definition, '''activity.audit.read''') > 0) = $4
+		AND (strpos(definition, '''gallery.review''') > 0) = $5
 		AND NOT EXISTS (SELECT FROM unnest(ARRAY['''membership.read''', '''membership.status.manage''',
 			'''department.assignment.manage''', '''rbac.catalog.read''', '''rbac.assignment.read''',
 			'''rbac.assignment.grant''', '''rbac.assignment.revoke''']) token WHERE strpos(definition, token) = 0))
@@ -66,7 +67,8 @@ const rbacCatalogFingerprint = `WITH matrix(role_id, permission_id, introduced) 
 	('membership_admin', 'invitation.revoke', 7),
 	('activity_admin', 'activity.manage', 10), ('activity_admin', 'activity.publish', 10),
 	('activity_admin', 'activity.registration.manage', 10), ('activity_admin', 'activity.attendance.manage', 10),
-	('activity_admin', 'activity.audit.read', 10)
+	('activity_admin', 'activity.audit.read', 10),
+	('membership_admin', 'gallery.review', 20)
 ), expected AS (SELECT role_id, permission_id FROM matrix WHERE introduced <= $1::int),
 expected_roles AS (
 	SELECT id, requires_active_member, web_delegable FROM (VALUES

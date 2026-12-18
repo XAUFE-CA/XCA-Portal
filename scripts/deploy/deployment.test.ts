@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { join, posix, win32 } from "node:path";
 import { composeBaseArgs, parseFlags } from "../../deploy/scripts/deploy.mjs";
+import { MAX_SCHEMA } from "../../deploy/scripts/lib/database.mjs";
 import { runDeployment } from "../../deploy/scripts/lib/deployment.mjs";
 import { parseEnvFile, writeSecretFile } from "../../deploy/scripts/lib/env.mjs";
 
@@ -209,7 +210,7 @@ class Host {
         this.calls.push("retry");
       },
       db: {
-        MAX_SCHEMA: 17,
+        MAX_SCHEMA,
         checkDatabase: () => {
           if (this.failure === "database") throw new Error("DB offline");
         },
@@ -247,19 +248,20 @@ class Host {
   }
 }
 
-test("update stops writers before backup, migrates once, verifies both probes and the portal, then commits only the image", async () => {
+test("v18 update stops writers before backup, migrates once to v20, verifies the API and portal, then commits only the image", async () => {
   const host = new Host();
-  host.initial = host.schema = 16;
+  host.initial = host.schema = 18;
+  host.target = 20;
   const original = readFileSync(host.config, "utf8");
   const result = await host.run("update", ...maintenance);
   expect(result).toMatchObject({
     status: "PASS",
     activeDigest: NEW,
-    previousSchema: 16,
-    targetSchema: 17,
+    previousSchema: 18,
+    targetSchema: 20,
     exitCode: 0,
   });
-  expect(result.plan?.pending).toEqual(["000017_schema.up.sql"]);
+  expect(result.plan?.pending).toEqual(["000019_schema.up.sql", "000020_schema.up.sql"]);
   expect(host.changes).toEqual(["pull", "tls-probe", "stop", "backup", "migrate", "candidate"]);
   expect(host.calls).toContain("https://portal.example.org/api/v1/auth/session");
   expect(host.calls).toContain("http://127.0.0.1:8081/healthz");
@@ -271,7 +273,7 @@ test("update stops writers before backup, migrates once, verifies both probes an
   expect(
     result.stages.every((step) => step.status === "PASS" && Number.isFinite(step.durationMs)),
   ).toBe(true);
-  host.initial = 17;
+  host.initial = host.target;
   host.changes = [];
   expect((await host.run("update", ...cmd)).status).toBe("SKIPPED");
   expect(host.changes).toEqual([]);
@@ -287,6 +289,8 @@ test("plan and all dry runs perform only reads including when a maintenance appr
     expect(result.exitCode).toBe(0);
   }
   expect((await host.run("backup", "--dry-run")).exitCode).toBe(0);
+  host.target = MAX_SCHEMA + 1;
+  expect((await host.run("plan", "--digest", NEW)).error).toContain("unreviewed");
   host.target = 16;
   expect((await host.run("rollback", ...cmd, "--dry-run")).exitCode).toBe(0);
   expect(readdirSync(host.dir)).toEqual(before);
@@ -378,11 +382,12 @@ test("incompatible, dirty or unknown schema prevents fallback, including after a
 test("rollback --image checks compatibility, leaves the file untouched on failure and never runs migration", async () => {
   const host = new Host();
   const original = readFileSync(host.config, "utf8");
-  host.target = 16;
+  host.initial = host.schema = 20;
+  host.target = 19;
   const rollback = () => host.run("rollback", "--image", REPO + NEW, "--yes");
   expect((await rollback()).error).toContain("Incompatible");
   expect(host.changes).toEqual([]);
-  host.target = 17;
+  host.target = 20;
   host.failure = "startup";
   expect((await rollback()).exitCode).not.toBe(0);
   expect(readFileSync(host.config, "utf8")).toBe(original);

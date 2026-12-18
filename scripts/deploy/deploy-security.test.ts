@@ -63,6 +63,17 @@ test("PostgreSQL templates protect schema_migrations before default privileges a
   );
   expect(postSql).toContain("ALTER TABLE public.%I OWNER TO %I");
   expect(postSql).toContain("REVOKE ALL ON TABLE public.schema_migrations");
+  expect(postSql).toContain(
+    `ALTER DATABASE "xca_staging" SET gallery.app_role TO 'xca_staging_app'`,
+  );
+  expect(postSql).toContain('ALTER TABLE IF EXISTS gallery.access OWNER TO "xca_staging_migrator"');
+  const legacy = postSql.match(/IF to_regclass\('gallery\.access'\) IS NOT NULL.*?END IF;/s)?.[0];
+  expect(legacy).toContain("FROM public.schema_migrations WHERE version < 20 AND NOT dirty");
+  expect(legacy).toContain('GRANT SELECT ON gallery.access TO "xca_staging_app"');
+  expect(postSql).toContain(
+    'GRANT SELECT, INSERT, UPDATE (status) ON gallery.projects TO "xca_staging_app"',
+  );
+  expect(postSql).toContain('GRANT SELECT, INSERT ON gallery.reviews TO "xca_staging_app"');
   expect(postSql).toContain("REVOKE ALL ON TABLE public.activity_audit_events");
   expect(postSql).toContain(
     'GRANT SELECT ON TABLE public.activity_audit_events TO "xca_staging_app"',

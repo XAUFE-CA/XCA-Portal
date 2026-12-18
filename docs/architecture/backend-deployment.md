@@ -69,25 +69,13 @@ Status: adopted
 
 ### 创意大厅授权
 
-生产与预览环境分别停写并备份数据库。新库使用当前环境的配置执行 `deploy.mjs pg-init`。已有正式库按[升级手册](../../deploy/RUNBOOK-D4.2.md#迁移至-v19)核对运行角色，再用新连接执行迁移。初始化为数据库设置 `gallery.app_role`，供迁移 `000018` 授权。已执行迁移的环境可重新执行 `pg-init` 补齐权限。运行角色只读授权表，可以读取和新增投稿、更新作品状态、读取和追加审核记录。回退该迁移会删除三张表，须先备份。
+正式成员直接投稿，内容管理员审核作品。运营管理员和全局管理员都包含内容管理员角色。成员资格和角色通过[管理后台](admin.md)维护，不在创意大厅另行分配。上线前按[权限矩阵](authorization.md#权限矩阵)核对现有成员和角色，分别用普通账户、正式成员和内容管理员验证投稿、审核和下架。
 
-旧版创意大厅可能记录为 v3、v6、v11 或 v14。停写并备份后执行升级。迁移器按结构区分旧版创意大厅 v11 与正式邀请预设 v11，以及旧版创意大厅 v14 与正式活动分类 v14。两种同号的旧版分别从共享的 v10 和 v13 继续，依次执行后续正式迁移至 v19。已有作品、审核记录和授权原表保留。如遇 v12 的全局管理员检查阻止升级，按[正式环境操作手册](../../deploy/RUNBOOK-D4.2.md)处理后重试。不要手动修改迁移版本或先回退。
+生产与预览环境分别停写并备份数据库。新库使用当前环境的配置执行 `deploy.mjs pg-init`。已有正式库按[升级手册](../../deploy/RUNBOOK-D4.2.md#迁移至-v20)核对运行角色，再用新连接执行迁移。初始化为数据库设置 `gallery.app_role`，供迁移 `000018` 授权。运行角色可以读取和新增投稿、更新作品状态、读取和追加审核记录。
 
-由迁移角色在目标数据库执行以下语句。将示例登录名分别换成已核实的门户账号，核对每条语句都返回了预期的用户 ID。两个标记默认均关闭。成员或审核员均可投稿，审核操作仅向审核员开放。
+迁移 `000020` 保留作品和审核记录，删除独立授权表 `gallery.access`，不将旧授权转换为成员资格或管理角色。回退至 v19 仅重建空授权表，不恢复原授权。继续回退至 v17 会删除作品和审核记录。
 
-```sql
-INSERT INTO gallery.access (user_id, is_member)
-SELECT id, true FROM public.users WHERE lower(login_name COLLATE "C") = 'member-name'
-ON CONFLICT (user_id) DO UPDATE SET is_member = true
-RETURNING user_id, is_member, can_review;
-
-INSERT INTO gallery.access (user_id, can_review)
-SELECT id, true FROM public.users WHERE lower(login_name COLLATE "C") = 'reviewer-name'
-ON CONFLICT (user_id) DO UPDATE SET can_review = true
-RETURNING user_id, is_member, can_review;
-```
-
-撤销某项权限时按用户 ID 将对应列更新为 `false`，保留历史投稿和审核记录。上线前分别用成员、审核员和游客验证投稿、通过和下架流程。
+旧版创意大厅可能记录为 v3、v6、v11 或 v14。迁移器按结构区分旧版创意大厅 v11 与正式邀请预设 v11，以及旧版创意大厅 v14 与正式活动分类 v14。两种同号的旧版分别从共享的 v10 和 v13 继续，依次执行后续正式迁移至 v20。如遇 v12 的全局管理员检查阻止升级，按[正式环境操作手册](../../deploy/RUNBOOK-D4.2.md)处理后重试。不要手动修改迁移版本或先回退。
 
 ## D2 数据库升级检查
 
@@ -116,7 +104,7 @@ D4.2 使用迁移 `000012`，不改写 [活动迁移](activities.md#领域模型
 v12 在 `invitations` 增加 `roles text[] NOT NULL DEFAULT '{}'`，全部旧邀请保留原有预设且角色集合为空。带角色的成员邀请另存 `approval_access_id`、`approval_activity_id`。数据库在签发时取得两条分配，禁止改写预设或审批依据，使用时复核。`rbac_full_admin` 和 `invitation_full_admin` 是只接受 Passkey 的二次认证用途。
 
 1. 按 [正式环境操作手册](../../deploy/RUNBOOK-D4.2.md) 在隔离副本演练。停写、备份并只读核对全部角色管理员历史和有效全局管理员。若存在启用账户上未撤销的角色管理员分配而没有有效全局管理员，迁移在标记 v12 为 `dirty` 前拒绝继续。由获批人员使用本次发布的 CLI 在停写的正式 v11 受控恢复并核对，不启动旧版 Web。
-2. 迁移保留有效全局管理员，结束仍不完整的角色管理员分配，包括停用账户的分配。逐条记录撤销审计，不补授缺失角色，不创建成员或首位管理员，不删除历史。确认 [三种角色与十七项权限](authorization.md#权限矩阵)、原有邀请、角色分配和审计符合预期。
+2. 迁移保留有效全局管理员，结束仍不完整的角色管理员分配，包括停用账户的分配。逐条记录撤销审计，不补授缺失角色，不创建成员或首位管理员，不删除历史。确认 [角色与权限](authorization.md#权限矩阵)、原有邀请、角色分配和审计符合预期。
 3. 切换同版 Go API、CLI 和门户。核对运行角色审计只读、Passkey 来源、跨域隔离、代理不记录正文与私人响应不缓存。旧版不识别角色预设和全局管理员条件，不能混跑或直接换回。
 
 [迁移回退条件](../../backend/migrations/000012_role_approvals.down.sql) 覆盖全部带角色的邀请、角色管理员的 Web 授予或撤销记录及两种专用证明。任一记录存在时不得退至 v11。任何成员邀请都会阻止回退至 v10，已使用、撤销或过期的记录同样计算。
@@ -125,7 +113,7 @@ v12 在 `invitations` 增加 `roles text[] NOT NULL DEFAULT '{}'`，全部旧邀
 
 ## 个人资料升级检查
 
-停用旧 API 并备份后应用[迁移 000013](../../backend/migrations/000013_activity_rotation_and_profile.up.sql)。同一事务将[签到换码间隔](activities.md#运维与回退交接)下限降至 8 秒，并增加学籍字段和资料验证码用途标记。旧账户沿用登录邮箱，学院、专业和班级初始为空。继续按版本顺序应用[活动分类与节点删除迁移](activities.md#运维与回退交接)、[成员档案迁移](../../backend/migrations/000016_profile_setup.up.sql)和[签到节点历史迁移](../../backend/migrations/000017_checkpoint_history.up.sql)，再应用[创意大厅迁移](#创意大厅授权)和[用户名大小写迁移](../../backend/migrations/000019_login_case.up.sql)，确认版本为 19 且 `dirty=false`。核对运行角色能更新登录邮箱、用户名和档案状态、保存资料、处理验证码、维护分类名称和删除已关闭签到的节点，再启动同版 API 并切换门户。旧版 API 会显示已删除的节点，不得混跑。旧标签页需刷新后再编辑。
+停用旧 API 并备份后应用[迁移 000013](../../backend/migrations/000013_activity_rotation_and_profile.up.sql)。同一事务将[签到换码间隔](activities.md#运维与回退交接)下限降至 8 秒，并增加学籍字段和资料验证码用途标记。旧账户沿用登录邮箱，学院、专业和班级初始为空。继续按版本顺序应用[活动分类与节点删除迁移](activities.md#运维与回退交接)、[成员档案迁移](../../backend/migrations/000016_profile_setup.up.sql)和[签到节点历史迁移](../../backend/migrations/000017_checkpoint_history.up.sql)，再应用创意大厅建表、[用户名大小写迁移](../../backend/migrations/000019_login_case.up.sql)和[创意大厅授权迁移](#创意大厅授权)，确认版本为 20 且 `dirty=false`。核对运行角色能更新登录邮箱、用户名和档案状态、保存资料、处理验证码、维护分类名称和删除已关闭签到的节点，再启动同版 API 并切换门户。旧版 API 会显示已删除的节点，不得混跑。旧标签页需刷新后再编辑。
 
 迁移 `000019` 不改写已有用户名。新建邀请和修改个人资料时保留字母大小写，查重不区分大小写。账户或任一邀请的用户名含大写字母时不能回退至 v18，包括过期、撤销和已使用的邀请。不得改写历史记录绕过检查。
 

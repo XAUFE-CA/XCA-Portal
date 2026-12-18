@@ -10,10 +10,9 @@ import (
 )
 
 var (
-	ErrInvalid   = errors.New("invalid gallery project")
-	ErrForbidden = errors.New("gallery permission required")
-	ErrConflict  = errors.New("gallery state conflict")
-	coverPath    = regexp.MustCompile(`^/vibe-thumbnails/[a-zA-Z0-9_-]+\.(png|jpg|jpeg|webp|avif|svg)$`)
+	ErrInvalid  = errors.New("invalid gallery project")
+	ErrConflict = errors.New("gallery state conflict")
+	coverPath   = regexp.MustCompile(`^/vibe-thumbnails/[a-zA-Z0-9_-]+\.(png|jpg|jpeg|webp|avif|svg)$`)
 )
 
 type Preview struct {

@@ -1,13 +1,15 @@
 package galleryhttp
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"mime"
 	"net/http"
+	"time"
 
-	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/session"
+	az "github.com/XAUFE-CA/XCA-Portal/backend/internal/authorization"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/config"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/gallery"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/internal/transport"
@@ -20,15 +22,15 @@ const (
 )
 
 type handler struct {
-	store    *gallery.Store
-	sessions *session.Sessions
-	cookie   transport.SessionCookie
-	origin   string
-	limit    int64
+	service *az.Service
+	cookie  transport.SessionCookie
+	origin  string
+	limit   int64
+	timeout time.Duration
 }
 
-func New(store *gallery.Store, sessions *session.Sessions, cookie transport.SessionCookie, cfg config.Config) http.Handler {
-	return &handler{store, sessions, cookie, cfg.PublicOrigin, cfg.MaxBodyBytes}
+func New(service *az.Service, cookie transport.SessionCookie, cfg config.Config) http.Handler {
+	return &handler{service, cookie, cfg.PublicOrigin, cfg.MaxBodyBytes, cfg.DependencyTimeout}
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -63,53 +65,34 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, h.limit)
 	}
-	ctx := r.Context()
+	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
+	defer cancel()
 	if r.URL.Path == Projects && r.Method == http.MethodGet {
-		projects, err := h.store.Published(ctx)
+		projects, err := h.service.PublishedGalleryProjects(ctx)
 		respond(w, projects, err)
 		return
 	}
-	id, err := h.sessions.Get(ctx, h.cookie.Token(r))
-	if err != nil {
-		respond(w, nil, err)
-		return
-	}
-	if id == nil {
-		transport.WriteError(w, 401, "authentication_required")
-		return
-	}
-	access, err := h.store.Access(ctx, id.UserID)
-	if err != nil {
-		respond(w, nil, err)
+	token := h.cookie.Token(r)
+	if token == "" {
+		respond(w, nil, az.ErrUnauthenticated)
 		return
 	}
 	if r.URL.Path == Mine {
-		projects, err := h.store.Mine(ctx, id.UserID)
-		respond(w, struct {
-			gallery.Access
-			Projects []gallery.Project `json:"projects"`
-		}{access, projects}, err)
+		mine, err := h.service.GalleryMine(ctx, token)
+		respond(w, mine, err)
 		return
 	}
 	if r.URL.Path == Projects {
-		if !access.CanSubmit() {
-			respond(w, nil, gallery.ErrForbidden)
-			return
-		}
 		var input gallery.Submission
 		if !decode(w, r, &input) {
 			return
 		}
-		projectID, err := h.store.Submit(ctx, id.UserID, input)
+		projectID, err := h.service.SubmitGalleryProject(ctx, token, input)
 		respond(w, map[string]string{"id": projectID}, err)
 		return
 	}
-	if !access.CanReview {
-		respond(w, nil, gallery.ErrForbidden)
-		return
-	}
 	if r.Method == http.MethodGet {
-		projects, err := h.store.Pending(ctx, id.UserID)
+		projects, err := az.WithAuthorizedRead(ctx, h.service, token, az.GalleryReview, az.Global(), az.ReadTx.PendingGalleryProjects)
 		respond(w, projects, err)
 		return
 	}
@@ -117,7 +100,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &review) {
 		return
 	}
-	respond(w, nil, h.store.Review(ctx, id.UserID, review))
+	_, err := az.WithAuthorizedWrite(ctx, h.service, token, az.GalleryReview, az.Global(), nil, func(tx az.WriteTx) (struct{}, error) {
+		return struct{}{}, tx.ReviewGalleryProject(review)
+	})
+	respond(w, nil, err)
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
@@ -138,7 +124,9 @@ func respond(w http.ResponseWriter, value any, err error) {
 	switch {
 	case errors.Is(err, gallery.ErrInvalid):
 		transport.WriteError(w, 400, "invalid_request")
-	case errors.Is(err, gallery.ErrForbidden):
+	case errors.Is(err, az.ErrUnauthenticated):
+		transport.WriteError(w, 401, "authentication_required")
+	case errors.Is(err, az.ErrForbidden):
 		transport.WriteError(w, 403, "forbidden")
 	case errors.Is(err, gallery.ErrConflict):
 		transport.WriteError(w, 409, "conflict")

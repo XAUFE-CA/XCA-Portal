@@ -7,7 +7,7 @@
   "adminInvitations.defaults": "整批默认预设",
   "adminInvitations.grants": "激活后成为正式学社成员，并获得以下角色：{roles}。",
   "adminInvitations.bundle": "{name}（{roles}）",
-  "adminInvitations.fullScope": "全局管理员可以在全站管理成员、邀请、部门、活动和角色，包括授予他人全局管理员权限。请核对受邀人。",
+  "adminInvitations.fullScope": "全局管理员可以管理全站成员、邀请、部门、活动和角色，审核创意大厅作品，并向他人授予全局管理员权限。请核对受邀人。",
   "adminInvitations.fullRevoke": "即将撤销全局管理员邀请。撤销邀请不会移除已经授予的角色。",
   "adminInvitations.passkeyOnly": "全局管理员邀请只能用 Passkey 确认。尚未登记时，请先在个人中心的「账号安全」中添加通行密钥。",
   "adminInvitations.passkeyUnavailable": "无法使用 Passkey 完成验证。请在个人中心的「账号安全」中检查或添加通行密钥，再重新核对邀请。",

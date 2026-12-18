@@ -17,6 +17,7 @@ const grants = [
   "invitation.create",
   "invitation.revoke",
   "audit.membership.read",
+  "gallery.review",
 ];
 const overview = {
   membership: {
@@ -187,10 +188,7 @@ test("editable invitations localize duplicate errors, isolate defaults and disca
   await expect(preset.getByRole("radio", { name: "Portal account" })).toBeChecked();
 });
 
-test("a full administrator can isolate roles per recipient and review the effective batch", async ({
-  page,
-  baseURL,
-}) => {
+test("a full administrator reviews roles per recipient", async ({ page, baseURL }) => {
   if (!baseURL) throw new Error("Missing test origin");
   await invitationEditor(page, baseURL, true);
   const preset = page.getByTestId("invitation-preset");
@@ -212,7 +210,9 @@ test("a full administrator can isolate roles per recipient and review the effect
   const ops = "Activity administrator, Content administrator";
   await expect(preview.first()).toContainText(`Events · Operations administrator (${ops})`);
   await expect(preview.last()).toContainText(`Global administrator (Role administrator, ${ops})`);
-  await expect(page.getByTestId("invitation-full-scope")).toContainText("granting global");
+  const scope = page.getByTestId("invitation-full-scope");
+  await expect(scope).toContainText("review Showcase submissions");
+  await expect(scope).toContainText("grant global administrator access");
   await expect(page.getByTestId("invitation-otp")).toHaveCount(0);
   await page.getByTestId("invitation-edit").click();
   await rows.last().getByRole("radio", { name: "Portal account" }).press("Space");

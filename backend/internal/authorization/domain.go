@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/account"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/gallery"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -19,6 +20,7 @@ type ReadTx interface {
 	Invitation(id string) (AdminInvitation, error)
 	InvitationBinding(target InvitationTarget) (InvitationIntent, error)
 	MembershipStatus(userID string) (string, error)
+	PendingGalleryProjects() ([]gallery.Project, error)
 }
 
 // WriteTx can change only the declared targets under the permission checked for this transaction.
@@ -30,6 +32,7 @@ type WriteTx interface {
 	CreateInvitation(InvitationDraft, string) (InvitationCreated, error)
 	CreateInvitationBatch(InvitationBatch, string) ([]InvitationCreated, error)
 	RevokeInvitation(InvitationRevocation, string) error
+	ReviewGalleryProject(gallery.Review) error
 }
 
 type domainTx struct {

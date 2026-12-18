@@ -34,7 +34,7 @@ const emit = defineEmits<{ refresh: [] }>();
 const { locale, t } = useSiteLocale();
 const localReview = useVibeLocalReview();
 const mine = computed(() => props.account.mine);
-const canSubmit = computed(() => localReview || mine.value?.member || mine.value?.canReview);
+const canSubmit = computed(() => localReview || mine.value?.member);
 let requestId = "";
 let lastContent = "";
 const limits = {

@@ -136,6 +136,7 @@ func TestRBACRouterPrivacyAndHTTPRecoveryProof(t *testing.T) {
 		!slices.Contains(permissions.Permissions, authorization.InvitationRead) ||
 		!slices.Contains(permissions.Permissions, authorization.InvitationCreate) ||
 		!slices.Contains(permissions.Permissions, authorization.InvitationRevoke) ||
+		!slices.Contains(permissions.Permissions, authorization.GalleryReview) ||
 		!slices.Contains(permissions.Permissions, authorization.AuditMembershipRead) ||
 		slices.Contains(permissions.Permissions, authorization.AuditRBACRead) ||
 		slices.Contains(permissions.Permissions, authorization.AssignmentGrant) ||
@@ -157,7 +158,7 @@ func TestRBACRouterPrivacyAndHTTPRecoveryProof(t *testing.T) {
 	for _, permission := range []authorization.Permission{
 		authorization.CatalogRead, authorization.AssignmentRead, authorization.AssignmentGrant, authorization.AssignmentRevoke,
 		authorization.AuditRBACRead, authorization.ActivityManage, authorization.ActivityAuditRead, authorization.AuditMembershipRead,
-		authorization.InvitationRead, authorization.InvitationCreate, authorization.InvitationRevoke,
+		authorization.InvitationRead, authorization.InvitationCreate, authorization.InvitationRevoke, authorization.GalleryReview,
 	} {
 		if !slices.Contains(adminPermissions.Permissions, permission) {
 			t.Fatalf("global administrator missing %s", permission)

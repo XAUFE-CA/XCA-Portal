@@ -98,6 +98,7 @@ paths:
                         permissions:
                           - audit.membership.read
                           - department.assignment.manage
+                          - gallery.review
                           - invitation.create
                           - invitation.read
                           - invitation.revoke
@@ -3068,6 +3069,7 @@ paths:
     post:
       operationId: submitGalleryProject
       summary: Submit a project for review
+      description: Requires active portal membership. Projects become public only after approval.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: "#/components/parameters/Origin"
@@ -3120,6 +3122,7 @@ paths:
     get:
       operationId: getGalleryQueue
       summary: List pending submissions for review
+      description: Requires gallery.review.
       security: [{ sessionCookie: [] }]
       responses:
         "200":
@@ -3139,6 +3142,7 @@ paths:
     post:
       operationId: reviewGalleryProject
       summary: Approve, reject or withdraw a project
+      description: Requires gallery.review.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: "#/components/parameters/Origin"
@@ -3315,8 +3319,8 @@ components:
       type: object
       required: [member, canReview, projects]
       properties:
-        member: { type: boolean }
-        canReview: { type: boolean }
+        member: { type: boolean, description: Active portal membership permitting submission. }
+        canReview: { type: boolean, description: Effective global gallery.review permission. }
         projects:
           $ref: "#/components/schemas/GalleryList"
     GalleryReview:
@@ -3901,6 +3905,7 @@ components:
           activity.registration.manage,
           activity.attendance.manage,
           activity.audit.read,
+          gallery.review,
         ]
     RBACScope:
       type: object

@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func TestD3UpgradeGrantsOnlyTheTwelveGlobalPermissions(t *testing.T) {
+func TestD3UpgradeGrantsOnlyCatalogPermissions(t *testing.T) {
 	dsn := testdb.New(t)
 	if err := migrations.MigrateTo(dsn, 5); err != nil {
 		t.Fatal(err)
@@ -32,11 +32,11 @@ func TestD3UpgradeGrantsOnlyTheTwelveGlobalPermissions(t *testing.T) {
 		string_agg(permission_id, ',' ORDER BY permission_id COLLATE "C") FILTER (WHERE role_id='access_admin'),
 		string_agg(permission_id, ',' ORDER BY permission_id COLLATE "C") FILTER (WHERE role_id='membership_admin'),
 		string_agg(permission_id, ',' ORDER BY permission_id COLLATE "C") FILTER (WHERE role_id='activity_admin'),
-		count(*)=17 AND (SELECT count(*) FROM permissions)=17 AND (SELECT count(*) FROM roles)=3
+		count(*)=18 AND (SELECT count(*) FROM permissions)=18 AND (SELECT count(*) FROM roles)=3
 		AND NOT EXISTS (SELECT FROM role_assignments) AND NOT EXISTS (SELECT FROM audit_events)
 		FROM role_permissions`).Scan(&access, &member, &activity, &exact)
 	if err != nil || !exact || access != "audit.rbac.read,rbac.assignment.grant,rbac.assignment.read,rbac.assignment.revoke,rbac.catalog.read" ||
-		member != "audit.membership.read,department.assignment.manage,invitation.create,invitation.read,invitation.revoke,membership.read,membership.status.manage" ||
+		member != "audit.membership.read,department.assignment.manage,gallery.review,invitation.create,invitation.read,invitation.revoke,membership.read,membership.status.manage" ||
 		activity != "activity.attendance.manage,activity.audit.read,activity.manage,activity.publish,activity.registration.manage" {
 		t.Fatalf("unexpected role matrix or synthetic history: %q %q %q %v: %v", access, member, activity, exact, err)
 	}
@@ -44,6 +44,7 @@ func TestD3UpgradeGrantsOnlyTheTwelveGlobalPermissions(t *testing.T) {
 		assertPostgresCode(t, c, "23514", `UPDATE role_permissions SET role_id=CASE role_id
 			WHEN 'access_admin' THEN 'membership_admin' ELSE 'access_admin' END WHERE permission_id=$1`, permission)
 	}
+	assertPostgresCode(t, c, "23514", `INSERT INTO role_permissions VALUES ('activity_admin','gallery.review')`)
 	assertPostgresCode(t, c, "23514", `INSERT INTO permissions VALUES ('invitation.delete')`)
 	for version := latestMigration - 1; version >= 5; version-- {
 		if err := migrations.Down(dsn); err != nil {

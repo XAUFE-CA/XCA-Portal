@@ -7,7 +7,7 @@
   "adminInvitations.defaults": "Batch defaults",
   "adminInvitations.grants": "Activation grants society membership and these roles: {roles}.",
   "adminInvitations.bundle": "{name} ({roles})",
-  "adminInvitations.fullScope": "Global administrators can manage members, invitations, departments, activities and roles across the portal, including granting global administrator access to others. Check the recipients carefully.",
+  "adminInvitations.fullScope": "Global administrators can manage members, invitations, departments, activities and roles across the portal, review Showcase submissions and grant global administrator access to others. Check the recipients carefully.",
   "adminInvitations.fullRevoke": "You are revoking a global administrator invitation. Revoking an invitation does not remove roles already granted.",
   "adminInvitations.passkeyOnly": "Global administrator invitations require a Passkey. If you don’t have one, add a Passkey under Security in your account first.",
   "adminInvitations.passkeyUnavailable": "Passkey verification failed. Check or add a Passkey under Security in your account, then review the invitation again.",

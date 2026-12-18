@@ -61,12 +61,13 @@ test("the published PostgreSQL catalog is accepted by the portal and names every
       row.role === role ? { ...row, requires_active_member: false } : row,
     );
     expect(parseRoleCatalog({ roles: stale })).toBeUndefined();
-    const invitationPermissions = [
+    const contentPermissions = [
+      "gallery.review",
       "invitation.read",
       "invitation.create",
       "invitation.revoke",
     ] as const;
-    for (const permission of invitationPermissions) {
+    for (const permission of contentPermissions) {
       expect(permissions.includes(permission)).toBe(role === "membership_admin");
     }
     const activityPermissions = [

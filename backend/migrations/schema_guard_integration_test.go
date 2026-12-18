@@ -9,6 +9,8 @@ import (
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/testdb"
 	"github.com/XAUFE-CA/XCA-Portal/backend/migrations"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestLegacyGalleryVersionsUpgradeWithoutLosingData(t *testing.T) {
@@ -34,30 +36,8 @@ func testLegacyGalleryUpgrade(t *testing.T, sharedVersion uint, legacyVersion in
 	if _, err := conn.Exec(ctx, string(gallerySQL)); err != nil {
 		t.Fatal(err)
 	}
-	execPreset(t, conn, `INSERT INTO users (email, login_name, display_name) VALUES
-		('legacy-gallery@example.test', 'legacy-gallery', 'Legacy Gallery'),
-		('reviewer@example.test', 'reviewer', 'Reviewer');
-		INSERT INTO gallery.access (user_id, is_member, can_review)
-			SELECT id, login_name='legacy-gallery', login_name='reviewer' FROM users;
-		INSERT INTO gallery.projects (author_id, request_id, content, status)
-			SELECT id, gen_random_uuid(), jsonb_build_object('title', 'Original', 'state', state), state
-			FROM users CROSS JOIN (VALUES ('pending'),('rejected')) AS states(state) WHERE login_name='legacy-gallery';
-		INSERT INTO gallery.reviews (project_id, reviewer_id, decision, reason)
-			SELECT p.id, u.id, 'rejected', 'Missing link' FROM gallery.projects p CROSS JOIN users u
-			WHERE p.status='rejected' AND u.login_name='reviewer'`)
-	snapshot := func() string {
-		t.Helper()
-		var rows string
-		err := conn.QueryRow(ctx, `SELECT jsonb_build_array(
-			(SELECT jsonb_agg(a ORDER BY user_id) FROM gallery.access a),
-			(SELECT jsonb_agg(p ORDER BY id) FROM gallery.projects p),
-			(SELECT jsonb_agg(r ORDER BY project_id, decision) FROM gallery.reviews r))::text`).Scan(&rows)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return rows
-	}
-	before := snapshot()
+	execPreset(t, conn, legacyGalleryRows)
+	before := gallerySnapshot(t, conn)
 	if _, err := conn.Exec(ctx, "UPDATE schema_migrations SET version = $1", legacyVersion); err != nil {
 		t.Fatal(err)
 	}
@@ -80,10 +60,92 @@ func testLegacyGalleryUpgrade(t *testing.T, sharedVersion uint, legacyVersion in
 		}
 		assertMigrationVersion(t, conn, latestMigration)
 		assertAuthTables(t, conn, 6, 4)
-		if snapshot() != before {
-			t.Fatal("upgrade changed gallery access, projects or reviews")
+		requirePreset(t, conn, "legacy gallery flags survived or conferred portal access", `SELECT
+			to_regclass('gallery.access') IS NULL AND NOT EXISTS (SELECT FROM memberships)
+			AND NOT EXISTS (SELECT FROM role_assignments)`)
+		if gallerySnapshot(t, conn) != before {
+			t.Fatal("upgrade changed gallery projects or reviews")
 		}
 	}
+}
+
+const legacyGalleryRows = `INSERT INTO users (email, login_name, display_name) VALUES
+	('legacy-gallery@example.test', 'legacy-gallery', 'Legacy Gallery'),
+	('reviewer@example.test', 'reviewer', 'Reviewer');
+	INSERT INTO gallery.access (user_id, is_member, can_review)
+		SELECT id, login_name='legacy-gallery', login_name='reviewer' FROM users WHERE login_name IN ('legacy-gallery','reviewer');
+	INSERT INTO gallery.projects (author_id, request_id, content, status)
+		SELECT id, gen_random_uuid(), jsonb_build_object('title', 'Original', 'state', state), state
+		FROM users CROSS JOIN (VALUES ('pending'),('rejected')) AS states(state) WHERE login_name='legacy-gallery';
+	INSERT INTO gallery.reviews (project_id, reviewer_id, decision, reason)
+		SELECT p.id, u.id, 'rejected', 'Missing link' FROM gallery.projects p CROSS JOIN users u
+		WHERE p.status='rejected' AND u.login_name='reviewer';`
+
+func gallerySnapshot(t *testing.T, conn *pgx.Conn) string {
+	t.Helper()
+	var rows string
+	err := conn.QueryRow(t.Context(), `SELECT jsonb_build_array(
+		(SELECT jsonb_agg(p ORDER BY id) FROM gallery.projects p),
+		(SELECT jsonb_agg(r ORDER BY project_id, decision) FROM gallery.reviews r))::text`).Scan(&rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rows
+}
+
+func TestGalleryRBACUpgradeAndRollback(t *testing.T) {
+	dsn := testdb.New(t)
+	owner := connect(t, dsn)
+	runtime, role := isolatedLogin(t, owner, "_app")
+	database := pgx.Identifier{owner.Config().Database}.Sanitize()
+	execPreset(t, owner, `ALTER DATABASE `+database+` SET gallery.app_role TO `+role)
+	if err := migrations.MigrateTo(dsn, 18); err != nil {
+		t.Fatal(err)
+	}
+	execPreset(t, owner, presetApprover+legacyGalleryRows+`INSERT INTO memberships(user_id,status,joined_at)
+		SELECT id,'active',now() FROM users WHERE login_name='reviewer'`)
+	requirePreset(t, runtime, "missing legacy access", `SELECT count(*)=2 FROM gallery.access`)
+	content, accounts := gallerySnapshot(t, owner), legacySnapshot(t, owner)
+	checkPreserved := func() {
+		t.Helper()
+		if gallerySnapshot(t, owner) != content || legacySnapshot(t, owner) != accounts {
+			t.Fatal("migration changed gallery history, portal membership or role assignments")
+		}
+	}
+	pool, err := pgxpool.New(t.Context(), dsn)
+	if err != nil {
+		t.Fatal("cannot create isolated schema check pool")
+	}
+	defer pool.Close()
+	upgrade := func() {
+		t.Helper()
+		if err := migrations.MigrateTo(dsn, 20); err != nil {
+			t.Fatal(err)
+		}
+		assertMigrationVersion(t, owner, 20)
+		checkPreserved()
+		requirePreset(t, owner, "review authority did not move to the existing content administrator", `SELECT
+			to_regclass('gallery.access') IS NULL AND array_agg(u.login_name) = ARRAY['approver']::text[]
+			FROM users u JOIN role_assignments a ON a.user_id=u.id JOIN role_permissions p USING(role_id)
+			WHERE p.permission_id='gallery.review' AND a.revoked_at IS NULL`)
+		if err := migrations.CheckRoleSchema(t.Context(), pool); err != nil {
+			t.Fatal(err)
+		}
+	}
+	upgrade()
+	execPreset(t, owner, `ALTER DEFAULT PRIVILEGES IN SCHEMA gallery GRANT INSERT, UPDATE, DELETE ON TABLES TO `+role)
+	if err := migrations.Down(dsn); err != nil {
+		t.Fatal(err)
+	}
+	assertMigrationVersion(t, owner, 19)
+	checkPreserved()
+	requirePreset(t, runtime, "rollback did not restore empty read-only access", `SELECT NOT EXISTS (SELECT FROM gallery.access)
+		AND NOT has_table_privilege('gallery.access','INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES')`)
+	assertPostgresCode(t, owner, "23514", `INSERT INTO permissions VALUES ('gallery.review')`)
+	if err := migrations.CheckRoleSchema(t.Context(), pool); err == nil {
+		t.Fatal("API accepted the pre-RBAC gallery catalog")
+	}
+	upgrade()
 }
 
 func TestSquashedAccountMigrationRejectsIncompatibleRecordedSchemas(t *testing.T) {
@@ -192,11 +254,15 @@ func TestSquashedAccountMigrationRejectsIncompatibleRecordedSchemas(t *testing.T
 		{"mislabelled 000018", "UPDATE schema_migrations SET version = 18", "without the expected gallery tables", 17, 18, true},
 		{"incomplete gallery", "ALTER TABLE gallery.reviews DROP COLUMN reason", "without the expected gallery tables", 18, 18, true},
 		{"partial legacy gallery", "CREATE SCHEMA gallery; CREATE TABLE gallery.access(user_id uuid); UPDATE schema_migrations SET version=11", "without the expected gallery tables", 10, 11, true},
+		{"missing v18 access", "DROP TABLE gallery.access", "without the expected gallery tables", 18, 18, true},
 		{"mislabelled 000019", "UPDATE schema_migrations SET version = 19", "without the expected username case schema", 18, 19, true},
 		{"case-sensitive user index", "DROP INDEX users_login_name_key; CREATE UNIQUE INDEX users_login_name_key ON users(login_name)", "without the expected username case schema", 19, 19, true},
 		{"missing invitation uniqueness", "DROP INDEX invitations_active_login_name", "without the expected username case schema", 19, 19, true},
 		{"missing login check", "ALTER TABLE users DROP CONSTRAINT users_login_name_check", "without the expected username case schema", 19, 19, true},
-		{"future 000020", "UPDATE schema_migrations SET version = 20", "no migration found for version 20", 19, 20, true},
+		{"mislabelled 000020", "UPDATE schema_migrations SET version = 20", "without the expected gallery tables", 19, 20, true},
+		{"incomplete gallery project", "ALTER TABLE gallery.projects DROP COLUMN content", "without the expected gallery tables", 20, 20, true},
+		{"missing gallery review grant", "DELETE FROM role_permissions WHERE permission_id='gallery.review'", "without the expected gallery RBAC schema", 20, 20, true},
+		{"future 000021", "UPDATE schema_migrations SET version = 21", "no migration found for version 21", 20, 21, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

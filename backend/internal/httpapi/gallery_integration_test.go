@@ -3,56 +3,50 @@
 package httpapi
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/session"
-	"github.com/XAUFE-CA/XCA-Portal/backend/internal/config"
-	"github.com/XAUFE-CA/XCA-Portal/backend/internal/testdb"
-	"github.com/XAUFE-CA/XCA-Portal/backend/migrations"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/account"
+	az "github.com/XAUFE-CA/XCA-Portal/backend/internal/authorization"
 )
 
 func TestGalleryLifecycle(t *testing.T) {
-	ctx := context.Background()
-	dsn := testdb.New(t)
-	if err := migrations.Up(dsn); err != nil {
-		t.Fatal(err)
-	}
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	cfg := config.Config{PublicOrigin: "https://portal.example.test", Environment: "test", MaxBodyBytes: 8192, SessionTTL: time.Hour}
-	api, err := NewAuthHandler(pool, nil, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	account := func(name string, member, reviewer bool) string {
+	ctx := t.Context()
+	f := adminSetup(t)
+	authorCookie, authorID := f.activeMember(t, "author")
+	author, guest, reviewer := authorCookie.Value, f.ordinary.Value, f.manager.Value
+	activity := f.activityAdmin(t).Value
+	roles := az.New(f.pool)
+	bundle := func(name string) (string, string) {
 		t.Helper()
-		token, digest, err := session.NewToken()
+		cookie, id := f.activeMember(t, name+"-user")
+		entries, err := roles.GrantBundle(ctx, az.Operation{
+			Action: "grant-bundle", Bundle: name, UserID: id, Operator: "test", Reason: "gallery moderation",
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = pool.Exec(ctx, `WITH u AS (INSERT INTO users(login_name,email,display_name)
- VALUES($1,$1::text||'@example.test',$1) RETURNING id),
- rights AS (INSERT INTO gallery.access(user_id,is_member,can_review) SELECT id,$2,$3 FROM u)
- INSERT INTO sessions(user_id,session_digest,expires_at) SELECT id,$4,now()+interval '1 hour' FROM u`, name, member, reviewer, digest[:])
-		if err != nil {
-			t.Fatal(err)
+		for _, entry := range entries {
+			if entry.Role == az.MembershipAdmin {
+				return cookie.Value, entry.ID
+			}
 		}
-		return token
+		t.Fatalf("missing content administrator in %s", name)
+		return "", ""
 	}
-	author := account("author", true, false)
-	guest := account("outsider", false, false)
-	reviewer := account("reviewer", false, true)
+	operations, operationsRole := bundle("operations_admin")
+	global, _ := bundle("full_admin")
+	members := account.New(f.pool)
+	setStatus := func(id, status string) {
+		t.Helper()
+		if err := members.SetMembershipStatus(ctx, id, status); err != nil {
+			t.Fatal(err)
+		}
+	}
 	const projects = "/api/v1/gallery/projects"
 	const mine = "/api/v1/gallery/mine"
 	const reviews = "/api/v1/gallery/reviews"
@@ -67,9 +61,9 @@ func TestGalleryLifecycle(t *testing.T) {
 			req.AddCookie(&http.Cookie{Name: "xca_session_dev", Value: token})
 		}
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Origin", cfg.PublicOrigin)
+		req.Header.Set("Origin", adminOrigin)
 		w := httptest.NewRecorder()
-		api.ServeHTTP(w, req)
+		f.h.ServeHTTP(w, req)
 		return w
 	}
 	check := func(path, token, content string, status int, part string) string {
@@ -87,14 +81,14 @@ func TestGalleryLifecycle(t *testing.T) {
 	}{
 		{"", "application/json", 403},
 		{"https://other.example.test", "application/json", 403},
-		{cfg.PublicOrigin, "text/plain", 415},
+		{adminOrigin, "text/plain", 415},
 	} {
 		req := httptest.NewRequest(http.MethodPost, projects, strings.NewReader(body))
 		req.AddCookie(&http.Cookie{Name: "xca_session_dev", Value: author})
 		req.Header.Set("Content-Type", tc.media)
 		req.Header.Set("Origin", tc.origin)
 		w := httptest.NewRecorder()
-		api.ServeHTTP(w, req)
+		f.h.ServeHTTP(w, req)
 		if w.Code != tc.status {
 			t.Fatalf("origin %q content type %q: got %d", tc.origin, tc.media, w.Code)
 		}
@@ -105,8 +99,15 @@ func TestGalleryLifecycle(t *testing.T) {
 	check(mine, author, body, 405, "")
 	check(reviews+"?status=all", reviewer, "", 400, "")
 	check(projects, "", body, 401, "")
+	check(mine, guest, "", 200, `"member":false,"canReview":false`)
 	check(projects, guest, body, 403, "")
-	check(reviews, author, "", 403, "")
+	setStatus(f.ordinaryID, "pending")
+	check(projects, guest, body, 403, "")
+	check(mine, guest, "", 200, `"member":false,"canReview":false`)
+	for _, token := range []string{author, activity} {
+		check(mine, token, "", 200, `"member":true,"canReview":false`)
+		check(reviews, token, "", 403, "")
+	}
 	check(projects, author, body+"{}", 400, "")
 	check(projects, author, strings.Replace(body, "https://example.test/", "javascript:alert(1)", 1), 400, "")
 	check(projects, author, strings.Replace(body, "demo.png", "../other.png", 1), 400, "")
@@ -120,7 +121,10 @@ func TestGalleryLifecycle(t *testing.T) {
 	check(projects, "", "", 200, "[]")
 	check(mine, author, "", 200, "pending")
 	check(mine, guest, "", 200, `"projects":[]`)
-	check(reviews, reviewer, "", 200, "Campus")
+	for _, token := range []string{reviewer, operations, global} {
+		check(mine, token, "", 200, `"member":true,"canReview":true`)
+		check(reviews, token, "", 200, "Campus")
+	}
 	decision := func(receipt, value, reason string) string {
 		var result struct {
 			ID string `json:"id"`
@@ -132,10 +136,11 @@ func TestGalleryLifecycle(t *testing.T) {
 	}
 	approve := decision(first, "approved", "")
 	check(reviews, author, approve, 403, "")
+	check(reviews, activity, approve, 403, "")
 	check(reviews, reviewer, decision(first, "rejected", " "), 400, "")
 	codes := make(chan int, 2)
-	for range 2 {
-		go func() { codes <- call(reviews, reviewer, approve).Code }()
+	for _, token := range []string{reviewer, operations} {
+		go func() { codes <- call(reviews, token, approve).Code }()
 	}
 	a, b := <-codes, <-codes
 	if !((a == 204 && b == 409) || (a == 409 && b == 204)) {
@@ -146,12 +151,11 @@ func TestGalleryLifecycle(t *testing.T) {
 	if strings.Contains(public, "reviewer") || strings.Contains(public, "author_id") {
 		t.Fatal("private data exposed")
 	}
-	check(reviews, reviewer, decision(first, "withdrawn", "retired"), 204, "")
+	check(reviews, global, decision(first, "withdrawn", "retired"), 204, "")
 	check(projects, "", "", 200, "[]")
 	second := check(projects, author, strings.Replace(body, "cca16", "dda16", 1), 200, "id")
-	check(reviews, reviewer, decision(second, "rejected", "broken link"), 204, "")
+	check(reviews, operations, decision(second, "rejected", "broken link"), 204, "")
 	check(mine, author, "", 200, "broken link")
-	check(mine, reviewer, "", 200, `"member":false,"canReview":true`)
 	reviewerBody := strings.Replace(body, "Campus", "Reviewer project", 1)
 	reviewerReceipt := check(projects, reviewer, reviewerBody, 200, "id")
 	if reviewerReceipt != check(projects, reviewer, reviewerBody, 200, "id") {
@@ -160,16 +164,30 @@ func TestGalleryLifecycle(t *testing.T) {
 	check(mine, reviewer, "", 200, "pending")
 	check(reviews, reviewer, "", 200, "Reviewer project")
 	check(projects, "", "", 200, "[]")
-	if _, err = pool.Exec(ctx, "DELETE FROM gallery.access"); err != nil {
+	if _, err := roles.Operate(ctx, az.Operation{
+		Action: "revoke", AssignmentID: operationsRole, Operator: "test", Reason: "end moderation",
+	}); err != nil {
 		t.Fatal(err)
 	}
-	check(mine, author, "", 200, "retired")
+	reviewPending := decision(reviewerReceipt, "approved", "")
+	check(mine, operations, "", 200, `"member":true,"canReview":false`)
+	check(reviews, operations, "", 403, "")
+	check(reviews, operations, reviewPending, 403, "")
+	check(projects, operations, body, 200, "id")
+	setStatus(f.managerID, "suspended")
+	check(mine, reviewer, "", 200, `"member":false,"canReview":false`)
 	check(reviews, reviewer, "", 403, "")
-	check(reviews, reviewer, approve, 403, "")
-	check(projects, author, body, 403, "")
+	check(reviews, reviewer, reviewPending, 403, "")
 	check(projects, reviewer, reviewerBody, 403, "")
-	check(projects, "", "", 200, "[]")
-	if _, err = pool.Exec(ctx, "UPDATE users SET status='disabled' WHERE login_name='author'"); err != nil {
+	setStatus(f.managerID, "active")
+	check(mine, reviewer, "", 200, `"member":true,"canReview":false`)
+	check(reviews, reviewer, reviewPending, 403, "")
+	check(reviews, global, reviewPending, 204, "")
+	check(projects, "", "", 200, "Reviewer project")
+	setStatus(authorID, "left")
+	check(mine, author, "", 200, "retired")
+	check(projects, author, body, 403, "")
+	if _, err := f.pool.Exec(ctx, "UPDATE users SET status='disabled' WHERE id=$1", authorID); err != nil {
 		t.Fatal(err)
 	}
 	check(mine, author, "", 401, "")

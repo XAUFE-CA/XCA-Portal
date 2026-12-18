@@ -21,8 +21,9 @@ type schemaGuard struct {
 }
 
 const (
-	galleryMigration   = 18
-	loginCaseMigration = 19
+	galleryMigration     = 18
+	loginCaseMigration   = 19
+	galleryRBACMigration = 20
 )
 
 func (g schemaGuard) Version() (int, bool, error) {
@@ -30,7 +31,7 @@ func (g schemaGuard) Version() (int, bool, error) {
 	if err != nil || dirty {
 		return version, dirty, err
 	}
-	if version >= 3 && version <= loginCaseMigration {
+	if version >= 3 && version <= galleryRBACMigration {
 		version, err = g.resolveGalleryVersion(version)
 		if err != nil {
 			return version, dirty, err
@@ -38,7 +39,7 @@ func (g schemaGuard) Version() (int, bool, error) {
 	}
 	switch version {
 	case database.NilVersion, 1, 2, 3:
-	case 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, galleryMigration, loginCaseMigration:
+	case 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, galleryMigration, loginCaseMigration, galleryRBACMigration:
 		err = g.checkAccountProfileVersion()
 		if err == nil && version >= 5 {
 			err = g.checkRBACSchema(version)
@@ -49,14 +50,17 @@ func (g schemaGuard) Version() (int, bool, error) {
 	return version, dirty, err
 }
 
-// Existing tables survive CREATE IF NOT EXISTS, so check their columns before reusing them.
-// 迁移会复用既有表，升级前先核对创意大厅的列结构。
-const galleryFingerprint = `SELECT to_regnamespace('gallery') IS NOT NULL, NOT EXISTS (
+// Legacy upgrades reuse the access table, but the RBAC schema must not contain it.
+// 旧版升级会复用独立授权表，改用门户角色后该表不得存在。
+const galleryFingerprint = `WITH expected(relname, attname, data_type) AS (
 	VALUES ('access','user_id','uuid'), ('access','is_member','boolean'), ('access','can_review','boolean'),
 		('projects','id','uuid'), ('projects','author_id','uuid'), ('projects','request_id','uuid'),
 		('projects','content','jsonb'), ('projects','status','text'), ('projects','submitted_at','timestamp with time zone'),
 		('reviews','project_id','uuid'), ('reviews','reviewer_id','uuid'), ('reviews','decision','text'),
 		('reviews','reason','text'), ('reviews','reviewed_at','timestamp with time zone')
+)
+SELECT to_regnamespace('gallery') IS NOT NULL, (NOT $1 OR to_regclass('gallery.access') IS NULL) AND NOT EXISTS (
+	SELECT * FROM expected WHERE relname <> 'access' OR NOT $1
 	EXCEPT
 	SELECT c.relname::text, a.attname::text, format_type(a.atttypid, a.atttypmod)
 	FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid
@@ -68,7 +72,7 @@ func (g schemaGuard) resolveGalleryVersion(version int) (int, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var present, compatible bool
-	if err := g.db.QueryRowContext(ctx, galleryFingerprint).Scan(&present, &compatible); err != nil {
+	if err := g.db.QueryRowContext(ctx, galleryFingerprint, version >= galleryRBACMigration).Scan(&present, &compatible); err != nil {
 		return version, fmt.Errorf("cannot check gallery tables: %w", err)
 	}
 	if !present && version < galleryMigration {
@@ -204,7 +208,9 @@ func (g schemaGuard) checkRBACSchema(version int) error {
 	audit, invitations, oidc, activities := version >= 6, version >= 7, version >= 8, version >= 10
 	presets := version >= 11
 	stage := "D3 RBAC"
-	if version >= loginCaseMigration {
+	if version >= galleryRBACMigration {
+		stage = "gallery RBAC"
+	} else if version >= loginCaseMigration {
 		stage = "username case"
 	} else if version >= 17 {
 		stage = "checkpoint history"
@@ -239,7 +245,7 @@ func (g schemaGuard) checkRBACSchema(version int) error {
 		}
 		return nil
 	}
-	if err := verify(rbacStructureFingerprint, g.schema, audit, invitations, activities); err != nil {
+	if err := verify(rbacStructureFingerprint, g.schema, audit, invitations, activities, version >= galleryRBACMigration); err != nil {
 		return err
 	}
 	// Compare only the immutable permission directory, never assignments or audit records.

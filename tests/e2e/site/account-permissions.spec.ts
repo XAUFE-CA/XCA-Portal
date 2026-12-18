@@ -15,6 +15,7 @@ const membershipPermissions = [
   "invitation.create",
   "invitation.revoke",
   "audit.membership.read",
+  "gallery.review",
 ];
 
 const accessPermissions = [

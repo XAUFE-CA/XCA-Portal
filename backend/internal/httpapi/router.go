@@ -10,7 +10,6 @@ import (
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/session"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/authorization"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/config"
-	"github.com/XAUFE-CA/XCA-Portal/backend/internal/gallery"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/accounthttp"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/activityhttp"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/authhttp"
@@ -45,7 +44,7 @@ func NewAuthHandler(pool *pgxpool.Pool, service *emailcode.Service, cfg config.C
 	return &router{
 		provider:   oidchttp.New(pool, cookies, &cfg, service, passkeys),
 		activities: activityhttp.New(activities, passkeys, cookies, &cfg),
-		gallery:    galleryhttp.New(gallery.New(pool), sessions, cookies, cfg),
+		gallery:    galleryhttp.New(authz, cookies, cfg),
 		rbac:       rbachttp.New(authz, passkeys, cookies, &cfg),
 		accounts:   accounthttp.New(account.NewWithProfileCodes(pool, service), cookies, &cfg),
 		auth:       authhttp.New(service, sessions, passkeys.ManagementEnabled(), &cfg, cookies),
