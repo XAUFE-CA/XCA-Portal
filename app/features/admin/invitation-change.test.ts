@@ -25,7 +25,7 @@ const browser: Pick<PasskeyBrowser, "supported" | "get"> = {
 };
 const invitation: Invitation = {
   id,
-  login_name: "candidate",
+  login_name: "Candidate",
   masked_email: "a…@example.invalid",
   account_type: "member",
   department_slugs: ["ai", "hardware"],
@@ -84,7 +84,7 @@ test("Passkey binds the reviewed target through verification and a single creati
   expect(await result).toEqual({ invitation, token });
   const target = {
     email: "a.b@example.invalid",
-    login_name: "candidate",
+    login_name: "Candidate",
     display_name: "Candidate",
     account_type: "member",
     department_slugs: ["ai", "hardware"],
@@ -190,7 +190,7 @@ function batchIntent(role_preset: InvitationPreset["role_preset"] = "none") {
       preset: { account_type: "member", department_slugs: ["hardware", "ai"], role_preset: "none" },
     },
     role_preset === "none"
-      ? "ab@example.invalid,candidate,First\n\nabc@example.invalid,second,Second"
+      ? "ab@example.invalid,Candidate,First\n\nabc@example.invalid,second,Second"
       : [
           { email: "ab@example.invalid", login: "", display: "" },
           {

@@ -10,6 +10,7 @@ const reserved = [
 ];
 
 export function normalizedLogin(value: string) {
-  const login = value.trim().toLowerCase();
-  return /^[a-z0-9][a-z0-9_-]{0,127}$/.test(login) && !reserved.includes(login) ? login : undefined;
+  const login = value.trim();
+  if (/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(login) && !reserved.includes(login.toLowerCase()))
+    return login;
 }

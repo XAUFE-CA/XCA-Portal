@@ -375,7 +375,7 @@
   "accountCenter.realName": "真实姓名",
   "accountCenter.nameHint": "仅用于个人档案，不向接入应用提供。",
   "accountCenter.invalidName": "请输入有效姓名，最多 {max} 字。",
-  "accountCenter.usernameHint": "用于站内展示，可自拟。英文字母会转为小写。",
+  "accountCenter.usernameHint": "用户名保留字母大小写，查重时不区分大小写。",
   "accountCenter.invalidLogin": "用字母或数字开头，可含连字符和下划线，最多 128 位。请勿使用系统保留名。",
   "accountCenter.loginUnavailable": "该用户名已被占用，请换一个。",
   "accountCenter.chooseCollege": "请选择学院",

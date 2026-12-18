@@ -64,7 +64,7 @@ func TestProfileClassYearAndNumber(t *testing.T) {
 func TestProfileValidation(t *testing.T) {
 	good := ProfileUpdate{Version: 1, LoginName: " Reader-01_A ", RealName: " " + strings.Repeat("𠮷", 64) + " ", Bio: strings.Repeat("網", 280), AvatarStyle: "ocean"}
 	accepted, err := cleanProfile(good)
-	if err != nil || accepted.LoginName != "reader-01_a" || accepted.RealName != strings.TrimSpace(good.RealName) || accepted.Bio != good.Bio {
+	if err != nil || accepted.LoginName != "Reader-01_A" || accepted.RealName != strings.TrimSpace(good.RealName) || accepted.Bio != good.Bio {
 		t.Fatalf("normalization or exact Unicode limits rejected: %v", err)
 	}
 	for _, login := range []string{"", "  ", " GUEST ", "root", "_reader", "a.b", "two names", strings.Repeat("a", 129)} {

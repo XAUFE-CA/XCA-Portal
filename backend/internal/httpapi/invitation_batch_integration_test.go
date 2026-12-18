@@ -29,6 +29,7 @@ func TestInvitationBatchCommitProofAndRecovery(t *testing.T) {
 	for _, changed := range []string{
 		strings.Replace(batchDraft, recipientOne+","+recipientTwo, recipientTwo+","+recipientOne, 1),
 		strings.Replace(batchDraft, "Ben", "Bruce", 1),
+		strings.Replace(batchDraft, `"ANN"`, `"Ann"`, 1),
 		strings.Replace(batchDraft, secondRequest, f.managerID, 1),
 		strings.Replace(batchDraft, "3600000000", "3600000001", 1),
 		strings.Replace(batchDraft, "Project", "Club", 1),
@@ -61,11 +62,11 @@ func TestInvitationBatchCommitProofAndRecovery(t *testing.T) {
 	if err != nil || events != 2 || groups != 1 {
 		t.Fatal("expected two attributed events in one transaction")
 	}
-	for i, login := range []string{"ann", "ben"} {
+	for i, login := range []string{"ANN", "ben"} {
 		item := results[i]
 		if item.Invitation.LoginName != login || item.Invitation.Roles == nil || len(item.Invitation.Roles) != 0 ||
 			len(item.Token) != 43 || strings.Count(body, item.Token) != 1 ||
-			!strings.Contains(recovered, item.Invitation.ID) || strings.Contains(recovered, item.Token) || strings.Contains(recovered, login+"@") {
+			!strings.Contains(recovered, item.Invitation.ID) || strings.Contains(recovered, item.Token) || strings.Contains(recovered, strings.ToLower(login)+"@") {
 			t.Fatal("incorrect recipient order or unsafe recovery")
 		}
 	}
@@ -104,7 +105,7 @@ func TestInvitationBatchEmailOnlyAndExplicitNames(t *testing.T) {
 	var rows []az.InvitationCreated
 	if json.Unmarshal([]byte(post(target, 201)), &rows) != nil || len(rows) != 3 ||
 		!strings.HasPrefix(rows[0].Invitation.LoginName, "user-") || !strings.HasPrefix(rows[1].Invitation.LoginName, "user-") ||
-		rows[0].Invitation.LoginName == rows[1].Invitation.LoginName || rows[2].Invitation.LoginName != "third" {
+		rows[0].Invitation.LoginName == rows[1].Invitation.LoginName || rows[2].Invitation.LoginName != "THIRD" {
 		t.Fatal("batch did not generate distinct initial logins and preserve the explicit login")
 	}
 }

@@ -3421,7 +3421,7 @@ components:
       type: string
       maxLength: 128
       pattern: "^(?:[A-Za-z0-9][A-Za-z0-9_-]*)?$"
-      description: Optional initial username. A random username is assigned when omitted or blank.
+      description: Optional initial username. Spelling is preserved and uniqueness is case-insensitive. A random username is assigned when omitted or blank.
     InvitationDisplayName:
       type: string
       maxLength: 128
@@ -4203,7 +4203,7 @@ components:
           version,
         ]
       properties:
-        login_name: { type: string, maxLength: 128, pattern: "^[a-z0-9][a-z0-9_-]*$" }
+        login_name: { type: string, maxLength: 128, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$" }
         real_name: { type: string, maxLength: 64 }
         bio: { type: string, maxLength: 280 }
         avatar_style:

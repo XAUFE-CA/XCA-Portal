@@ -192,7 +192,11 @@ func TestSquashedAccountMigrationRejectsIncompatibleRecordedSchemas(t *testing.T
 		{"mislabelled 000018", "UPDATE schema_migrations SET version = 18", "without the expected gallery tables", 17, 18, true},
 		{"incomplete gallery", "ALTER TABLE gallery.reviews DROP COLUMN reason", "without the expected gallery tables", 18, 18, true},
 		{"partial legacy gallery", "CREATE SCHEMA gallery; CREATE TABLE gallery.access(user_id uuid); UPDATE schema_migrations SET version=11", "without the expected gallery tables", 10, 11, true},
-		{"future 000019", "UPDATE schema_migrations SET version = 19", "no migration found for version 19", 18, 19, true},
+		{"mislabelled 000019", "UPDATE schema_migrations SET version = 19", "without the expected username case schema", 18, 19, true},
+		{"case-sensitive user index", "DROP INDEX users_login_name_key; CREATE UNIQUE INDEX users_login_name_key ON users(login_name)", "without the expected username case schema", 19, 19, true},
+		{"missing invitation uniqueness", "DROP INDEX invitations_active_login_name", "without the expected username case schema", 19, 19, true},
+		{"missing login check", "ALTER TABLE users DROP CONSTRAINT users_login_name_check", "without the expected username case schema", 19, 19, true},
+		{"future 000020", "UPDATE schema_migrations SET version = 20", "no migration found for version 20", 19, 20, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

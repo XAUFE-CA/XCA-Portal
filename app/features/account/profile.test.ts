@@ -33,13 +33,13 @@ test("all profiles require complete academic details; setup also requires a real
   expect(validateProfile({ ...complete, class_name: "2015级" }, true).className).toBe(true);
 });
 
-test("a chosen username is canonicalized independently of the private name", () => {
-  for (const login_name of ["", " Admin ", "guest", "_member", "a b", "a".repeat(129)]) {
+test("a username retains its case while reserved names are case-insensitive", () => {
+  for (const login_name of ["", " Admin ", "guest", "_member", "a b", "Kelvin", "a".repeat(129)]) {
     expect(validateProfile({ ...base, login_name }).login).toBe(true);
   }
   const draft = { ...base, real_name: "  林一  ", login_name: "  New_ID-01 " };
-  expect(prepareProfile(draft)).toMatchObject({ real_name: "林一", login_name: "new_id-01" });
-  expect(profilesMatch(base, { ...base, login_name: "other" })).toBe(false);
+  expect(prepareProfile(draft)).toMatchObject({ real_name: "林一", login_name: "New_ID-01" });
+  expect(profilesMatch(base, prepareProfile({ ...base, login_name: "Member" }))).toBe(false);
 });
 
 test("names and biographies enforce Unicode character limits instead of UTF-16 units", () => {

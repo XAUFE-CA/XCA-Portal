@@ -38,7 +38,8 @@ func TestNormalizeLogin(t *testing.T) {
 		want  string
 		valid bool
 	}{
-		{"  Member-01_Name  ", "member-01_name", true},
+		{"  Member-01_Name  ", "Member-01_Name", true},
+		{"Kelvin", "", false},
 		{"a", "a", true},
 		{strings.Repeat("a", 128), strings.Repeat("a", 128), true},
 		{"Guest", "", false},
@@ -61,7 +62,7 @@ func TestNormalizeCreateUsesExplicitMicrosecondLifetime(t *testing.T) {
 	for _, ttl := range []time.Duration{time.Microsecond, 365 * 24 * time.Hour} {
 		input.TTL = ttl
 		got, err := invitation.NormalizeCreate(input)
-		if err != nil || got.Email != "person@example.org" || got.LoginName != "person-1" || got.DisplayName != "成员" || got.TTL != ttl {
+		if err != nil || got.Email != "person@example.org" || got.LoginName != "Person-1" || got.DisplayName != "成员" || got.TTL != ttl {
 			t.Fatalf("normalizing creation parameters with TTL %s: %v", ttl, err)
 		}
 	}

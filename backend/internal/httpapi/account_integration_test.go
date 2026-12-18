@@ -250,7 +250,7 @@ func TestProfileLoginWaitsForInvitationReservation(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved, err := svc.UpdateProfile(ctx, cookie.Value, change)
-	if err != nil || saved.LoginName != "reserved" || saved.Version != 2 {
+	if err != nil || saved.LoginName != "RESERVED" || saved.Version != 2 {
 		t.Fatalf("expired invitation prevented a rename: %+v, %v", saved, err)
 	}
 }

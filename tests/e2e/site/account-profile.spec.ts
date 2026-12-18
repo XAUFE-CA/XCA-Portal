@@ -108,10 +108,10 @@ test("an unfinished member profile resumes after reload and closes only after a 
   await expect(page).toHaveURL(/\/account$/);
   const identity = page.getByTestId("account-identity");
   await expect(identity.getByRole("heading")).toHaveText("林一");
-  await expect(identity).toContainText("@xca_user-05");
+  await expect(identity).toContainText("@Xca_User-05");
   expect(fixture.writes).toEqual([
     {
-      login_name: "xca_user-05",
+      login_name: "Xca_User-05",
       real_name: "林一",
       college: "信息学院",
       major: "软件工程",
@@ -148,7 +148,13 @@ test("ordinary accounts bypass setup and can change their username without a rea
   await save(page).click();
   await expect(page.getByTestId("profile-notice")).toHaveAttribute("data-code", "saved");
   await page.reload();
-  await expect(page.getByTestId("profile-login-name")).toHaveValue("public_name");
+  const login = page.getByTestId("profile-login-name");
+  await expect(login).toHaveValue("Public_Name");
+  await login.fill("PUBLIC_Name");
+  await save(page).click();
+  await expect(page.getByTestId("profile-notice")).toHaveAttribute("data-code", "saved");
+  await page.reload();
+  await expect(login).toHaveValue("PUBLIC_Name");
   await expect(page.getByTestId("profile-real-name")).toHaveValue("");
   expect(codes).toEqual([]);
 });

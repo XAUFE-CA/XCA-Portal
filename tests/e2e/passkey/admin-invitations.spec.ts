@@ -44,8 +44,8 @@ async function directory(page: Page, narrow = false, global = false) {
 }
 
 async function reviewCreation(page: Page, emailOnly = false) {
-  const login = `invite-${randomUUID().slice(0, 12)}`;
-  const email = `${login}@example.invalid`;
+  const login = `Invite-${randomUUID().slice(0, 12)}`;
+  const email = `${login.toLowerCase()}@example.invalid`;
   await page.getByTestId("invitation-create").press("Enter");
   await page.getByTestId("invitation-email").fill(email);
   if (!emailOnly) {

@@ -16,7 +16,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { buildSanitizedDockerEnv, parsePostgresURL } from "./env.mjs";
 import { digestFile, privatePath } from "./journal.mjs";
 
-export const MAX_SCHEMA = 18;
+export const MAX_SCHEMA = 19;
 
 export function assertSafeIdentifier(value, label) {
   if (typeof value !== "string" || !/^[a-z][a-z0-9_]{0,62}$/.test(value)) {
@@ -252,7 +252,10 @@ function checkStructure(ctx, version) {
     AND (EXISTS (SELECT FROM fields WHERE relname='activity_checkpoints' AND attname='deleted_at'))=${version >= 17}
     AND (${version < 18} OR (
       to_regclass('gallery.access') IS NOT NULL AND to_regclass('gallery.projects') IS NOT NULL
-      AND to_regclass('gallery.reviews') IS NOT NULL))`,
+      AND to_regclass('gallery.reviews') IS NOT NULL))
+    AND (SELECT count(*) FROM pg_index WHERE indexrelid IN (
+      to_regclass('public.users_login_name_key'), to_regclass('public.invitations_active_login_name'))
+      AND indisvalid AND indisunique AND indexprs IS NOT NULL)=${version >= 19 ? 2 : 0}`,
   );
   if (compatible !== "t")
     throw new Error("Unrecognized PostgreSQL schema; review RUNBOOK-D4.2 before migrating");

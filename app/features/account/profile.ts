@@ -101,7 +101,7 @@ export function validateProfile(input: ProfileFields, setup = false): ProfileIss
 export function prepareProfile(draft: ProfileFields): ProfileFields {
   return {
     ...draft,
-    login_name: draft.login_name.trim().toLowerCase(),
+    login_name: draft.login_name.trim(),
     real_name: draft.real_name.trim(),
   };
 }

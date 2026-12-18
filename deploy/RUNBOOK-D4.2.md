@@ -6,10 +6,10 @@ Status: adopted
 
 | 目标 | 执行路径 |
 | --- | --- |
-| 正式 v11 至 v17 升至 v18 | 只读预检 → 停写与备份 → 选定发布镜像 → 必要时离线恢复 → 迁移与上线 → 权限验收 |
+| 正式 v11 至 v18 升至 v19 | 只读预检 → 停写与备份 → 选定发布镜像 → 必要时离线恢复 → 迁移与上线 → 权限验收 |
 | 首次部署 | 先按 [部署入口](README.md) 配置独立空库、部署变量与代理。只读预检 → 确认空库与备份 → 选定发布镜像 → 迁移与上线 → 首位全局管理员 → 权限验收 |
-| 已在 v18，需要受控恢复 | 只读预检 → 停写与备份 → 核实当前 v18 镜像 → 受控恢复 → 启动同版服务 → 权限验收 |
-| 正常增授角色 | 只读预检，核实同版 v18 和可用备份，按 [日常授权](#日常授权) 另行审批。不执行初始化或恢复 |
+| 已在 v19，需要受控恢复 | 只读预检 → 停写与备份 → 核实当前 v19 镜像 → 受控恢复 → 启动同版服务 → 权限验收 |
+| 正常增授角色 | 只读预检，核实同版 v19 和可用备份，按 [日常授权](#日常授权) 另行审批。不执行初始化或恢复 |
 
 ## 只读预检
 
@@ -87,7 +87,7 @@ JS
 prod status
 START=$(schema_version)
 case "$START" in
-  11:false|12:false|13:false|14:false|15:false|16:false|17:false|18:false) printf '版本与中断状态：%s\n' "$START" ;;
+  11:false|12:false|13:false|14:false|15:false|16:false|17:false|18:false|19:false) printf '版本与中断状态：%s\n' "$START" ;;
   '')
     [[ $(db_read "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename<>'schema_migrations'") == 0 ]]
     printf '版本表为空，仅限确认为新建的空库\n' ;;
@@ -101,7 +101,7 @@ esac
 
 ### 只读核对全局管理员
 
-以下函数适用于干净的正式 v11 至 v18。统计所有 `access_admin` 历史、当前未撤销数、启用账户的未撤销数及同时满足三项全局分配和有效账户、成员资格的人数。判断恢复资格看历史与完整人数，不能只看角色目录或单项分配。空库只定义函数，不查询业务表。
+以下函数适用于干净的正式 v11 至 v19。统计所有 `access_admin` 历史、当前未撤销数、启用账户的未撤销数及同时满足三项全局分配和有效账户、成员资格的人数。判断恢复资格看历史与完整人数，不能只看角色目录或单项分配。空库只定义函数，不查询业务表。
 
 ```bash
 FULL_SQL="SELECT u.id FROM public.users u
@@ -171,7 +171,7 @@ prod backup --container "$PG_CONTAINER" --os-user "$PG_OS_USER" \
 
 ## 选定发布镜像
 
-正式升级和首次部署使用核验过的 v18 镜像。已在 v18 做应急恢复时沿用核实过的当前摘要，不切换版本。只更新镜像引用，不运行初始化脚本，不更换密钥、数据库或网络。
+正式升级和首次部署使用核验过的 v19 镜像。已在 v19 做应急恢复时沿用核实过的当前摘要，不切换版本。只更新镜像引用，不运行初始化脚本，不更换密钥、数据库或网络。
 
 ```bash
 read -r -p '已核验且获批的 D4.2 镜像摘要（含 sha256:）：' DIGEST
@@ -182,7 +182,7 @@ import { loadMergedEnv } from './deploy/scripts/deploy.mjs';
 import { updateImageReference } from './deploy/scripts/lib/env.mjs';
 const [app, migration, image, start] = process.argv.slice(2);
 const current = () => loadMergedEnv([app, migration]).XCA_BACKEND_IMAGE;
-if (start !== '18:false' && current() !== image) updateImageReference(app, image);
+if (start !== '19:false' && current() !== image) updateImageReference(app, image);
 if (current() !== image) throw new Error('镜像摘要不符');
 JS
 prod config
@@ -195,12 +195,12 @@ Compose 将 `APP_ENV` 固定为 `production`。`xcactl` 使用 `xca_prod_app`，
 
 ## 受控恢复
 
-仅适用于已有角色管理员历史但有效全局管理员为零的停写库。升级前只允许此处使用本次发布的 CLI 离线恢复，不能启动旧版 Web 补授。v18 应急恢复也使用同一命令。没有历史或已有完整管理员时跳过本节。
+仅适用于已有角色管理员历史但有效全局管理员为零的停写库。升级前只允许此处使用本次发布的 CLI 离线恢复，不能启动旧版 Web 补授。v19 应急恢复也使用同一命令。没有历史或已有完整管理员时跳过本节。
 
 依据独立审批记录核实目标账户 UUID，不能使用邀请 UUID、登录名或角色分配 UUID。目标必须是启用账户，无成员关系或已有有效成员资格。不能借恢复清除 `pending`、`suspended`、`left` 或账户停用。无合格人选时保持停写并升级处理，不能直接写库。`OP` 对应可追溯主机身份，原因填写变更依据，不含私人资料、邮箱或凭据。
 
 ```bash
-[[ $START == 11:false || $START == 12:false || $START == 13:false || $START == 14:false || $START == 15:false || $START == 16:false || $START == 17:false || $START == 18:false ]]
+[[ $START == 11:false || $START == 12:false || $START == 13:false || $START == 14:false || $START == 15:false || $START == 16:false || $START == 17:false || $START == 18:false || $START == 19:false ]]
 check_start
 check_admins
 (( HISTORY > 0 && FULL == 0 ))
@@ -225,14 +225,14 @@ db_read "SELECT e.correlation_id, e.actor_source, e.operation, e.role_id, e.afte
   ORDER BY e.occurred_at, e.id"
 ```
 
-核实已审批的目标具有三项分配，保留关联 UUID。恢复已经是独立提交的写入，不能用恢复前备份直接覆盖。若为 v18 应急恢复，跳过迁移，转到 [启动与切换](#启动与切换)。
+核实已审批的目标具有三项分配，保留关联 UUID。恢复已经是独立提交的写入，不能用恢复前备份直接覆盖。若为 v19 应急恢复，跳过迁移，转到 [启动与切换](#启动与切换)。
 
-## 迁移至 v18
+## 迁移至 v19
 
-仅限正式 v11 至 v17 或按模板建好的新空库。`migrate up` 会执行全部待用迁移。已有数据库在迁移前再次只读核对完整授权，保留邀请、分配和审计基数。旧版有授权历史却仍无完整管理员时不得继续。按[个人资料升级检查](../docs/architecture/backend-deployment.md#个人资料升级检查)排除非正式 v13、v14 结构，核对[活动分类与签到节点](../docs/architecture/activities.md#运维与回退交接)升级和回退条件。停写并备份后，核对新连接的 `gallery.app_role`。新库由 `pg-init` 设置。已有正式库若未设置，由获批的数据库管理员执行 `ALTER DATABASE xca_production SET gallery.app_role TO 'xca_prod_app'`，再以新连接核对。
+仅限正式 v11 至 v18 或按模板建好的新空库。`migrate up` 会执行全部待用迁移。已有数据库在迁移前再次只读核对完整授权，保留邀请、分配和审计基数。旧版有授权历史却仍无完整管理员时不得继续。按[个人资料升级检查](../docs/architecture/backend-deployment.md#个人资料升级检查)排除非正式 v13、v14 结构，核对[活动分类与签到节点](../docs/architecture/activities.md#运维与回退交接)升级和回退条件。停写并备份后，核对新连接的 `gallery.app_role`。新库由 `pg-init` 设置。已有正式库若未设置，由获批的数据库管理员执行 `ALTER DATABASE xca_production SET gallery.app_role TO 'xca_prod_app'`，再以新连接核对。
 
 ```bash
-[[ $START == 11:false || $START == 12:false || $START == 13:false || $START == 14:false || $START == 15:false || $START == 16:false || $START == 17:false || -z $START ]]
+[[ $START == 11:false || $START == 12:false || $START == 13:false || $START == 14:false || $START == 15:false || $START == 16:false || $START == 17:false || $START == 18:false || -z $START ]]
 check_start
 invitation_counts() {
   db_read "SELECT count(*), count(*) FILTER (WHERE account_type='member'),
@@ -260,10 +260,10 @@ if [[ -n $START ]]; then
   BEFORE_GRANTS=$(db_read 'SELECT count(*) FROM public.role_assignments')
 fi
 [[ $(db_read "SELECT current_setting('gallery.app_role', true)") == xca_prod_app ]]
-read -r -p '备份恢复及角色预检已通过，输入 migrate-000018：' CONFIRM
-[[ $CONFIRM == migrate-000018 ]]
+read -r -p '备份恢复及角色预检已通过，输入 migrate-000019：' CONFIRM
+[[ $CONFIRM == migrate-000019 ]]
 prod migrate
-[[ $(schema_version) == 18:false ]]
+[[ $(schema_version) == 19:false ]]
 [[ $(db_read "SELECT has_schema_privilege('xca_prod_app','gallery','USAGE')
   AND has_table_privilege('xca_prod_app','gallery.access','SELECT')
   AND NOT has_table_privilege('xca_prod_app','gallery.access','INSERT,UPDATE,DELETE,TRUNCATE')
@@ -288,15 +288,15 @@ fi
 
 ## 启动与切换
 
-确认 `18:false` 后再启动。旧 API 会显示已删除的签到节点，不得与新版混跑。`prod up` 会再次执行 `migrate up`，没有待执行迁移时不重复应用。首次启用 OIDC 的环境先按 [OIDC 部署交接](README.md#6-oidc-部署交接) 完成独立准备，不给日常 CLI 注入专用凭据。
+确认 `19:false` 后再启动。旧 API 会将用户名转为小写，不得与新版混跑。`prod up` 会再次执行 `migrate up`，没有待执行迁移时不重复应用。首次启用 OIDC 的环境先按 [OIDC 部署交接](README.md#6-oidc-部署交接) 完成独立准备，不给日常 CLI 注入专用凭据。
 
 ```bash
-[[ $(schema_version) == 18:false ]]
+[[ $(schema_version) == 19:false ]]
 prod up
 prod status
 curl -fsS http://127.0.0.1:8080/healthz
 curl -fsS http://127.0.0.1:8080/readyz
-[[ $(schema_version) == 18:false ]]
+[[ $(schema_version) == 19:false ]]
 check_admins
 ```
 
@@ -308,10 +308,10 @@ check_admins
 
 ## 首位全局管理员
 
-仅限 `18:false` 且从未建立过角色管理员分配。已完成受控恢复或已有全局管理员时跳过。若已有独立核实的启用账户，跳过邀请创建。否则先签发普通邀请，不发邮件，不包含成员、部门或角色。确认进程参数和容器访问受控后操作。
+仅限 `19:false` 且从未建立过角色管理员分配。已完成受控恢复或已有全局管理员时跳过。若已有独立核实的启用账户，跳过邀请创建。否则先签发普通邀请，不发邮件，不包含成员、部门或角色。确认进程参数和容器访问受控后操作。
 
 ```bash
-[[ $(schema_version) == 18:false ]]
+[[ $(schema_version) == 19:false ]]
 check_admins
 (( HISTORY == 0 ))
 read -r -p '运维操作者标识：' OP
@@ -329,7 +329,7 @@ unset EMAIL LOGIN DISPLAY_NAME REASON
 3. 运维人员独立核实身份和授予全部三项职责的审批。无成员记录时命令在同一事务内创建 `pending`、确认 `active`，再授予角色。已有 `active` 关系直接复用。没有独立的成员初始化步骤。
 
 ```bash
-[[ $(schema_version) == 18:false ]]
+[[ $(schema_version) == 19:false ]]
 check_admins
 (( HISTORY == 0 ))
 read_target
@@ -347,10 +347,10 @@ check_target
 
 需要第二位全局管理员时，先核实其身份、有效成员资格、职责审批与可用认证方式。未激活邀请不计入管理员人数。
 
-以下仅供另行批准的日常 CLI 授权，确认使用当前正式 v18 配置及镜像。`grant-bundle` 不能创建成员或替代恢复。不要在生产环境重复执行以验证幂等性。
+以下仅供另行批准的日常 CLI 授权，确认使用当前正式 v19 配置及镜像。`grant-bundle` 不能创建成员或替代恢复。不要在生产环境重复执行以验证幂等性。
 
 ```bash
-[[ $(schema_version) == 18:false ]]
+[[ $(schema_version) == 19:false ]]
 check_admins
 (( FULL > 0 ))
 read_target
@@ -381,7 +381,7 @@ check_target
 - 超时、输出丢失、事务结果不明：只读核对版本、目标、每条分配和关联审计，不自动重试。迁移或健康检查失败保持停写，按需在受控会话检查 `schema_version`、`prod status` 和 `prod logs --tail 100`。`dirty`、结构不符或无法核实版本时不得执行恢复命令、改号、跳过迁移或启动旧程序。
 - `prod down` 只停止项目，`rollback` 只切换镜像。存在带角色的邀请、Web 授予或撤销角色管理员的历史、`invitation_full_admin` 或 `rbac_full_admin` 证明记录时，[v12 回退](../backend/migrations/000012_role_approvals.down.sql) 不允许退至 v11。已过期、撤销、使用的记录仍计入。没有上述记录也不能直接换回旧版，旧版不执行完整角色条件。存在成员邀请时同样不得退至 v10。
 - 有签到节点或场次使用 8 至 14 秒换码间隔时，不允许退回 v12，已关闭的场次也计入。不得清除或修改历史以绕过限制。
-- [个人资料回退限制](../docs/architecture/backend-deployment.md#个人资料升级检查) 保护成员档案状态、真实姓名和已填写的学院、专业及班级，回退不恢复原邮箱。
+- 账户或邀请的用户名含大写字母时，禁止从 v19 回退到 v18，历史邀请也计入。[个人资料回退限制](../docs/architecture/backend-deployment.md#个人资料升级检查) 还保护成员档案状态、真实姓名和已填写的学院、专业及班级，回退不恢复原邮箱。
 - 回退 v18 会删除创意大厅作品、审核记录和授权。先保全三张表并验证备份。
 - [活动回退限制](../docs/architecture/activities.md#运维与回退交接) 保护多分类关联、分类变更和节点删除审计。
-- 优先使用兼容 v18 的修复版本。保全变更后的数据库、邀请、审批、角色、成员、审计和配置。`restore --confirm` 会清理目标对象，只在另行批准的隔离实例按 [恢复说明](README.md#4-镜像发布tlspqc-校验与运维) 校验备份、恢复并核对属主和运行权限。核对新写入、会话与撤销记录，防止重新启用旧凭据或已撤销权限。另行审批数据处置和切换，禁止直接覆盖正式新写入。数据库属主与主机管理员仍须独立管控，应用审计不能防止特权人员篡改。
+- 优先使用兼容 v19 的修复版本。保全变更后的数据库、邀请、审批、角色、成员、审计和配置。`restore --confirm` 会清理目标对象，只在另行批准的隔离实例按 [恢复说明](README.md#4-镜像发布tlspqc-校验与运维) 校验备份、恢复并核对属主和运行权限。核对新写入、会话与撤销记录，防止重新启用旧凭据或已撤销权限。另行审批数据处置和切换，禁止直接覆盖正式新写入。数据库属主与主机管理员仍须独立管控，应用审计不能防止特权人员篡改。

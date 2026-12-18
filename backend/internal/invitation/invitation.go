@@ -137,7 +137,8 @@ func insert(ctx context.Context, tx pgx.Tx, input CreateInput, requestID *string
 // 同一批的邮箱和登录名可能命中不同的旧邀请，统一按邀请编号加锁。
 func releaseExpired(ctx context.Context, tx pgx.Tx, emails, logins []string) error {
 	_, err := tx.Exec(ctx, `WITH locked AS (
-        SELECT id, expires_at FROM invitations WHERE active_slot AND (email = ANY($1::text[]) OR login_name = ANY($2::text[]))
+        SELECT id, expires_at FROM invitations WHERE active_slot AND (email = ANY($1::text[])
+            OR lower(login_name COLLATE "C") = ANY(ARRAY(SELECT lower(login COLLATE "C") FROM unnest($2::text[]) AS names(login))))
         ORDER BY id FOR UPDATE
     )
     UPDATE invitations i SET active_slot = false FROM locked
@@ -147,7 +148,7 @@ func releaseExpired(ctx context.Context, tx pgx.Tx, emails, logins []string) err
 
 func insertLocked(ctx context.Context, tx pgx.Tx, input CreateInput, requestID *string) (Invitation, string, error) {
 	var registered bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE email = $1 OR login_name = $2)`,
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE email = $1 OR lower(login_name COLLATE "C") = lower($2::text COLLATE "C"))`,
 		input.Email, input.LoginName).Scan(&registered); err != nil {
 		return Invitation{}, "", err
 	}

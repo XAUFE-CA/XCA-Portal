@@ -19,6 +19,10 @@ function timestamp(value: unknown) {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
 
+function username(value: unknown) {
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(value);
+}
+
 function invitation(value: unknown): value is Invitation {
   if (!record(value) || Object.keys(value).length !== 15) return false;
   const {
@@ -41,8 +45,7 @@ function invitation(value: unknown): value is Invitation {
     isUUID(id) &&
     typeof masked_email === "string" &&
     /^[^@\s]?…@[^@\s]+$/u.test(masked_email) &&
-    typeof login_name === "string" &&
-    /^[a-z0-9][a-z0-9_-]{0,127}$/.test(login_name) &&
+    username(login_name) &&
     validPreset(account_type, department_slugs, rolePresetFor(value.roles)) &&
     department_slugs.every((slug, i) => i === 0 || (department_slugs[i - 1] ?? "") < slug) &&
     invitationStatuses.some((item) => item === status) &&

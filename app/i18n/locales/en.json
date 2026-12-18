@@ -375,7 +375,7 @@
   "accountCenter.realName": "Real name",
   "accountCenter.nameHint": "For your profile only. Not shared with connected apps.",
   "accountCenter.invalidName": "Enter a valid name of up to {max} characters.",
-  "accountCenter.usernameHint": "Choose your public username. Letters are saved in lowercase.",
+  "accountCenter.usernameHint": "Your username keeps its capitalization. Changing only the case does not make a different username.",
   "accountCenter.invalidLogin": "Use up to 128 letters, numbers, hyphens or underscores. Start with a letter or number and avoid reserved names.",
   "accountCenter.loginUnavailable": "This username is taken. Choose another one.",
   "accountCenter.chooseCollege": "Select a college",

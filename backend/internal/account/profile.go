@@ -86,8 +86,9 @@ func checkLoginAvailable(ctx context.Context, tx pgx.Tx, login string) error {
 		return ErrUnavailable
 	}
 	var reserved bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM users WHERE login_name = $1) OR
-		EXISTS (SELECT FROM invitations WHERE login_name = $1 AND active_slot AND expires_at > clock_timestamp())`, login).Scan(&reserved)
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM users WHERE lower(login_name COLLATE "C") = $1) OR
+		EXISTS (SELECT FROM invitations WHERE lower(login_name COLLATE "C") = $1 AND active_slot AND expires_at > clock_timestamp())`,
+		strings.ToLower(login)).Scan(&reserved)
 	if err != nil {
 		return ErrUnavailable
 	}
@@ -126,7 +127,7 @@ func (s *Service) verifyProfileChange(ctx context.Context, tx pgx.Tx, id string,
 	if input.FlowID != "" || input.Code != "" || input.NewFlowID != "" || input.NewCode != "" {
 		return "", false, ErrInvalidProfile
 	}
-	if input.LoginName != current.LoginName {
+	if !strings.EqualFold(input.LoginName, current.LoginName) {
 		if err := checkLoginAvailable(ctx, tx, input.LoginName); err != nil {
 			return "", false, err
 		}

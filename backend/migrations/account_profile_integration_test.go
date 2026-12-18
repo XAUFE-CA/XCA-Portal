@@ -124,6 +124,46 @@ func TestProfileSetupMigrationPreservesExistingMembersAndBlocksDataLoss(t *testi
 		FROM users u JOIN account_profiles p ON p.user_id=u.id WHERE u.login_name='new-member'`)
 }
 
+func TestLoginCaseMigrationPreservesSpellingAndUniqueness(t *testing.T) {
+	dsn := testdb.New(t)
+	if err := migrations.MigrateTo(dsn, 18); err != nil {
+		t.Fatal(err)
+	}
+	c := connect(t, dsn)
+	execPreset(t, c, `INSERT INTO users(email,login_name,display_name) VALUES ('old@example.invalid','legacy','Legacy')`)
+	if err := migrations.MigrateTo(dsn, 19); err != nil {
+		t.Fatal(err)
+	}
+	requirePreset(t, c, "upgrade changed an existing identity", `SELECT login_name='legacy' AND display_name='Legacy' FROM users`)
+	refuseDown := func() {
+		t.Helper()
+		if err := migrations.Down(dsn); err == nil || !strings.Contains(err.Error(), "require migration 000019") {
+			t.Fatalf("missing safe username rollback diagnostic: %v", err)
+		}
+		assertMigrationVersion(t, c, 19)
+	}
+	execPreset(t, c, `UPDATE users SET login_name='LeGaCy'`)
+	const user = `INSERT INTO users(email,login_name,display_name) VALUES ('new@example.invalid',$1,'New')`
+	assertPostgresCode(t, c, "23505", user, "LEGACY")
+	assertPostgresCode(t, c, "23514", user, "AdMiN")
+	refuseDown()
+	requirePreset(t, c, "rollback rewrote an account", `SELECT login_name='LeGaCy' FROM users`)
+	execPreset(t, c, `UPDATE users SET login_name='legacy'`)
+	const invite = `INSERT INTO invitations(token_digest,email,login_name,display_name,expires_at)
+		VALUES (decode(repeat($1,32),'hex'),$2,$3,'New',now()+interval '1 hour')`
+	if _, err := c.Exec(t.Context(), invite, "aa", "first@example.invalid", "Invite_1"); err != nil {
+		t.Fatal(err)
+	}
+	assertPostgresCode(t, c, "23505", invite, "bb", "next@example.invalid", "INVITE_1")
+	assertPostgresCode(t, c, "23514", invite, "bb", "next@example.invalid", "GuEst")
+	execPreset(t, c, `UPDATE invitations SET revoked_at=now(), active_slot=false`)
+	if _, err := c.Exec(t.Context(), invite, "bb", "next@example.invalid", "invite_1"); err != nil {
+		t.Fatal(err)
+	}
+	refuseDown()
+	requirePreset(t, c, "rollback rewrote invitation history", `SELECT login_name='Invite_1' FROM invitations WHERE NOT active_slot`)
+}
+
 func TestAccountProfileRuntimeAccess(t *testing.T) {
 	dsn := testdb.New(t)
 	if err := migrations.MigrateTo(dsn, 12); err != nil {
@@ -150,6 +190,12 @@ func TestAccountProfileRuntimeAccess(t *testing.T) {
 	}
 	if err := migrations.CheckAccountProfileSchema(t.Context(), pool); err == nil {
 		t.Fatal("API accepted a database without profile setup storage")
+	}
+	if err := migrations.MigrateTo(dsn, 18); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrations.CheckAccountProfileSchema(t.Context(), pool); err == nil {
+		t.Fatal("API accepted a database without case-insensitive username uniqueness")
 	}
 	if err := migrations.Up(dsn); err != nil {
 		t.Fatal(err)

@@ -136,6 +136,7 @@ func TestPendingMemberEmailChangeDoesNotCompleteSetup(t *testing.T) {
 		put(strings.Replace(string(data), field, "", 1), http.StatusBadRequest)
 	}
 	put(strings.Replace(string(data), `"invited"`, `"custom-login"`, 1), http.StatusBadRequest)
+	put(strings.Replace(string(data), `"invited"`, `"Invited"`, 1), http.StatusBadRequest)
 	var profile account.Profile
 	if json.Unmarshal(put(string(data), http.StatusOK), &profile) != nil || profile.Email != next || profile.Version != 2 ||
 		profile.LoginName != "invited" || profile.RealName != "" {
@@ -149,11 +150,11 @@ func TestPendingMemberEmailChangeDoesNotCompleteSetup(t *testing.T) {
 	const draft = `{"login_name":" Custom-Login ","real_name":"Private","bio":"","avatar_style":"default","college":"信息学院","major":"软件工程","class_name":"2015级1班","version":2}`
 	put(strings.Replace(draft, "2015级1班", "", 1), http.StatusBadRequest)
 	if json.Unmarshal(put(draft, http.StatusOK), &profile) != nil || profile.Email != next || profile.Version != 3 ||
-		profile.LoginName != "custom-login" || profile.RealName != "Private" {
+		profile.LoginName != "Custom-Login" || profile.RealName != "Private" {
 		t.Fatal("setup failed to save the new username and private name")
 	}
 	identity, err = sessions.Get(ctx, cookie.Value)
-	if err != nil || identity == nil || identity.ProfileSetupRequired || identity.DisplayName != "custom-login" || identity.LoginName != "custom-login" {
+	if err != nil || identity == nil || identity.ProfileSetupRequired || identity.DisplayName != "Custom-Login" || identity.LoginName != "Custom-Login" {
 		t.Fatal("setup failed to publish only the chosen username")
 	}
 }

@@ -103,7 +103,7 @@ func TestProfileReplaceRespectsSessionAndOwnership(t *testing.T) {
 	otherID := f.user(t, "profile-other")
 	other := f.issueSession(t, otherID, "passkey")
 	f.exec(t, `UPDATE users SET display_name = 'Original label' WHERE id = $1`, id)
-	first := ProfileUpdate{Version: 1, LoginName: " PROFILE-Owner ", RealName: "新名字", Bio: "第一行\n第二行", AvatarStyle: "forest",
+	first := ProfileUpdate{Version: 1, LoginName: " profile-owner ", RealName: "新名字", Bio: "第一行\n第二行", AvatarStyle: "forest",
 		College: "信息学院", Major: "软件工程", ClassName: "2015级1班"}
 	changed, err := f.svc.UpdateProfile(t.Context(), active, first)
 	checkErr(t, err, nil)
@@ -119,12 +119,12 @@ func TestProfileReplaceRespectsSessionAndOwnership(t *testing.T) {
 	second, err := f.svc.UpdateProfile(t.Context(), active, ProfileUpdate{Version: changed.Version, LoginName: " Renamed_1 ", RealName: "再改名", AvatarStyle: "default",
 		College: first.College, Major: first.Major, ClassName: first.ClassName})
 	checkErr(t, err, nil)
-	if second.Version != 3 || second.LoginName != "renamed_1" || second.RealName != "再改名" || second.Bio != "" || second.UpdatedAt.Before(changed.UpdatedAt) {
+	if second.Version != 3 || second.LoginName != "Renamed_1" || second.RealName != "再改名" || second.Bio != "" || second.UpdatedAt.Before(changed.UpdatedAt) {
 		t.Fatalf("replacement did not rename the account and clear bio: %+v", second)
 	}
 	identity, err = sessions.Get(t.Context(), revoked)
 	checkErr(t, err, nil)
-	if identity == nil || identity.UserID != id || identity.LoginName != "renamed_1" || identity.DisplayName != "renamed_1" {
+	if identity == nil || identity.UserID != id || identity.LoginName != "Renamed_1" || identity.DisplayName != "Renamed_1" {
 		t.Fatal("an existing session did not pick up the new public username")
 	}
 	after, err := f.svc.Profile(t.Context(), other)
@@ -165,22 +165,22 @@ func TestProfileSetupRequiresCompleteActiveMemberProfile(t *testing.T) {
 	checkErr(t, f.svc.SetMembershipStatus(ctx, id, "pending"), nil)
 	checkErr(t, f.svc.SetMembershipStatus(ctx, id, "active"), nil)
 	sessions := session.NewSessions(f.pool, time.Hour)
-	checkIdentity := func(required bool, label string) {
+	checkIdentity := func(required bool, login, label string) {
 		t.Helper()
 		identity, err := sessions.Get(ctx, token)
 		checkErr(t, err, nil)
-		if identity == nil || identity.ProfileSetupRequired != required || identity.DisplayName != label || identity.LoginName != "invited" {
+		if identity == nil || identity.ProfileSetupRequired != required || identity.DisplayName != label || identity.LoginName != login {
 			t.Fatalf("unexpected setup status or public identity: %+v", identity)
 		}
 	}
-	checkIdentity(true, "Invitation label")
+	checkIdentity(true, "invited", "Invitation label")
 	checkErr(t, f.svc.SetMembershipStatus(ctx, id, "suspended"), nil)
-	checkIdentity(false, "Invitation label")
+	checkIdentity(false, "invited", "Invitation label")
 	update := ProfileUpdate{Version: 1, LoginName: "invited", AvatarStyle: "default", College: "法学院", Major: "法学", ClassName: "2015级2班"}
 	saved, err := f.svc.UpdateProfile(ctx, token, update)
 	checkErr(t, err, nil)
 	checkErr(t, f.svc.SetMembershipStatus(ctx, id, "active"), nil)
-	checkIdentity(true, "Invitation label")
+	checkIdentity(true, "invited", "Invitation label")
 
 	complete := ProfileUpdate{Version: saved.Version, LoginName: " INVITED ", RealName: "  学员  ", AvatarStyle: "default",
 		College: "信息学院", Major: "软件工程", ClassName: "2015级4班"}
@@ -199,13 +199,13 @@ func TestProfileSetupRequiresCompleteActiveMemberProfile(t *testing.T) {
 		_, err := f.svc.UpdateProfile(ctx, token, invalid)
 		checkErr(t, err, ErrInvalidProfile)
 	}
-	checkIdentity(true, "Invitation label")
+	checkIdentity(true, "invited", "Invitation label")
 	saved, err = f.svc.UpdateProfile(ctx, token, complete)
 	checkErr(t, err, nil)
-	if saved.RealName != "学员" || saved.LoginName != "invited" || saved.ClassName != complete.ClassName || saved.Version != complete.Version+1 {
+	if saved.RealName != "学员" || saved.LoginName != "INVITED" || saved.ClassName != complete.ClassName || saved.Version != complete.Version+1 {
 		t.Fatalf("setup did not save the complete profile: %+v", saved)
 	}
-	checkIdentity(false, "invited")
+	checkIdentity(false, "INVITED", "INVITED")
 	update.Version = saved.Version
 	update.ClassName = ""
 	_, err = f.svc.UpdateProfile(ctx, token, update)
@@ -220,7 +220,7 @@ func TestProfileSetupRequiresCompleteActiveMemberProfile(t *testing.T) {
 	if saved.RealName != "" || saved.College != update.College || saved.Major != update.Major || saved.ClassName != update.ClassName {
 		t.Fatal("a completed profile could not change academic details")
 	}
-	checkIdentity(false, "invited")
+	checkIdentity(false, "invited", "invited")
 }
 
 func TestProfileLegacyClassRequiresASelectionBeforeSaving(t *testing.T) {

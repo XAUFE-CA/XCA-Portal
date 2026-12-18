@@ -69,7 +69,7 @@ func TestInvitationLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(token) != 43 || created.Email != "member@example.org" || created.LoginName != "member-1" || created.DisplayName != "成员" || created.Status != "active" {
+	if len(token) != 43 || created.Email != "member@example.org" || created.LoginName != "Member-1" || created.DisplayName != "成员" || created.Status != "active" {
 		t.Fatal("create returned invalid normalized fields or credential")
 	}
 	if created.ExpiresAt.Sub(created.CreatedAt) != 7*24*time.Hour {
@@ -110,6 +110,7 @@ func TestInvitationLifecycle(t *testing.T) {
 	if err := store.Revoke(ctx, replacement.ID); !errors.Is(err, invitation.ErrNotRevocable) {
 		t.Fatalf("expired invitation was revocable: %v", err)
 	}
+	input.Email, input.LoginName = "replacement@example.org", "MEMBER-1"
 	if _, _, err := store.Create(ctx, input); err != nil {
 		t.Fatalf("expired slot not released: %v", err)
 	}
@@ -414,7 +415,7 @@ func TestActivationPreventsReissueAndRevocation(t *testing.T) {
 	}
 	for _, candidate := range []invitation.CreateInput{
 		{Email: input.Email, LoginName: "different", DisplayName: "Member"},
-		{Email: "different@example.org", LoginName: input.LoginName, DisplayName: "Member"},
+		{Email: "different@example.org", LoginName: "MeMbEr", DisplayName: "Member"},
 	} {
 		if _, _, err := store.Create(ctx, candidate); !errors.Is(err, invitation.ErrConflict) {
 			t.Fatalf("existing account conflict: %v", err)

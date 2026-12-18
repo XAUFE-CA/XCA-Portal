@@ -53,7 +53,7 @@ func prepareMemberActivation(t *testing.T, role az.InvitationRolePreset) memberA
 	if err := f.pool.QueryRow(ctx, `SELECT id::text FROM role_assignments WHERE user_id=$1 AND role_id='membership_admin' AND revoked_at IS NULL`, admin.userID).Scan(&grant); err != nil {
 		t.Fatal(err)
 	}
-	draft := az.InvitationDraft{Email: testEmail(t), LoginName: "new-member", DisplayName: "Approved member", RolePreset: role,
+	draft := az.InvitationDraft{Email: testEmail(t), LoginName: "New-Member", DisplayName: "Approved member", RolePreset: role,
 		RequestID: "013cbc97-ed0b-4bf0-8847-50d7b420bfbb", TTLUS: time.Hour.Microseconds(), Reason: approvalReason,
 		Preset: invitation.Preset{AccountType: invitation.Member, DepartmentSlugs: []string{"networks", "ai"}}}
 	intent, err := az.WithAuthorizedRead(ctx, svc, admin.cookie, az.InvitationCreate, az.Global(), func(tx az.ReadTx) (az.InvitationIntent, error) {
@@ -73,7 +73,7 @@ func prepareMemberActivation(t *testing.T, role az.InvitationRolePreset) memberA
 		t.Fatal(err)
 	}
 	f.item, err = invitation.NewStore(f.pool).Get(ctx, created.Invitation.ID)
-	if err != nil || f.item.AccountType != invitation.Member || !slices.Equal(f.item.DepartmentSlugs, []string{"ai", "networks"}) {
+	if err != nil || f.item.LoginName != draft.LoginName || f.item.AccountType != invitation.Member || !slices.Equal(f.item.DepartmentSlugs, []string{"ai", "networks"}) {
 		t.Fatalf("stored approval differs from confirmed preset: %v", err)
 	}
 	f.flowID = request(t, f.svc, draft.Email, created.Token, "192.0.2.89").FlowID
@@ -168,7 +168,7 @@ func TestMemberProfileSetupTracksMembershipAcrossSessions(t *testing.T) {
 		t.Helper()
 		for _, read := range []func(context.Context, string) (*auth.Identity, error){f.sessions.ReadBrowser, f.sessions.Get} {
 			id, err := read(ctx, token)
-			if err != nil || id == nil || id.UserID != member.UserID || id.ProfileSetupRequired != required || id.DisplayName != member.DisplayName {
+			if err != nil || id == nil || id.UserID != member.UserID || id.ProfileSetupRequired != required || id.LoginName != member.LoginName || id.DisplayName != member.DisplayName {
 				t.Fatalf("session did not reflect the current setup requirement %v: %v", required, err)
 			}
 		}
@@ -182,7 +182,7 @@ func TestMemberProfileSetupTracksMembershipAcrossSessions(t *testing.T) {
 		next, code := mailpitMessage(t, f.item.Email, f.messageID)
 		f.messageID = next
 		session, id, err := f.sessions.Verify(ctx, f.svc, flow.FlowID, code)
-		if err != nil || id.UserID != member.UserID || id.ProfileSetupRequired != required {
+		if err != nil || id.UserID != member.UserID || id.LoginName != member.LoginName || id.ProfileSetupRequired != required {
 			t.Fatalf("email login returned the wrong setup requirement, want %v: %v", required, err)
 		}
 		return session

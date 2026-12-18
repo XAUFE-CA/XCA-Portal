@@ -54,6 +54,7 @@ func TestInvitationProofBindsCanonicalDecisionAndCommitsWithAudit(t *testing.T) 
 	for _, change := range []func(*az.InvitationDraft){
 		func(d *az.InvitationDraft) { d.Email = "another@example.invalid" },
 		func(d *az.InvitationDraft) { d.LoginName = "replacement" },
+		func(d *az.InvitationDraft) { d.LoginName = "invited" },
 		func(d *az.InvitationDraft) { d.DisplayName += "!" },
 		func(d *az.InvitationDraft) { d.TTLUS++ },
 		func(d *az.InvitationDraft) { d.RequestID = other },
@@ -70,7 +71,7 @@ func TestInvitationProofBindsCanonicalDecisionAndCommitsWithAudit(t *testing.T) 
 	otherPurpose, err := f.keys.BoundOTPProof(f.ctx, token, az.MembershipStatusPurpose, intent.Binding)
 	passkeyError(t, err, nil)
 	create(token, draft, otherPurpose, ErrPasskeyInvalidStepUp)
-	draft.Email, draft.LoginName, draft.Reason = "invited@example.invalid", "invited", "Review completed"
+	draft.Email, draft.Reason = "invited@example.invalid", "Review completed"
 	const fault = `CREATE TRIGGER invitation_fault BEFORE INSERT ON audit_events FOR EACH ROW EXECUTE FUNCTION reject_invite_audit()`
 	const repair = `DROP TRIGGER invitation_fault ON audit_events`
 	f.exec(t, `CREATE FUNCTION reject_invite_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit fault'; END $$;`+fault)

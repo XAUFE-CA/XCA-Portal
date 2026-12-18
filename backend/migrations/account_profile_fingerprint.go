@@ -31,8 +31,21 @@ const accountProfileFingerprint = `WITH fields AS (
 )
 SELECT (SELECT count(*) = 2 FROM editable f
 		WHERE f.relname = 'users' AND f.attname IN ('email','login_name') AND f.atttypid = 'pg_catalog.text'::regtype
-		AND EXISTS (SELECT FROM pg_catalog.pg_constraint k WHERE k.conrelid = f.attrelid
-			AND k.contype = 'u' AND k.conkey = ARRAY[f.attnum] AND k.convalidated AND NOT k.condeferrable))
+		AND (($4 AND f.attname = 'login_name') OR EXISTS (SELECT FROM pg_catalog.pg_constraint k WHERE k.conrelid = f.attrelid
+			AND k.contype = 'u' AND k.conkey = ARRAY[f.attnum] AND k.convalidated AND NOT k.condeferrable)))
+	AND (NOT $4 OR (SELECT count(*) = 2 FROM pg_catalog.pg_class t
+		JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+		JOIN pg_catalog.pg_index i ON i.indrelid = t.oid
+		JOIN pg_catalog.pg_class idx ON idx.oid = i.indexrelid
+		JOIN pg_catalog.pg_constraint k ON k.conrelid = t.oid AND k.conname = t.relname || '_login_name_check'
+		WHERE n.nspname = $1 AND i.indisvalid AND i.indisunique AND i.indimmediate AND i.indnkeyatts = 1
+			AND ((t.relname = 'users' AND idx.relname = 'users_login_name_key' AND i.indpred IS NULL)
+				OR (t.relname = 'invitations' AND idx.relname = 'invitations_active_login_name'
+					AND pg_catalog.pg_get_expr(i.indpred, i.indrelid) = 'active_slot'))
+			AND translate(pg_catalog.pg_get_expr(i.indexprs, i.indrelid), '()', '') = 'lowerlogin_name COLLATE "C"'
+			AND k.contype = 'c' AND k.convalidated
+			AND translate(replace(pg_catalog.pg_get_expr(k.conbin, k.conrelid), '::text', ''), '()', '') =
+				translate($rule$login_name COLLATE "C" ~ '^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$' AND login_name COLLATE "C" !~* '^(guest|anonymous|admin|administrator|root|system|support|null)$'$rule$, '()', '')))
 	AND CASE WHEN NOT $2 THEN
 		NOT EXISTS (SELECT FROM fields WHERE relname <> 'users')
 	ELSE
@@ -66,8 +79,8 @@ func CheckAccountProfileSchema(ctx context.Context, pool *pgxpool.Pool) error {
 		return errors.New("cannot inspect current database schema for account profile verification")
 	}
 	var compatible bool
-	if err := pool.QueryRow(ctx, accountProfileFingerprint, schema, true, true).Scan(&compatible); err != nil || !compatible {
-		return errors.New("cannot verify account profile schema 000016; check runtime grants and run migrate up before starting the API")
+	if err := pool.QueryRow(ctx, accountProfileFingerprint, schema, true, true, true).Scan(&compatible); err != nil || !compatible {
+		return errors.New("cannot verify account profile schema 000019; check runtime grants and run migrate up before starting the API")
 	}
 	return nil
 }

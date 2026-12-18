@@ -1578,7 +1578,7 @@ export interface components {
     };
     /** @description Trimmed reason without control characters, email addresses, codes or credentials. */
     InvitationReason: string;
-    /** @description Optional initial username. A random username is assigned when omitted or blank. */
+    /** @description Optional initial username. Spelling is preserved and uniqueness is case-insensitive. A random username is assigned when omitted or blank. */
     InvitationUsername: string;
     /** @description Optional public label, not a real name. Defaults to the initial username. */
     InvitationDisplayName: string;

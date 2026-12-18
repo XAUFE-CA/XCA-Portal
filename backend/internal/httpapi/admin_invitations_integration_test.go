@@ -77,7 +77,7 @@ func TestInvitationHTTPPrivacyRecoveryAndAuditIsolation(t *testing.T) {
 	f := adminSetup(t)
 	created := f.postInvitation(t, inviteDraft)
 	item := created.Invitation
-	if item.Status != "active" || item.CreatorID == nil || *item.CreatorID != f.managerID || item.LoginName != "new-account" ||
+	if item.Status != "active" || item.CreatorID == nil || *item.CreatorID != f.managerID || item.LoginName != "NEW-ACCOUNT" ||
 		item.Reason == nil || *item.Reason != "New project participant" || item.UserID != nil || item.Operator != nil ||
 		item.Roles == nil || len(item.Roles) != 0 {
 		t.Fatal("wrong creation attribution or business state")
@@ -85,7 +85,7 @@ func TestInvitationHTTPPrivacyRecoveryAndAuditIsolation(t *testing.T) {
 	var stored bool
 	digest := sha256.Sum256([]byte(created.Token))
 	if err := f.pool.QueryRow(t.Context(), `SELECT token_digest=$1 AND email='new.account@example.invalid'
-		AND NOT EXISTS (SELECT FROM users WHERE login_name='new-account') FROM invitations WHERE id=$2`, digest[:], item.ID).Scan(&stored); err != nil || !stored {
+		AND NOT EXISTS (SELECT FROM users WHERE lower(login_name COLLATE "C")='new-account') FROM invitations WHERE id=$2`, digest[:], item.ID).Scan(&stored); err != nil || !stored {
 		t.Fatal("D1 digest, normalized address or separation of account activation was lost")
 	}
 	get := func(path string) string {

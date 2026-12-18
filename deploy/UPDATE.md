@@ -65,7 +65,7 @@ node "$CLI" update -c "$APP" -m "$MIG" --digest "$DIGEST" --yes --json
 
 - `COMMIT` 为发布提交的完整小写 Git 哈希。交互列表来自 GitHub Container Registry（GHCR）的单一 `sha-` 标签版本。选中后再校验；不接受 `latest`、任意分支、其他仓库或签名缺失的旧镜像。无终端、`--non-interactive` 或 `--json` 时不提示选版；更新、计划和回滚必须显式指定目标。自动应用须加 `--yes`。`--no-color` 或 `NO_COLOR` 关闭颜色。
 - `plan`、`check`、`status`、`history` 和 `--dry-run` 不拉取镜像、不启动任务容器、不写配置、锁或部署记录。允许读取远程索引、签名证明和本机状态，外部工具可能更新本机信任缓存。`status` 供诊断，数据库不可用时查看 `databaseError`；门禁使用 `check`。`history` 不访问 Docker 或数据库。
-- 实际更新先加锁。按[发布工作流](../.github/workflows/quality.yml)核验当前与目标 OCI 索引、Cosign 身份、OIDC 颁发者、GitHub SLSA 构建来源及提交。按提交读取迁移文件名与 Git 对象标识，禁止改写已用迁移、降级或超出已审查的 v18。升级至 v18 前按[创意大厅授权](../docs/architecture/backend-deployment.md#创意大厅授权)核对数据库运行角色。只按固定摘要拉取，最多三次，再核对平台、镜像 ID 和发布标签。此时取消只会留下审计记录和本机镜像缓存。
+- 实际更新先加锁。按[发布工作流](../.github/workflows/quality.yml)核验当前与目标 OCI 索引、Cosign 身份、OIDC 颁发者、GitHub SLSA 构建来源及提交。按提交读取迁移文件名与 Git 对象标识，禁止改写已用迁移、降级或超出已审查的 v19。升级前确认 [用户名的回退限制](../docs/architecture/backend-deployment.md#个人资料升级检查)。经过 v18 迁移时按[创意大厅授权](../docs/architecture/backend-deployment.md#创意大厅授权)核对数据库运行角色。只按固定摘要拉取，最多三次，再核对平台、镜像 ID 和发布标签。此时取消只会留下审计记录和本机镜像缓存。
 - 变更前保留运行配置，使用目标镜像验证数据库 TLS 1.3 与 PQC 密钥交换。没有待用迁移时保留旧 API 至替换，单实例仍可能短暂中断。新 API 启动最多等待 75 秒；回环 `/healthz`、`/readyz` 和门户匿名 `GET /api/v1/auth/session` 每次最多 4 秒，最多三轮。禁止重定向，要求访客身份为空且响应不缓存。不要公开内部探针、注入共享密钥或关闭认证。核对容器配置、镜像和数据库版本后，才原子写回 `XCA_BACKEND_IMAGE`。
 
 ### 迁移审批

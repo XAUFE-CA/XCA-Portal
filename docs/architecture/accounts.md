@@ -38,7 +38,7 @@ Status: adopted
 
 本人资料的 `login_name` 位于 `profile` 内，不再位于 `account` 内。保存要求 `login_name`、`real_name`、`bio`、`avatar_style`、`college`、`major`、`class_name` 和 `version`。拒绝重复键、未知字段、缺少必填项和 `null`。真实姓名去除首尾空白后最多 64 个 Unicode 码位，简介最多 280 个码位，头像仅支持站内预设。学院和专业必须与[学院专业目录](../../backend/internal/account/academics.json)中的一组名称完全相符。
 
-用户名沿用邀请时的登录名规则，忽略大小写。其他账户和未过期的有效邀请占用的用户名不能使用，冲突返回 `409 login_name_unavailable`，保留草稿供本人修改。初始化完成或更改用户名后，终端和应用授权使用的展示名与用户名一致。历史展示名不作为真实姓名，`account_profiles.real_name` 不写入 `users.display_name`，不随会话、管理目录、活动名单或 OIDC 声明返回。
+用户名保留本人输入的字母大小写。查重和搜索不区分大小写，仅调整大小写也可以保存。其他账户和未过期的有效邀请占用的用户名不能使用，冲突返回 `409 login_name_unavailable`，保留草稿供本人修改。初始化完成或更改用户名后，终端和应用授权使用的展示名与用户名一致。历史展示名不作为真实姓名，`account_profiles.real_name` 不写入 `users.display_name`，不随会话、管理目录、活动名单或 OIDC 声明返回。
 
 首次填写档案和保存个人资料时，学院、专业、年级和班级均为必填项。先选年级，再选 1 至 4 班，保存为 `2015级1班` 这样的名称。年级从 2015 级起，每年北京时间 10 月 1 日零时开放当年级。原有手填班级仍可查看，保存资料前须重新选择年级和班级。单独换绑邮箱时保留原值，不要求补填。
 

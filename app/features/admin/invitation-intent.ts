@@ -151,8 +151,9 @@ function checkIdentity(
   else emails.add(email);
   if (login === undefined) issues.push({ line, problem: "login" });
   else if (login) {
-    if (logins.has(login)) issues.push({ line, problem: "duplicateLogin" });
-    else logins.add(login);
+    const key = login.toLowerCase();
+    if (logins.has(key)) issues.push({ line, problem: "duplicateLogin" });
+    else logins.add(key);
   }
   if (display === undefined) issues.push({ line, problem: "display" });
   if (email && login !== undefined && display !== undefined && issues.at(-1)?.line !== line)

@@ -20,14 +20,17 @@ type schemaGuard struct {
 	allowLegacyV10Down bool
 }
 
-const galleryMigration = 18
+const (
+	galleryMigration   = 18
+	loginCaseMigration = 19
+)
 
 func (g schemaGuard) Version() (int, bool, error) {
 	version, dirty, err := g.Driver.Version()
 	if err != nil || dirty {
 		return version, dirty, err
 	}
-	if version >= 3 && version <= galleryMigration {
+	if version >= 3 && version <= loginCaseMigration {
 		version, err = g.resolveGalleryVersion(version)
 		if err != nil {
 			return version, dirty, err
@@ -35,7 +38,7 @@ func (g schemaGuard) Version() (int, bool, error) {
 	}
 	switch version {
 	case database.NilVersion, 1, 2, 3:
-	case 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, galleryMigration:
+	case 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, galleryMigration, loginCaseMigration:
 		err = g.checkAccountProfileVersion()
 		if err == nil && version >= 5 {
 			err = g.checkRBACSchema(version)
@@ -115,7 +118,7 @@ func (g schemaGuard) resolveGalleryVersion(version int) (int, error) {
 // Reject incompatible rows before marking the target dirty, while the migration lock is held.
 // 在迁移锁内、目标版本标记为未完成之前拒绝无法保留的记录。
 func (g schemaGuard) SetVersion(version int, dirty bool) error {
-	if dirty && version >= 8 && version <= 16 {
+	if dirty && version >= 8 && version < loginCaseMigration {
 		current, _, err := g.Driver.Version()
 		if err != nil {
 			return err
@@ -174,6 +177,10 @@ func (g schemaGuard) checkTransition(current, target int) error {
 	case current == 17 && target == 16:
 		query = `SELECT EXISTS (SELECT FROM %[1]s.activity_checkpoints WHERE deleted_at IS NOT NULL)`
 		reason = "deleted checkpoints with history require migration 000017; rollback would restore deleted checkpoints"
+	case current == loginCaseMigration && target == galleryMigration:
+		query = `SELECT EXISTS (SELECT FROM %[1]s.users WHERE login_name COLLATE "C" ~ '[A-Z]')
+			OR EXISTS (SELECT FROM %[1]s.invitations WHERE login_name COLLATE "C" ~ '[A-Z]')`
+		reason = "uppercase letters in account or invitation usernames require migration 000019; rollback would change the original spelling"
 	default:
 		return nil
 	}
@@ -197,7 +204,9 @@ func (g schemaGuard) checkRBACSchema(version int) error {
 	audit, invitations, oidc, activities := version >= 6, version >= 7, version >= 8, version >= 10
 	presets := version >= 11
 	stage := "D3 RBAC"
-	if version >= 17 {
+	if version >= loginCaseMigration {
+		stage = "username case"
+	} else if version >= 17 {
 		stage = "checkpoint history"
 	} else if version >= 16 {
 		stage = "profile setup"
@@ -255,7 +264,7 @@ func (g schemaGuard) checkRBACSchema(version int) error {
 	if err := verify(oidcStructureFingerprint, g.schema, oidc, version >= 9); err != nil {
 		return err
 	}
-	if err := verify(accountProfileFingerprint, g.schema, version >= 13, version >= 16); err != nil {
+	if err := verify(accountProfileFingerprint, g.schema, version >= 13, version >= 16, version >= loginCaseMigration); err != nil {
 		return err
 	}
 	if err := verify(activityStructureFingerprint, g.schema, activities, version >= 13, version >= 14, version >= 15, version >= 17); err != nil {

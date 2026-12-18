@@ -2,6 +2,7 @@ package authorization
 
 import (
 	"context"
+	"strings"
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/invitation"
 	"github.com/jackc/pgx/v5"
@@ -34,12 +35,13 @@ func (batch InvitationBatch) prepare() (invitationDecision, error) {
 		draft := InvitationDraft{Preset: r.Preset, RolePreset: r.RolePreset, Email: r.Email, LoginName: r.LoginName, DisplayName: r.DisplayName,
 			RequestID: r.RequestID, TTLUS: batch.TTLUS, Reason: batch.Reason}
 		row, err := draft.prepare()
-		if err != nil || emails[row.input.Email] || logins[row.input.LoginName] || ids[row.id] {
+		login := strings.ToLower(row.input.LoginName)
+		if err != nil || emails[row.input.Email] || logins[login] || ids[row.id] {
 			return invitationDecision{}, ErrInvalid
 		}
 		emails[row.input.Email], ids[row.id] = true, true
-		if row.input.LoginName != "" {
-			logins[row.input.LoginName] = true
+		if login != "" {
+			logins[login] = true
 		}
 		result.batch = append(result.batch, invitation.BatchEntry{Input: row.input, RequestID: row.id})
 		result.reason = row.reason

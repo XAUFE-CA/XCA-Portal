@@ -33,7 +33,7 @@ test("review binds normalized identifiers, Unicode display name, exact lifetime 
   const first = captureCreation(actor, draft);
   expect(first?.target).toMatchObject({
     email: "a.test+invite@example.invalid",
-    login_name: "invited_member-1",
+    login_name: "Invited_Member-1",
     display_name: "New member",
     account_type: "portal",
     department_slugs: [],
@@ -64,7 +64,7 @@ test("a single review fills only missing names and never writes generated names 
   expect(input.login).toBe("");
   expect(input.display).toBe("  ");
   expect(captureCreation(actor, { ...draft, display: "" })?.target.display_name).toBe(
-    "invited_member-1",
+    "Invited_Member-1",
   );
   expect(captureCreation(actor, { ...draft, login: " \t " })?.target).toMatchObject({
     login_name: expect.stringMatching(/^user-[a-f0-9]{16}$/),
@@ -217,7 +217,7 @@ test("pasted and editable batches resolve optional names independently on each r
       expect(item.login_name).toMatch(/^user-[a-f0-9]{16}$/);
       expect(item.display_name).toBe(item === third ? "Cloud" : item.login_name);
     }
-    expect(second).toMatchObject({ login_name: "bee", display_name: "bee" });
+    expect(second).toMatchObject({ login_name: "Bee", display_name: "Bee" });
     expect(new Set(target.recipients.map((r) => r.login_name)).size).toBe(4);
   }
   expect(editable.target.recipients[0]?.login_name).not.toBe(
@@ -245,9 +245,9 @@ test("pasted spreadsheet and comma-separated rows keep original lines and share 
       display_name,
     ]),
   ).toEqual([
-    ["a@example.org", "alpha", "Doe, Jane"],
+    ["a@example.org", "Alpha", "Doe, Jane"],
     ["b@example.org", "beta", "陈雨"],
-    ["c@example.org", "c", "Sam Lee"],
+    ["c@example.org", "C", "Sam Lee"],
   ]);
   expect(new Set(batch.target.recipients.map((row) => row.request_id)).size).toBe(3);
   expect(Object.isFrozen(batch.target.recipients)).toBe(true);

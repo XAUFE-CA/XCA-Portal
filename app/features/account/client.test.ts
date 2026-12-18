@@ -9,7 +9,7 @@ import {
 
 const profile: AccountProfile = {
   real_name: "Member",
-  login_name: "member",
+  login_name: "Member_ID",
   bio: "",
   avatar_style: "default",
   college: "",
