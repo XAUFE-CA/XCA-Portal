@@ -1,0 +1,9 @@
+categories:
+  - id: web
+    labels: { zh-CN: 网站, en: Web }
+  - id: tools
+    labels: { zh-CN: 工具, en: Tools }
+  - id: ai
+    labels: { zh-CN: AI 应用, en: AI apps }
+  - id: creative
+    labels: { zh-CN: 创意实验, en: Creative }

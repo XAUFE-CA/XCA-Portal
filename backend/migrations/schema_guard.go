@@ -20,14 +20,22 @@ type schemaGuard struct {
 	allowLegacyV10Down bool
 }
 
+const galleryMigration = 18
+
 func (g schemaGuard) Version() (int, bool, error) {
 	version, dirty, err := g.Driver.Version()
 	if err != nil || dirty {
 		return version, dirty, err
 	}
+	if version >= 3 && version <= galleryMigration {
+		version, err = g.resolveGalleryVersion(version)
+		if err != nil {
+			return version, dirty, err
+		}
+	}
 	switch version {
 	case database.NilVersion, 1, 2, 3:
-	case 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17:
+	case 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, galleryMigration:
 		err = g.checkAccountProfileVersion()
 		if err == nil && version >= 5 {
 			err = g.checkRBACSchema(version)
@@ -36,6 +44,72 @@ func (g schemaGuard) Version() (int, bool, error) {
 		err = fmt.Errorf("no migration found for version %d; refusing to change an unrecognized database", version)
 	}
 	return version, dirty, err
+}
+
+// Existing tables survive CREATE IF NOT EXISTS, so check their columns before reusing them.
+// 迁移会复用既有表，升级前先核对创意大厅的列结构。
+const galleryFingerprint = `SELECT to_regnamespace('gallery') IS NOT NULL, NOT EXISTS (
+	VALUES ('access','user_id','uuid'), ('access','is_member','boolean'), ('access','can_review','boolean'),
+		('projects','id','uuid'), ('projects','author_id','uuid'), ('projects','request_id','uuid'),
+		('projects','content','jsonb'), ('projects','status','text'), ('projects','submitted_at','timestamp with time zone'),
+		('reviews','project_id','uuid'), ('reviews','reviewer_id','uuid'), ('reviews','decision','text'),
+		('reviews','reason','text'), ('reviews','reviewed_at','timestamp with time zone')
+	EXCEPT
+	SELECT c.relname::text, a.attname::text, format_type(a.atttypid, a.atttypmod)
+	FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid
+	WHERE c.relnamespace=to_regnamespace('gallery') AND c.relkind='r'
+		AND a.attnum>0 AND NOT a.attisdropped AND a.attnotnull
+)`
+
+func (g schemaGuard) resolveGalleryVersion(version int) (int, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var present, compatible bool
+	if err := g.db.QueryRowContext(ctx, galleryFingerprint).Scan(&present, &compatible); err != nil {
+		return version, fmt.Errorf("cannot check gallery tables: %w", err)
+	}
+	if !present && version < galleryMigration {
+		return version, nil
+	}
+	if !compatible {
+		return version, fmt.Errorf("schema records %06d without the expected gallery tables; restore a compatible backup before retrying", version)
+	}
+	var legacy bool
+	var row *sql.Row
+	var lastSharedVersion int
+	switch version {
+	case 3, 6:
+		missingTable := "passkey_step_up"
+		lastSharedVersion = 2
+		if version == 6 {
+			missingTable, lastSharedVersion = "roles", 4
+		}
+		row = g.db.QueryRowContext(ctx, `SELECT to_regclass(format('%I.%I', $1::text, $2::text)) IS NULL`, g.schema, missingTable)
+	case 11:
+		// Official v11 may coexist with gallery data after a blocked v12 upgrade.
+		// 正式 v11 因 v12 升级受阻时也可能保留创意大厅数据。
+		lastSharedVersion = 10
+		row = g.db.QueryRowContext(ctx, invitationPresetFingerprint, g.schema, false)
+	case 14:
+		// The previous gallery migration used v14 before activity categories occupied that version.
+		// 活动分类占用 v14 前，旧版创意大厅迁移使用该版本号。
+		lastSharedVersion = 13
+		row = g.db.QueryRowContext(ctx, activityStructureFingerprint, g.schema, true, true, false, false, false)
+	default:
+		return version, nil
+	}
+	if err := row.Scan(&legacy); err != nil {
+		return version, fmt.Errorf("cannot check legacy gallery migration %06d: %w", version, err)
+	}
+	if !legacy {
+		return version, nil
+	}
+	if g.allowLegacyV10Down {
+		return version, errors.New("schema records a legacy gallery migration; upgrade before rolling back with this migration runner")
+	}
+	// Resume from the last shared migration; the gallery migration preserves the existing tables.
+	// 从最后一个共享迁移继续，创意大厅迁移保留现有数据表。
+	return lastSharedVersion, nil
 }
 
 // Reject incompatible rows before marking the target dirty, while the migration lock is held.

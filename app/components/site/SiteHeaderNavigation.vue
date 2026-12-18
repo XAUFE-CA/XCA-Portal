@@ -20,6 +20,7 @@ const selectedPath = computed(() => {
   const path = props.docked
     ? (dockIntent.value?.path ?? router.currentRoute.value.path)
     : route.path;
+  if (path === SITE.routes.vibeSubmit) return SITE.routes.vibe;
   if (path.startsWith(`${SITE.routes.activities}/`)) return SITE.routes.activities;
   if (path.startsWith(`${ACCOUNT_ROUTE}/`)) return ACCOUNT_ROUTE;
   return path === "/admin" || path.startsWith("/admin/") ? ACCOUNT_ROUTE : path;
@@ -121,6 +122,7 @@ async function handleClick(event: MouseEvent) {
     :ref="bindRegion"
     class="site-navigation"
     :class="{ 'site-navigation--dock': docked }"
+    :style="{ '--xca-dock-max-tabs': SITE.navigation.length + 1 }"
     :data-xca-locale="docked ? locale : undefined"
     :data-xca-account="docked ? (account ? 'member' : 'guest') : undefined"
     :aria-label="t('nav.label')"

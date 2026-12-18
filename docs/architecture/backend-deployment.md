@@ -67,6 +67,28 @@ Status: adopted
 - 容器管理：初始化、备份与恢复独立配置容器 OS 用户和数据库管理角色；初始化显式连接管理数据库，备份与恢复连接业务目标库。HBA 仅生成新候选文件，现用规则由运维人员合并并审核，详见 [D1 操作手册](../../deploy/RUNBOOK-D1.md)。
 - 逻辑备份与恢复：`deploy.mjs backup` 对 `pg_dump -Fc` 执行 `pg_restore --list` 完整性校验、原子写入 `0600` 文件并生成 `.sha256`；`deploy.mjs restore --confirm` 先核对校验和与归档 TOC，恢复后立即执行权限修复 SQL，将所有 `public` 对象属主迁回迁移角色、重授业务表 DML 并再次撤销 `schema_migrations` 写权限。
 
+### 创意大厅授权
+
+生产与预览环境分别停写并备份数据库。新库使用当前环境的配置执行 `deploy.mjs pg-init`。已有正式库按[升级手册](../../deploy/RUNBOOK-D4.2.md#迁移至-v18)核对运行角色，再用新连接执行迁移。初始化为数据库设置 `gallery.app_role`，供迁移 `000018` 授权。已执行迁移的环境可重新执行 `pg-init` 补齐权限。运行角色只读授权表，可以读取和新增投稿、更新作品状态、读取和追加审核记录。回退该迁移会删除三张表，须先备份。
+
+旧版创意大厅可能记录为 v3、v6、v11 或 v14。停写并备份后执行升级。迁移器按结构区分旧版创意大厅 v11 与正式邀请预设 v11，以及旧版创意大厅 v14 与正式活动分类 v14。两种同号的旧版分别从共享的 v10 和 v13 继续，依次执行后续正式迁移至 v18。已有作品、审核记录和授权原表保留。如遇 v12 的全局管理员检查阻止升级，按[正式环境操作手册](../../deploy/RUNBOOK-D4.2.md)处理后重试。不要手动修改迁移版本或先回退。
+
+由迁移角色在目标数据库执行以下语句。将示例登录名分别换成已核实的门户账号，核对每条语句都返回了预期的用户 ID。两个标记默认均关闭。成员或审核员均可投稿，审核操作仅向审核员开放。
+
+```sql
+INSERT INTO gallery.access (user_id, is_member)
+SELECT id, true FROM public.users WHERE login_name = 'member-name'
+ON CONFLICT (user_id) DO UPDATE SET is_member = true
+RETURNING user_id, is_member, can_review;
+
+INSERT INTO gallery.access (user_id, can_review)
+SELECT id, true FROM public.users WHERE login_name = 'reviewer-name'
+ON CONFLICT (user_id) DO UPDATE SET can_review = true
+RETURNING user_id, is_member, can_review;
+```
+
+撤销某项权限时按用户 ID 将对应列更新为 `false`，保留历史投稿和审核记录。上线前分别用成员、审核员和游客验证投稿、通过和下架流程。
+
 ## D2 数据库升级检查
 
 升级前使用迁移角色只读检查 `schema_migrations`，并在数据库副本验证合并后的 `000004`。正常轨迹是 v3 升到 v4；全新实例可按现有流程初始化。迁移器在原有串行锁内检查 `account_profiles.version bigint NOT NULL`，缺少该列的旧实验 v4 不允许升级或回退。这不是全量结构核验；旧实验库须先备份并在副本确认恢复或兼容方案，不要手改迁移版本。
@@ -103,7 +125,7 @@ v12 在 `invitations` 增加 `roles text[] NOT NULL DEFAULT '{}'`，全部旧邀
 
 ## 个人资料升级检查
 
-停用旧 API 并备份后应用[迁移 000013](../../backend/migrations/000013_activity_rotation_and_profile.up.sql)。同一事务将[签到换码间隔](activities.md#运维与回退交接)下限降至 8 秒，并增加学籍字段和资料验证码用途标记。旧账户沿用登录邮箱，学院、专业和班级初始为空。继续按版本顺序应用[活动分类与节点删除迁移](activities.md#运维与回退交接)、[成员档案迁移](../../backend/migrations/000016_profile_setup.up.sql)和[签到节点历史迁移](../../backend/migrations/000017_checkpoint_history.up.sql)，确认版本为 17 且 `dirty=false`。核对运行角色能更新登录邮箱、用户名和档案状态、保存资料、处理验证码、维护分类名称和删除已关闭签到的节点，再启动同版 API 并切换门户。旧版 API 会显示已删除的节点，不得混跑。旧标签页需刷新后再编辑。
+停用旧 API 并备份后应用[迁移 000013](../../backend/migrations/000013_activity_rotation_and_profile.up.sql)。同一事务将[签到换码间隔](activities.md#运维与回退交接)下限降至 8 秒，并增加学籍字段和资料验证码用途标记。旧账户沿用登录邮箱，学院、专业和班级初始为空。继续按版本顺序应用[活动分类与节点删除迁移](activities.md#运维与回退交接)、[成员档案迁移](../../backend/migrations/000016_profile_setup.up.sql)和[签到节点历史迁移](../../backend/migrations/000017_checkpoint_history.up.sql)，再应用[创意大厅迁移](#创意大厅授权)，确认版本为 18 且 `dirty=false`。核对运行角色能更新登录邮箱、用户名和档案状态、保存资料、处理验证码、维护分类名称和删除已关闭签到的节点，再启动同版 API 并切换门户。旧版 API 会显示已删除的节点，不得混跑。旧标签页需刷新后再编辑。
 
 升级不将旧展示名当作真实姓名，也不要求存量账户补填。用新的成员邀请核对[首次填写成员档案](accounts.md#首次填写成员档案)和重新登录行为。存在待填写标记或已保存的真实姓名时不能回退到 v15，不得通过清空数据绕过限制。
 

@@ -1,0 +1,277 @@
+.vibe-hall,
+.vibe-project-details {
+  --neoverse-badge-label-optical-offset: var(--neoverse-space-0);
+}
+
+.vibe-hall,
+.vibe-hall__catalogue {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.vibe-hall {
+  position: relative;
+  row-gap: var(--neoverse-space-3);
+  padding-block-end: var(--neoverse-space-10);
+}
+
+.vibe-hall__intro {
+  display: grid;
+  grid-template-columns: minmax(0, 34fr) minmax(0, 27fr) minmax(0, 39fr);
+  align-items: start;
+  padding-block: var(--neoverse-space-7) var(--neoverse-space-5);
+  padding-inline: var(--neoverse-space-5) var(--neoverse-space-7);
+}
+
+.vibe-hall__placard {
+  grid-area: 1 / 1 / 2 / 3;
+  display: grid;
+  justify-items: start;
+  gap: var(--neoverse-space-4);
+  min-inline-size: 0;
+  margin-block-start: var(--neoverse-space-7);
+  padding: var(--neoverse-space-9) var(--neoverse-space-9) var(--neoverse-space-8);
+}
+
+.vibe-hall__heading {
+  display: grid;
+  justify-items: start;
+  gap: var(--neoverse-space-2);
+  max-inline-size: 55%;
+  overflow-wrap: anywhere;
+}
+
+.vibe-hall__title {
+  font-size: min(
+    var(--neoverse-typography-display-md-size),
+    calc((var(--neoverse-font-size-4xl) + var(--neoverse-font-size-display)) / 2)
+  );
+  font-weight: var(--neoverse-typography-display-md-weight);
+  line-height: var(--neoverse-typography-display-md-line-height);
+}
+
+.vibe-hall__description {
+  font-size: var(--neoverse-typography-body-lg-size);
+  line-height: var(--neoverse-typography-body-lg-line-height);
+}
+
+.vibe-hall__description,
+.vibe-project__secondary {
+  color: var(--neoverse-color-text-secondary);
+}
+
+.vibe-hall__submit {
+  display: grid;
+  inline-size: min(100%, calc(var(--neoverse-space-24) + var(--neoverse-space-14)));
+}
+
+.vibe-hall__showcase {
+  --overlap: 10%;
+  --tilt: calc(2 * var(--neoverse-motion-sway-angle));
+  grid-area: 1 / 2 / 2 / 4;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--overlap) minmax(0, 1fr);
+  align-items: start;
+  min-inline-size: 0;
+  /* Reserve space for the tilted cards in proportion to the artwork grid.
+     为倾斜卡片预留随插画网格宽度变化的空间。 */
+  margin-block-end: max(var(--neoverse-space-6), calc(var(--overlap) / 2));
+  z-index: var(--neoverse-layout-layer-raised);
+  pointer-events: none;
+}
+
+.vibe-hall__cover {
+  grid-area: 1 / 1 / 2 / 3;
+  min-inline-size: 0;
+  padding: var(--neoverse-space-1);
+  transform: translateY(var(--overlap)) rotate(var(--tilt));
+}
+
+.vibe-hall__cover:last-child {
+  grid-column: 2 / 4;
+  transform: rotate(calc(-1 * var(--tilt)));
+}
+
+.vibe-hall__cover-frame {
+  aspect-ratio: 40 / 21;
+  border-radius: var(--neoverse-radius-md);
+  overflow: clip;
+}
+
+.vibe-hall__cover-media {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+/* Keep both palettes available to the site-wide appearance transition.
+   两套插画都随页面加载，供全站主题过渡使用。 */
+.vibe-hall__cover-media--dark,
+:root[data-theme="dark"] .vibe-hall__cover-media--light {
+  display: none;
+}
+
+:root[data-theme="dark"] .vibe-hall__cover-media--dark {
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"], [data-theme="dark"]) .vibe-hall__cover-media--light {
+    display: none;
+  }
+
+  :root:not([data-theme="light"], [data-theme="dark"]) .vibe-hall__cover-media--dark {
+    display: block;
+  }
+}
+
+.vibe-hall__catalogue {
+  row-gap: var(--neoverse-space-4);
+}
+
+.vibe-hall__catalogue h2 {
+  font-size: var(--neoverse-typography-title-lg-size);
+  font-weight: var(--neoverse-typography-title-lg-weight);
+  line-height: var(--neoverse-typography-title-lg-line-height);
+}
+
+.vibe-hall__toolbar {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 28rem);
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--neoverse-space-3);
+  padding-block-start: var(--neoverse-space-3);
+  border-block-start: var(--neoverse-border-width-thin) solid var(--neoverse-color-border-subtle);
+}
+
+.vibe-hall__browse {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 10rem);
+  align-items: center;
+  gap: var(--neoverse-space-3);
+}
+
+.vibe-hall__category {
+  inline-size: 10rem;
+}
+
+.vibe-hall__grid {
+  --vibe-catalogue-thumb-ratio: 8 / 3;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--neoverse-space-4);
+}
+
+.vibe-project,
+.vibe-project__copy {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--neoverse-space-2);
+}
+
+.vibe-project {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  row-gap: var(--neoverse-space-3);
+  overflow-wrap: anywhere;
+}
+
+.vibe-project__preview,
+.vibe-project__copy {
+  justify-self: stretch;
+}
+
+.vibe-project__preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--neoverse-space-0);
+  border-radius: var(--neoverse-radius-md);
+}
+
+/* Clip photos to the frame and let solid covers show the zoom at their edges.
+   图片在框内缩放，纯色封面通过边缘变化呈现缩放。 */
+.vibe-project__preview:has(img) {
+  overflow: clip;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .vibe-hall__cover {
+    pointer-events: auto;
+  }
+
+  .vibe-hall__cover-media,
+  .vibe-project__preview .project-thumbnail {
+    transition: scale var(--neoverse-motion-spatial-duration) var(--neoverse-motion-spatial-easing);
+  }
+
+  .vibe-hall__cover:hover .vibe-hall__cover-media {
+    scale: calc(1 / var(--neoverse-motion-scale-near));
+  }
+
+  .vibe-project__preview:hover .project-thumbnail,
+  .vibe-project__preview:focus-visible:not(:where([data-neoverse-focus-origin="pointer"]))
+    .project-thumbnail {
+    scale: calc(1 / var(--neoverse-surface-interactive-active-scale));
+  }
+}
+
+.vibe-project__title {
+  font-size: var(--neoverse-typography-title-md-size);
+  font-weight: var(--neoverse-typography-title-md-weight);
+  line-height: var(--neoverse-typography-title-md-line-height);
+}
+
+.vibe-project__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--neoverse-space-2);
+}
+
+@media (max-width: 60rem) {
+  .vibe-hall__intro {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--neoverse-space-3);
+    padding-inline: 0;
+    padding-block: var(--neoverse-space-6) var(--neoverse-space-3);
+  }
+
+  .vibe-hall__placard,
+  .vibe-hall__showcase {
+    grid-area: auto;
+  }
+
+  .vibe-hall__placard {
+    margin-block-start: 0;
+    padding: var(--neoverse-space-5) var(--neoverse-space-6);
+  }
+
+  .vibe-hall__heading {
+    max-inline-size: none;
+  }
+
+  .vibe-hall__showcase {
+    margin: var(--neoverse-space-3) var(--neoverse-space-1) var(--neoverse-space-7);
+  }
+}
+
+@media (max-width: 48rem) {
+  .vibe-hall__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 42rem) {
+  .vibe-hall__toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 34rem) {
+  .vibe-hall__grid {
+    --vibe-catalogue-thumb-ratio: 16 / 9;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

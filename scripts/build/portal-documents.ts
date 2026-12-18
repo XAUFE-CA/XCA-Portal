@@ -13,7 +13,13 @@ import vue from "@shikijs/langs/vue";
 import yaml from "@shikijs/langs/yaml";
 import githubDark from "@shikijs/themes/github-dark";
 import githubLight from "@shikijs/themes/github-light";
-import type { PortalDocuments } from "../../shared/types/portal-documents";
+import { parse as parseYaml } from "yaml";
+import {
+  type PortalDocuments,
+  type VibeCatalogue,
+  type VibeHallContent,
+  type VibeHallDocument,
+} from "../../shared/types/portal-documents";
 
 // Only the grammars and themes the portal documents can use are bundled into the server.
 // 只把门户正文可能用到的语法与主题打包进服务端。
@@ -80,9 +86,49 @@ async function readSource(root: URL, path: string, required: boolean): Promise<s
   }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isCategory(value: unknown): value is VibeCatalogue["categories"][number] {
+  if (!isRecord(value)) return false;
+  const { id, labels } = value;
+  return (
+    text(id) && isRecord(labels) && locales.every((locale) => typeof labels[locale] === "string")
+  );
+}
+
+async function readVibeContent(
+  root: URL,
+  catalogueSource: URL,
+  parse: Awaited<ReturnType<typeof createMarkdownParser>>,
+): Promise<VibeHallContent> {
+  const catalogue: unknown = parseYaml(await readFile(catalogueSource, "utf8"));
+  if (!isRecord(catalogue))
+    throw new Error(`Invalid project catalogue: ${catalogueSource.pathname}`);
+  const { categories } = catalogue;
+  if (!Array.isArray(categories) || !categories.length || !categories.every(isCategory)) {
+    throw new Error(`Invalid project catalogue: ${catalogueSource.pathname}`);
+  }
+
+  const editions = await Promise.all(
+    locales.map(async (locale): Promise<VibeHallDocument> => {
+      const path = `vibe/${locale}.md`;
+      const markdown = await readFile(new URL(path, root), "utf8");
+      const { data } = await parse(markdown.replace(/\r\n/g, "\n"));
+      const { title, description } = data;
+      if (data.locale !== locale || !text(title) || !text(description)) {
+        throw new Error(`Invalid project document metadata: ${path}`);
+      }
+      return { locale, title, description };
+    }),
+  );
+  return { editions, catalogue: { categories } };
+}
+
 // Compile trusted repository documents into the Nitro bundle, not the client or a runtime database.
 // 将仓库内可信正文编入 Nitro 产物，不向客户端打包解析器，也不使用运行时数据库。
-export async function compilePortalDocuments(root: URL): Promise<string> {
+export async function compilePortalDocuments(root: URL, vibeCatalogue?: URL): Promise<string> {
   const parse = await createMarkdownParser({
     contentHeading: false,
     toc: false,
@@ -98,7 +144,12 @@ export async function compilePortalDocuments(root: URL): Promise<string> {
       },
     },
   });
-  const documents: PortalDocuments = { about: [], privacy: [], terms: [] };
+  const documents: PortalDocuments = {
+    about: [],
+    privacy: [],
+    terms: [],
+    vibe: vibeCatalogue ? await readVibeContent(root, vibeCatalogue, parse) : null,
+  };
   for (const { document, folder, required } of sources) {
     for (const locale of locales) {
       const path = `${folder}/${locale}.md`;

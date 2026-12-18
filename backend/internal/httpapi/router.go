@@ -10,9 +10,11 @@ import (
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/session"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/authorization"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/config"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/gallery"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/accounthttp"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/activityhttp"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/authhttp"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/galleryhttp"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/internal/transport"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/oidchttp"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/passkeyhttp"
@@ -23,6 +25,7 @@ import (
 type router struct {
 	accounts   http.Handler
 	activities http.Handler
+	gallery    http.Handler
 	provider   http.Handler
 	auth       http.Handler
 	passkeys   http.Handler
@@ -42,6 +45,7 @@ func NewAuthHandler(pool *pgxpool.Pool, service *emailcode.Service, cfg config.C
 	return &router{
 		provider:   oidchttp.New(pool, cookies, &cfg, service, passkeys),
 		activities: activityhttp.New(activities, passkeys, cookies, &cfg),
+		gallery:    galleryhttp.New(gallery.New(pool), sessions, cookies, cfg),
 		rbac:       rbachttp.New(authz, passkeys, cookies, &cfg),
 		accounts:   accounthttp.New(account.NewWithProfileCodes(pool, service), cookies, &cfg),
 		auth:       authhttp.New(service, sessions, passkeys.ManagementEnabled(), &cfg, cookies),
@@ -66,6 +70,8 @@ func (h *router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case accounthttp.MePath, accounthttp.ProfilePath, accounthttp.ProfileCodePath, accounthttp.MembershipPath, accounthttp.DepartmentsPath:
 		h.accounts.ServeHTTP(w, r)
+	case galleryhttp.Projects, galleryhttp.Mine, galleryhttp.Reviews:
+		h.gallery.ServeHTTP(w, r)
 	case passkeyhttp.ListPath, passkeyhttp.RegistrationOptionsPath, passkeyhttp.RegistrationVerifyPath, passkeyhttp.RevokePath,
 		passkeyhttp.AuthenticationOptionsPath, passkeyhttp.AuthenticationVerifyPath, passkeyhttp.CapabilitiesPath,
 		passkeyhttp.StepUpOptionsPath, passkeyhttp.StepUpVerifyPath:

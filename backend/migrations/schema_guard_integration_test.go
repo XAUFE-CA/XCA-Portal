@@ -3,12 +3,88 @@
 package migrations_test
 
 import (
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/testdb"
 	"github.com/XAUFE-CA/XCA-Portal/backend/migrations"
 )
+
+func TestLegacyGalleryVersionsUpgradeWithoutLosingData(t *testing.T) {
+	t.Run("version 3", func(t *testing.T) { testLegacyGalleryUpgrade(t, 2, 3) })
+	t.Run("version 6", func(t *testing.T) { testLegacyGalleryUpgrade(t, 4, 6) })
+	t.Run("version 11", func(t *testing.T) { testLegacyGalleryUpgrade(t, 10, 11) })
+	t.Run("version 14", func(t *testing.T) { testLegacyGalleryUpgrade(t, 13, 14) })
+}
+
+func testLegacyGalleryUpgrade(t *testing.T, sharedVersion uint, legacyVersion int) {
+	t.Helper()
+	dsn := testdb.New(t)
+	if err := migrations.MigrateTo(dsn, sharedVersion); err != nil {
+		t.Fatal(err)
+	}
+	conn := connect(t, dsn)
+	assertMigrationVersion(t, conn, int(sharedVersion))
+	gallerySQL, err := os.ReadFile("000018_gallery.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	if _, err := conn.Exec(ctx, string(gallerySQL)); err != nil {
+		t.Fatal(err)
+	}
+	execPreset(t, conn, `INSERT INTO users (email, login_name, display_name) VALUES
+		('legacy-gallery@example.test', 'legacy-gallery', 'Legacy Gallery'),
+		('reviewer@example.test', 'reviewer', 'Reviewer');
+		INSERT INTO gallery.access (user_id, is_member, can_review)
+			SELECT id, login_name='legacy-gallery', login_name='reviewer' FROM users;
+		INSERT INTO gallery.projects (author_id, request_id, content, status)
+			SELECT id, gen_random_uuid(), jsonb_build_object('title', 'Original', 'state', state), state
+			FROM users CROSS JOIN (VALUES ('pending'),('rejected')) AS states(state) WHERE login_name='legacy-gallery';
+		INSERT INTO gallery.reviews (project_id, reviewer_id, decision, reason)
+			SELECT p.id, u.id, 'rejected', 'Missing link' FROM gallery.projects p CROSS JOIN users u
+			WHERE p.status='rejected' AND u.login_name='reviewer'`)
+	snapshot := func() string {
+		t.Helper()
+		var rows string
+		err := conn.QueryRow(ctx, `SELECT jsonb_build_array(
+			(SELECT jsonb_agg(a ORDER BY user_id) FROM gallery.access a),
+			(SELECT jsonb_agg(p ORDER BY id) FROM gallery.projects p),
+			(SELECT jsonb_agg(r ORDER BY project_id, decision) FROM gallery.reviews r))::text`).Scan(&rows)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	before := snapshot()
+	if _, err := conn.Exec(ctx, "UPDATE schema_migrations SET version = $1", legacyVersion); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrations.Down(dsn); err == nil || !strings.Contains(err.Error(), "legacy gallery migration") {
+		t.Fatalf("expected rollback to reject legacy version %d: %v", legacyVersion, err)
+	}
+	assertMigrationVersion(t, conn, legacyVersion)
+	if legacyVersion == 11 {
+		// Resume after official v11 with the old gallery still present.
+		// 正式 v11 迁移完成后，旧版创意大厅表仍在，后续升级应能继续。
+		if err := migrations.MigrateTo(dsn, 11); err != nil {
+			t.Fatal(err)
+		}
+		requirePreset(t, conn, "missing official invitation preset", `SELECT EXISTS (SELECT FROM information_schema.columns
+			WHERE table_schema=current_schema() AND table_name='invitations' AND column_name='account_type')`)
+	}
+	for range 2 {
+		if err := migrations.Up(dsn); err != nil {
+			t.Fatal(err)
+		}
+		assertMigrationVersion(t, conn, latestMigration)
+		assertAuthTables(t, conn, 6, 4)
+		if snapshot() != before {
+			t.Fatal("upgrade changed gallery access, projects or reviews")
+		}
+	}
+}
 
 func TestSquashedAccountMigrationRejectsIncompatibleRecordedSchemas(t *testing.T) {
 	cases := []struct {
@@ -113,7 +189,10 @@ func TestSquashedAccountMigrationRejectsIncompatibleRecordedSchemas(t *testing.T
 		{"downgraded checkpoint history version only", "UPDATE schema_migrations SET version = 16", "without the expected profile setup schema", 17, 16, true},
 		{"missing checkpoint history audit", "ALTER TABLE activity_checkpoints DISABLE TRIGGER audit_activity_checkpoint_retire", "without the expected checkpoint history schema", 17, 17, true},
 		{"missing current attendance", "DROP VIEW activity_current_attendance", "without the expected checkpoint history schema", 17, 17, true},
-		{"future 000018", "UPDATE schema_migrations SET version = 18", "no migration found for version 18", 17, 18, true},
+		{"mislabelled 000018", "UPDATE schema_migrations SET version = 18", "without the expected gallery tables", 17, 18, true},
+		{"incomplete gallery", "ALTER TABLE gallery.reviews DROP COLUMN reason", "without the expected gallery tables", 18, 18, true},
+		{"partial legacy gallery", "CREATE SCHEMA gallery; CREATE TABLE gallery.access(user_id uuid); UPDATE schema_migrations SET version=11", "without the expected gallery tables", 10, 11, true},
+		{"future 000019", "UPDATE schema_migrations SET version = 19", "no migration found for version 19", 18, 19, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

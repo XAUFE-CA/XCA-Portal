@@ -5,6 +5,8 @@ export const TERMINAL_LOGIN_LINK = `/#${TERMINAL_ANCHOR}`;
 export const ACCOUNT_ROUTE = "/account";
 export const PROFILE_SETUP_ROUTE = `${ACCOUNT_ROUTE}/setup`;
 
+const vibeRoute = "/showcase";
+
 export const SITE = {
   brand: {
     acronym: "XCA",
@@ -13,11 +15,28 @@ export const SITE = {
     mark: "/brand/ca-mark.svg",
     sharedUiMark: "/brand/neoverse-wordmark.svg",
   },
-  routes: { home: "/", about: "/about", activities: "/activities" },
+  routes: {
+    home: "/",
+    about: "/about",
+    activities: "/activities",
+    vibe: vibeRoute,
+    vibeSubmit: `${vibeRoute}/submit`,
+  },
   themes: ["light", "dark", "system"],
+  vibeArtwork: [
+    {
+      light: "/vibe-thumbnails/pixel-prompt-light.svg",
+      dark: "/vibe-thumbnails/pixel-prompt.svg",
+    },
+    {
+      light: "/vibe-thumbnails/pixel-pointer-light.svg",
+      dark: "/vibe-thumbnails/pixel-pointer.svg",
+    },
+  ],
   navigation: [
     { route: "home", label: "nav.home" },
     { route: "activities", label: "nav.activities" },
+    { route: "vibe", label: "nav.vibe" },
     { route: "about", label: "nav.about" },
   ],
   links: {

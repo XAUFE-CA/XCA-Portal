@@ -123,7 +123,7 @@ function measureHeaderIssues() {
 test("header navigation stays centred and settings remain reachable without overlap in both languages", async ({
   page,
 }) => {
-  for (const width of [320, 390, 610, 900, 1121, 1440]) {
+  for (const width of [320, 390, 610, 900, 1120, 1121, 1200, 1201, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     // The header swaps to its compact layout from a media query; wait for the rendered
     // markup to follow the viewport before looking for the menu trigger.

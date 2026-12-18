@@ -20,8 +20,20 @@ export interface LegalDocument extends DocumentContent {
   status: "draft" | "effective";
 }
 
+export type VibeHallDocument = Pick<DocumentContent, "locale" | "title" | "description">;
+
+export interface VibeCatalogue {
+  categories: { id: string; labels: Record<DocumentContent["locale"], string> }[];
+}
+
+export interface VibeHallContent {
+  editions: VibeHallDocument[];
+  catalogue: VibeCatalogue;
+}
+
 export interface PortalDocuments {
   about: AboutDocument[];
   privacy: LegalDocument[];
   terms: LegalDocument[];
+  vibe: VibeHallContent | null;
 }
