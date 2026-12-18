@@ -24,7 +24,7 @@ backend/
     session/           会话持久化、操作取消与事务补偿
   internal/gallery/    作品校验、投稿、审核与公开查询
   internal/invitation/ 邀请校验、持久化和管理规则
-  internal/mail/       可替换的邮件传输与 SMTP
+  internal/mail/       可替换的邮件传输、验证码模板与 SMTP
   internal/pgtls/      生产数据库连接强制 TLS 1.3、X25519MLKEM768 与证书链校验策略
   internal/httpapi/    按完整路径分发 HTTP 请求、健康检查及 OpenAPI 接口测试
     accounthttp/       私有个人中心资料和公开部门的 HTTP 处理
@@ -240,6 +240,8 @@ Passkey 登录经既有 `AuthClient` 的 Web Locks、操作标识、状态通知
 邮件由进程内有界容量限制并在事务提交后异步发送。独立的 `SMTP_TIMEOUT` 覆盖从解析主机到邮件获服务商接受的过程，默认 `15s`，允许 `1s` 至 `60s` 的整数秒。数据库确认使用独立的 `DEPENDENCY_TIMEOUT`，HTTP 时限不受影响。真实和不可验证流程占用相同的容量窗口，时长为 SMTP 超时加投递额度预占与数据库确认各自的依赖超时，服务关闭时提前取消。这降低了通过后续容量状态区分流程的风险。
 
 SMTP 接受邮件后，数据库才将流程标记为可验证。进程内投递不保证持久性：发送失败、进程重启或确认写入失败时，用户需要在限流允许后手动重新申请，系统不会自动重发。日志仅记录失败阶段及原因分类，不记录验证码、收件地址、SMTP 凭据或服务商响应。
+
+验证码邮件使用 `multipart/alternative`，按顺序包含 `text/plain` 与 `text/html` 两个 UTF-8 base64 段。两段均包含中英文验证码与有效期，HTML 段只使用行内样式，不引用外部图片、字体或链接，客户端可按能力选择显示哪一段。文案与样式分别维护在 `backend/internal/mail/templates/verification.txt.tmpl` 与 `backend/internal/mail/templates/verification.html.tmpl`，主题与渲染逻辑位于 `backend/internal/mail/verification.go`，SMTP 传输不内嵌邮件文案与样式。
 
 ## 独立检查
 

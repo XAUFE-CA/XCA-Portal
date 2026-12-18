@@ -6,7 +6,6 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"mime"
 	"net"
 	stdmail "net/mail"
@@ -95,6 +94,10 @@ func (s *SMTP) Send(ctx context.Context, message Message) error {
 	if err != nil || to.Address != message.To || message.Code == "" || message.ExpiresIn <= 0 || strings.IndexFunc(message.Code, unicode.IsControl) >= 0 {
 		return &smtpError{stage: "message", reason: "invalid"}
 	}
+	plain, html, err := verificationBodies(message)
+	if err != nil {
+		return &smtpError{stage: "message", reason: "invalid"}
+	}
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 	conn, err := s.dial(ctx, "tcp", s.address)
@@ -145,21 +148,19 @@ func (s *SMTP) Send(ctx context.Context, message Message) error {
 	if err != nil {
 		return sendError(ctx, "submission", err)
 	}
-	amount := message.ExpiresIn / time.Second
-	chineseUnit, englishUnit := "秒", "seconds"
-	if message.ExpiresIn%time.Minute == 0 {
-		amount = message.ExpiresIn / time.Minute
-		chineseUnit, englishUnit = "分钟", "minutes"
-	}
-	body := fmt.Sprintf("您的验证码：%s\r\n验证码有效期：%d %s\r\n\r\nYour verification code: %s\r\nIt expires in %d %s.\r\n", message.Code, amount, chineseUnit, message.Code, amount, englishUnit)
 	domain := s.from[strings.LastIndexByte(s.from, '@')+1:]
-	content := "Date: " + time.Now().UTC().Format(time.RFC1123Z) +
+	boundary := multipartBoundary()
+	var content strings.Builder
+	content.WriteString("Date: " + time.Now().UTC().Format(time.RFC1123Z) +
 		"\r\nMessage-ID: <" + rand.Text() + "@" + domain + ">" +
 		"\r\nFrom: " + s.from + "\r\nTo: " + message.To +
-		"\r\nSubject: " + mime.QEncoding.Encode("UTF-8", "XCA 验证码 / verification code") +
-		"\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" +
-		wrapBase64(base64.StdEncoding.EncodeToString([]byte(body)))
-	if _, err = writer.Write([]byte(content)); err != nil {
+		"\r\nSubject: " + mime.QEncoding.Encode("UTF-8", verificationSubject) +
+		"\r\nMIME-Version: 1.0" +
+		"\r\nContent-Type: multipart/alternative; boundary=\"" + boundary + "\"\r\n\r\n")
+	writePart(&content, boundary, "text/plain", plain)
+	writePart(&content, boundary, "text/html", html)
+	content.WriteString("--" + boundary + "--\r\n")
+	if _, err = writer.Write([]byte(content.String())); err != nil {
 		return sendError(ctx, "submission", err)
 	}
 	if err = writer.Close(); err != nil {
@@ -192,4 +193,17 @@ func wrapBase64(s string) string {
 	b.WriteString(s)
 	b.WriteString("\r\n")
 	return b.String()
+}
+
+// multipartBoundary returns a boundary containing characters outside the base64 alphabet, so encoded parts cannot collide with it.
+// multipartBoundary 返回含 base64 字母表外字符的 boundary，编码后的正文不会与其冲突。
+func multipartBoundary() string {
+	return "xca-" + rand.Text() + "-" + rand.Text()
+}
+
+func writePart(b *strings.Builder, boundary, mediaType, body string) {
+	b.WriteString("--" + boundary + "\r\n")
+	b.WriteString("Content-Type: " + mediaType + "; charset=UTF-8\r\n")
+	b.WriteString("Content-Transfer-Encoding: base64\r\n\r\n")
+	b.WriteString(wrapBase64(base64.StdEncoding.EncodeToString([]byte(body))))
 }

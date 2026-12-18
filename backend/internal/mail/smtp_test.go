@@ -14,6 +14,8 @@ import (
 	"fmt"
 	"io"
 	"math/big"
+	"mime"
+	"mime/multipart"
 	"net"
 	stdmail "net/mail"
 	"strings"
@@ -239,13 +241,52 @@ func TestSMTPDeliversBilingualCode(t *testing.T) {
 	if !strings.HasPrefix(id, "<") || !strings.HasSuffix(id, "@example.com>") {
 		t.Fatal("missing message identifier in the sending domain")
 	}
-	body, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, message.Body))
-	if err != nil {
-		t.Fatal(err)
+	subject, err := new(mime.WordDecoder).DecodeHeader(message.Header.Get("Subject"))
+	if err != nil || subject != "XCA 验证码 / verification code" {
+		t.Fatal("unexpected subject")
 	}
-	for _, want := range []string{"验证码", "verification code", "123456", "5 分钟", "5 minutes"} {
-		if !strings.Contains(string(body), want) {
-			t.Fatal("mail body missing required content")
+	mediaType, params, err := mime.ParseMediaType(message.Header.Get("Content-Type"))
+	if err != nil || mediaType != "multipart/alternative" || params["boundary"] == "" {
+		t.Fatal("mail is not multipart/alternative")
+	}
+	reader := multipart.NewReader(message.Body, params["boundary"])
+	var types []string
+	bodies := make(map[string]string)
+	for {
+		part, err := reader.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		partType, partParams, err := mime.ParseMediaType(part.Header.Get("Content-Type"))
+		if err != nil || partParams["charset"] != "UTF-8" {
+			t.Fatalf("invalid part content type for %s", partType)
+		}
+		if part.Header.Get("Content-Transfer-Encoding") != "base64" {
+			t.Fatalf("%s part is not base64 encoded", partType)
+		}
+		data, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, part))
+		if err != nil {
+			t.Fatal(err)
+		}
+		types = append(types, partType)
+		bodies[partType] = string(data)
+	}
+	if len(types) != 2 || types[0] != "text/plain" || types[1] != "text/html" {
+		t.Fatalf("unexpected alternative order: %v", types)
+	}
+	for _, partType := range []string{"text/plain", "text/html"} {
+		for _, want := range []string{"验证码", "verification code", "123456", "5 分钟", "5 minutes"} {
+			if !strings.Contains(bodies[partType], want) {
+				t.Fatalf("%s mail body missing required content", partType)
+			}
+		}
+	}
+	for _, forbidden := range []string{"http://", "https://", "<a ", "<img", "<link", "<script", "url("} {
+		if strings.Contains(bodies["text/html"], forbidden) {
+			t.Fatalf("HTML mail body contains forbidden markup: %s", forbidden)
 		}
 	}
 }
