@@ -301,9 +301,12 @@ test("a canceled capture releases its marker before a delayed update finishes", 
   await page.waitForFunction(
     () => (window as unknown as { routeGate: { waiting: boolean } }).routeGate.waiting,
   );
+  const tabs = page.locator(".site-navigation [role=tab]");
+  await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
   await page.evaluate(() =>
     document.querySelectorAll<HTMLElement>(".site-navigation [role=tab]")[0]?.click(),
   );
+  await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
   await page.waitForFunction(
     () => (window as unknown as { routeGate: { skipped: boolean } }).routeGate.skipped,
   );

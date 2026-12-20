@@ -135,8 +135,8 @@ body {
 :root[data-neoverse-view-transitioning][data-xca-route-capture]::view-transition-new(root) {
   transform: translateY(var(--xca-route-snapshot-offset, 0px));
 }
-/* Sequential fade-through avoids muddy double exposure while keeping shared spatial timing.
-   顺序淡出再淡入可避免双页文字与玻璃叠加发糊，同时沿用共享 spatial 时长与缓动。 */
+/* Overlap the fades so the canvas never flashes between pages.
+   两页淡化时间重叠，避免切换中途闪出空白底色。 */
 :root[data-neoverse-view-transitioning]:not([data-neoverse-appearance-motion])::view-transition-old(
   root
 ) {
@@ -157,14 +157,13 @@ body {
   0% {
     opacity: 1;
   }
-  42%,
+  60%,
   100% {
     opacity: 0;
   }
 }
 @keyframes xca-route-fade-in {
-  0%,
-  24% {
+  0% {
     opacity: 0;
     translate: 0 var(--neoverse-motion-distance-mid);
   }

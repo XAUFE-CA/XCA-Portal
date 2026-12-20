@@ -56,6 +56,17 @@ function pauseAnimationsAtStart(element: Locator) {
   });
 }
 
+function paintedOpacity(locator: Locator) {
+  return locator.evaluate((element) => {
+    if (getComputedStyle(element).visibility !== "visible") return 0;
+    let opacity = 1;
+    for (let layer: Element | null = element; layer; layer = layer.parentElement) {
+      opacity *= Number(getComputedStyle(layer).opacity);
+    }
+    return opacity;
+  });
+}
+
 test("refresh keeps the painted chapter while scroll motion initializes", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/about");
@@ -64,15 +75,6 @@ test("refresh keeps the painted chapter while scroll motion initializes", async 
   const hero = page.locator("#about-hero");
   const heroNumber = hero.locator(".about-chapter__numeral");
   const heroCard = hero.locator(".about-hero__carrier");
-  const paintedOpacity = (locator: Locator) =>
-    locator.evaluate((element) => {
-      if (getComputedStyle(element).visibility !== "visible") return 0;
-      let opacity = 1;
-      for (let layer: Element | null = element; layer; layer = layer.parentElement) {
-        opacity *= Number(getComputedStyle(layer).opacity);
-      }
-      return opacity;
-    });
   await expect(numeral).toHaveCSS("opacity", "0");
 
   let gate = Promise.withResolvers<void>();
@@ -85,6 +87,11 @@ test("refresh keeps the painted chapter while scroll motion initializes", async 
     await reloadIntoNewDocument(page, firstOrigin);
     await waitForEntryAnimation(numeral);
     await expect(numeral).toHaveCSS("position", "absolute");
+    // Reproduce the interval before the browser resolves the named timeline, even on fast frames.
+    // 暂时解除命名时间线的绑定，在快速绘制时也能复现时间线尚未就绪的间隙。
+    await values.evaluate((chapter) => chapter.style.setProperty("view-timeline-name", "none"));
+    expect(await paintedOpacity(numeral)).toBe(0);
+    await values.evaluate((chapter) => chapter.style.removeProperty("view-timeline-name"));
     await pauseAnimationsAtStart(heroCard);
     expect(await paintedOpacity(heroNumber)).toBe(1);
     expect(await paintedOpacity(heroCard)).toBe(1);
@@ -181,7 +188,7 @@ test("refresh preserves a partially revealed chapter until scrolling resumes", a
     });
   let initial: { opacity: number; documentTop: number };
   try {
-    await page.reload({ waitUntil: "commit" });
+    await reloadIntoNewDocument(page, await page.evaluate(() => performance.timeOrigin));
     await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(savedY, 0);
     await expect
       .poll(async () => (await sample()).opacity, { timeout: 4_000 })
@@ -191,6 +198,7 @@ test("refresh preserves a partially revealed chapter until scrolling resumes", a
   } finally {
     gate.resolve();
   }
+  await page.waitForLoadState("load");
   await expect(page.locator(".site-header-wrap")).toHaveClass(/--animated/);
   await expect(chapter).toHaveAttribute("data-about-phase", "entering");
   const hydrated = await sample();

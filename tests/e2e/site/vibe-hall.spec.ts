@@ -50,7 +50,8 @@ test("the hall has localized SSR content and no terminal", async ({ request }) =
     expect(html).toContain(`lang="${locale}"`);
     expect(html).toMatch(new RegExp(`<h1(?:\\s[^>]*)?>${title}</h1>`));
     expect(html).toContain(subtitle);
-    expect(html).not.toContain('class="vibe-project"');
+    expect(html).toContain('class="vibe-hall__grid"');
+    expect(html).not.toMatch(/<article[^>]*class="[^"]*\bvibe-project\b/);
     expect(html).not.toContain('class="vibe-hall__note"');
     expect(html).not.toContain('id="xca-command-input"');
     expect(html).not.toMatch(/<div[^>]*class="[^"]*\bvibe-hall-skeleton\b/);

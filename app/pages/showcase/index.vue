@@ -4,13 +4,9 @@ import { presence, UiButton, UiEmptyState } from "@neoverse-ui/vue";
 import "~/features/vibe-hall/vibe-hall-layout.css";
 import { useVibeContent } from "~/features/vibe-hall/useVibeContent";
 import VibeHall from "~/features/vibe-hall/VibeHall.vue";
-import VibeHallSkeleton from "~/features/vibe-hall/VibeHallSkeleton.vue";
 
 const { locale, t } = useSiteLocale();
-const nuxtApp = useNuxtApp();
-// The route snapshot already animates content available on entry.
-// 进入时已就绪的正文由路由快照负责过渡。
-const clientEntry = import.meta.client && !nuxtApp.isHydrating && !nuxtApp.$routeHasSnapshot();
+const clientEntry = usePageEntry();
 const { data, status, refresh } = await useVibeContent();
 const page = computed(() => data.value?.editions.find((entry) => entry.locale === locale.value));
 const showSkeleton = computed(
@@ -31,8 +27,7 @@ useSeoMeta({
     :aria-label="t(showSkeleton ? 'vibe.loading' : 'nav.vibe')"
     :aria-busy="showSkeleton"
   >
-    <VibeHallSkeleton v-if="showSkeleton" />
-    <div v-else-if="!page" class="page-container vibe-hall-fallback">
+    <div v-if="!page && !showSkeleton" class="page-container vibe-hall-fallback">
       <h1>{{ t("nav.vibe") }}</h1>
       <UiEmptyState :title="t('vibe.unavailable')">
         <template #action>
@@ -40,13 +35,8 @@ useSeoMeta({
         </template>
       </UiEmptyState>
     </div>
-    <Transition :name="presenceTransitionName" :appear="clientEntry">
-      <VibeHall
-        v-if="page && data"
-        v-bind="presence('rise')"
-        :page="page"
-        :catalogue="data.catalogue"
-      />
+    <Transition v-else :name="presenceTransitionName" :appear="clientEntry">
+      <VibeHall v-bind="presence('rise')" :page="page" :catalogue="data?.catalogue" />
     </Transition>
   </section>
 </template>

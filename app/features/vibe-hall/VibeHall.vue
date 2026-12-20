@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { presenceAppearClassName } from "@neoverse-ui/motion";
 import {
+  presence,
   UiButton,
   UiEmptyState,
   UiNotice,
   UiSearchBox,
   UiSelect,
-  UiSkeleton,
 } from "@neoverse-ui/vue";
 import { computed, nextTick, onMounted, onScopeDispose, ref, shallowRef, useId } from "vue";
 import type { VibeCatalogue, VibeHallDocument } from "#shared/types/portal-documents";
@@ -22,10 +23,11 @@ import {
 import { useVibeLocalReview } from "./useVibeContent";
 import VibeEmptyGuide from "./VibeEmptyGuide.vue";
 import VibeHallHero from "./VibeHallHero.vue";
+import VibeHallSkeleton from "./VibeHallSkeleton.vue";
 
 const props = defineProps<{
-  page: VibeHallDocument;
-  catalogue: VibeCatalogue;
+  page?: VibeHallDocument;
+  catalogue?: VibeCatalogue;
 }>();
 const { locale, t } = useSiteLocale();
 const localReview = useVibeLocalReview();
@@ -40,7 +42,7 @@ const detailsOpen = ref(false);
 const imageUrls: string[] = [];
 let disposed = false;
 
-const categories = computed(() => categoryOptions(props.catalogue.categories, locale.value));
+const categories = computed(() => categoryOptions(props.catalogue?.categories ?? [], locale.value));
 const labels = computed(() => new Map(categories.value.map(({ value, label }) => [value, label])));
 const options = computed(() => [{ value: "", label: t("vibe.all") }, ...categories.value]);
 const selectedProject = computed(() => entries.value.find(({ id }) => id === selectedId.value));
@@ -103,14 +105,23 @@ function clearFilters() {
 </script>
 
 <template>
-  <div class="page-container vibe-hall">
-    <VibeHallHero :title="page.title" :description="page.description" />
+  <div
+    class="page-container vibe-hall"
+    :class="{ 'vibe-hall-skeleton': !page }"
+    :inert="!page"
+    :aria-hidden="!page || undefined"
+    :aria-busy="!page || status === 'pending'"
+  >
+    <VibeHallHero :title="page?.title" :description="page?.description" />
 
+    <VibeHallSkeleton v-if="!page || status === 'pending'" />
     <section
+      v-else
       class="vibe-hall__catalogue"
+      :class="presenceAppearClassName"
+      v-bind="presence('fade')"
       data-neoverse-glass-occlusion="surfaces"
       :aria-labelledby="projectsHeadingId"
-      :aria-busy="status === 'pending'"
     >
       <div class="vibe-hall__toolbar">
         <div class="vibe-hall__browse">
@@ -136,14 +147,7 @@ function clearFilters() {
         </div>
       </div>
 
-      <UiSkeleton
-        v-if="status === 'pending'"
-        variant="rect"
-        height="var(--neoverse-empty-state-min-height)"
-        radius="var(--neoverse-radius-card)"
-        effect="none"
-      />
-      <UiNotice v-else-if="status === 'error'" variant="warning">
+      <UiNotice v-if="status === 'error'" variant="warning">
         {{ t(localReview ? "vibe.localLoadFailed" : "vibe.publicLoadFailed") }}
         <UiButton size="sm" variant="ghost" @click="loadProjects">{{ t("vibe.retry") }}</UiButton>
       </UiNotice>

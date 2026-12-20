@@ -379,7 +379,22 @@ test("in-person edits hide meeting controls, translate policy choices and drop s
 
 test("phone filters and calendar controls fit without scrolling sideways", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/api/v1/activities?*", async (route) => {
+    await gate.promise;
+    await route.fallback();
+  });
   await page.goto("/activities");
+  const skeleton = page
+    .getByTestId("activity-center")
+    .locator('[aria-busy="true"] [inert] .activity-row');
+  try {
+    await expect(skeleton).toHaveCount(3);
+    await fits(page);
+  } finally {
+    gate.resolve();
+  }
+  await expect(skeleton).toHaveCount(0);
   await expect(page.getByTestId("activity-list-row")).toBeVisible();
   await expect(page.locator(".xca-document-scrollbar")).toBeHidden();
   const past = page.getByRole("radio", { name: "历史活动" });

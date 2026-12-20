@@ -13,13 +13,10 @@ import { ContextMenuHost, useNavigationMenu } from "~/features/context-menu";
 const props = defineProps<{ account: boolean; docked: boolean; keyboardOpen: boolean }>();
 const emit = defineEmits<{ navigate: [] }>();
 const { locale, t } = useSiteLocale();
-const route = useRoute();
 const router = useRouter();
-const dockIntent = shallowRef<{ path: string }>();
+const navigationIntent = shallowRef<{ path: string }>();
 const selectedPath = computed(() => {
-  const path = props.docked
-    ? (dockIntent.value?.path ?? router.currentRoute.value.path)
-    : route.path;
+  const path = navigationIntent.value?.path ?? router.currentRoute.value.path;
   if (path === SITE.routes.vibeSubmit) return SITE.routes.vibe;
   if (path.startsWith(`${SITE.routes.activities}/`)) return SITE.routes.activities;
   if (path.startsWith(`${ACCOUNT_ROUTE}/`)) return ACCOUNT_ROUTE;
@@ -90,14 +87,14 @@ type ForcedNavigateOptions = Parameters<typeof navigateTo>[1] & { force: boolean
 async function navigate(path: string) {
   // Keep the dragged plate on its destination while the route snapshot delays the commit.
   // 路由快照延后提交时，滑块留在刚选中的目标上，不弹回旧标签。
-  const intent = props.docked ? { path } : undefined;
-  if (intent) dockIntent.value = intent;
+  const intent = { path };
+  navigationIntent.value = intent;
   try {
     const navigation = navigateTo(path, { force: true } as ForcedNavigateOptions);
     emit("navigate");
     await navigation;
   } finally {
-    if (intent && dockIntent.value === intent) dockIntent.value = undefined;
+    if (navigationIntent.value === intent) navigationIntent.value = undefined;
   }
 }
 
@@ -127,7 +124,7 @@ async function handleClick(event: MouseEvent) {
     :data-xca-account="docked ? (account ? 'member' : 'guest') : undefined"
     :aria-label="t('nav.label')"
     @contextmenu="docked && $event.preventDefault()"
-    @click="handleClick"
+    @click.capture="handleClick"
   >
     <ContextMenuHost v-if="!docked" :menu="menu" />
     <UiTabs

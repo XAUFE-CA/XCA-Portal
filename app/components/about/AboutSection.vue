@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { attachLayoutSizeMotion, viewTransitionAttribute } from "@neoverse-ui/motion";
+import { attachLayoutSizeMotion } from "@neoverse-ui/motion";
 import {
   type TableOfContentsItem,
   UiCard,
@@ -57,13 +57,7 @@ const props = withDefaults(
   { pending: false, errorText: "" },
 );
 const { t } = useSiteLocale();
-const nuxtApp = useNuxtApp();
-// Client navigations without a View Transition play the staged entrance; SSR reloads stay settled.
-// 无视图过渡快照覆盖的客户端导航播放分层入场，服务端首屏与刷新保持落定态。
-const clientEntry =
-  import.meta.client &&
-  !nuxtApp.isHydrating &&
-  !document.documentElement.hasAttribute(viewTransitionAttribute);
+const clientEntry = usePageEntry();
 const loading = computed(() => props.pending || !props.page);
 // Keep the mounted skeleton alive across MDCRenderer's async setup on cold client navigation.
 // 冷加载客户端跳转在 MDCRenderer 异步 setup 期间继续保留骨架，避免章节塌陷导致页脚上跳。
@@ -266,6 +260,7 @@ watch(
         :inert="busy || undefined"
       >
         <UiTableOfContents
+          class="about-rail__contents"
           v-if="page && !busy"
           :items="tocItems"
           :active-id="activeChapterId"
