@@ -2,10 +2,11 @@ import { expect, test } from "@playwright/test";
 import {
   account,
   dbScalar,
+  expectRejectedLogin,
   expectSessionWithoutOTP,
   installVirtualAuthenticator,
   logout,
-  openQa,
+  openSecurity,
   origin,
   otpLogin,
   passkeyLogin,
@@ -26,7 +27,7 @@ test("@live-passkey real browser registration and discoverable sign-in", async (
   context,
 }) => {
   const member = account("primary");
-  await openQa(page);
+  await openSecurity(page);
   await otpLogin(page, request, member, true);
   await registerPasskey(page);
 
@@ -83,7 +84,7 @@ test("@live-passkey step-up registers another Passkey and last removal requires 
   context,
 }) => {
   const member = account("primary");
-  await openQa(page);
+  await openSecurity(page);
   await otpLogin(page, request, member, true);
   await registerPasskey(page);
   await logout(page);
@@ -122,7 +123,7 @@ test("@live-passkey revocation blocks sign-in and preserves OTP recovery", async
   context,
 }) => {
   const member = account("primary");
-  await openQa(page);
+  await openSecurity(page);
   await otpLogin(page, request, member, true);
   await registerPasskey(page);
   await logout(page);
@@ -139,12 +140,8 @@ test("@live-passkey revocation blocks sign-in and preserves OTP recovery", async
 
   await logout(page);
   expect(await sessionCookie(context)).toBe("");
-  await page.getByTestId("qa-login").click();
-  await expect(page.getByTestId("qa-message")).toHaveAttribute(
-    "data-code",
-    "invalid_or_expired_authentication",
-  );
-  await expect(page.getByTestId("qa-status")).toHaveAttribute("data-status", "guest");
+  await expectRejectedLogin(page);
+  await expect(page.getByTestId("account-center")).toHaveAttribute("data-status", "guest");
   expect(await sessionCookie(context)).toBe("");
 
   await otpLogin(page, request, member);

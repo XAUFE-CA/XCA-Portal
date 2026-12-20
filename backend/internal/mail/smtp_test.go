@@ -204,7 +204,7 @@ func TestSMTPDeliversBilingualCode(t *testing.T) {
 			switch {
 			case strings.HasPrefix(line, "EHLO "):
 				fmt.Fprint(conn, "250 server\r\n")
-			case strings.HasPrefix(line, "MAIL FROM:"), strings.HasPrefix(line, "RCPT TO:"):
+			case line == "MAIL FROM:<sender@example.com>\r\n", strings.HasPrefix(line, "RCPT TO:"):
 				fmt.Fprint(conn, "250 ok\r\n")
 			case line == "DATA\r\n":
 				fmt.Fprint(conn, "354 continue\r\n")
@@ -241,8 +241,12 @@ func TestSMTPDeliversBilingualCode(t *testing.T) {
 	if !strings.HasPrefix(id, "<") || !strings.HasSuffix(id, "@example.com>") {
 		t.Fatal("missing message identifier in the sending domain")
 	}
+	from, err := message.Header.AddressList("From")
+	if err != nil || len(from) != 1 || from[0].Name != "XCA Portal" || from[0].Address != "sender@example.com" {
+		t.Fatal("unexpected sender name or address")
+	}
 	subject, err := new(mime.WordDecoder).DecodeHeader(message.Header.Get("Subject"))
-	if err != nil || subject != "XCA 验证码 / verification code" {
+	if err != nil || subject != "XCA Portal 验证码" {
 		t.Fatal("unexpected subject")
 	}
 	mediaType, params, err := mime.ParseMediaType(message.Header.Get("Content-Type"))

@@ -5,7 +5,7 @@ import {
   dbExec,
   dbScalar,
   installVirtualAuthenticator,
-  openQa,
+  openSecurity,
   otpLogin,
   registerPasskey,
 } from "./support";
@@ -57,7 +57,7 @@ async function runMemberJourney(
   await memberCtx.addCookies([{ name: "xca-locale", value: "en", url: origin }]);
   await installVirtualAuthenticator(memberCtx);
   const memberPage = await memberCtx.newPage();
-  await openQa(memberPage);
+  await openSecurity(memberPage);
   await otpLogin(memberPage, request, account("primary"), true);
   await registerPasskey(memberPage);
   const memberId = dbScalar(`SELECT id FROM users WHERE login_name='${account("primary").login}'`);

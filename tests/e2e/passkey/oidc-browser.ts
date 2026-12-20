@@ -1,7 +1,15 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import type { components } from "../../../backend/api/openapi.generated";
 import { acknowledgePreview } from "../support/entry";
-import { account, dbExec, dbScalar, openQa, origin, otpLogin, resetPasskeyState } from "./support";
+import {
+  account,
+  dbExec,
+  dbScalar,
+  openSecurity,
+  origin,
+  otpLogin,
+  resetPasskeyState,
+} from "./support";
 
 export const rp = "http://127.0.0.1:4114";
 export const profile = { client: "qa-client", name: "QA Client", scope: "openid profile" };
@@ -43,7 +51,7 @@ export async function identity(
 }
 
 export async function signIn(page: Page, request: APIRequestContext, user = account("primary")) {
-  await openQa(page);
+  await openSecurity(page);
   await otpLogin(page, request, user, true);
   return identity(page, "email_otp", user);
 }

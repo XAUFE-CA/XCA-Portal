@@ -205,7 +205,7 @@ go run ./cmd/xcactl revoke --id INVITATION_ID --operator shift-a --reason "Appli
 
 来源由可信代理规则计算，来源额度使用 HMAC 摘要，不按账户或凭据 ID 分配额度。被来源拦截的请求不消耗全局额度。验证额度在断言事务之前单独提交，失败或回滚不退还尝试次数。超限返回 `429 rate_limited` 与 `Retry-After`。固定窗交界可连续使用相邻两窗额度，但不能越过未完成挑战的全局上限。新建选项时清理过期认证挑战，认证请求分批使用数据库锁清理过期的认证限流记录。
 
-`/auth/passkey` 是部署方显式开放的浏览器验证入口，不加入主导航。必须在 Nitro 服务端设置 `NUXT_PASSKEY_QA=true`；否则页面与探测接口均返回 `404`。`GET /api/v1/auth/passkeys/capabilities` 只报告 Go 当前生效的管理、登录开关，不返回账户、会话、凭据或密钥。两项均关闭时验证页返回 `404`，探测不可用或结果不完整时返回 `503`。前端只显示后端已启用的操作；隐藏验证页不关闭后端接口。启用的页面与探测响应使用 `no-store`；禁用时的 `404` 由 Nitro 标记 `no-cache`，浏览器每次复用前须重新验证。
+首页终端提供 Passkey 登录，个人中心的账户安全区域提供注册、查看和撤销操作。`GET /api/v1/auth/passkeys/capabilities` 只报告 Go 当前生效的管理、登录开关，不返回账户、会话、凭据或密钥。前端按开关和浏览器能力显示操作。
 
 浏览器优先调用 `PublicKeyCredential.parseCreationOptionsFromJSON()`、`parseRequestOptionsFromJSON()` 与 `toJSON()`；缺少这些接口时使用受测的 Base64URL 与 ArrayBuffer 转换。标准响应中未请求的扩展输出会拒绝，而非静默丢弃。注册和断言仍由 Go 服务端验证，浏览器结果不构成认证成功。认证器材料、Assertion 与注册私钥不写入 LocalStorage；LocalStorage 只保存取消操作标识。
 
@@ -241,7 +241,7 @@ Passkey 登录经既有 `AuthClient` 的 Web Locks、操作标识、状态通知
 
 SMTP 接受邮件后，数据库才将流程标记为可验证。进程内投递不保证持久性：发送失败、进程重启或确认写入失败时，用户需要在限流允许后手动重新申请，系统不会自动重发。日志仅记录失败阶段及原因分类，不记录验证码、收件地址、SMTP 凭据或服务商响应。
 
-验证码邮件使用 `multipart/alternative`，按顺序包含 `text/plain` 与 `text/html` 两个 UTF-8 base64 段。两段均包含中英文验证码与有效期，HTML 段只使用行内样式，不引用外部图片、字体或链接，客户端可按能力选择显示哪一段。文案与样式分别维护在 `backend/internal/mail/templates/verification.txt.tmpl` 与 `backend/internal/mail/templates/verification.html.tmpl`，主题与渲染逻辑位于 `backend/internal/mail/verification.go`，SMTP 传输不内嵌邮件文案与样式。
+验证码邮件的主题为“XCA Portal 验证码”，发件人显示名为 XCA Portal。`MAIL_FROM` 只填写邮箱地址，用于发件人地址和 SMTP 信封发件人。邮件使用 `multipart/alternative`，按顺序包含 `text/plain` 与 `text/html` 两个 UTF-8 base64 段。两段均提供中英双语的验证码、有效期与安全提示。HTML 段用行内样式提供浅色外观，通过 `prefers-color-scheme` 适配深色模式，不引用外部图片、字体或链接。文案与样式分别维护在 `backend/internal/mail/templates/verification.txt.tmpl` 与 `backend/internal/mail/templates/verification.html.tmpl`，主题与渲染逻辑位于 `backend/internal/mail/verification.go`，SMTP 传输不内嵌邮件文案与样式。
 
 ## 独立检查
 

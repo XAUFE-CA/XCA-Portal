@@ -1,7 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import { returnFocus } from "../support/account-center";
-import { dbExec, dbScalar, logout, openQa, origin, otpLogin, resetPasskeyState } from "./support";
+import {
+  dbExec,
+  dbScalar,
+  logout,
+  openSecurity,
+  origin,
+  otpLogin,
+  resetPasskeyState,
+} from "./support";
 
 test.use({ reducedMotion: "reduce", trace: "off", video: "off" });
 
@@ -71,7 +79,7 @@ test("@live-passkey a peer logout clears gallery records, reviews and an outstan
   const title = `Private ${randomUUID()}`;
   const release = Promise.withResolvers<void>();
   try {
-    await openQa(peer);
+    await openSecurity(peer);
     await otpLogin(peer, request, author);
     await logout(peer);
     await otpLogin(peer, request, reviewer);
@@ -129,9 +137,9 @@ test("@live-passkey gallery writes recheck a changed account before any peer not
   const reviewer = galleryMember(true);
   try {
     const peer = await other.newPage();
-    await openQa(peer);
+    await openSecurity(peer);
     await otpLogin(peer, request, author);
-    await openQa(page);
+    await openSecurity(page);
     await otpLogin(page, request, reviewer);
     const reviewerCookies = await context.cookies(origin);
     await submitAndReopen(page, title);

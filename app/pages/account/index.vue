@@ -87,7 +87,6 @@ watch(status, (state) => {
             :busy="securityBusy"
           />
           <AuthPanel
-            embedded
             :capabilities="capabilities ?? undefined"
             :checking-capabilities="checkingCapabilities"
             :signed-in-with="t(`accountCenter.${info.account.authentication_method}`)"

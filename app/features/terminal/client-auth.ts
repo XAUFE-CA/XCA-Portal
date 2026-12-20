@@ -81,7 +81,7 @@ async function login(
   const passkeyAvailable = passkeys?.supported() && (await passkeyEnabled(signal));
   signal.throwIfAborted();
   const method = await ctx.choose(ctx.t("auth.method"), [
-    ...(passkeyAvailable ? [{ id: "passkey", label: ctx.t("passkeyQa.login") }] : []),
+    ...(passkeyAvailable ? [{ id: "passkey", label: ctx.t("passkey.login") }] : []),
     { id: "existing", label: ctx.t("account.emailMethod") },
     { id: "invitation", label: ctx.t("auth.invitation") },
   ]);

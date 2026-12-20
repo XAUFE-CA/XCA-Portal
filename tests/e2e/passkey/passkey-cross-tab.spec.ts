@@ -4,7 +4,7 @@ import {
   dbScalar,
   installVirtualAuthenticator,
   logout,
-  openQa,
+  openSecurity,
   otpLogin,
   passkeyLogin,
   registerPasskey,
@@ -23,8 +23,8 @@ test("@live-passkey two tabs converge after OTP, Passkey sign-in and logout", as
 }) => {
   const member = account("primary");
   const peer = await context.newPage();
-  await openQa(page);
-  await openQa(peer);
+  await openSecurity(page);
+  await openSecurity(peer);
 
   await otpLogin(page, request, member, true);
   await expect(peer.getByTestId("qa-status")).toHaveAttribute("data-status", "authenticated");
@@ -32,22 +32,19 @@ test("@live-passkey two tabs converge after OTP, Passkey sign-in and logout", as
 
   await registerPasskey(page);
   await logout(page);
-  await expect(peer.getByTestId("qa-status")).toHaveAttribute("data-status", "guest");
+  await expect(peer.getByTestId("account-center")).toHaveAttribute("data-status", "guest");
   await expect(peer.getByTestId("qa-credential")).toHaveCount(0);
 
   await passkeyLogin(peer);
   await expect(page.getByTestId("qa-status")).toHaveAttribute("data-status", "authenticated");
   await expect(page.getByTestId("qa-identity")).toHaveText(member.login);
 
-  await expect(page.getByTestId("qa-choose-email")).toHaveCount(0);
-  await expect(peer.getByTestId("qa-login")).toHaveCount(0);
+  await expect(page.getByTestId("account-terminal-login")).toHaveCount(0);
+  await expect(peer.getByTestId("account-terminal-login")).toHaveCount(0);
   await logout(page);
-  await expect(peer.getByTestId("qa-status")).toHaveAttribute("data-status", "guest");
+  await expect(peer.getByTestId("account-center")).toHaveAttribute("data-status", "guest");
   await otpLogin(page, request, member);
   await page.getByTestId("qa-revoke").click();
-  // The OTP step already set a success notice; wait for this revoke's own message so the
-  // database assertions cannot run before its request commits.
-  // OTP 步骤已经留下成功提示；等待本次撤销自己的消息，数据库断言才不会先于请求提交。
   await expect(page.getByTestId("qa-message")).toHaveText("凭据已撤销。");
   await expect(page.getByTestId("qa-empty")).toBeVisible();
   await expect(peer.getByTestId("qa-status")).toHaveAttribute("data-status", "authenticated");
@@ -59,5 +56,5 @@ test("@live-passkey two tabs converge after OTP, Passkey sign-in and logout", as
   await expect(peer.getByTestId("qa-empty")).toBeVisible();
 
   await logout(peer);
-  await expect(page.getByTestId("qa-status")).toHaveAttribute("data-status", "guest");
+  await expect(page.getByTestId("account-center")).toHaveAttribute("data-status", "guest");
 });

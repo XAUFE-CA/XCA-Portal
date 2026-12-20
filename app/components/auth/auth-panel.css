@@ -1,99 +1,80 @@
-.passkey-qa {
-  padding-block: clamp(var(--neoverse-space-20), 12vh, var(--neoverse-space-32));
-}
-.passkey-qa__card {
-  display: grid;
-  gap: var(--neoverse-layout-gutter-inline);
-  max-width: 52rem;
-  padding: clamp(var(--neoverse-space-5), 3vw, var(--neoverse-space-10));
-}
-.passkey-qa__header,
-.passkey-qa__section {
+.auth-panel__section {
   display: grid;
   gap: var(--neoverse-space-3);
-}
-.passkey-qa__section {
   padding-top: var(--neoverse-space-5);
   border-top: var(--neoverse-border-width-thin) solid var(--neoverse-color-border-subtle);
 }
-.passkey-qa__section-heading {
+.auth-panel__section-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--neoverse-space-3);
 }
-.passkey-qa__hint {
+.auth-panel__hint {
   color: var(--neoverse-color-text-muted);
   font-size: var(--neoverse-font-size-sm);
 }
-.passkey-qa__hint,
-.passkey-qa__status {
+.auth-panel__hint,
+.auth-panel__status {
   line-height: var(--neoverse-line-height-relaxed);
 }
-.passkey-qa__grid {
-  display: grid;
-  gap: var(--neoverse-space-3);
-  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
-}
-.passkey-qa__actions {
+.auth-panel__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--neoverse-space-3);
   align-items: center;
 }
-.passkey-qa--embedded {
-  padding-block: 0;
-}
-.passkey-qa--embedded .passkey-qa__card {
+.auth-panel .auth-panel__card {
+  display: grid;
   max-inline-size: none;
   min-inline-size: 0;
   padding: var(--neoverse-space-6);
   gap: var(--neoverse-space-5);
 }
-.passkey-qa--embedded :is(h2, p) {
+.auth-panel :is(h2, p) {
   margin: 0;
 }
-.passkey-qa--embedded h2 {
+.auth-panel h2 {
   font-size: var(--neoverse-font-size-md);
   font-weight: var(--neoverse-font-weight-semibold);
 }
-.passkey-qa--embedded .passkey-qa__session {
+.auth-panel .auth-panel__session {
   border: 0;
   padding: 0;
 }
-.passkey-qa__summary[data-status="authenticated"] .passkey-qa__status {
+.auth-panel__summary[data-status="authenticated"] .auth-panel__status {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--neoverse-space-2);
   overflow-wrap: anywhere;
 }
-.passkey-qa__method {
+.auth-panel__method {
   margin-inline-start: var(--neoverse-space-2);
   color: var(--neoverse-color-text-secondary);
 }
 @media (min-width: 48rem) {
-  .passkey-qa--embedded .passkey-qa__session {
+  .auth-panel .auth-panel__session {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
   }
-  .passkey-qa--embedded .passkey-qa__session > * {
+  .auth-panel .auth-panel__session > * {
     grid-column: 1 / -1;
   }
-  .passkey-qa--embedded .passkey-qa__session > :is(h2, .passkey-qa__summary) {
+  .auth-panel .auth-panel__session > :is(h2, .auth-panel__summary) {
     grid-column: 1;
     overflow-wrap: anywhere;
   }
-  .passkey-qa--embedded .passkey-qa__session > .passkey-qa__actions {
+  .auth-panel .auth-panel__session > .auth-panel__actions {
     grid-area: 1 / 2 / 3 / 3;
   }
 }
 @media (max-width: 38rem) {
-  .passkey-qa--embedded .passkey-qa__card {
+  .auth-panel .auth-panel__card {
     padding: var(--neoverse-space-4);
   }
-  .passkey-qa__method {
+  .auth-panel__method {
     flex-basis: 100%;
     margin-inline-start: 0;
   }

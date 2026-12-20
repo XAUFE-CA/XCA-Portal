@@ -1,32 +1,62 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light">
-<title>XCA 验证码 / verification code</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>{{.Subject}}</title>
+  <style>
+    :root { color-scheme: light dark; }
+    @media (prefers-color-scheme: dark) {
+      .canvas { background-color: #050b14 !important; }
+      .panel {
+        background-color: #0b1b2c !important;
+        border-color: #24405a !important;
+        background-image:
+          linear-gradient(180deg, transparent 10px, #0b1b2c 132px),
+          linear-gradient(115deg, #10394b, #175063 36%, #203e60 74%, #303960) !important;
+      }
+      .primary { color: #f0f9ff !important; }
+      .secondary { color: #bed1e2 !important; }
+      .prompt { color: #99e4e7 !important; }
+      .code { background-color: #082d42 !important; border-color: #15526d !important; color: #a5f3fc !important; }
+      .notice { border-color: #24405a !important; color: #a5bbce !important; }
+    }
+  </style>
 </head>
-<body style="margin:0;padding:0;background-color:#f5f5f4;color:#1c1917;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',Roboto,Helvetica,Arial,sans-serif;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f5f5f4;">
-<tr>
-<td align="center" style="padding:24px 12px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;background-color:#ffffff;border:1px solid #e7e5e4;border-radius:12px;">
-<tr><td style="padding:28px 28px 8px;font-size:13px;font-weight:600;letter-spacing:1px;color:#57534e;">XCA</td></tr>
-<tr><td style="padding:0 28px 4px;font-size:20px;font-weight:600;line-height:1.4;color:#1c1917;">验证码 / verification code</td></tr>
-<tr><td style="padding:4px 28px 0;font-size:14px;line-height:1.6;color:#57534e;">您的验证码 / Your verification code</td></tr>
-<tr>
-<td style="padding:12px 28px 16px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-<tr>
-<td align="center" style="padding:16px 12px;background-color:#fafaf9;border:1px solid #e7e5e4;border-radius:8px;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:32px;font-weight:600;letter-spacing:8px;color:#1c1917;">{{.Code}}</td>
-</tr>
-</table>
-</td>
-</tr>
-<tr><td style="padding:0 28px 24px;font-size:14px;line-height:1.6;color:#57534e;">验证码有效期：{{.Amount}} {{.ChineseUnit}}<br>It expires in {{.Amount}} {{.EnglishUnit}}.</td></tr>
-</table>
-</td>
-</tr>
-</table>
+<body class="canvas" style="margin:0;padding:0;background-color:#eff7fc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',Arial,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="canvas" style="background-color:#eff7fc;">
+    <tr>
+      <td align="center" style="padding:28px 12px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="panel" style="max-width:480px;background-color:#ffffff;background-size:100% 132px;background-repeat:no-repeat;background-image:linear-gradient(180deg,transparent 10px,#ffffff 132px),linear-gradient(115deg,#d7f8fa,#bdeff6 36%,#cde6ff 74%,#dcdffd);border:1px solid #cfe3ef;border-radius:20px;">
+          <tr>
+            <td class="primary" style="padding:18px 24px;color:#102c42;font-size:17px;font-weight:700;">
+              <span aria-hidden="true" class="prompt" style="color:#036b90;font-family:Consolas,Menlo,monospace;font-size:20px;">&gt;_</span>&nbsp; XCA Portal
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:26px 20px 22px;">
+              <h1 class="primary" style="margin:0;color:#102c42;font-size:23px;line-height:1.5;font-weight:600;">您的验证码</h1>
+              <div lang="en" class="secondary" style="color:#405d72;font-size:15px;line-height:1.6;">Your verification code</div>
+              <div class="code" style="margin:18px 0;padding:15px 0 15px 6px;border:1px solid #bce5f6;border-radius:14px;background-color:#eefaff;color:#075675;font-family:'Maple Mono NF CN',Consolas,Menlo,monospace;font-size:36px;font-weight:700;line-height:1.4;letter-spacing:6px;">{{.Code}}</div>
+              <div class="secondary" style="color:#405d72;font-size:14px;line-height:1.6;">
+                验证码将在 {{.Amount}} {{.ChineseUnit}}后失效。<br>
+                <span lang="en">This code expires in {{.Amount}} {{.EnglishUnit}}.</span>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 24px 22px;">
+              <div class="notice" style="border-top:1px solid #dceaf3;padding-top:16px;color:#526b7e;font-size:13px;line-height:1.65;">
+                请勿将验证码告诉他人。如果您未申请验证码，请忽略此邮件。
+                <div lang="en" style="margin-top:4px;">Do not share this code with anyone. If you didn’t request it, you can ignore this email.</div>
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>

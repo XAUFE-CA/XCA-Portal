@@ -22,7 +22,7 @@ import {
   dbExec,
   installVirtualAuthenticator,
   logout,
-  openQa,
+  openSecurity,
   origin,
   registerPasskey,
   resetPasskeyState,
@@ -205,7 +205,7 @@ test("@live-passkey OIDC clears a pending approval and hides the old account's g
   await panel(page, first, expanded);
   const stale = page.url();
   const peer = await context.newPage();
-  await openQa(peer);
+  await openSecurity(peer);
   const before = await beforeLogout(page);
   await logout(peer);
   await invalid(page);
@@ -312,7 +312,7 @@ test("@live-passkey OIDC Portal logout ends the linked RP session but not anothe
     await start(other);
     await returned(other, user);
     const before = await beforeLogout(page);
-    await openQa(page);
+    await openSecurity(page);
     await logout(page);
     await notified(page, before);
     expect((await page.request.get("/api/v1/account/me")).status()).toBe(401);

@@ -8,9 +8,13 @@ import (
 	"time"
 )
 
-const verificationSubject = "XCA 验证码 / verification code"
+const (
+	senderName          = "XCA Portal"
+	verificationSubject = senderName + " 验证码"
+)
 
 type verificationView struct {
+	Subject     string
 	Code        string
 	Amount      int64
 	ChineseUnit string
@@ -35,7 +39,10 @@ func verificationBodies(message Message) (plain, html string, err error) {
 		amount = int64(message.ExpiresIn / time.Minute)
 		chineseUnit, englishUnit = "分钟", "minutes"
 	}
-	view := verificationView{Code: message.Code, Amount: amount, ChineseUnit: chineseUnit, EnglishUnit: englishUnit}
+	if amount == 1 {
+		englishUnit = strings.TrimSuffix(englishUnit, "s")
+	}
+	view := verificationView{Subject: verificationSubject, Code: message.Code, Amount: amount, ChineseUnit: chineseUnit, EnglishUnit: englishUnit}
 	var text, document strings.Builder
 	if err = verificationText.Execute(&text, view); err != nil {
 		return "", "", err

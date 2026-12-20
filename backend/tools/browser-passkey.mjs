@@ -21,7 +21,6 @@ const encodeKey = () => randomBytes(32).toString("base64");
 const label = randomBytes(5).toString("hex");
 const apiPort = 18080;
 const previewPort = 4112;
-const probePort = 4113;
 const clientPort = 4114;
 const clientOrigin = `http://127.0.0.1:${clientPort}`;
 const clientBinary = join(
@@ -94,7 +93,7 @@ function run(command, args, cwd = backend, capture = false, timeout = 180_000, c
 }
 
 async function preflight() {
-  for (const port of [15432, 12526, 18026, apiPort, previewPort, probePort, clientPort]) {
+  for (const port of [15432, 12526, 18026, apiPort, previewPort, clientPort]) {
     try {
       await checkPort(port);
     } catch (error) {
@@ -120,7 +119,7 @@ async function awaitURL(url) {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
-function startPreview(port, qa) {
+function startPreview(port) {
   return spawn("node", [resolve(root, ".output/server/index.mjs")], {
     cwd: root,
     env: {
@@ -129,7 +128,6 @@ function startPreview(port, qa) {
       PORT: String(port),
       NITRO_HOST: "127.0.0.1",
       NITRO_PORT: String(port),
-      NUXT_PASSKEY_QA: qa ? "true" : "false",
     },
     stdio: "inherit",
     windowsHide: true,
@@ -281,16 +279,7 @@ try {
   });
   await awaitURL(`http://127.0.0.1:${apiPort}/readyz`);
 
-  preview = startPreview(probePort, false);
-  const denied = await awaitURL(`http://localhost:${probePort}/`);
-  denied.body?.cancel();
-  const pageDenied = await fetch(`http://localhost:${probePort}/auth/passkey`);
-  const probeDenied = await fetch(`http://localhost:${probePort}/api/passkey-qa`);
-  if (pageDenied.status !== 404 || probeDenied.status !== 404)
-    throw new Error("Passkey QA route leaked without the server flag");
-  await stopProcess(preview);
-
-  preview = startPreview(previewPort, true);
+  preview = startPreview(previewPort);
   await awaitURL(origin);
   client = startClient();
   client.on("error", () => {

@@ -44,7 +44,6 @@ const env = {
   WEBAUTHN_RP_ID: "",
   WEBAUTHN_RP_NAME: "",
   NUXT_BACKEND_API: `http://127.0.0.1:${apiPort}`,
-  NUXT_PASSKEY_QA: "false",
   XCA_TEST_PORT: "4102",
   XCA_AUTH_LIVE: "1",
   XCA_AUTH_EMAIL: email,

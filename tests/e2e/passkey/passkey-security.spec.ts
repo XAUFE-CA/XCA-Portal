@@ -4,9 +4,11 @@ import {
   account,
   dbExec,
   dbScalar,
+  expectRejectedLogin,
   installVirtualAuthenticator,
+  loginMethods,
   logout,
-  openQa,
+  openSecurity,
   origin,
   otpLogin,
   passkeyLogin,
@@ -48,16 +50,11 @@ test("@live-passkey rejects invalid origin, malformed JSON and a closed browser"
       });
     });
     const closedPage = await closed.newPage();
-    await closedPage.goto("/auth/passkey", { waitUntil: "domcontentloaded" });
-    await expect(closedPage.locator(".passkey-qa")).toHaveAttribute(
-      "data-web-authn",
-      "unsupported",
-    );
-    await expect(closedPage.locator(".passkey-qa__unsupported")).toBeVisible();
-    await expect(closedPage.getByTestId("qa-register")).toHaveCount(0);
-    await expect(closedPage.getByTestId("qa-login")).toHaveCount(0);
-    await expect(closedPage.getByTestId("qa-choose-email")).toBeVisible();
-    await expect(closedPage.getByTestId("qa-request-code")).toHaveCount(0);
+    await openSecurity(closedPage);
+    const methods = await loginMethods(closedPage);
+    await expect(methods.filter({ hasText: /通行密钥|Passkey/ })).toHaveCount(0);
+    await expect(methods.filter({ hasText: /邮件验证码|email code/i })).toBeVisible();
+    await expect(closedPage.locator("#xca-interaction-input")).toHaveCount(0);
   } finally {
     await closed.close();
   }
@@ -84,17 +81,13 @@ test("@live-passkey rejects disabled accounts and expired or consumed challenges
   context,
 }) => {
   const third = account("third");
-  await openQa(page);
+  await openSecurity(page);
   await otpLogin(page, request, third, true);
   await registerPasskey(page);
   await logout(page);
 
   dbExec(`UPDATE users SET status = 'disabled' WHERE login_name = '${third.login}'`);
-  await page.getByTestId("qa-login").click();
-  await expect(page.getByTestId("qa-message")).toHaveAttribute(
-    "data-code",
-    "invalid_or_expired_authentication",
-  );
+  await expectRejectedLogin(page);
   expect(dbScalar("SELECT count(*) FROM sessions WHERE otp_verified_at IS NULL")).toBe("0");
   dbExec(`UPDATE users SET status = 'active' WHERE login_name = '${third.login}'`);
 
@@ -108,11 +101,7 @@ test("@live-passkey rejects disabled accounts and expired or consumed challenges
     );
     await route.fulfill({ response, json: body });
   });
-  await page.getByTestId("qa-login").click();
-  await expect(page.getByTestId("qa-message")).toHaveAttribute(
-    "data-code",
-    "invalid_or_expired_authentication",
-  );
+  await expectRejectedLogin(page);
   await page.unroute(`**${optionsPath}`);
   expect(dbScalar("SELECT count(*) FROM sessions WHERE otp_verified_at IS NULL")).toBe("0");
 

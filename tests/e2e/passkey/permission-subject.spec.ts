@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { account, openQa, origin, otpLogin, resetPasskeyState } from "./support";
+import { account, openSecurity, origin, otpLogin, resetPasskeyState } from "./support";
 
 test("@live-passkey account permissions reject a silent cookie change between two verified reads", async ({
   browser,
@@ -14,12 +14,12 @@ test("@live-passkey account permissions reject a silent cookie change between tw
     const peer = await other.newPage();
     const a = account("primary");
     const b = account("alternate");
-    await openQa(peer);
+    await openSecurity(peer);
     await otpLogin(peer, request, b, true);
     const second = await (await other.request.get("/api/v1/auth/session")).json();
     const cookie = (await other.cookies(origin)).filter((item) => item.name === "xca_session_dev");
     expect(cookie.length).toBe(1);
-    await openQa(page);
+    await openSecurity(page);
     await otpLogin(page, request, a, true);
     await page.goto("/account");
     const panel = page.getByTestId("account-permissions");

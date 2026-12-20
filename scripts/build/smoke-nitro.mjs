@@ -94,7 +94,6 @@ await withNitro({}, async (request) => {
   for (const path of [pagePath, probePath]) {
     const denied = await request(path);
     assert.equal(denied.status, 404, path);
-    // Nitro marks 404 error responses no-cache; the page itself is marked no-store when served.
     assert.match(denied.headers.get("cache-control") ?? "", /^(no-store|no-cache)/, path);
     await denied.body?.cancel();
   }
@@ -145,54 +144,27 @@ try {
     {
       NUXT_BACKEND_API: `http://127.0.0.1:${upstream.address().port}`,
       NUXT_BACKEND_PROXY_SECRET: secret,
-      NUXT_PASSKEY_QA: "true",
     },
     async (request) => {
-      const hidden = await request(pagePath);
-      assert.equal(hidden.status, 404, "QA opted in, Go switches disabled");
-      await hidden.body?.cancel();
       for (const [management, authentication] of [
+        [false, false],
         [true, false],
         [false, true],
         [true, true],
       ]) {
         capabilities = { management, authentication };
-        const probe = await request(probePath);
+        const probe = await request(`${authPath}/passkeys/capabilities`);
         assert.equal(probe.status, 200);
         assert.equal(probe.headers.get("cache-control"), "no-store");
         assert.deepEqual(await probe.json(), capabilities);
-        const page = await request(pagePath);
-        assert.equal(page.status, 200);
-        assert.equal(page.headers.get("cache-control"), "no-store");
-        assert.match(page.headers.get("x-robots-tag") ?? "", /noindex/);
-        const html = await page.text();
-        assert.match(html, /<h1 id="passkey-qa-title"/);
-        // Before hydration, neither the session nor the browser's write capabilities are known.
-        // 客户端接管前，会话和浏览器的写入能力均未确认。
-        assert.match(
-          html,
-          /data-testid="qa-status"\s+data-status="unknown"/,
-          "SSR session pending",
-        );
-        assert.match(html, /data-web-authn="checking"/, "SSR browser capability pending");
-        for (const action of [
-          "qa-register",
-          "qa-login",
-          "qa-request-code",
-          "qa-verify-code",
-          "qa-logout",
-        ]) {
-          assert.ok(
-            !html.includes(`data-testid="${action}"`),
-            `${action} must wait for browser checks`,
-          );
-        }
-        assert.ok(!html.includes(secret), "The private runtime secret must not be serialized");
       }
-      capabilities = undefined;
-      const unavailable = await request(pagePath);
-      assert.equal(unavailable.status, 503, "An unavailable capability probe is not a 404");
-      await unavailable.body?.cancel();
+      const account = await request("/account?section=security");
+      assert.equal(account.status, 200);
+      assert.match(account.headers.get("cache-control") ?? "", /no-store/);
+      assert.match(account.headers.get("x-robots-tag") ?? "", /noindex/);
+      const html = await account.text();
+      assert.ok(!html.includes(secret), "The private runtime secret must not be serialized");
+      assert.doesNotMatch(html, /data-testid="qa-(register|logout|revoke)"/);
 
       const write = (origin) =>
         request(`${authPath}/logout`, {

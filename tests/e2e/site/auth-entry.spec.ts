@@ -438,6 +438,6 @@ test("without Web Locks a signed-in user keeps read-only access in account secur
   await expect(page.getByTestId("qa-identity")).toHaveText("member");
   await expect(page.getByTestId("qa-logout")).toBeDisabled();
   await expect(page.getByTestId("qa-register")).toBeDisabled();
-  await expect(page.getByTestId("qa-choose-email")).toHaveCount(0);
+  await expect(page.getByTestId("account-terminal-login")).toHaveCount(0);
   expect(writes).toEqual([]);
 });

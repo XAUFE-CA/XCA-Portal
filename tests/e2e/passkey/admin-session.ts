@@ -5,7 +5,7 @@ import {
   dbExec,
   dbScalar,
   installVirtualAuthenticator,
-  openQa,
+  openSecurity,
   otpLogin,
   registerPasskey,
   resetPasskeyState,
@@ -44,7 +44,7 @@ export async function startAdmin(
 ) {
   resetPasskeyState();
   await installVirtualAuthenticator(context);
-  await openQa(page);
+  await openSecurity(page);
   await otpLogin(page, request, account("alternate"), true);
   await registerPasskey(page);
   const actor = dbScalar(`SELECT id FROM users WHERE login_name='${account("alternate").login}'`);

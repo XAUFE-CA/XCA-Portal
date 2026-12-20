@@ -149,11 +149,12 @@ func (s *SMTP) Send(ctx context.Context, message Message) error {
 		return sendError(ctx, "submission", err)
 	}
 	domain := s.from[strings.LastIndexByte(s.from, '@')+1:]
+	from := stdmail.Address{Name: senderName, Address: s.from}
 	boundary := multipartBoundary()
 	var content strings.Builder
 	content.WriteString("Date: " + time.Now().UTC().Format(time.RFC1123Z) +
 		"\r\nMessage-ID: <" + rand.Text() + "@" + domain + ">" +
-		"\r\nFrom: " + s.from + "\r\nTo: " + message.To +
+		"\r\nFrom: " + from.String() + "\r\nTo: " + message.To +
 		"\r\nSubject: " + mime.QEncoding.Encode("UTF-8", verificationSubject) +
 		"\r\nMIME-Version: 1.0" +
 		"\r\nContent-Type: multipart/alternative; boundary=\"" + boundary + "\"\r\n\r\n")

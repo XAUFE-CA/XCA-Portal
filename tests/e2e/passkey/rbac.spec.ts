@@ -9,7 +9,7 @@ import {
   dbExec,
   dbScalar,
   installVirtualAuthenticator,
-  openQa,
+  openSecurity,
   otpLogin,
   registerPasskey,
   resetPasskeyState,
@@ -48,7 +48,7 @@ test("@live-passkey account role delegation verifies a browser Passkey through N
   await installVirtualAuthenticator(context);
   const operator = account("third");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await openQa(page);
+  await openSecurity(page);
   await otpLogin(page, request, operator, true);
   const before = await context.request.get("/api/v1/rbac/roles");
   expect(before.status()).toBe(403);

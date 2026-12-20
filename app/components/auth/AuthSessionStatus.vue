@@ -8,36 +8,35 @@ defineProps<{
   signedInWith?: string;
   running: boolean;
   writesReady?: boolean;
-  qa: boolean;
 }>();
 defineEmits<{ refresh: []; logout: [] }>();
 const { t } = useSiteLocale();
 </script>
 
 <template>
-  <section class="passkey-qa__section passkey-qa__session" aria-labelledby="passkey-qa-session">
-    <h2 id="passkey-qa-session">{{ t("passkeyQa.session") }}</h2>
+  <section class="auth-panel__section auth-panel__session" aria-labelledby="auth-panel-session">
+    <h2 id="auth-panel-session">{{ t("passkey.session") }}</h2>
     <AccountReveal
-      class="passkey-qa__summary"
+      class="auth-panel__summary"
       data-testid="qa-status"
       :data-status="snapshot.status"
       :loading="snapshot.status === 'checking' || snapshot.status === 'unknown'"
-      :label="t('passkeyQa.checking')"
+      :label="t('passkey.checking')"
       variant="line"
     >
-      <p class="passkey-qa__status">
+      <p class="auth-panel__status">
         <template v-if="snapshot.status === 'authenticated' && snapshot.identity">
           <strong data-testid="qa-identity">{{ snapshot.identity.user }}</strong>
-          <UiBadge variant="success">{{ t("passkeyQa.authenticated") }}</UiBadge>
-          <span v-if="signedInWith" class="passkey-qa__method">
+          <UiBadge variant="success">{{ t("passkey.authenticated") }}</UiBadge>
+          <span v-if="signedInWith" class="auth-panel__method">
             {{ t("accountCenter.authenticationMethod") }} · {{ signedInWith }}
           </span>
         </template>
-        <template v-else-if="snapshot.status === 'guest'">{{ t("passkeyQa.guest") }}</template>
+        <template v-else-if="snapshot.status === 'guest'">{{ t("passkey.guest") }}</template>
         <template v-else-if="snapshot.status === 'error'">
-          {{ t("passkeyQa.error.unavailable") }}
+          {{ t("passkey.error.unavailable") }}
           <UiButton variant="ghost" @click="$emit('refresh')">
-            {{ t("passkeyQa.refresh") }}
+            {{ t("passkey.refresh") }}
           </UiButton>
         </template>
       </p>
@@ -52,20 +51,20 @@ const { t } = useSiteLocale();
     </UiNotice>
     <UiNotice
       v-if="snapshot.needsReconciliation"
-      class="passkey-qa__warning"
+      class="auth-panel__warning"
       variant="warning"
       role="status"
     >
-      {{ t("passkeyQa.reconcile") }}
+      {{ t("passkey.reconcile") }}
     </UiNotice>
-    <div v-if="snapshot.status === 'authenticated'" class="passkey-qa__actions">
+    <div v-if="snapshot.status === 'authenticated'" class="auth-panel__actions">
       <UiButton
         data-testid="qa-logout"
         variant="secondary"
         :disabled="running || writesReady !== true"
         @click="$emit('logout')"
       >
-        {{ t(qa ? "passkeyQa.logout" : "account.changeAccount") }}
+        {{ t("account.changeAccount") }}
       </UiButton>
     </div>
   </section>

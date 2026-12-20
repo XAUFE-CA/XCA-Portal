@@ -134,7 +134,7 @@ node deploy/scripts/deploy.mjs xcactl --config-file /etc/xca/api-staging.env --m
 - EdgeOne Makers：从仓库根选择 Nuxt SSR 构建，使用 [edgeone.json](../edgeone.json)：`nodeVersion` 固定 24.18.0（平台预装版本），`installCommand` 用锁定版本 Bun 执行 `--frozen-lockfile --linker hoisted`，`buildCommand` 为 `npm run build`（只调用已安装的 `nuxt build`，不使用 npm 安装依赖）。不要使用 `nuxt generate`、纯静态预设，或仅上传 `.output/public`；由 Makers 的 Nuxt 适配流程接收服务端构建及静态资源。本地与 CI 的标准入口是 `node .output/server/index.mjs`。
 - 构建时只需 Node、Bun、锁文件与源码；有 Git 提交信息时可输出公开页脚版本，无 Git 时可选 `GITHUB_SHA`。浏览器认证无需 `NUXT_PUBLIC_*`，浏览器只访问当前门户的 `/api/v1/`。
 - 服务端运行时配置见 [门户环境变量示例](../.env.example)。在 Makers 正式环境私有配置中设置 `NUXT_BACKEND_API=https://api.xcac.net`、`NUXT_BACKEND_PROXY_SECRET`（与正式 Nginx 一致）、`NUXT_SITE_NOINDEX=false`。只有确认平台覆盖访客提供的 `eo-connecting-ip` 后才设置 `NUXT_TRUST_EDGEONE_IP=true`；上线前验证真实来源与限流分桶。运行时变量不写入构建命令、客户端或构建产物。
-- Passkey 验证：Go 保持 `APP_ENV=production` 与原有 HTTPS、SMTP、数据库 TLS 及代理限制。使用 [正式 Go 模板](.env.production.example)，设置 `PUBLIC_ORIGIN=https://portal.xcac.net`、`WEBAUTHN_RP_ID=portal.xcac.net`、`WEBAUTHN_RP_NAME=XCA`；管理与登录按验收范围各自设为 `true`，并在 Nitro 私有运行时设置 `NUXT_PASSKEY_QA=true`。结束后可关闭验证入口；如需停止 Passkey 认证或管理，同时关闭对应 Go 开关。两边未显式启用时默认关闭；旧域名、预览和 localhost 的凭据不会迁移至正式 RP。
+- Passkey 验证：Go 保持 `APP_ENV=production` 与原有 HTTPS、SMTP、数据库 TLS 及代理限制。使用 [正式 Go 模板](.env.production.example)，设置 `PUBLIC_ORIGIN=https://portal.xcac.net`、`WEBAUTHN_RP_ID=portal.xcac.net`、`WEBAUTHN_RP_NAME=XCA`；管理与登录按验收范围各自设为 `true`。在个人中心验证凭据管理，在首页终端验证登录。两项 Go 开关默认关闭；旧域名、预览和 localhost 的凭据不会迁移至正式 RP。
 
 ## 6. OIDC 部署交接
 

@@ -3,15 +3,17 @@ import { expect, test } from "@playwright/test";
 import {
   account,
   dbScalar,
+  expectLoginFailure,
   installVirtualAuthenticator,
   logout,
-  openQa,
+  openSecurity,
   origin,
   otpLogin,
   passkeyLogin,
   registerPasskey,
   resetPasskeyState,
   sessionCookie,
+  startPasskeyLogin,
 } from "./support";
 
 const verifyPath = "/api/v1/auth/passkeys/authentication/verify";
@@ -27,7 +29,7 @@ async function prepareCredential(
   request: Parameters<typeof otpLogin>[1],
 ) {
   const member = account("primary");
-  await openQa(page);
+  await openSecurity(page);
   await otpLogin(page, request, member, true);
   await registerPasskey(page);
   await logout(page);
@@ -59,9 +61,9 @@ test("@live-passkey a committed verification with a lost response is revoked by 
     forwarded = response.status;
     await route.abort("failed");
   });
-  await page.getByTestId("qa-login").click();
+  await startPasskeyLogin(page);
   await expect.poll(() => forwarded).toBe(200);
-  await expect(page.getByTestId("qa-message")).toHaveAttribute("data-code", "service_unavailable");
+  await expectLoginFailure(page);
   expect(await sessionCookie(context)).toBe("");
   expect(
     dbScalar(
@@ -81,7 +83,7 @@ test("@live-passkey a committed verification with a lost response is revoked by 
     data: { operation_id: operation },
   });
   expect(barrier.status()).toBe(204);
-  await expect(page.getByTestId("qa-status")).toHaveAttribute("data-status", "guest");
+  await expect(page.getByTestId("account-center")).toHaveAttribute("data-status", "guest");
   expect(
     dbScalar(
       `SELECT count(*) FROM sessions s JOIN users u ON u.id = s.user_id
@@ -117,9 +119,9 @@ test("@live-passkey a barrier before submission blocks a late assertion", async 
     reached = true;
     await route.abort("failed");
   });
-  await page.getByTestId("qa-login").click();
+  await startPasskeyLogin(page);
   await expect.poll(() => reached).toBe(true);
-  await expect(page.getByTestId("qa-message")).toHaveAttribute("data-code", "service_unavailable");
+  await expectLoginFailure(page);
   expect(await sessionCookie(context)).toBe("");
   expect(dbScalar("SELECT count(*) FROM sessions WHERE otp_verified_at IS NULL")).toBe("0");
 
@@ -140,5 +142,5 @@ test("@live-passkey a barrier before submission blocks a late assertion", async 
       `SELECT count(*) FROM passkey_challenges WHERE kind = 'authentication' AND consumed_at IS NOT NULL`,
     ),
   ).toBe("0");
-  await expect(page.getByTestId("qa-status")).toHaveAttribute("data-status", "guest");
+  await expect(page.getByTestId("account-center")).toHaveAttribute("data-status", "guest");
 });

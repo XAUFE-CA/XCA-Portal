@@ -4,9 +4,10 @@ import {
   dbScalar,
   installVirtualAuthenticator,
   logout,
-  openQa,
+  openSecurity,
   otpLogin,
   resetPasskeyState,
+  startPasskeyLogin,
 } from "./support";
 
 test.beforeEach(async ({ context }) => {
@@ -19,7 +20,7 @@ test.beforeEach(async ({ context }) => {
 // production adapter passes to WebAuthn.
 // 浏览器对取消与无可用凭据使用同一异常，因此测试辅助代码通过生产适配器传入的 AbortSignal 取消请求。
 async function holdCredentialCeremonies(page: Page): Promise<void> {
-  await page.evaluate(() => {
+  await page.addInitScript(() => {
     const pending = (options?: CredentialCreationOptions | CredentialRequestOptions) => {
       const { promise, reject } = Promise.withResolvers<never>();
       const fail = () => reject(new DOMException("ceremony cancelled", "AbortError"));
@@ -37,9 +38,10 @@ test("@live-passkey cancelling registration and sign-in submits no verification"
   request,
 }) => {
   const member = account("primary");
-  await openQa(page);
+  await openSecurity(page);
   await otpLogin(page, request, member, true);
   await holdCredentialCeremonies(page);
+  await openSecurity(page);
 
   const requests: string[] = [];
   page.on("request", (event) => requests.push(new URL(event.url()).pathname));
@@ -57,19 +59,20 @@ test("@live-passkey cancelling registration and sign-in submits no verification"
   expect(requests.some((path) => path.endsWith("/registration/verify"))).toBe(false);
   expect(dbScalar("SELECT count(*) FROM passkey_credentials")).toBe("0");
 
-  await expect(page.getByTestId("qa-login")).toHaveCount(0);
+  await expect(page.getByTestId("account-terminal-login")).toHaveCount(0);
   await logout(page);
   const authenticationOptions = page.waitForResponse(
     (response) =>
       response.url().endsWith("/api/v1/auth/passkeys/authentication/options") &&
       response.status() === 200,
   );
-  await page.getByTestId("qa-login").click();
+  await startPasskeyLogin(page);
   await authenticationOptions;
-  await expect(page.getByTestId("qa-cancel")).toBeEnabled();
-  await page.getByTestId("qa-cancel").click();
-  await expect(page.getByTestId("qa-message")).toHaveAttribute("data-code", "cancelled");
-  await expect(page.getByTestId("qa-status")).toHaveAttribute("data-status", "guest");
+  const input = page.locator("#xca-command-input");
+  await input.press("Control+c");
+  await expect(input).toBeEditable();
+  await openSecurity(page);
+  await expect(page.getByTestId("account-center")).toHaveAttribute("data-status", "guest");
   expect(requests.some((path) => path.endsWith("/authentication/verify"))).toBe(false);
   expect(dbScalar("SELECT count(*) FROM passkey_challenges WHERE consumed_at IS NOT NULL")).toBe(
     "0",

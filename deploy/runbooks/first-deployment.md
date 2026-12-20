@@ -219,7 +219,7 @@ nginx -t && nginx -s reload
 
 按 [SSR 部署与环境变量](../README.md#5-宝塔-nginx-与-edgeone-makers-配置) 配置正式门户。部署时确认构建命令为 `npm run build`（`nuxt build`）而不是 `npm run generate`，且静态资源与 Nitro 服务端函数同时发布。禁止将预览或 Go 服务的私有凭据写入浏览器配置。
 
-先由 GHCR 摘要发布包含 Passkey 能力接口的 Go 镜像，再部署兼容该接口的门户。验证能力接口结果与 Go 开关一致。初次接入可先关闭验证页，完成 OTP 与代理检查后，显式开放需要验证的管理、登录开关及验证页；真实验收结束后按上线决策关闭验证页或回退相关 Go 开关。
+先由 GHCR 摘要发布包含 Passkey 能力接口的 Go 镜像，再部署兼容该接口的门户。验证能力接口结果与 Go 开关一致。初次接入先完成 OTP 与代理检查，再按需开启 Go 的管理和登录开关。验收结束后按上线决策保留或关闭对应开关。
 
 ### 已有预览环境的升级检查
 
@@ -244,5 +244,5 @@ nginx -t && nginx -s reload
    - 验证刷新保持登录与退出登录后会话失效。
    - CLI 邀请不创建成员或角色。首次授权须另按 [全局管理员初始化流程](production.md#首位全局管理员) 审批并执行，禁止在预览环境使用正式环境命令或凭据。
 6. **备份与恢复核验**：执行一次 `deploy.mjs backup` 确认备份校验通过，留存初始部署审计记录与当前运行镜像 Digest。
-7. **正式 HTTPS Passkey**：使用获授权的测试账户与真实平台或硬件认证器，检查关闭时验证页返回 `404`，开启时验证页按开关显示注册、登录或管理。检查 WebAuthn Origin 为 `https://portal.xcac.net`、RP ID 为 `portal.xcac.net`；完成 OTP 后注册，退出后通过可发现凭据登录，刷新确认会话、重新 OTP 后撤销凭据并退出。核对挑战失效、近期 OTP、Host-only Secure Cookie 与禁用缓存。使用同一正式 RP 测试复用凭据，不将 localhost 虚拟认证器视为此步证据。
+7. **正式 HTTPS Passkey**：使用获授权的测试账户与真实平台或硬件认证器，检查个人中心的凭据管理和首页终端的登录选项是否与各自的 Go 开关一致。检查 WebAuthn Origin 为 `https://portal.xcac.net`、RP ID 为 `portal.xcac.net`；完成 OTP 后注册，退出后通过可发现凭据登录，刷新确认会话、重新 OTP 后撤销凭据并退出。核对挑战失效、近期 OTP、Host-only Secure Cookie 与禁用缓存。使用同一正式 RP 测试复用凭据，不将 localhost 虚拟认证器视为此步证据。
 8. **域名切换**：正式 HTTPS 验收通过后，在旧门户的接入层仅匹配主机 `xca.shenshijun.space`，将普通公开页面永久 `301` 至 `https://portal.xcac.net`，保留旧主机的 HTTPS 证书。核对首页及深链并避免循环。不重定向 `api.xcac.net`、协议端点、确认页或带授权参数的请求。旧域名的会话与凭据不跨域，用户须重新认证。启用统一身份前另按 [OIDC 部署交接](../README.md#6-oidc-部署交接) 核验。

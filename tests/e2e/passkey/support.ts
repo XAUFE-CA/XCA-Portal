@@ -57,10 +57,42 @@ export async function installVirtualAuthenticator(context: BrowserContext): Prom
   await context.credentials.install();
 }
 
-export async function openQa(page: Page): Promise<void> {
+export async function openSecurity(page: Page): Promise<void> {
   await acknowledgePreview({ context: page.context() });
-  await page.goto("/auth/passkey", { waitUntil: "domcontentloaded" });
-  await expect(page.locator("#passkey-qa-title")).toBeVisible();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/account?section=security", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("account-center")).toHaveAttribute(
+    "data-status",
+    /^(guest|ready)$/,
+  );
+}
+
+export async function loginMethods(page: Page) {
+  await page.getByTestId("account-terminal-login").click();
+  const command = page.locator("#xca-command-input");
+  await expect(command).toHaveValue("login");
+  await command.press("Enter");
+  const methods = page.locator(".xca-terminal-menu [data-menu-item]");
+  await expect(methods.first()).toBeVisible();
+  return methods;
+}
+
+export async function startPasskeyLogin(page: Page) {
+  const methods = await loginMethods(page);
+  await methods.filter({ hasText: /通行密钥|Passkey/ }).click();
+}
+
+export async function expectRejectedLogin(page: Page) {
+  const response = page.waitForResponse((r) => r.url().endsWith(`${api}/authentication/verify`));
+  await startPasskeyLogin(page);
+  expect((await (await response).json()).error.code).toBe("invalid_or_expired_authentication");
+  await expectLoginFailure(page);
+}
+
+export async function expectLoginFailure(page: Page) {
+  await expect(page.getByText(/未使用通行密钥|No Passkey was used/).last()).toBeVisible();
+  await openSecurity(page);
+  await expect(page.getByTestId("account-center")).toHaveAttribute("data-status", "guest");
 }
 
 type Account = { email: string; invitation?: string; login: string };
@@ -183,26 +215,17 @@ export async function otpLogin(
   const active =
     dbScalar(`SELECT count(*) FROM users WHERE login_name = '${target.login}'`) === "1";
   postgres("DELETE FROM auth_rate_limits WHERE scope IN ('email', 'email_cooldown', 'ip')");
-  // The fixture resets server throttles, so clear a previous deadline by reloading only if needed.
-  // 测试会重置服务端限流，仅在仍有旧期限时刷新页面以同步状态。
-  await fillOtpEmail(page, target, invitation && !active);
-  if (await page.getByTestId("qa-request-code").isDisabled()) {
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await fillOtpEmail(page, target, invitation && !active);
+  if (new URL(page.url()).pathname !== "/account") await openSecurity(page);
+  if (invitation && !active) {
+    await page.getByTestId("account-terminal-login").click();
+    await terminalInvitationLogin(page, request, target);
+  } else {
+    const methods = await loginMethods(page);
+    await methods.filter({ hasText: /邮件验证码|email code/i }).click();
+    await page.locator("#xca-interaction-input").fill(target.email);
+    await submitTerminalEmail(page, request, target.email);
   }
-  const previous = new Set(await mailpitMessages(request, target.email));
-  const accepted = page.waitForResponse((response) =>
-    response.url().endsWith("/api/v1/auth/email/code"),
-  );
-  await page.getByTestId("qa-request-code").click();
-  expect((await accepted).status()).toBe(202);
-  const code = await mailpitCode(request, target.email, previous);
-  await page.getByTestId("qa-code").locator("input").first().pressSequentially(code);
-  const verified = page.waitForResponse((response) =>
-    response.url().endsWith("/api/v1/auth/email/verify"),
-  );
-  await page.getByTestId("qa-verify-code").click();
-  expect((await verified).status()).toBe(200);
+  await openSecurity(page);
   await expect(page.getByTestId("qa-status")).toHaveAttribute("data-status", "authenticated");
 }
 
@@ -222,8 +245,9 @@ export async function passkeyLogin(page: Page): Promise<void> {
     (response) =>
       response.url().endsWith(`${api}/authentication/verify`) && response.status() === 200,
   );
-  await page.getByTestId("qa-login").click();
+  await startPasskeyLogin(page);
   await verified;
+  await openSecurity(page);
   await expect(page.getByTestId("qa-status")).toHaveAttribute("data-status", "authenticated");
 }
 
@@ -233,7 +257,7 @@ export async function logout(page: Page): Promise<void> {
   );
   await page.getByTestId("qa-logout").click();
   await response;
-  await expect(page.getByTestId("qa-status")).toHaveAttribute("data-status", "guest");
+  await expect(page.getByTestId("account-center")).toHaveAttribute("data-status", "guest");
 }
 
 export async function sessionCookie(context: BrowserContext): Promise<string> {
@@ -248,12 +272,4 @@ export async function expectSessionWithoutOTP(token: string): Promise<void> {
       `SELECT otp_verified_at IS NULL FROM sessions WHERE encode(session_digest, 'hex') = '${sessionDigest(token)}'`,
     ),
   ).toBe("t");
-}
-
-async function fillOtpEmail(page: Page, target: Account, inviting: boolean) {
-  const chooseEmail = page.getByTestId("qa-choose-email");
-  await expect(chooseEmail.or(page.getByTestId("qa-email"))).toBeVisible();
-  if (await chooseEmail.isVisible()) await chooseEmail.click();
-  await page.getByTestId("qa-email").fill(target.email);
-  await page.getByTestId("qa-invitation").fill(inviting ? (target.invitation ?? "") : "");
 }

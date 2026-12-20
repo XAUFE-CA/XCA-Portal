@@ -4,7 +4,7 @@ import type { components } from "../../../backend/api/openapi.generated";
 import { sectionsButton } from "../support/account-center";
 import { startAdmin } from "./admin-session";
 import { activateAndAdmit, expectSecretGone, inspectNarrowResults } from "./invitation-activation";
-import { logout, openQa } from "./support";
+import { logout, openSecurity } from "./support";
 
 type Schema = components["schemas"];
 const path = "/admin/invitations";
@@ -492,7 +492,7 @@ for (const loss of ["permission revocation", "logout"] as const) {
     try {
       const peer = loss === "logout" ? await context.newPage() : undefined;
       if (peer) {
-        await openQa(peer);
+        await openSecurity(peer);
         await expect(peer.getByTestId("qa-status")).toHaveAttribute("data-status", "authenticated");
         await page.bringToFront();
       }

@@ -2,7 +2,6 @@
 import { UiButton, UiCard, UiNotice } from "@neoverse-ui/vue";
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
-import AuthEmailForm from "~/components/auth/AuthEmailForm.vue";
 import AuthSessionStatus from "~/components/auth/AuthSessionStatus.vue";
 import PasskeyCredentialList from "~/components/auth/PasskeyCredentialList.vue";
 import { usePasskeyInventory } from "~/composables/usePasskeyInventory";
@@ -17,25 +16,14 @@ import { type AuthSnapshot, getAuthClient } from "~/features/auth/session/client
 import type { MessageKey } from "~/i18n";
 import "./auth-panel.css";
 
-const {
-  capabilities,
-  checkingCapabilities,
-  signedInWith,
-  qa = false,
-  embedded = false,
-} = defineProps<{
+const { capabilities, checkingCapabilities, signedInWith } = defineProps<{
   capabilities?: { management: boolean; authentication: boolean };
   checkingCapabilities?: boolean;
   signedInWith?: string;
-  qa?: boolean;
-  embedded?: boolean;
 }>();
 
 const emit = defineEmits<{ busy: [value: boolean]; recovery: [value: boolean]; retry: [] }>();
 const { t } = useSiteLocale();
-const email = ref("");
-const invitation = ref("");
-const code = ref("");
 const snapshot = ref<AuthSnapshot>({
   status: "unknown",
   identity: null,
@@ -48,11 +36,6 @@ const inventory = usePasskeyInventory(
 const { credentials, state: credentialState } = inventory;
 const supported = ref<boolean>();
 const writesReady = ref<boolean>();
-const conditionalAvailable = ref(false);
-const loginMethod = ref<"choice" | "email">("choice");
-const cooldown = ref(0);
-const activationGuide = ref(false);
-let cooldownTimer: ReturnType<typeof setInterval> | undefined;
 const running = ref("");
 watch(running, (name) => emit("busy", Boolean(name)), { flush: "sync" });
 const cancelable = ref(false);
@@ -63,25 +46,25 @@ let unsubscribe = () => {};
 let stop = () => {};
 
 const errorKeys: Record<PasskeyManagementErrorCode, MessageKey> = {
-  unsupported: "passkeyQa.error.unsupported",
-  cancelled: "passkeyQa.error.cancelled",
-  invalid: "passkeyQa.error.invalid",
-  security: "passkeyQa.error.security",
-  network: "passkeyQa.error.network",
+  unsupported: "passkey.error.unsupported",
+  cancelled: "passkey.error.cancelled",
+  invalid: "passkey.error.invalid",
+  security: "passkey.error.security",
+  network: "passkey.error.network",
   already_authenticated: "account.alreadyAuthenticated",
   recovery_otp_required: "account.recoveryOtpRequired",
-  authentication_required: "passkeyQa.error.authenticationRequired",
-  recent_otp_required: "passkeyQa.error.recentOtpRequired",
-  invalid_request: "passkeyQa.error.invalidRequest",
-  invalid_or_expired_code: "passkeyQa.error.invalidCode",
-  invalid_or_expired_registration: "passkeyQa.error.invalidRegistration",
+  authentication_required: "passkey.error.authenticationRequired",
+  recent_otp_required: "passkey.error.recentOtpRequired",
+  invalid_request: "passkey.error.invalidRequest",
+  invalid_or_expired_code: "passkey.error.invalidCode",
+  invalid_or_expired_registration: "passkey.error.invalidRegistration",
   invalid_or_expired_step_up: "account.invalidStepUp",
-  invalid_or_expired_authentication: "passkeyQa.error.invalidAuthentication",
-  credential_exists: "passkeyQa.error.credentialExists",
-  credential_not_found: "passkeyQa.error.credentialNotFound",
-  operation_abandoned: "passkeyQa.error.operationAbandoned",
-  rate_limited: "passkeyQa.error.rateLimited",
-  service_unavailable: "passkeyQa.error.unavailable",
+  invalid_or_expired_authentication: "passkey.error.invalidAuthentication",
+  credential_exists: "passkey.error.credentialExists",
+  credential_not_found: "passkey.error.credentialNotFound",
+  operation_abandoned: "passkey.error.operationAbandoned",
+  rate_limited: "passkey.error.rateLimited",
+  service_unavailable: "passkey.error.unavailable",
   write_coordination_unavailable: "account.writeCoordinationUnavailable",
 };
 
@@ -98,11 +81,10 @@ function showNotice(key: MessageKey, tone: "success" | "info" = "success") {
 }
 
 function outcomeNotice(outcome: PasskeyOperationOutcome | "failed") {
-  if (outcome === "registration_revoked")
-    showNotice("passkeyQa.outcome.registrationRevoked", "info");
+  if (outcome === "registration_revoked") showNotice("passkey.outcome.registrationRevoked", "info");
   else if (outcome === "revocation_committed")
-    showNotice("passkeyQa.outcome.revocationCommitted", "info");
-  else if (outcome === "failed") showNotice("passkeyQa.outcome.pending", "info");
+    showNotice("passkey.outcome.revocationCommitted", "info");
+  else if (outcome === "failed") showNotice("passkey.outcome.pending", "info");
 }
 
 async function loadCredentials(explicit = false) {
@@ -135,64 +117,6 @@ async function withCeremony(
   }
 }
 
-function syncCooldown() {
-  cooldown.value = getAuthClient().codeRetryAfter(email.value);
-}
-
-watch(email, syncCooldown);
-
-async function requestCodeWithFlow() {
-  if (!email.value.trim()) return showError("invalid_request");
-  if (running.value || cooldown.value || snapshot.value.status !== "guest") return;
-  await withCeremony("request", async (signal, phase) => {
-    phase("submit");
-    const result = await getAuthClient().requestCode(
-      {
-        email: email.value.trim(),
-        ...(invitation.value.trim() ? { invitation: invitation.value.trim() } : {}),
-      },
-      signal,
-    );
-    syncCooldown();
-    if (!result.ok) return showError(result.code);
-    flowForActivation = Boolean(invitation.value.trim());
-    currentFlow.value = result.value.flow_id;
-    code.value = "";
-    showNotice("auth.codeSent", "info");
-  });
-}
-
-async function verifyCode() {
-  if (running.value || snapshot.value.status !== "guest") return;
-  if (!currentFlow.value || !/^\d{6}$/.test(code.value.trim())) {
-    return showError("invalid_request");
-  }
-  await withCeremony("verify", async (signal, phase) => {
-    phase("submit");
-    const result = await getAuthClient().verifyCode(
-      {
-        flow_id: currentFlow.value,
-        code: code.value.trim(),
-      },
-      signal,
-    );
-    if (!result.ok) return showError(result.code);
-    activationGuide.value =
-      flowForActivation && Boolean(capabilities?.management && supported.value);
-    flowForActivation = false;
-    currentFlow.value = "";
-    code.value = "";
-    invitation.value = "";
-    email.value = "";
-    showNotice("passkeyQa.notice.otpLoggedIn");
-  });
-}
-
-// Keep the opaque request ID in memory for the current tab only.
-// 不透明的请求 ID 只保留在当前标签页内存中。
-const currentFlow = ref("");
-let flowForActivation = false;
-
 async function register() {
   if (!workflow.value) return;
   await withCeremony("register", async (signal, onPhase) => {
@@ -208,26 +132,7 @@ async function register() {
       result = await workflow.value.register(signal, onPhase, grant.value);
     }
     if (!result.ok) return showError(result.code);
-    showNotice("passkeyQa.notice.registered");
-    await loadCredentials();
-  });
-}
-
-async function login(conditional = false) {
-  if (!workflow.value || snapshot.value.status !== "guest" || !supported.value) return;
-  await withCeremony("login", async (signal, onPhase) => {
-    if (conditional) document.getElementById("qa-email")?.focus();
-    const result = await workflow.value?.login(
-      signal,
-      onPhase,
-      conditional ? "conditional" : undefined,
-    );
-    if (!result) return;
-    if (!result.ok) {
-      if (result.code === "already_authenticated") await getAuthClient().getSession(signal);
-      return showError(result.code);
-    }
-    showNotice("passkeyQa.notice.loggedIn");
+    showNotice("passkey.notice.registered");
     await loadCredentials();
   });
 }
@@ -247,25 +152,23 @@ async function revoke(id: string) {
       }
     }
     if (!result.ok) return showError(result.code);
-    showNotice("passkeyQa.notice.revoked");
+    showNotice("passkey.notice.revoked");
     await loadCredentials();
   });
 }
 
-async function logout(next: "choice" | "email" = "choice") {
+async function logout(recover = false) {
   if (running.value || snapshot.value.status !== "authenticated") return;
   await withCeremony("logout", async (signal, phase) => {
     phase("submit");
-    if (embedded && next === "email") emit("recovery", true);
+    if (recover) emit("recovery", true);
     const result = await getAuthClient().logout(signal);
     if (!result.ok) {
-      if (embedded) emit("recovery", false);
+      if (recover) emit("recovery", false);
       return showError(result.code);
     }
     inventory.reset();
-    loginMethod.value = next;
-    activationGuide.value = false;
-    showNotice("passkeyQa.notice.loggedOut");
+    showNotice("passkey.notice.loggedOut");
   });
 }
 
@@ -277,32 +180,17 @@ onMounted(async () => {
   const auth = getAuthClient();
   workflow.value = getPasskeyWorkflow();
   supported.value = workflow.value.supported();
-  void workflow.value.conditionalAvailable().then((available) => {
-    conditionalAvailable.value = available;
-  });
   unsubscribe = auth.subscribe((next) => {
     const prior = snapshot.value.identity?.user_id;
     snapshot.value = next;
     if (next.status === "guest" || prior !== next.identity?.user_id) inventory.reset();
     if (next.status === "authenticated" && next.identity?.user_id !== prior) {
-      // A sibling tab may have completed authentication while this ceremony was idle.
-      // 另一标签页可能在本标签页等待期间完成认证。
-      if (running.value === "login" && cancelable.value) cancel();
-      if (running.value !== "verify" && running.value !== "login") {
-        currentFlow.value = "";
-        flowForActivation = false;
-        code.value = "";
-        invitation.value = "";
-        email.value = "";
-      }
       void loadCredentials();
     }
   });
   snapshot.value = auth.getSnapshot();
   stop = auth.start();
-  cooldownTimer = setInterval(syncCooldown, 250);
   if (snapshot.value.status === "authenticated") void loadCredentials();
-  syncCooldown();
   writesReady.value = await auth.canCoordinateWrites();
   if (writesReady.value) outcomeNotice(await workflow.value.settle());
 });
@@ -317,49 +205,25 @@ watch(
 
 onBeforeUnmount(() => {
   emit("busy", false);
-  if (cooldownTimer !== undefined) clearInterval(cooldownTimer);
   cancelController.value?.abort();
   unsubscribe();
   stop();
 });
-
-if (!embedded) {
-  useSeoMeta({
-    title: () => t(qa ? "passkeyQa.title" : "account.title"),
-    robots: "noindex,nofollow",
-  });
-}
 </script>
 
 <template>
   <section
-    class="passkey-qa"
-    :class="embedded ? 'passkey-qa--embedded' : 'page-container'"
+    class="auth-panel"
     :data-web-authn="supported === undefined ? 'checking' : supported ? 'supported' : 'unsupported'"
   >
-    <UiCard
-      as="article"
-      surface="auto"
-      class="passkey-qa__card"
-      :aria-labelledby="embedded ? 'workspace-title' : 'passkey-qa-title'"
-    >
-      <header v-if="!embedded" class="passkey-qa__header">
-        <p v-if="qa" class="passkey-qa__flag">{{ t("passkeyQa.optIn") }}</p>
-        <h1 id="passkey-qa-title">{{ t(qa ? "passkeyQa.title" : "account.title") }}</h1>
-        <p class="passkey-qa__hint">
-          {{ t(qa ? "passkeyQa.description" : "account.description") }}
-        </p>
-      </header>
-
+    <UiCard as="article" surface="auto" class="auth-panel__card" aria-labelledby="workspace-title">
       <UiNotice
-        v-if="
-          supported === false && (qa || capabilities?.authentication || capabilities?.management)
-        "
-        class="passkey-qa__unsupported"
+        v-if="supported === false && (capabilities?.authentication || capabilities?.management)"
+        class="auth-panel__unsupported"
         variant="danger"
         role="alert"
       >
-        {{ t("passkeyQa.error.unsupported") }}
+        {{ t("passkey.error.unsupported") }}
       </UiNotice>
 
       <AuthSessionStatus
@@ -367,63 +231,20 @@ if (!embedded) {
         :signed-in-with="signedInWith"
         :running="Boolean(running)"
         :writes-ready="writesReady"
-        :qa="qa"
         @refresh="getAuthClient().getSession()"
         @logout="logout()"
       />
 
-      <section
-        v-if="qa && snapshot.status === 'guest' && writesReady === true"
-        class="passkey-qa__section"
-        aria-labelledby="auth-method-title"
-      >
-        <h2 id="auth-method-title">{{ t("account.method") }}</h2>
-        <div class="passkey-qa__actions">
-          <UiButton
-            v-if="capabilities?.authentication && supported"
-            data-testid="qa-login"
-            :disabled="Boolean(running)"
-            :loading="running === 'login'"
-            @click="login()"
-          >
-            {{ t("passkeyQa.login") }}
-          </UiButton>
-          <UiButton
-            v-if="loginMethod !== 'email'"
-            data-testid="qa-choose-email"
-            variant="secondary"
-            :disabled="Boolean(running)"
-            @click="loginMethod = 'email'"
-          >
-            {{ t("account.emailMethod") }}
-          </UiButton>
-        </div>
-      </section>
-
-      <AuthEmailForm
-        v-if="qa && snapshot.status === 'guest' && writesReady === true && loginMethod === 'email'"
-        v-model:email="email"
-        v-model:invitation="invitation"
-        v-model:code="code"
-        :running="running"
-        :cooldown="cooldown"
-        :current-flow="currentFlow"
-        :allow-conditional="Boolean(capabilities?.authentication && conditionalAvailable)"
-        @request="requestCodeWithFlow"
-        @verify="verifyCode"
-        @conditional="login(true)"
-      />
-
       <AccountReveal
-        v-if="snapshot.status === 'authenticated' && (embedded || capabilities?.management)"
+        v-if="snapshot.status === 'authenticated'"
         :loading="!!checkingCapabilities"
         :label="t('accountCenter.checkingPasskeys')"
         variant="details"
       >
-        <section class="passkey-qa__section" aria-labelledby="passkey-qa-passkey">
-          <div class="passkey-qa__section-heading">
-            <h2 id="passkey-qa-passkey">
-              {{ t(embedded ? "accountCenter.passkey" : "passkeyQa.passkeyTitle") }}
+        <section class="auth-panel__section" aria-labelledby="auth-panel-passkey">
+          <div class="auth-panel__section-heading">
+            <h2 id="auth-panel-passkey">
+              {{ t("accountCenter.passkey") }}
             </h2>
             <UiButton
               v-if="capabilities?.management"
@@ -432,22 +253,18 @@ if (!embedded) {
               :loading="running === 'register'"
               @click="register"
             >
-              {{ t(embedded ? "accountCenter.passkeyRegister" : "passkeyQa.register") }}
+              {{ t("accountCenter.passkeyRegister") }}
             </UiButton>
           </div>
-          <UiNotice v-if="activationGuide" variant="info">{{
-            t("account.activationGuide")
-          }}</UiNotice>
-          <p v-if="capabilities?.management === false" class="passkey-qa__hint" role="status">
+          <p v-if="capabilities?.management === false" class="auth-panel__hint" role="status">
             {{ t("accountCenter.passkeyManagementOff") }}
           </p>
-          <div v-else-if="!capabilities?.management" class="passkey-qa__actions">
+          <div v-else-if="!capabilities?.management" class="auth-panel__actions">
             <span role="status">{{ t("accountCenter.passkeyCheckFailed") }}</span>
             <UiButton variant="secondary" size="sm" @click="emit('retry')">
               {{ t("accountCenter.retry") }}
             </UiButton>
           </div>
-          <p v-else-if="qa" class="passkey-qa__hint">{{ t("passkeyQa.cancelHint") }}</p>
         </section>
 
         <PasskeyCredentialList
@@ -456,7 +273,6 @@ if (!embedded) {
           :state="credentialState"
           :running="Boolean(running)"
           :read-only="writesReady !== true"
-          :embedded="embedded"
           @refresh="loadCredentials(true)"
           @revoke="revoke"
         />
@@ -469,7 +285,7 @@ if (!embedded) {
         "
         variant="secondary"
         :disabled="Boolean(running) || writesReady !== true"
-        @click="logout('email')"
+        @click="logout(true)"
       >
         {{ t("account.otpRecovery") }}
       </UiButton>
@@ -480,12 +296,12 @@ if (!embedded) {
         variant="ghost"
         @click="cancel"
       >
-        {{ t("passkeyQa.cancel") }}
+        {{ t("passkey.cancel") }}
       </UiButton>
 
       <UiNotice
         v-if="notice"
-        class="passkey-qa__notice"
+        class="auth-panel__notice"
         data-testid="qa-message"
         :data-code="notice.code"
         :data-tone="notice.tone"
