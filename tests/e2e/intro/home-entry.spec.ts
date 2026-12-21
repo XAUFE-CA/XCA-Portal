@@ -56,6 +56,41 @@ async function holdBriefEntry(page: Page) {
     .toBe(true);
 }
 
+test("homepage arrival fades into the saved portal theme only once", async ({ page }) => {
+  await setThemePreference(page, "light");
+  await page.addInitScript(() => {
+    sessionStorage.setItem("xca-intro-session", "1");
+    document.addEventListener("animationstart", (event) => {
+      if (event.animationName !== "xca-home-arrival") return;
+      const cover = getComputedStyle(document.documentElement, "::after");
+      Object.assign(window, { arrivalPaint: [cover.backgroundColor, cover.pointerEvents] });
+    });
+  });
+  await page.goto("/?from=test#xca-home-dark");
+  await ready(page);
+  await expect(page).toHaveURL("/?from=test");
+  const paint = () => page.evaluate(() => Reflect.get(window, "arrivalPaint"));
+  await expect.poll(paint).toEqual(["rgb(5, 11, 20)", "none"]);
+  await expect(page.locator("html")).not.toHaveAttribute("data-xca-arrival");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.reload();
+  await ready(page);
+  expect(await paint()).toBeUndefined();
+});
+
+test("reduced motion consumes only the exact homepage fragment without a cover", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/#xca-home-light");
+  await expect(page).toHaveURL("/");
+  await expect(page.locator("html")).not.toHaveAttribute("data-xca-arrival");
+  await ready(page);
+  await page.goto("/?other=1#xca-home-light-other");
+  await expect(page).toHaveURL("/?other=1#xca-home-light-other");
+  await expect(page.locator("html")).not.toHaveAttribute("data-xca-arrival");
+});
+
 test("brief entry keeps the terminal usable without skip controls", async ({ page }) => {
   await holdBriefEntry(page);
   await expect(page.getByRole("button", { name: "跳过进入动画", exact: true })).toHaveCount(0);

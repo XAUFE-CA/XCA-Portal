@@ -32,7 +32,22 @@
   if (location.pathname !== "/") return;
   const root = document.documentElement;
   try {
+    // Consume only the homepage colour fragment before the router sees it, leaving invitations intact.
+    // 在路由启动前只消费官方主页的底色片段，保留邀请链接。
+    const arrival = /^#xca-home-(light|dark)$/.exec(location.hash);
+    if (arrival) history.replaceState(history.state, "", location.pathname + location.search);
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (arrival) {
+      root.dataset.xcaArrival = arrival[1];
+      const clear = (event) => {
+        if (event.animationName !== "xca-home-arrival") return;
+        delete root.dataset.xcaArrival;
+        root.removeEventListener("animationend", clear);
+        root.removeEventListener("animationcancel", clear);
+      };
+      root.addEventListener("animationend", clear);
+      root.addEventListener("animationcancel", clear);
+    }
     // Stylesheets load after this script, so install the first-paint gate here.
     // 样式表在此脚本之后加载，故在此安装首帧门禁。
     const gateStyle = document.createElement("style");

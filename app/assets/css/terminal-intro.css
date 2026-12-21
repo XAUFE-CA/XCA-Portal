@@ -16,6 +16,32 @@
 .site-footer {
   --xca-reveal-delay: calc(var(--neoverse-motion-duration-standard) * 3);
 }
+/* The source colour belongs to the first frame only, not the saved portal theme.
+   来源底色只用于交接首帧，不改变门户的主题偏好。 */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-xca-arrival]::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: var(--neoverse-layout-layer-modal);
+    pointer-events: none;
+    background-color: var(--neoverse-color-neutral-50);
+  }
+  html[data-xca-arrival="dark"]::after {
+    background-color: var(--neoverse-color-neutral-950);
+  }
+  html[data-xca-arrival]:not([data-xca-intro="pending"])::after {
+    animation: xca-home-arrival var(--neoverse-motion-duration-expressive) ease-in-out both;
+  }
+}
+@keyframes xca-home-arrival {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
 /* First paint: head bootstrap gate blocks a finished-page flash; final anchor keeps layout space.
    首帧：head 内的引导门禁阻止完成态页面闪现，末位锚点保留布局空间。 */
 html[data-xca-intro="pending"] .site-header-wrap,
