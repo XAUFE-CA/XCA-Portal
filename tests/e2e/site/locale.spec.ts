@@ -15,6 +15,11 @@ test("language switching preserves the terminal and persists through SSR and rel
   page,
   request,
 }) => {
+  await expect(page).toHaveTitle("XCA Portal · 学社门户");
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+    "content",
+    "XCA Portal · 学社门户",
+  );
   const input = page.locator("#xca-command-input");
   await input.fill("cd /community");
   await input.press("Enter");
@@ -25,7 +30,7 @@ test("language switching preserves the terminal and persists through SSR and rel
     .getByRole("radio", { name: "English" })
     .click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await expect(page).toHaveTitle("XCA · Computer Association");
+  await expect(page).toHaveTitle("XCA Portal · Activities and Projects");
   await expect(input).toHaveValue("echo pending");
   await expect(page.locator(".xca-terminal-history")).toContainText(
     "Type help for commands, or use xca explore to get started.",
@@ -38,14 +43,18 @@ test("language switching preserves the terminal and persists through SSR and rel
   await expect(page.locator(".xca-terminal-history")).toContainText("List available commands");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await expect(page).toHaveTitle("XCA · Computer Association");
+  await expect(page).toHaveTitle("XCA Portal · Activities and Projects");
   // Read raw HTML separately from the hydrated page to prove locale-aware SSR.
   // 单独读取原始 HTML 与水合后的页面，以证明 SSR 具备语言感知。
   const response = await request.get("/", { headers: { Cookie: "xca-locale=en" } });
   expect(response.ok()).toBe(true);
   const html = await response.text();
   expect(html).toContain('lang="en"');
-  expect(html).toContain("XCA · Computer Association");
+  expect(html).toContain("<title>XCA Portal · Activities and Projects</title>");
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+    "content",
+    "XCA Portal · Activities and Projects",
+  );
   await expect(
     page.locator("[data-variant=language] .ui-segmented-control__slider"),
   ).toHaveAttribute("data-ready", "true");
