@@ -2,8 +2,8 @@
 document: privacy
 locale: en
 title: Privacy Policy
-description: How XCA Portal processes personal information in public browsing, accounts, authentication, the account center, membership and permissions, unified identity authorization, and external resource requests.
-updated: "2026-12-18"
+description: How XCA Portal processes personal information in public browsing, accounts and authentication, the account center, membership and permissions, activity registration and check-in, Showcase submissions, unified identity authorization, and external resource requests.
+updated: "2026-12-21"
 status: effective
 ---
 
@@ -11,10 +11,11 @@ status: effective
 
 ## TL;DR · At a Glance
 
-- **What we collect:** Public browsing generates necessary network and security logs; invited accounts also involve email addresses, profiles, authentication and membership records.
-- **How we use it:** For service delivery, authentication, organization management and security audits. We do not use it for advertising, profiling or personalized recommendations, or sell personal information.
+- **What we collect:** Public browsing generates necessary network and security logs; invited accounts also involve email addresses, profiles, authentication and membership records; joining activities or submitting to the Showcase adds registration, check-in, submission and review records.
+- **Activities and submissions:** Activity check-in reads QR codes locally on your device only when you open the camera or pick an image, and does not collect location, facial data or device fingerprints. Showcase submissions become public only after content administrator approval and show only the author signature you enter.
+- **How we use it:** For running the Portal, authentication, managing the organization, running activities and security audits. We do not use it for advertising, profiling or personalized recommendations, or sell personal information.
 - **Authentication security:** The Portal does not process account passwords. Where Passkey is enabled, the Portal does not receive fingerprints, facial images or other biometric data.
-- **Applications and third parties:** Where unified identity is enabled, registered applications receive information within the scope you authorize; mail, hosting and external resources may also involve personal information.
+- **Applications and third parties:** Where unified identity is enabled, registered apps receive only the information you allow; approved first-party apps (without email access) complete your first sign-in without a confirmation screen. Mail, hosting and external links in activities and submissions may also involve personal information.
 - **Retention and rights:** Retention varies by record. You can revoke application access and request access to, correction of or deletion of personal information by email.
 
 This summary helps you understand the Policy. It does not replace the full text below or limit your rights under applicable law.
@@ -24,7 +25,7 @@ This summary helps you understand the Policy. It does not replace the full text 
 
 ### 1.1 Scope
 
-This Policy applies to the public pages, browser terminal, account and authentication features, account center, membership and departments, administration workspace, unified identity (OIDC) authorization, and related operational functions of XCA Portal (the "Portal").
+This Policy applies to the public pages, browser terminal, activities (browsing, registration and waitlists, XCA Pulse check-in, live projection display, and personal activity records), the Showcase (submissions, review, and public display), account and authentication features, account center, membership and departments, administration workspace, unified identity (OIDC) authorization, and related operational functions of XCA Portal (the "Portal").
 
 ### 1.2 Controller
 
@@ -32,39 +33,40 @@ The Portal is operated by XCA (XAUFE Computer Association). XCA is the controlle
 
 ### 1.3 External sites and applications
 
-The Portal links to external sites such as GitHub and Neoverse-UI, and allows accounts to authorize registered applications that XCA has reviewed. Those sites and applications process information under their own privacy policies, and this Policy does not apply to them.
+The Portal links to external sites such as GitHub and Neoverse-UI, and allows accounts to authorize registered applications that XCA has reviewed. Activity content and Showcase submissions may also contain links to external sites or images hosted on external sites. Those sites and applications process information under their own privacy policies, and this Policy does not apply to them.
 
 ### 1.4 Service boundaries
 
-The Portal does not currently provide advertising, user profiling, personalized recommendations, public registration, or paid features. As a unified identity provider, the Portal provides identity information required for sign-in to an application only after the account explicitly authorizes it; application admission, business functions, and data retention are determined by the application operator. Accounts, membership, department affiliation, and system permissions are determined separately.
+The Portal does not currently provide advertising, user profiling, personalized recommendations, public registration, or paid features. Activity content is published by activity administrators and displayed within its visibility settings. The Showcase accepts submissions only from active members, displays them publicly only after content administrator approval, and does not provide comments, direct messages, or general file uploads. As a unified identity provider, the Portal shares sign-in information with an app only after the account authorizes it; approved first-party apps follow the preauthorization rules in Section 2.9. Who can use an app, what it does, and how long it keeps data are decided by the app's operator. Accounts, membership, department affiliation, and system permissions are handled separately.
 
 ## 2. Information processed
 
 ### 2.1 Public browsing and security operations
 
-Public pages do not require an account. Hosting, proxy, and security operations process information required to serve a request, including IP address, request time, request path, HTTP status, and error category. Operational logs do not record request bodies, verification codes, invitation codes, session credentials, or email bodies.
+Public pages do not require signing in. Public activity content and Showcase content do not require signing in; activities set to "Signed-in accounts" require signing in, and those set to "Active members only" require active membership. Hosting, proxy, and security operations process information required to serve each request, including IP address, request time, request path, HTTP status, and error category. Operational logs do not record request bodies, verification codes, invitation codes, check-in codes, session credentials, or email bodies.
 
-To limit authentication request rates, the server derives a source address from the trusted proxy chain and stores only an HMAC digest generated with a separate key, the time window, and a count. The raw source address is not written to rate-limit records.
+To prevent abuse on sign-in and check-in requests, the server identifies the source IP address from the trusted proxy chain and stores only an HMAC digest generated with a separate key, the time window, and a count—never the raw IP address. Activity check-in also keeps short-lived counts in server memory, keyed by source IP address (the first 64 bits for IPv6) or account identifier; these counts are not saved to the database and are cleared after sitting idle.
 
-Hosting and proxy layers process access logs according to deployment configuration. XCA does not use access logs for advertising or user profiling.
+Hosting and proxy services record access logs according to deployment configuration. XCA does not use access logs for advertising or user profiling.
 
 ### 2.2 Accounts, authentication, and profiles
 
-Accounts are activated only through invitations. The Portal does not provide public registration, password sign-in, or password recovery. To keep accounts secure, the Portal does not collect, store, or process account passwords and uses passwordless authentication. Sign-in currently uses a one-time code sent to the bound email address; when Passkey is enabled for a deployment, an account may use a passkey to sign in and manage its own passkeys. The Portal does not accept third-party OIDC account sign-in; it acts as a unified identity provider for registered applications.
+Accounts are activated only through invitations. The Portal does not provide public registration, password sign-in, or password recovery. To keep accounts secure, the Portal does not collect, store, or process account passwords and uses passwordless authentication. Sign-in currently uses a one-time code sent to the bound email address; when Passkey is enabled for a deployment, an account may use a passkey to sign in and manage its own passkeys. When changing the sign-in email, the Portal sends verification codes to both the current and new addresses and updates the bound email only after both verifications succeed. The Portal does not accept third-party OIDC account sign-in; it acts as a unified identity provider for registered applications.
 
 Passkey verification is performed by the authenticator on the user's device. The Portal does not receive fingerprints, facial images, or other biometric data, and stores only the public-key credential, signature counter, and state required for verification.
 
 | Data | Source | Purpose |
 | --- | --- | --- |
-| Email address | Invitation or sign-in request | Identify the account and deliver verification codes |
+| Email address | Invitation, sign-in, or sign-in email change request | Identify the account, deliver verification codes, and serve as the sign-in address |
 | Username and public display name | Both are optional on invitations. If omitted, the Portal generates a random username and uses it as the public display name. The public display name matches the username after member setup or a username change. | Identify the account in the terminal, activities, and authorized apps |
-| Real name and academic details | Newly invited members enter their own real name and academic details at first sign-in. All users must select a college, major, entry year and class to save profile changes. | Create a personal profile. Authorized staff can check real names when managing members and roles. Activity administrators and organizers can check real names on organizer, registration and attendance lists for activities they manage. These lists exclude academic details. Neither field is used as the terminal label or shared with connected apps. |
+| Real name and academic details | Newly invited members enter their own real name and academic details at first sign-in. All users must select a college, major, entry year and class to save profile changes. | Create a personal profile. Authorized staff can check real names in the member directory, member details, and role candidates. Activity administrators and organizers can check real names on organizer, registration and attendance lists for activities they manage. These lists exclude academic details. Neither field is displayed publicly, used as the terminal public display name, or shared with connected apps. |
 | Bio and avatar | Users may write a bio and choose a preset avatar. | Display the profile in the account center |
 | Account status and timestamps | Server records | Determine account availability, audit, and security |
-| Invitation records | Administrator creates an invitation | Bind the target email, activate the account, revoke and expire the invitation; the database stores only the invitation token digest |
-| Verification-code flow | Sign-in, activation, or reauthentication request | Verify the email and limit resends and wrong attempts; stores the HMAC digest of the code and the key version |
-| Session records | Successful sign-in | Maintain the signed-in state and authentication method; the database stores a SHA-256 digest of the session credential, not the original |
-| Authentication operation records | Verification or sign-out request | Prevent a late write from taking effect after cancellation; stores a random UUID, operation type, state, and time |
+| Invitation records | Administrator creates an invitation | Bind the target email and invitation preset, activate the account, revoke and expire the invitation, and associate the original role assignments used for approval; the database stores only the invitation token digest |
+| Verification-code flow | Sign-in, activation, reauthentication, or sign-in email change request | Verify the email and limit resends and wrong attempts; verify the current and new email addresses separately when changing email; stores the HMAC digest of the code and the key version |
+| Session records | Successful sign-in | Keep the user signed in and record the sign-in method and email verification time (for administrative actions that require reconfirmation); the database stores only a SHA-256 digest of the session credential, not the original |
+| Step-up proof | Sensitive administrative operations, unified identity reauthentication, or Passkey-enhanced check-in | Records the account, session, purpose, target, verification method, and expiry for a one-time confirmation that the action is yours; invalid once used, expired, or after sign-out |
+| Authentication operation records | Verification or sign-out request | Keeps a cancelled request from taking effect late; stores a random UUID, operation type, status, and timestamp |
 | Passkey credentials | Registered by the user in account security | Store the public-key credential, signature counter, backup state, user-verification state, label, and registration, use, and revocation times for passwordless sign-in and management; private keys and biometric data remain on the user's device |
 
 The Portal does not store plaintext verification codes, invitation credentials, or session credentials. Email addresses, invitation codes and verification codes entered through authentication flows do not enter terminal history, terminal output or Portal application logs; information entered manually in ordinary commands may enter history.
@@ -78,49 +80,85 @@ Membership, department affiliation, and system permissions are maintained by XCA
 - role assignments: role, scope, grant and revocation operator, reason, and time;
 - operation audit: target, before and after states, reason, operator, source, and time for membership, department, role, invitation, and account-disable operations.
 
-Invitation and member lists show masked email addresses to administrators; the full email address is used only to match invitations and accounts. Operation audit records are append-only, and business interfaces do not provide modification or deletion.
+Invitation and member lists show partially masked email addresses to administrators; the full email address is used only to match invitations and accounts. Operation audit records can only be added to; they cannot be edited or deleted through the Portal interface.
 
-### 2.4 Browser storage
+### 2.4 Activity registration, check-in, and personal activity records
 
-The Portal does not use third-party advertising or analytics cookies. The storage below supports page functions, authentication security, and unified identity authorization.
+The Activity Center displays activities published by activity administrators according to each activity's visibility (public, signed-in accounts only, or active members only) and registration eligibility (signed-in accounts or active members). Activity content includes the title, summary, speakers' names and bios, agenda, location, online meeting link, and external links entered by activity administrators; the meeting link is shown only to viewers who meet the activity's access rules.
+
+Eligible accounts may register or join the waitlist while registration is open. The Portal processes the following activity records:
+
+| Data | Source | Purpose |
+| --- | --- | --- |
+| Registration and waitlist records | Account registration, cancellation, or administrator adjustment | Record the account, activity, registration status, waitlist order, registration, promotion and cancellation times, and the reason and operator for administrator adjustments |
+| Activity organizer records | Activity administrator assignment or revocation | Identify accounts that may manage the activity and store the operator and time of assignments and revocations |
+| Check-in sessions and verification records | Activity administrator opens check-in | Store check-in checkpoints, code rotation intervals, session state, random salt, dynamic QR token digests, and HMAC digests of manual codes (never plaintext) to verify check-in codes |
+| Attendance records | Account QR scan, code entry, Passkey-enhanced check-in, or administrator manual check-in | Record the account, activity, checkpoint, verification method, late flag, check-in time, recorder, and override or revocation reason and time; new entries can only be added, and revoking keeps the original record |
+| Activity audit and export records | Activity management, registration adjustment, check-in control, manual check-in and revocation, and export | Store the operator, source, activity, target, before and after states, reason, and time, as well as the export type, row count, and time for security audit, statistics, and dispute handling |
+
+- Check-in methods include dynamic QR codes, 6-character manual codes, Passkey-enhanced check-in, and administrator manual check-in. When a dynamic QR code is opened, the check-in token in the URL fragment (after `#`) is immediately removed from the address bar; the server checks QR codes and manual codes under shared rate limits. Check-in does not collect GPS, location, facial data, or device fingerprints; Passkey only confirms the account and does not prove physical presence.
+- Only when you open the camera or pick an image does the browser load the QR scanner and read the code locally on your device—camera frames and images are never uploaded. If the camera is unavailable, access is declined, or the code cannot be read, you can use a manual code where the organizer allows it. Browser settings control camera permission, and declining it does not affect other check-in methods.
+- Activity administrators and organizers can view the username and real name of accounts on organizer, registration and attendance lists for activities they manage; these lists do not show email addresses or academic details. List exports contain the username, public display name, and registration or attendance information, and do not contain email addresses, real names, or academic details; each export saves an operation record.
+- The projection page shows only public activity details, the current rotating QR code and manual code, and aggregate counts—never participant names or individual check-in details. A projection link's token is shown only once when generated and stored as a digest; it lasts 8 hours by default and stops working if it expires, is replaced, the activity's visibility is narrowed, the activity ends, is cancelled, or is archived, or the admin who created it loses permission.
+- An account can view its own Activity Pass and Activity Passport in the account center. If membership is suspended or ended, existing passes and past participation records are kept and are not deleted as a result.
+
+### 2.5 Showcase submissions and review
+
+The Showcase displays projects approved by content administrators. Accounts with active membership may submit projects; submissions start as pending and appear publicly only after approval. Public pages display the author signature and project details entered by the submitter, and do not display the account username, real name, or reviewer.
+
+| Data | Source | Purpose |
+| --- | --- | --- |
+| Submission content | Entered by the user on the submission page | Store the project name, author signature (up to 40 characters), category, description, tags, preview source and link, source repository link, site cover path, release date, version, device requirements, and changelog for review and public display |
+| Submission records | Recorded by the server when a submission is sent | Associate the submitting account, a request ID that prevents duplicate submissions, submission time, status, and submission content to show your own submissions and support review |
+| Review records | Content administrator approves, returns, or withdraws a project | Store the reviewer account, decision, reason, and time; returning and withdrawing require a reason that is shown to the submitter |
+
+- Unsubmitted input on the submission page is kept only in page memory and is cleared after signing out, switching accounts, or closing the page. Submissions do not upload images or source files; a cover references only an existing static image path on the Portal. The reviewer is determined by the current session and cannot be chosen by the browser or submitter.
+- A returned project may be revised and resubmitted, and the original submission and review records are retained; a published project that is withdrawn is no longer displayed publicly. Preview, repository, and other external links on public pages and submission lists take you to third-party sites that process network information under their own rules.
+
+### 2.6 Browser storage
+
+The Portal does not use third-party advertising or analytics cookies. The storage below supports page functions, authentication security, unified identity authorization, and notice display.
 
 | Name | Type and lifetime | Purpose |
 | --- | --- | --- |
 | `__Host-xca_session` | Cookie, 24 hours by default | Maintain the sign-in session; production requires `Secure`, `HttpOnly`, `SameSite=Lax`, and no `Domain` |
-| `__Host-xca_oidc` | Cookie, 5 minutes | Store the interaction handle for application authorization or sign-out, invalidated after confirmation; production requires `Secure`, `HttpOnly`, `SameSite=Lax`, and no `Domain` |
+| `__Host-xca_oidc` | Cookie, 5 minutes | Stores a temporary ID during application authorization or sign-out confirmation, invalid after confirmation; production requires `Secure`, `HttpOnly`, `SameSite=Lax`, and no `Domain` |
 | `xca-theme` | Cookie, 1 year | Store the light, dark, or system theme choice |
 | `xca-locale` | Cookie, 1 year | Store the interface language |
-| `xca-intro-session` | Session storage, current tab | Record whether the full intro has been shown for this document load |
-| `xca-auth-operation-v1` | Local storage, deleted when the operation completes or is cancelled | Temporarily store the random operation identifier used by the authentication cancellation barrier |
-| `xca-passkey-operation-v1` | Local storage, deleted when the operation completes or is cancelled | Temporarily store the random identifier used by Passkey management operations |
-| `xca-auth-invalidate-v1` | Local storage, each notification overwrites the previous one | Deliver credential-free identity, profile, or permission invalidation notices when same-origin tab messaging is unavailable |
+| `xca-intro-session` | Session storage, current tab | Record whether the full intro has been shown during this page load |
+| `xca-preview-notice` | Local storage, retained until the notice text changes or site data is cleared | Remembers the checksum of the dismissed site preview notice so it does not reopen on every visit; computed from the notice text and contains no personal information |
+| `xca-auth-operation-v1` | Local storage, deleted when the operation completes or is cancelled | Temporarily stores a random ID so a cancelled sign-in or verification request cannot take effect later |
+| `xca-passkey-operation-v1` | Local storage, deleted when the operation completes or is cancelled | Temporarily stores a random ID used by Passkey management operations |
+| `xca-auth-invalidate-v1` | Local storage, each notification overwrites the previous one | Notifies other tabs that sign-in state, profile, or permissions may have changed when direct same-origin tab messaging is unavailable; contains no credentials or profile data |
 | `xca.terminal.session.v1` | Session storage, current tab | Store terminal display records, command history, current directory, and background; deleted when the tab closes |
 
 A legacy `xca-theme` local storage record is migrated to a cookie on first access and then deleted.
 
-### 2.5 Email delivery
+### 2.7 Email delivery
 
-Email OTPs are delivered by the configured SMTP mail provider. The provider receives the recipient email address, the verification email, and delivery metadata. Email bodies do not enter the Portal's operational logs. When delivery fails, the Portal records the failure event without recording the verification code or email body.
+Email OTPs are delivered by the configured SMTP mail provider. The provider receives the recipient email address, the verification email, and delivery metadata. Verification emails include both plain-text and HTML versions, with the verification code, expiry, and security tips, without referencing external images, fonts, or links. Email bodies do not enter the Portal's operational logs. When delivery fails, the Portal records the failure event without recording the verification code or email body.
 
-### 2.6 Terminal, clipboard, and tabs
+### 2.8 Terminal, clipboard, and tabs
 
 Terminal display records, command history, current directory, and background are stored in the current tab's session storage; they are restored after a refresh and deleted when the tab closes. Unsubmitted drafts and input remain in page memory. When you actively paste, the Portal reads clipboard content into terminal input and does not save it separately; whether that input is submitted or enters history depends on the command and input type. Same-origin tabs only broadcast notices that identity, profile, passkey inventory, or permissions may have changed; they do not transmit session credentials or profile content.
 
-### 2.7 Unified identity and application authorization
+### 2.9 Unified identity and application authorization
 
-Where unified identity is enabled for a deployment, the Portal acts as a unified identity provider (OIDC). An application must be reviewed and registered by XCA as a confidential client, use the authorization code flow with PKCE S256, and exchange the authorization code on the application server. The account sees the application name, description, current account, and requested scopes on the consent page before making a choice.
+Where unified identity is enabled for a deployment, the Portal acts as a unified identity provider (OIDC). Each registered app must be reviewed by XCA as a server-side (confidential) client, use the authorization code flow with PKCE S256, and exchange the authorization code on its own server. You see the app's name, description, current account, and requested scopes on the confirmation page before deciding.
+
+Only first-party apps explicitly approved by XCA operations may be marked as preauthorized, and they cannot register the `email` scope. The first time an account signs in to such an app—with no prior authorization record (including any revoked record)—the Portal completes authorization directly without showing the confirmation page, sharing only the registered and requested `openid` and `profile` information (no email). If an existing grant already covers the requested scopes, the Portal reuses it. Confirmation is still required if the account previously revoked access, the app requests additional scopes, or the app is not preauthorized. An app cannot expand its own scopes or approve on your behalf. When an app asks you to confirm your identity again, you verify with Passkey or a code sent to your current bound email address; this does not replace your Portal session.
 
 The available scopes are only `openid`, `profile`, and `email`:
 
-- `openid` provides a stable account identifier (`sub`) and necessary protocol and authentication information in the identity token (such as issuer, audience, timestamps, session identifier and applicable authentication method), allowing the application to recognize the account and verify sign-in;
+- `openid` provides a stable account identifier (`sub`) and the basic identity-token details needed to verify sign-in (issuer, audience, timestamps, session identifier, and authentication method);
 - `profile` returns the username and public display name;
 - `email` returns the email address without asserting that the email is verified.
 
 The Portal does not return roles, membership, departments, invitations, profile bio, avatar, authentication credentials, or Portal session credentials to applications, and does not issue refresh tokens. An application may use an access token only with the Portal's UserInfo endpoint.
 
-The Portal stores application grants, provider sessions, authorization-code and access-token digests, logout delivery jobs, and unified identity audit records. An account can view authorized applications, data scopes, authorization time, and related session counts in the account center and revoke authorization. After revocation, the application's grant and provider sessions at the Portal become invalid; other applications and the Portal sign-in remain unaffected.
+The Portal stores application grants, authorized app sessions, authorization-code and access-token digests, logout delivery jobs, and unified identity audit records. An account can view authorized applications, data scopes, authorization time, and related session counts in the account center and revoke authorization; first-party apps whose first sign-in was completed under preauthorization are also listed. After revocation, the application's grant and authorized app sessions at the Portal become invalid; other applications and the Portal sign-in remain unaffected.
 
-Registered applications process the personal information they receive independently under their own privacy policies. Signing out of the Portal does not guarantee that an application has cleared its local session; if the application does not receive a back-channel logout notification or does not complete local sign-out, its local session may remain valid.
+Registered applications process the personal information they receive independently under their own privacy policies. Signing out of the Portal does not guarantee that an application has cleared its local session; if it does not receive the back-channel logout notice or finish local sign-out, its local session may remain valid.
 
 ## 3. Purposes and bases
 
@@ -132,7 +170,9 @@ The Portal processes personal information for the following purposes:
 - verify invited accounts and maintain sessions;
 - deliver verification codes and limit resends and wrong attempts;
 - manage membership, department affiliation, and system permissions and record operation audits;
-- provide unified identity to registered applications after account authorization;
+- provide activity display, registration and waitlists, XCA Pulse check-in, personal activity records, and activity statistics, and store activity audits;
+- receive, review, and display Showcase submissions and handle returns, withdrawals, and resubmissions;
+- provide unified identity sign-in to registered apps (with account consent for standard apps, and under the preauthorization rules in Section 2.9 for approved first-party apps);
 - send logout notifications and maintain security audits;
 - prevent abuse, unauthorized access, and other security risks;
 - diagnose failures, verify deployments, and improve stability;
@@ -140,7 +180,7 @@ The Portal processes personal information for the following purposes:
 
 ### 3.2 Bases
 
-Processing must have a lawful basis under applicable law, including consent, necessity to enter into or perform a contract to which the individual is a party, or compliance with statutory duties or legal obligations. Security operations and organization management are limited to what is necessary and must have an applicable lawful basis. Disclosure of unified identity data is based on the account's consent on the consent page; membership and permission management is limited to what is necessary for organization management and security audit. Where processing requires consent, the Portal explains the processing and obtains consent on the relevant interface. You may withdraw consent.
+Processing must have a lawful basis under applicable law, including consent, necessity to enter into or perform a contract to which the individual is a party, or compliance with statutory duties or legal obligations. Security operations and organization management are limited to what is necessary and must have an applicable lawful basis. For unified identity, standard apps rely on the account's consent on the confirmation page, while approved first-party apps without the `email` scope follow the preauthorization rules in Section 2.9; membership, permission, activity, and submission review management is limited to what is necessary for managing the organization, running activities, and security audits. Where processing requires consent, the Portal explains the processing and obtains consent on the relevant interface. You may withdraw consent.
 
 ### 3.3 Automated decisions
 
@@ -153,13 +193,14 @@ The Portal does not make automated decisions that produce legal or similarly sig
 | Recipient or host | Trigger | Information involved | Purpose |
 | --- | --- | --- | --- |
 | Mail provider | Requesting or verifying an email OTP | Recipient email address, verification email, delivery metadata | Deliver the verification code |
-| PostgreSQL hosting environment | Accounts, authentication, membership, and unified identity | Accounts, profiles, invitations, verification-code digests, session digests, rate-limit digests, membership and departments, role assignments, operation audits, application grants, and protocol records | Storage and security |
-| Authorized applications | The account allows the application to read data on the consent page | Stable account identifier; username and public display name under the `profile` scope; email address under the `email` scope; session identifiers in logout notifications | Application sign-in, identity recognition, and logout notification |
+| PostgreSQL hosting environment | Accounts, authentication, membership, activities, and unified identity | Accounts, profiles, invitations, verification-code digests, session digests, rate-limit digests, membership and departments, role assignments, operation audits, activities, registration and attendance records, activity audits, Showcase submission and review records, application grants, and protocol records | Storage and security |
+| Authorized applications | You approve the app on the confirmation page, or a preauthorized first-party app completes your first sign-in | Stable account identifier; username and public display name under `profile`; email address under `email` (excluded for preauthorization); session identifiers in logout notifications | Application sign-in, identity recognition, and logout notification |
+| External sites linked from activities and submissions | Loading an activity cover, opening an online meeting link, or clicking a preview, source, or other link in a submission | Network request information such as IP address, browser identifier, and referrer | Display activity content and external project links |
 | `cdn.jsdelivr.net` | Loading shared UI fonts | IP address, browser identifier, request URL, referrer | Font display |
 | `fonts.googleapis.com` and `fonts.gstatic.com` | Loading footer quotation fonts | IP address, browser identifier, request URL, referrer | Font display |
 | `assets.shenshijun.space` | Opening the About page | IP address, browser identifier, referrer | Banner images |
 | Frontend hosting and backend proxy services | Requesting Portal pages or APIs | IP address, request metadata and request information necessary to provide the service | Hosting, forwarding and security operations |
-| GitHub | Clicking project, organization, or license links | Processed by GitHub under its privacy policy | External destinations |
+| GitHub | Clicking project, organization, license, or filing links | Processed by GitHub under its privacy policy | External destinations |
 
 ### 4.2 Sharing limits
 
@@ -167,11 +208,11 @@ The Portal does not use advertising, analytics, or social plugin scripts, does n
 
 ### 4.3 Unified identity and application authorization
 
-The Portal provides unified identity only to registered applications that XCA has reviewed. An application shows the requested scopes on the consent page, and an authorization code is issued only after the account confirms; an application cannot expand the scopes on its own or choose on behalf of the account. An account can revoke authorization at any time in the account center. Registered applications operate independently, and their admission, business permissions, and data retention are not controlled by the Portal.
+The Portal provides unified identity only to registered applications that XCA has reviewed. Standard apps list their requested scopes on the confirmation page and receive an authorization code only after you approve. For an approved, preauthorized first-party app without the `email` scope, the Portal completes the first sign-in directly when no prior authorization record exists and reuses existing consent afterwards; additional scopes or a prior revocation still require confirmation. An application cannot expand its own scopes or choose on your behalf. You can revoke authorization at any time in the account center. Registered applications operate independently, and their admission, business permissions, and data retention are not controlled by the Portal.
 
 ### 4.4 Cross-border transfer and blocking requests
 
-Servers for jsDelivr, Google Fonts, and GitHub may be located outside the People's Republic of China. When those resources load, your browser sends network identifier information to those hosts, which may constitute a cross-border transfer. Current pages may automatically request external fonts or images on the first visit. XCA must verify the recipients, processing locations and cross-border transfer conditions under applicable law; processing that requires an assessment, notice or separate consent must meet those requirements before it takes place. You can block third-party font or image requests through browser settings or extensions; this affects display but not the main functions of public pages and account authentication.
+Servers for jsDelivr, Google Fonts, and GitHub may be located outside the People's Republic of China. When those resources load, your browser sends network identifier information to those hosts, which may constitute a cross-border transfer. Activity covers, online entries, and preview and source links in Showcase submissions are entered by activity administrators or submitters and may point to hosts outside the country; opening the relevant page or link causes the browser to send network requests to those hosts. Current pages may automatically request external fonts or images on the first visit. XCA must verify the recipients, processing locations and cross-border transfer conditions under applicable law; processing that requires an assessment, notice or separate consent must meet those requirements before it takes place. You can block third-party font or image requests through browser settings or extensions; this affects display but not the main functions of public pages and account authentication.
 
 ## 5. Retention
 
@@ -179,25 +220,37 @@ Servers for jsDelivr, Google Fonts, and GitHub may be located outside the People
 
 | Data | Period |
 | --- | --- |
-| Sessions | 24 hours by default, expiring absolutely from creation; invalid after sign-out or account suspension |
+| Sessions | 24 hours by default, counted from sign-in (not extended by activity); invalid after sign-out or account suspension |
 | Verification-code flow | 10 minutes; at most 5 wrong attempts per flow; resend to the same email at least 60 seconds apart |
-| Invitations | 7 days by default; configurable from 1 microsecond to 8760 hours |
-| Email verification and source rate limits | 15-minute fixed windows; expired records are removed by operations |
+| Invitations | 7 days by default; configurable from 1 microsecond to 8760 hours (1 year) |
+| Email verification and source rate limits | Reset every 15 minutes for email verification and source rate limits; reset every 5 minutes for activity check-in failure limits; expired records are removed by operations |
 | Account and invitation records | While the account exists; deleted or anonymized after a deletion request is processed |
-| Profile | While the account exists; deleted or anonymized after a deletion request is processed |
+| Profile | While the account exists, including real name, academic details, bio, and avatar; deleted or anonymized after a deletion request is processed |
 | Membership and department affiliation | While the account exists; change history is retained as required for membership management |
 | Role assignments and operation audits | Retained for the period required for security audit, dispute handling, or legal obligations; not automatically deleted with the account |
 | Passkey credentials | Valid until revocation or account deletion; revocation records are retained as required for security audit |
+| Step-up proof | Short-lived; invalid once used, expired, or after sign-out |
 
 ### 5.2 Logs and backups
 
 | Data | Period |
 | --- | --- |
-| Access and network security logs | 6 months; no request bodies, verification codes, invitation codes, session credentials, or email bodies |
-| Other operational logs | 30 days; no request bodies, verification codes, invitation codes, session credentials, or email bodies |
+| Access and network security logs | 6 months; no request bodies, verification codes, invitation codes, check-in codes, session credentials, or email bodies |
+| Other operational logs | 30 days; no request bodies, verification codes, invitation codes, check-in codes, session credentials, or email bodies |
 | Backups | 30-day rolling retention |
 
-### 5.3 Unified identity records
+### 5.3 Activity and Showcase records
+
+| Data | Period |
+| --- | --- |
+| Activity content, organizers, registration and waitlist records | Retained for the period required for activity management, security audit, dispute handling, or legal obligations; not automatically deleted with the account |
+| Check-in sessions and verification records | Retained for the period required for activity management, security audit, dispute handling, or legal obligations; deleting a check-in checkpoint does not delete existing sessions or attendance records |
+| Attendance records and revocation history | Retained for the period required for activity management, security audit, dispute handling, or legal obligations; new entries can only be added, and records are not directly deleted |
+| Projection tokens and export records | Projection tokens last 8 hours by default and stop working if they expire, are replaced, the activity's visibility is narrowed, the activity ends, is cancelled, or is archived, or the admin who created them loses permission; token digests and export records are retained as required for security audit |
+| Showcase submissions | Retained for the period required for display, review, security audit, dispute handling, or legal obligations; deleted or anonymized when a deletion request is processed, with published content withdrawn at the same time |
+| Showcase review records | Retained for the period required for review, security audit, dispute handling, or legal obligations |
+
+### 5.4 Unified identity records
 
 | Data | Period |
 | --- | --- |
@@ -205,25 +258,25 @@ Servers for jsDelivr, Google Fonts, and GitHub may be located outside the People
 | Authorization codes | 60 seconds, single use |
 | ID Tokens and Access Tokens | 5 minutes; the database stores access-token digests, while ID Tokens are signed tokens |
 | Application grants and revocation records | While the account exists; revocation records are retained as required for security audit |
-| Provider sessions | Linked to the Portal session; retained for 24 hours after revocation for logout notification and cleanup |
+| Authorized app sessions | Linked to the Portal session; retained for 24 hours after revocation for logout notification and cleanup |
 | Logout delivery jobs | 24 hours after delivery; 30 days after failure |
 | Unified identity audit | Retained for the period required for security audit, dispute handling, or legal obligations |
 
-### 5.4 Expiry and deletion
+### 5.5 Expiry and deletion
 
-Records past their periods are no longer used for authentication, authorization, or rate-limit decisions, and database cleanup follows operational schedules. Backups are retained on a 30-day rolling rotation; data restored from backups remains subject to this Policy.
+Records past their periods are no longer used for authentication, authorization, activity check-in, or rate-limit decisions, and database cleanup follows operational schedules. Backups are retained on a 30-day rolling rotation; data restored from backups remains subject to this Policy.
 
-After account deletion, records required for security audit, dispute handling, or legal obligations may be retained for the necessary period. Account deletion also revokes application grants and provider sessions.
+After account deletion, records required for security audit, dispute handling, or legal obligations may be retained for the necessary period. Activity registration, attendance, review, and audit records are not automatically deleted with the account and are handled under Section 5.3. Account deletion also revokes application grants and authorized app sessions.
 
 ## 6. Security
 
 ### 6.1 Transport and sessions
 
-The Portal uses TLS for transport. Production session cookies use `Secure`, `HttpOnly`, and `SameSite=Lax` without `Domain`. The database stores session credential digests. The unified identity interaction cookie uses the same attributes and stores only information associated with a digest of the random handle.
+The Portal uses TLS for transport. Production session cookies use `Secure`, `HttpOnly`, and `SameSite=Lax` without `Domain`. The database stores session credential digests. The unified identity confirmation cookie uses the same attributes and stores only a digest linked to a temporary random ID.
 
 ### 6.2 Credentials and logs
 
-Verification codes use HMAC with a key version. Rate-limit subjects use HMAC digests generated with a separate key. Passkey stores only the public-key credential and signature counter; unified identity client credentials store only SHA-256 digests, and signing private keys are encrypted with a separate key. Logs exclude request bodies and authentication credentials, and protocol endpoints do not log complete URLs, authorization codes, tokens, or cookies. Database and mail credentials are injected by the deployment environment and are not committed to the repository. Authentication writes use an operation barrier and same-origin checks.
+Verification codes use HMAC with a key version. Rate-limit subjects use HMAC digests generated with a separate key. Passkey stores only the public-key credential and signature counter; unified identity client credentials store only SHA-256 digests, and signing private keys are encrypted with a separate key. Check-in verification records store only dynamic QR token digests and HMACs of manual codes, and projection tokens store only digests. Logs exclude request bodies and authentication credentials, and protocol endpoints do not log complete URLs, authorization codes, tokens, or cookies. Database and mail credentials are injected by the deployment environment and are not committed to the repository. Authentication writes use same-origin checks and temporary operation IDs so cancelled requests cannot take effect late.
 
 ### 6.3 Vulnerability reporting
 
@@ -237,15 +290,15 @@ Under applicable law, you have the right to access, copy, correct, supplement, d
 
 ### 7.2 How to make a request
 
-Self-service account deletion is not currently available. Requests to access, copy, correct or delete personal information, withdraw consent or exercise other rights may be sent by email under Section 10. The account center also provides access to view and revoke authorized applications. XCA processes requests promptly as required by law after verifying identity and communicates the outcome. To protect accounts and other people's information, XCA may request additional verification. XCA may refuse a request where law requires retention or where the request would harm the lawful rights of others, and will explain the reason.
+Self-service account deletion is not currently available. Requests to access, copy, correct or delete personal information, withdraw consent or exercise other rights may be sent by email under Section 10. The account center also provides access to view and revoke authorized applications and to view your own activity records. XCA processes requests promptly as required by law after verifying identity and communicates the outcome. To protect accounts and other people's information, XCA may request additional verification. XCA may refuse a request where law requires retention or where the request would harm the lawful rights of others, and will explain the reason.
 
 ### 7.3 Deletion and backups
 
-After account deletion, account, profile, authentication records, application grants, and provider sessions are deleted or anonymized. Backup copies are deleted within the 30-day rotation period. Records required for security audit, dispute handling, or legal obligations may be retained for the necessary period.
+After account deletion, account, profile, authentication records, application grants, and authorized app sessions are deleted or anonymized. Backup copies are deleted within the 30-day rotation period. Activity registration, attendance, review, and audit records are not automatically deleted with the account and are retained or handled under Section 5.3. Other records required for security audit, dispute handling, or legal obligations may be retained for the necessary period.
 
 ### 7.4 Withdrawal of consent
 
-Withdrawing consent does not affect processing before the withdrawal. Withdrawing application authorization invalidates the relevant grant, provider sessions and access tokens; it does not necessarily delete previously received information or terminate the application's local sessions. other features that rely on consent may no longer be available.
+Withdrawing consent does not affect processing before the withdrawal. Withdrawing application authorization invalidates the relevant grant, authorized app sessions, and access tokens; it does not necessarily delete previously received information or terminate the application's local sessions. Other features that rely on consent may no longer be available.
 
 ### 7.5 Complaints
 
