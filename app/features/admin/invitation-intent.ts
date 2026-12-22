@@ -128,13 +128,7 @@ export function invitationFields(draft: InvitationDraft) {
 }
 
 export type RecipientProblem =
-  | "columns"
-  | "email"
-  | "login"
-  | "display"
-  | "duplicateEmail"
-  | "duplicateLogin"
-  | "preset";
+  "columns" | "email" | "login" | "display" | "duplicateEmail" | "duplicateLogin" | "preset";
 type Source = string | readonly RecipientDraft[];
 type Issue = { line: number; problem: RecipientProblem };
 

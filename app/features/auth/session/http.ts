@@ -13,12 +13,9 @@ export type AuthErrorCode =
 export type AuthFailure = { ok: false; code: AuthErrorCode; retryAfterSeconds?: number };
 export type AuthResult<T> = { ok: true; value: T } | AuthFailure;
 export type PasskeyAuthErrorCode =
-  | AuthErrorCode
-  | "invalid_or_expired_authentication"
-  | "operation_abandoned";
+  AuthErrorCode | "invalid_or_expired_authentication" | "operation_abandoned";
 export type PasskeyAuthResult<T> =
-  | { ok: true; value: T }
-  | { ok: false; code: PasskeyAuthErrorCode; retryAfterSeconds?: number };
+  { ok: true; value: T } | { ok: false; code: PasskeyAuthErrorCode; retryAfterSeconds?: number };
 export type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
 
 export type HttpResponse = { response: Response; body: unknown } | null;

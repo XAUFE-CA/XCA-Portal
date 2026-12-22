@@ -5,14 +5,9 @@ export type PasskeyRegistrationCredential =
 export type PasskeyAssertionCredential =
   components["schemas"]["PasskeyAuthenticationRequest"]["credential"];
 export type PasskeyBrowserFailure =
-  | "unsupported"
-  | "cancelled"
-  | "invalid"
-  | "security"
-  | "network";
+  "unsupported" | "cancelled" | "invalid" | "security" | "network";
 export type PasskeyBrowserResult<T> =
-  | { ok: true; value: T }
-  | { ok: false; code: PasskeyBrowserFailure };
+  { ok: true; value: T } | { ok: false; code: PasskeyBrowserFailure };
 
 type RecordValue = Record<string, unknown>;
 type Json = components["schemas"]["PasskeyOptions"]["publicKey"];

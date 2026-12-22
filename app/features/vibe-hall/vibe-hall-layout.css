@@ -187,6 +187,9 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   padding: var(--neoverse-space-0);
+  /* Keep the thumbnail flush with the button edge as shared buttons gained a transparent border.
+     共享按钮加入透明边框后，仍让缩略图与按钮边缘齐平。 */
+  border: 0;
   border-radius: var(--neoverse-radius-md);
 }
 

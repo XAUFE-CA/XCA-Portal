@@ -5,13 +5,7 @@ import type { MessageParams } from "~/i18n";
  * 终端组件进入页面后上报的展示阶段。
  */
 export type TerminalPresentationStage =
-  | "logo"
-  | "handoff"
-  | "boot"
-  | "brand"
-  | "dock"
-  | "reveal"
-  | "ready";
+  "logo" | "handoff" | "boot" | "brand" | "dock" | "reveal" | "ready";
 
 export type BootCue =
   | "boot.start"

@@ -83,6 +83,9 @@ function runnerCommand(
   }
   return [
     "bunx",
+    // Force Bun to run the CLI so Windows shims cannot mix CJS and ESM test instances.
+    // 强制由 Bun 运行 CLI，避免 Windows shim 混用 CJS 与 ESM 两份测试实例。
+    "--bun",
     "playwright",
     "test",
     ...files,

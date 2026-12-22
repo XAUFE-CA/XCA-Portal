@@ -13,6 +13,7 @@ import {
   computed,
   defineComponent,
   h,
+  nextTick,
   onBeforeUnmount,
   reactive,
   ref,
@@ -159,13 +160,27 @@ onBeforeUnmount(() => {
 
 // The visible theme variant supplies the preview source so the dialog never opens the hidden theme.
 // 当前主题的可见图提供预览源，对话框不会展示另一套主题的横幅。
-function openBannerPreview(event: MouseEvent) {
+const previewDialog = ref<{ $el?: HTMLElement } | null>(null);
+
+async function waitForPreviewImage() {
+  for (let frame = 0; frame < 30; frame += 1) {
+    const image = previewDialog.value?.$el?.querySelector<HTMLImageElement>("img");
+    if (image?.complete && image.naturalWidth > 0) return;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+}
+
+async function openBannerPreview(event: MouseEvent) {
   const images = (event.currentTarget as HTMLElement).querySelectorAll<HTMLImageElement>("img");
   const image = [...images].find((candidate) => candidate.getClientRects().length > 0);
   if (!image) return;
   previewOrigin.value = image;
   previewSource.value = image.currentSrc || image.src;
   previewAlt.value = image.alt;
+  // Mount the closed preview first so its image is decoded before the handoff measures it.
+  // 先挂载关闭态预览并解码图片，再打开以保证交接测量到有效尺寸。
+  await nextTick();
+  await waitForPreviewImage();
   previewOpen.value = true;
 }
 
@@ -376,6 +391,7 @@ watch(
          原生模态框会让背景页面退出命中检测，因此显式登记全屏遮挡。 -->
     <UiImagePreview
       v-if="previewSource"
+      ref="previewDialog"
       v-model:open="previewOpen"
       class="about-banner-preview"
       :src="previewSource"

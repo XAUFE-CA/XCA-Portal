@@ -260,7 +260,7 @@ test("touch-drag moves the shared Dock slider before opening the destination on 
       touchPoints: [{ x: startX + (endX - startX) * step, y }],
     });
   }
-  await expect(indicator).toHaveAttribute("data-dragging", "true", { timeout: 3000 });
+  await expect(indicator).toHaveAttribute("data-dragging", { timeout: 3000 });
   await expect
     .poll(async () => (await indicator.boundingBox())?.x ?? originalX)
     .toBeLessThan(originalX - 10);

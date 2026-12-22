@@ -17,8 +17,7 @@ export function departmentOptions(member: MemberSummary): readonly Department[] 
 }
 
 export type MemberDraft =
-  | { kind: "status"; status: Status }
-  | { kind: "departments"; departments: readonly Department[] };
+  { kind: "status"; status: Status } | { kind: "departments"; departments: readonly Department[] };
 
 interface Review {
   readonly actor: string;
