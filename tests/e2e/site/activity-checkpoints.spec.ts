@@ -277,7 +277,7 @@ test("attendance pages stay in management, reset on checkpoint changes and do no
   await expect(table).toContainText("林明 · LinMing");
   await expect(table).toContainText("入场");
   await expect(table).toContainText("已签到");
-  await expect(page.getByRole("button", { name: "撤销签到" })).toHaveCount(0);
+  await expect(table.getByRole("button", { name: "撤销签到" })).toHaveCount(1);
   await expect(page).toHaveURL(/\/admin\/activities$/);
   await test
     .info()
@@ -285,6 +285,7 @@ test("attendance pages stay in management, reset on checkpoint changes and do no
   await page.getByRole("button", { name: "下一页" }).click();
   await expect(table).toContainText("已撤销");
   await expect(table.getByRole("cell").first()).toHaveText("LinMing");
+  await expect(table.getByRole("button", { name: "撤销签到" })).toHaveCount(0);
   await page.getByRole("combobox", { name: "签到节点" }).click();
   await page.getByRole("option", { name: "离场", exact: true }).click();
   await expect(page.getByText("暂无签到记录。")).toBeVisible();
