@@ -8,11 +8,11 @@ runs:
         node-version-file: XCA-Portal/.node-version
     - uses: oven-sh/setup-bun@v2
       with:
-        bun-version: 1.4.5
+        bun-version: 1.5.0
     - uses: actions/cache@v6
       with:
         path: ~/.bun/install/cache
-        key: bun-${{ runner.os }}-1.4.5-${{ hashFiles('XCA-Portal/bun.lock') }}
+        key: bun-${{ runner.os }}-1.5.0-${{ hashFiles('XCA-Portal/bun.lock') }}
     - name: Install portal
       shell: bash
       working-directory: XCA-Portal

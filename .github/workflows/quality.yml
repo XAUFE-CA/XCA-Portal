@@ -65,7 +65,7 @@ jobs:
           node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
       - name: Go checks and race tests
         run: bun tools/check.mjs -race
       - name: Install contract tools
@@ -87,7 +87,7 @@ jobs:
           cache-dependency-path: backend/go.sum
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
       - name: PostgreSQL and Mailpit integration tests
         run: bun --cwd=backend test:integration
 
@@ -108,7 +108,7 @@ jobs:
           cache-dependency-path: backend/go.sum
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
       - name: Build API, migration and invitation binaries
         run: bun --cwd=backend run build
         env:
