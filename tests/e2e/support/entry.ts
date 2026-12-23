@@ -13,6 +13,13 @@ export async function acknowledgePreview({ context }: { context: BrowserContext 
       const button = dialog.querySelector<HTMLButtonElement>('[data-testid="preview-dismiss"]');
       if (!button) return;
       document.removeEventListener("toggle", dismiss, true);
+      dialog.addEventListener(
+        "close",
+        () => {
+          document.documentElement.dataset.xcaPreviewDismissed = "";
+        },
+        { once: true },
+      );
       button.click();
     }
     document.addEventListener("toggle", dismiss, true);

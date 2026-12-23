@@ -50,6 +50,9 @@ test("footer links press into the shared plate without fading it", async ({ page
 
 test("footer links show the same plate on keyboard focus", async ({ page }) => {
   await page.goto("/about", { waitUntil: "domcontentloaded" });
+  // Wait until the mount-time preview notice closes so its focus restore cannot override Tab.
+  // 等待挂载时弹出的预览公告关闭完成，避免焦点恢复覆盖 Tab 后的焦点。
+  await expect(page.locator("html")).toHaveAttribute("data-xca-preview-dismissed", "");
   const link = page.getByRole("contentinfo").getByRole("link", { name: "MIT", exact: true });
   // Keyboard focus reveals the plate the same way hover does.
   // 键盘聚焦与悬停一样显示底板。

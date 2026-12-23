@@ -32,6 +32,9 @@ test("a second region replaces the open menu instead of stacking another panel",
 }) => {
   await openAt(page, page.locator(".xca-terminal-hero__heading"));
   await expect(panel(page)).toHaveAttribute("aria-label", "标题操作");
+  // Wait for the menu's deferred auto-focus frame so it cannot pull focus back off the nav tab.
+  // 等待菜单延后的自动聚焦帧完成，避免它把焦点从导航标签拉回菜单表面。
+  await expect(panel(page).getByRole("menuitem").first()).toBeFocused();
 
   const navigation = page.locator(".site-navigation [role=tab]").first();
   await navigation.focus();
