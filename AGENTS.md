@@ -20,6 +20,7 @@ XCA Portal 是 [XAUFE-CA](https://github.com/XAUFE-CA) 官方门户。改代码�
 
 ```text
 app/                    门户应用（Nuxt 4 srcDir）
+  error.vue             Nuxt 整页错误入口，保留状态码、语言与主题
   assets/               门户 CSS 与自托管字体子集
   components/           跨页面展示组件，按场景分子目录
   composables/          跨组件状态与能力

@@ -21,6 +21,10 @@ Status: adopted
 
 旧入口 `/vibe` 与 `/vibe/submit` 分别跳转到 `/showcase` 与 `/showcase/submit`。
 
+整页加载失败时，门户显示终端回显、点阵状态码和对应说明，保留语言与主题设置。所有错误页都提供“返回首页”。401 提供登录入口，403 提供个人中心入口，404 和 501 可前往活动中心，超时或服务暂不可用时可手动刷新。未单独配置的 4xx 和 5xx 保留原状态码，分别显示请求错误和服务错误说明。
+
+错误页不显示原始异常、堆栈或请求地址，不自动重试。页面内的表单和内容加载提示仍由各页面处理。请求未到达 Nuxt 时，浏览器或网关直接返回的错误不经过门户错误页。
+
 登录后主导航在末尾追加“个人中心”标签。未登录时直接访问 `/account`，页面提供首页终端登录入口。
 
 导航和终端跳转使用同一份路由配置。路由和数据调整时同步更新此表。
@@ -32,6 +36,7 @@ Status: adopted
 | 位置 | 职责 |
 | --- | --- |
 | [default.vue](../../../app/layouts/default.vue) | 页顶、页面容器与页脚组合 |
+| [error.vue](../../../app/error.vue)、[状态配置](../../../app/config/errors.ts)、[点阵数字](../../../app/components/error/ErrorCode.vue) | 整页错误的说明、回显代号和恢复操作，文案见 [双语资源](../../../app/i18n/locales/) |
 | [SitePreviewNotice.vue](../../../app/components/site/SitePreviewNotice.vue) | 门户预览说明与问题反馈入口 |
 | [about.vue](../../../app/pages/about.vue)、[AboutSection.vue](../../../app/components/about/AboutSection.vue) | 按语言查询 Markdown、设置 SEO，组合玻璃卡片与主题横幅；查询失败时在站点外壳内呈现降级状态，保留导航 |
 | [privacy.vue](../../../app/pages/privacy.vue)、[terms.vue](../../../app/pages/terms.vue)、[useLegalDocument.ts](../../../app/composables/useLegalDocument.ts) | 组合法律文本路由，按语言查询 Markdown、设置 SEO 与 404 |
