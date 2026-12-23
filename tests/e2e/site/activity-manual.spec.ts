@@ -51,6 +51,15 @@ const walkin = {
   registration_status: null,
   checked_in: false,
 };
+const walkinTwo = {
+  user_id: "33333333-3333-4333-8333-333333333333",
+  login_name: "walkin-zhao",
+  real_name: "赵岚",
+  is_active_member: true,
+  eligible: true,
+  registration_status: null,
+  checked_in: false,
+};
 const accountOnly = {
   user_id: "22222222-2222-4222-8222-222222222222",
   login_name: "account-chen",
@@ -61,7 +70,7 @@ const accountOnly = {
   checked_in: false,
 };
 
-async function openAdminActivity(page: Page) {
+async function openAdminActivity(page: Page, candidates = [walkin, walkinTwo, accountOnly]) {
   await installAccountFixture(page.context());
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.context().route("**/api/v1/account/permissions", (route) =>
@@ -92,9 +101,7 @@ async function openAdminActivity(page: Page) {
   );
   await page.route("**/registrations", (route) => route.fulfill({ json: { registrations: [] } }));
   await page.route("**/participant-candidates*", (route) =>
-    route.fulfill({
-      json: { candidates: [walkin, accountOnly], next_cursor: null },
-    }),
+    route.fulfill({ json: { candidates, next_cursor: null } }),
   );
   await page.goto("/admin/activities");
   await page.getByTestId("admin-act-select").click();
@@ -202,4 +209,108 @@ test("admin attendance manual check-in binds register flag into step-up and subm
     reason: "现场人工补签",
     step_up_id: "step-up-proof-manual-1",
   });
+});
+
+test("manual registration and check-in support select-all and batch submission", async ({
+  page,
+}) => {
+  await openAdminActivity(page);
+  await page.getByTestId("admin-manual-register-btn").click();
+  const regDialog = page.getByRole("dialog", { name: "人工补报名" });
+  await expect(regDialog).toBeVisible();
+  await regDialog.getByTestId("participant-select-all").click();
+  await expect(regDialog.getByTestId("manual-selected-list")).toContainText("已选 2 人");
+  await expect(regDialog.getByTestId("manual-register-submit")).toContainText("确认补报名（2）");
+
+  const registeredIds: string[] = [];
+  await page.route(`**/registrations/*`, async (route) => {
+    const uid = route.request().url().split("/").at(-1) ?? "";
+    registeredIds.push(uid);
+    await route.fulfill({ json: { id: `reg-${uid}`, user_id: uid, status: "registered" } });
+  });
+  await regDialog.getByTestId("manual-register-submit").click();
+  await expect.poll(() => registeredIds.sort()).toEqual([walkin.user_id, walkinTwo.user_id]);
+  await expect(regDialog).toBeHidden();
+
+  await page.route(
+    (url) => url.pathname === `/api/v1/admin/activities/${id}/attendance`,
+    (route) => route.fulfill({ json: { attendance: [], next_cursor: null } }),
+  );
+  await page.getByRole("radio", { name: "签到名单" }).click();
+  await page.getByTestId("admin-manual-checkin-btn").click();
+  const checkDialog = page.getByRole("dialog", { name: "人工补签" });
+  await checkDialog.getByTestId("participant-select-all").click();
+  await expect(checkDialog.getByTestId("manual-selected-list")).toContainText("已选 2 人");
+  await expect(
+    checkDialog.getByText(
+      "该签到节点要求参与者已报名，补签时将同时为其中 2 名未报名用户完成补报名。",
+    ),
+  ).toBeVisible();
+  await checkDialog.getByTestId("manual-checkin-confirm").click();
+
+  await page.getByRole("radio", { name: "使用近期邮箱 OTP" }).click();
+  let stepUpBody: Record<string, unknown> | undefined;
+  let batchBody: Record<string, unknown> | undefined;
+  await page.route("**/api/v1/activities/step-up/options", async (route) => {
+    stepUpBody = route.request().postDataJSON();
+    await route.fulfill({ json: { step_up_id: "step-up-proof-batch-1" } });
+  });
+  await page.route("**/attendance/manual-batch", async (route) => {
+    batchBody = route.request().postDataJSON();
+    await route.fulfill({
+      status: 201,
+      json: { records: [walkin, walkinTwo].map(({ user_id }) => ({ user_id })) },
+    });
+  });
+  await page.getByTestId("activity-stepup-submit").click();
+  await expect.poll(() => batchBody).not.toBeUndefined();
+  expect(stepUpBody).toMatchObject({
+    purpose: "activity_attendance_override",
+    method: "email_otp",
+    target: {
+      activity_id: id,
+      checkpoint_id: checkpoint.id,
+      action: "manual_batch",
+      user_ids: [walkin.user_id, walkinTwo.user_id],
+      is_late: false,
+      register: true,
+      reason: "现场人工补签",
+    },
+  });
+  expect(batchBody).toMatchObject({
+    checkpoint_id: checkpoint.id,
+    user_ids: [walkin.user_id, walkinTwo.user_id],
+    is_late: false,
+    register: true,
+    reason: "现场人工补签",
+    step_up_id: "step-up-proof-batch-1",
+  });
+});
+
+test("rate limiting stops manual registration and keeps unsent accounts selected", async ({
+  page,
+}) => {
+  const third = { ...accountOnly, eligible: true, is_active_member: true };
+  await openAdminActivity(page, [walkin, walkinTwo, third]);
+  const submitted: string[] = [];
+  await page.route("**/registrations/*", async (route) => {
+    const uid = route.request().url().split("/").at(-1) ?? "";
+    submitted.push(uid);
+    if (uid === walkin.user_id) {
+      await route.fulfill({ json: { user_id: uid, status: "registered" } });
+      return;
+    }
+    await route.fulfill({ status: 429, json: { error: { code: "rate_limited" } } });
+  });
+  await page.getByTestId("admin-manual-register-btn").click();
+  const dialog = page.getByRole("dialog", { name: "人工补报名" });
+  await dialog.getByTestId("participant-select-all").click();
+  await expect(dialog.getByTestId("manual-selected-list")).toContainText("已选 3 人");
+  await dialog.getByTestId("manual-register-submit").click();
+  await expect(dialog.getByText("请求过于频繁，请稍后再试。")).toBeVisible();
+  const selection = dialog.getByTestId("manual-selected-list");
+  await expect(selection).toContainText(walkinTwo.real_name);
+  await expect(selection).toContainText(third.real_name);
+  await expect(selection).not.toContainText(walkin.real_name);
+  expect(submitted).toEqual([walkin.user_id, walkinTwo.user_id]);
 });

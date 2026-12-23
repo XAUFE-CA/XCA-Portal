@@ -249,13 +249,78 @@ func ListRegistrations(ctx context.Context, tx pgx.Tx, activityID, statusFilter 
 	return items, nil
 }
 
+// Reserve seats for eligible people ahead of the last selected candidate while holding the activity lock.
+// 持有活动锁时，为排在本批最后一名候选人之前且符合资格的其他候补保留名额。
+func checkRegistrationCapacity(ctx context.Context, tx pgx.Tx, activityID string, joining []string, capacity *int, waitlist bool) error {
+	if capacity == nil {
+		return nil
+	}
+	var count int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM activity_registrations WHERE activity_id = $1 AND status = 'registered'`, activityID).Scan(&count); err != nil {
+		return domain.ErrUnavailable
+	}
+	remaining := *capacity - count - len(joining)
+	if remaining < 0 {
+		return domain.ErrCapacityFull
+	}
+	if !waitlist {
+		return nil
+	}
+	// A newcomer follows the entire queue, while selected waitlisted users already count toward the batch.
+	// 新报名者排在全部候补之后，批内候补已计入本批占用的名额。
+	var ahead int
+	err := tx.QueryRow(ctx, `WITH selected AS (
+		SELECT waitlist_seq, id FROM activity_registrations
+		WHERE activity_id = $1 AND status = 'waitlisted' AND user_id = ANY($2::text[]::uuid[])
+	)
+	SELECT count(*) FROM activity_registrations r
+	JOIN users u ON u.id = r.user_id
+	JOIN activities a ON a.id = r.activity_id
+	LEFT JOIN memberships m ON m.user_id = r.user_id AND m.status = 'active'
+	WHERE r.activity_id = $1 AND r.status = 'waitlisted' AND r.user_id <> ALL($2::text[]::uuid[])
+	  AND u.status = 'active'
+	  AND ((a.visibility <> 'member' AND a.eligibility = 'authenticated') OR m.user_id IS NOT NULL)
+	  AND ((SELECT count(*) FROM selected) < cardinality($2::text[])
+	       OR (r.waitlist_seq, r.id) < (SELECT waitlist_seq, id FROM selected ORDER BY waitlist_seq DESC, id DESC LIMIT 1))`,
+		activityID, joining).Scan(&ahead)
+	if err != nil {
+		return domain.ErrUnavailable
+	}
+	if ahead > remaining {
+		return domain.ErrConflict
+	}
+	return nil
+}
+
+func writeAdminRegistrations(ctx context.Context, tx pgx.Tx, actorID, activityID string, ids []string, status, reason string) error {
+	if _, err := tx.Exec(ctx, `SELECT set_config('xca.activity_admin_registration', '1', true)`); err != nil {
+		return domain.ErrUnavailable
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO activity_registrations AS r (
+		activity_id, user_id, status, waitlist_seq, registered_at, updated_at, updated_by, note
+	) SELECT $1, uid, $3::text,
+		CASE WHEN $3 = 'waitlisted' THEN nextval('activity_registration_waitlist_seq') END,
+		clock_timestamp(), clock_timestamp(), $4, $5
+	FROM unnest($2::text[]::uuid[]) AS targets(uid)
+	ON CONFLICT (activity_id, user_id) DO UPDATE SET
+		status = EXCLUDED.status, waitlist_seq = EXCLUDED.waitlist_seq,
+		promoted_at = CASE WHEN $3 = 'registered' AND r.status = 'waitlisted' THEN clock_timestamp() ELSE r.promoted_at END,
+		cancelled_at = CASE WHEN $3 IN ('cancelled', 'rejected') THEN clock_timestamp() END,
+		updated_at = clock_timestamp(), updated_by = EXCLUDED.updated_by, note = EXCLUDED.note
+	WHERE r.status <> EXCLUDED.status`, activityID, ids, status, actorID, reason)
+	if err != nil {
+		return domain.ErrUnavailable
+	}
+	if tag.RowsAffected() != int64(len(ids)) {
+		return domain.ErrConflict
+	}
+	return nil
+}
+
 // AdjustRegistration enforces target eligibility, activity lifecycle, waitlist policy, and strict capacity bounds.
 // AdjustRegistration 校验目标用户参与资格、活动状态、候补策略与容量上限，调整释放名额时同步递补候补队列。
 func AdjustRegistration(ctx context.Context, tx pgx.Tx, actorID, activityID, targetUserID, targetStatus, reason string) (domain.AdminRegistration, error) {
 	var out domain.AdminRegistration
-	if _, err := tx.Exec(ctx, `SELECT set_config('xca.activity_admin_registration', '1', true)`); err != nil {
-		return out, domain.ErrUnavailable
-	}
 	var actStatus, visibility, eligibility string
 	var capacity *int
 	var waitlistEnabled bool
@@ -296,83 +361,24 @@ func AdjustRegistration(ctx context.Context, tx pgx.Tx, actorID, activityID, tar
 		}
 	}
 
-	var prevID, prevStatus string
-	var prevWaitlistSeq *int64
-	err := tx.QueryRow(ctx, `SELECT id::text, status, waitlist_seq FROM activity_registrations WHERE activity_id = $1 AND user_id = $2 FOR UPDATE`, activityID, targetUserID).Scan(&prevID, &prevStatus, &prevWaitlistSeq)
+	var prevStatus string
+	err := tx.QueryRow(ctx, `SELECT status FROM activity_registrations WHERE activity_id = $1 AND user_id = $2 FOR UPDATE`, activityID, targetUserID).Scan(&prevStatus)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return out, domain.ErrUnavailable
 	}
-	if targetStatus == domain.RegRegistered && prevStatus != domain.RegRegistered && capacity != nil {
-		var count int
-		if err := tx.QueryRow(ctx, `SELECT count(*)::int FROM activity_registrations WHERE activity_id = $1 AND status = 'registered'`, activityID).Scan(&count); err != nil {
-			return out, domain.ErrUnavailable
+	if targetStatus == prevStatus {
+		return out, domain.ErrConflict
+	}
+	ids := []string{targetUserID}
+	if targetStatus == domain.RegRegistered {
+		if err := checkRegistrationCapacity(ctx, tx, activityID, ids, capacity, waitlistEnabled); err != nil {
+			return out, err
 		}
-		if count >= *capacity {
-			return out, domain.ErrCapacityFull
-		}
-		// Enforce FIFO waitlist priority so neither a newcomer nor a later waitlisted user jumps ahead of eligible earlier candidates.
-		// 校验候补先来后到顺序，禁止新参与者或排在后面的候补人员在名额受限时越过前方合格候补。
-		if waitlistEnabled && actStatus == domain.StatusPublished {
-			var ahead int
-			var aheadErr error
-			if prevStatus == domain.RegWaitlisted && prevWaitlistSeq != nil {
-				aheadErr = tx.QueryRow(ctx, `SELECT count(*)::int FROM activity_registrations r
-					JOIN users u ON u.id = r.user_id
-					JOIN activities a ON a.id = r.activity_id
-					LEFT JOIN memberships m ON m.user_id = r.user_id AND m.status = 'active'
-					WHERE r.activity_id = $1 AND r.status = 'waitlisted' AND r.user_id <> $2
-					  AND u.status = 'active'
-					  AND ((a.visibility <> 'member' AND a.eligibility = 'authenticated') OR m.user_id IS NOT NULL)
-					  AND (r.waitlist_seq < $3 OR (r.waitlist_seq = $3 AND r.id < $4::uuid))`,
-					activityID, targetUserID, *prevWaitlistSeq, prevID).Scan(&ahead)
-			} else {
-				aheadErr = tx.QueryRow(ctx, `SELECT count(*)::int FROM activity_registrations r
-					JOIN users u ON u.id = r.user_id
-					JOIN activities a ON a.id = r.activity_id
-					LEFT JOIN memberships m ON m.user_id = r.user_id AND m.status = 'active'
-					WHERE r.activity_id = $1 AND r.status = 'waitlisted' AND r.user_id <> $2
-					  AND u.status = 'active'
-					  AND ((a.visibility <> 'member' AND a.eligibility = 'authenticated') OR m.user_id IS NOT NULL)`,
-					activityID, targetUserID).Scan(&ahead)
-			}
-			if aheadErr != nil {
-				return out, domain.ErrUnavailable
-			}
-			if count+ahead >= *capacity {
-				return out, domain.ErrConflict
-			}
-		}
+	}
+	if err := writeAdminRegistrations(ctx, tx, actorID, activityID, ids, targetStatus, reason); err != nil {
+		return out, err
 	}
 
-	var waitlistSeq *int64
-	if targetStatus == domain.RegWaitlisted {
-		var seq int64
-		if err := tx.QueryRow(ctx, `SELECT nextval('activity_registration_waitlist_seq')`).Scan(&seq); err != nil {
-			return out, domain.ErrUnavailable
-		}
-		waitlistSeq = &seq
-	}
-	if errors.Is(err, pgx.ErrNoRows) {
-		if _, err := tx.Exec(ctx, `INSERT INTO activity_registrations (
-			activity_id, user_id, status, waitlist_seq, registered_at, updated_at, updated_by, note
-		) VALUES ($1, $2, $3, $4, clock_timestamp(), clock_timestamp(), $5, $6)`,
-			activityID, targetUserID, targetStatus, waitlistSeq, actorID, reason); err != nil {
-			return out, domain.ErrUnavailable
-		}
-	} else {
-		if prevStatus == targetStatus {
-			return out, domain.ErrConflict
-		}
-		if _, err := tx.Exec(ctx, `UPDATE activity_registrations SET
-			status = $3, waitlist_seq = $4,
-			promoted_at = CASE WHEN $3 = 'registered' AND status = 'waitlisted' THEN clock_timestamp() ELSE promoted_at END,
-			cancelled_at = CASE WHEN $3 IN ('cancelled', 'rejected') THEN clock_timestamp() ELSE NULL END,
-			updated_at = clock_timestamp(), updated_by = $5, note = $6
-		WHERE activity_id = $1 AND user_id = $2`,
-			activityID, targetUserID, targetStatus, waitlistSeq, actorID, reason); err != nil {
-			return out, domain.ErrUnavailable
-		}
-	}
 	if prevStatus == domain.RegRegistered && targetStatus != domain.RegRegistered && waitlistEnabled && actStatus == domain.StatusPublished {
 		if err := PromoteEligibleWaitlisted(ctx, tx, activityID, capacity); err != nil {
 			return out, err

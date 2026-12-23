@@ -2,9 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { participantCandidatesUrl } from "./candidates";
 import {
   buildManualCheckInTarget,
+  buildManualCheckInTargets,
   candidateBlockReason,
   canManuallyRegister,
+  manualRegistrationDelay,
+  mergeSelectedCandidates,
   needsManualRegistration,
+  selectableCandidates,
+  summarizeRegistrationNeeds,
 } from "./manual";
 import type { ActivityParticipantCandidate } from "./types";
 
@@ -22,6 +27,18 @@ const candidate = (
 });
 
 describe("manual registration and check-in shared rules", () => {
+  test("a full batch stays within the activity write budget even with instant responses", () => {
+    let credits = 24;
+    for (let index = 0; index < 50; index++) {
+      const elapsed = index % 2 === 0 ? 0 : 10;
+      const delay = manualRegistrationDelay(elapsed);
+      expect(delay).toBeGreaterThanOrEqual(0);
+      credits = Math.min(24, credits + ((elapsed + delay) * 6) / 1000) - 1;
+      expect(credits).toBeGreaterThanOrEqual(0);
+    }
+    expect(manualRegistrationDelay(500)).toBe(0);
+  });
+
   test("candidate search URL keeps scope, query, checkpoint and cursor filters", () => {
     const url = participantCandidatesUrl("act-1", {
       scope: "participant",
@@ -155,5 +172,79 @@ describe("manual check-in target binding", () => {
         register: false,
       }),
     ).toEqual({ ok: false, key: "activity.manual.selectNode" });
+  });
+});
+
+describe("manual multi-select and batch check-in", () => {
+  test("multi-select helpers filter selectable rows, merge within limit and summarize registration", () => {
+    const second = candidate({
+      user_id: "22222222-2222-4222-8222-222222222222",
+      login_name: "registered-wu",
+      registration_status: "registered",
+    });
+    const blocked = candidate({
+      user_id: "33333333-3333-4333-8333-333333333333",
+      login_name: "ineligible-xu",
+      eligible: false,
+    });
+    expect(selectableCandidates([candidate(), second, blocked], "register")).toEqual([candidate()]);
+    expect(selectableCandidates([candidate(), second, blocked], "checkin")).toEqual([
+      candidate(),
+      second,
+    ]);
+    expect(mergeSelectedCandidates([candidate()], [candidate(), second], 2)).toEqual({
+      items: [candidate(), second],
+      limitReached: false,
+    });
+    expect(mergeSelectedCandidates([candidate()], [second, blocked], 1)).toEqual({
+      items: [candidate()],
+      limitReached: true,
+    });
+    expect(summarizeRegistrationNeeds([candidate(), second])).toEqual({
+      total: 2,
+      unregisteredCount: 1,
+      someUnregistered: true,
+      allRegistered: false,
+    });
+  });
+
+  test("multi-user check-in targets stay single for one user and bind sorted ids for batches", () => {
+    const cp = { id: "cp-1", require_registration: true };
+    const first = candidate({ user_id: "22222222-2222-4222-8222-222222222222" });
+    const second = candidate({
+      user_id: "11111111-1111-4111-8111-111111111111",
+      registration_status: "registered",
+    });
+    expect(
+      buildManualCheckInTargets({
+        activityId: "act-1",
+        activityStatus: "published",
+        checkpoint: cp,
+        candidates: [first],
+        isLate: false,
+        register: true,
+      }),
+    ).toMatchObject({ ok: true, target: { action: "manual", user_id: first.user_id } });
+
+    expect(
+      buildManualCheckInTargets({
+        activityId: "act-1",
+        activityStatus: "published",
+        checkpoint: cp,
+        candidates: [first, second, first],
+        isLate: true,
+        register: true,
+      }),
+    ).toEqual({
+      ok: true,
+      target: {
+        activity_id: "act-1",
+        checkpoint_id: "cp-1",
+        action: "manual_batch",
+        user_ids: [second.user_id, first.user_id],
+        is_late: true,
+        register: true,
+      },
+    });
   });
 });

@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { UiBadge, UiButton, UiField, UiNotice, UiSearchBox, UiSpinner } from "@neoverse-ui/vue";
+import {
+  UiBadge,
+  UiButton,
+  UiCheckbox,
+  UiField,
+  UiNotice,
+  UiSearchBox,
+  UiSpinner,
+} from "@neoverse-ui/vue";
 import { computed, onBeforeUnmount, ref, useId, watch } from "vue";
 import { listActivityParticipantCandidates } from "~/features/activity/candidates";
 import {
@@ -7,6 +15,7 @@ import {
   type CandidateBlockReason,
   candidateBlockReason,
   type ManualPickMode,
+  selectableCandidates,
 } from "~/features/activity/manual";
 import type {
   ActivityParticipantCandidate,
@@ -25,6 +34,8 @@ const props = withDefaults(
     mode: ManualPickMode;
     checkpointId?: string;
     selectedUserId?: string;
+    selectedUserIds?: readonly string[];
+    multiple?: boolean;
     excludeIds?: ReadonlySet<string>;
   }>(),
   {
@@ -33,10 +44,16 @@ const props = withDefaults(
     disabled: false,
     checkpointId: undefined,
     selectedUserId: undefined,
+    selectedUserIds: undefined,
+    multiple: false,
     excludeIds: undefined,
   },
 );
-const emit = defineEmits<{ select: [candidate: ActivityParticipantCandidate] }>();
+const emit = defineEmits<{
+  select: [candidate: ActivityParticipantCandidate];
+  toggle: [candidate: ActivityParticipantCandidate];
+  toggleMany: [candidates: ActivityParticipantCandidate[], selected: boolean];
+}>();
 const { t } = useSiteLocale();
 
 const fallbackId = useId();
@@ -52,13 +69,39 @@ let controller: AbortController | undefined;
 
 const queryValid = computed(() => /^[^\p{Cc}]{0,64}$/u.test(q.value.trim()));
 const emptyExclude = new Set<string>();
+const selectedSet = computed(
+  () =>
+    new Set(
+      props.multiple
+        ? (props.selectedUserIds ?? [])
+        : props.selectedUserId
+          ? [props.selectedUserId]
+          : [],
+    ),
+);
+const pageSelectable = computed(() =>
+  selectableCandidates(page.value?.candidates ?? [], props.mode, props.excludeIds ?? emptyExclude),
+);
+const allPageSelected = computed(
+  () =>
+    pageSelectable.value.length > 0 &&
+    pageSelectable.value.every((item) => selectedSet.value.has(item.user_id)),
+);
+const somePageSelected = computed(() =>
+  pageSelectable.value.some((item) => selectedSet.value.has(item.user_id)),
+);
 
 function blockFor(item: ActivityParticipantCandidate): CandidateBlockReason | undefined {
   return candidateBlockReason(item, props.mode, props.excludeIds ?? emptyExclude);
 }
 
 function isChosen(item: ActivityParticipantCandidate): boolean {
-  return item.user_id === props.selectedUserId;
+  return selectedSet.value.has(item.user_id);
+}
+
+function togglePageAll() {
+  if (props.disabled || !pageSelectable.value.length) return;
+  emit("toggleMany", pageSelectable.value, !allPageSelected.value);
 }
 
 function buttonKey(item: ActivityParticipantCandidate): MessageKey {
@@ -115,7 +158,8 @@ function go(next: boolean) {
 
 function choose(item: ActivityParticipantCandidate) {
   if (props.disabled || (blockFor(item) && !isChosen(item))) return;
-  emit("select", item);
+  if (props.multiple) emit("toggle", item);
+  else emit("select", item);
 }
 
 watch(
@@ -166,7 +210,9 @@ onBeforeUnmount(() => {
         {{ t("adminRoles.search") }}
       </UiButton>
     </div>
-    <p class="activity-muted">{{ t("activity.manual.selectUserHint") }}</p>
+    <p class="activity-muted">
+      {{ t(multiple ? "activity.manual.selectUsersHint" : "activity.manual.selectUserHint") }}
+    </p>
 
     <UiSpinner v-if="loading" :label="t('activity.manual.loadingUsers')" />
     <div v-else-if="loadError" class="activity-inline-actions">
@@ -178,6 +224,17 @@ onBeforeUnmount(() => {
       </UiButton>
     </div>
     <template v-else-if="page">
+      <div v-if="multiple && page.candidates.length" class="participant-picker-toolbar">
+        <UiCheckbox
+          :model-value="allPageSelected"
+          :indeterminate="somePageSelected && !allPageSelected"
+          :disabled="disabled || !pageSelectable.length"
+          data-testid="participant-select-all"
+          @update:model-value="togglePageAll"
+        >
+          {{ t("activity.manual.selectPageAll", { count: pageSelectable.length }) }}
+        </UiCheckbox>
+      </div>
       <ul v-if="page.candidates.length" class="participant-picker-list">
         <li
           v-for="item in page.candidates"
@@ -225,6 +282,7 @@ onBeforeUnmount(() => {
             type="button"
             size="sm"
             :variant="isChosen(item) ? 'primary' : 'secondary'"
+            :aria-pressed="multiple ? isChosen(item) : undefined"
             :disabled="disabled || (!!blockFor(item) && !isChosen(item))"
             :data-testid="`participant-select-${item.login_name}`"
             @click="choose(item)"
@@ -270,6 +328,12 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--neoverse-space-3);
+}
+.participant-picker-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--neoverse-space-2);
 }
 .participant-picker-list {
   margin: 0;

@@ -10,6 +10,27 @@ import (
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/activity/domain"
 )
 
+func TestStepUpRejectsUserListsOutsideManualBatch(t *testing.T) {
+	const id = "fcaa5388-329b-41eb-896f-e74a8e264781"
+	s := New(nil, nil, "")
+	for _, intent := range []StepUpIntent{
+		{Purpose: "activity_archive", Version: 1},
+		{Purpose: "activity_cancel", Version: 1, Action: "manual_batch"},
+		{Purpose: "activity_organizer", Action: "add", UserID: id},
+		{Purpose: "activity_attendance_override", Action: "revoke", AttendanceID: id},
+		{Purpose: "activity_attendance_override", Action: "manual", UserID: id, CheckpointID: id, IsLate: new(bool)},
+		{Purpose: "activity_checkin", CheckpointID: id, Code: "123456"},
+	} {
+		intent.ActivityID, intent.Reason = id, "Door check"
+		for _, ids := range [][]string{{id}, {}} {
+			intent.UserIDs = ids
+			if _, _, err := s.CheckStepUpIntent(t.Context(), "", netip.Addr{}, intent); err != ErrInvalid {
+				t.Errorf("%s/%s with user_ids=%v: got %v, want ErrInvalid", intent.Purpose, intent.Action, ids, err)
+			}
+		}
+	}
+}
+
 func TestActivityCategoryValidation(t *testing.T) {
 	start := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
 	in := ActivityInput{

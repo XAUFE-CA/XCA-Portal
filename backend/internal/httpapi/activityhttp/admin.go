@@ -347,10 +347,36 @@ func (h *handler) serveAdminItemSubresource(w http.ResponseWriter, r *http.Reque
 		}
 		writeErr(w, activity.ErrNotFound)
 	case "attendance":
-		if itemID == "manual" {
+		if itemID == "manual" || itemID == "manual-batch" {
 			if r.Method != http.MethodPost {
 				w.Header().Set("Allow", "POST")
 				transport.WriteError(w, http.StatusMethodNotAllowed, "invalid_request")
+				return
+			}
+			if itemID == "manual-batch" {
+				var req struct {
+					CheckpointID string   `json:"checkpoint_id"`
+					UserIDs      []string `json:"user_ids"`
+					IsLate       *bool    `json:"is_late"`
+					Register     bool     `json:"register"`
+					Reason       string   `json:"reason"`
+					StepUpID     string   `json:"step_up_id"`
+				}
+				if !decodeJSON(w, r, h.maxBody, &req) {
+					return
+				}
+				if req.IsLate == nil {
+					writeErr(w, activity.ErrInvalid)
+					return
+				}
+				if !passkey.ValidStepUpID(req.StepUpID) {
+					writeErr(w, activity.ErrStepUp)
+					return
+				}
+				records, err := h.service.ManualCheckInBatch(r.Context(), token, activityID, req.CheckpointID, req.UserIDs, *req.IsLate, req.Register, req.Reason, req.StepUpID)
+				respond(w, http.StatusCreated, struct {
+					Records []activity.AttendanceRecord `json:"records"`
+				}{records}, err)
 				return
 			}
 			var req struct {

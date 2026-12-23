@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { UiButton, UiCheckbox, UiDialog, UiField, UiNotice, UiSelect } from "@neoverse-ui/vue";
 import { computed, ref, useId, watch } from "vue";
-import { manualActivityAttendance } from "~/features/activity/api";
+import { manualActivityAttendance, manualActivityAttendanceBatch } from "~/features/activity/api";
 import {
-  buildManualCheckInTarget,
+  buildManualCheckInTargets,
   canManuallyRegister,
   isRegistrationRequiredForCheckIn,
-  type ManualCheckInTarget,
-  needsManualRegistration,
+  type ManualCheckInAnyTarget,
+  mergeSelectedCandidates,
+  summarizeRegistrationNeeds,
 } from "~/features/activity/manual";
 import {
   type ActivityCheckpoint,
@@ -15,9 +16,9 @@ import {
   type ActivityStatus,
   activityErrorKey,
 } from "~/features/activity/types";
-import { adminIdentity } from "~/features/admin/identity";
 import type { MessageKey } from "~/i18n";
 import ActivityParticipantPicker from "./ActivityParticipantPicker.vue";
+import ActivitySelectedCandidates from "./ActivitySelectedCandidates.vue";
 import ActivityStepUpDialog from "./ActivityStepUpDialog.vue";
 
 const props = withDefaults(
@@ -38,11 +39,11 @@ const { t } = useSiteLocale();
 const nodeControlId = useId();
 const pickerControlId = "manual-checkin-candidate-search";
 const selectedCpId = ref("");
-const candidate = ref<ActivityParticipantCandidate>();
+const selected = ref<ActivityParticipantCandidate[]>([]);
 const isLate = ref(false);
 const register = ref(true);
 const stepUpOpen = ref(false);
-const pendingTarget = ref<ManualCheckInTarget>();
+const pendingTarget = ref<ManualCheckInAnyTarget>();
 const busy = ref(false);
 const errorKey = ref<MessageKey>();
 
@@ -55,17 +56,18 @@ const selectedCheckpoint = computed(() =>
 const checkpointOptions = computed(() =>
   props.checkpoints.map((cp) => ({ value: cp.id, label: cp.title })),
 );
-const needsReg = computed(() => needsManualRegistration(candidate.value));
+const selectedIds = computed(() => selected.value.map((item) => item.user_id));
+const regSummary = computed(() => summarizeRegistrationNeeds(selected.value));
 const requireReg = computed(() => isRegistrationRequiredForCheckIn(selectedCheckpoint.value));
 const effectiveRegister = computed(() =>
-  candidate.value && needsReg.value ? requireReg.value || register.value : false,
+  regSummary.value.someUnregistered ? requireReg.value || register.value : false,
 );
 const targetResult = computed(() =>
-  buildManualCheckInTarget({
+  buildManualCheckInTargets({
     activityId: props.activityId,
     activityStatus: props.activityStatus,
     checkpoint: selectedCheckpoint.value,
-    candidate: candidate.value,
+    candidates: selected.value,
     isLate: isLate.value,
     register: effectiveRegister.value,
   }),
@@ -76,7 +78,7 @@ watch(
   () => {
     if (!props.open) return;
     selectedCpId.value = props.checkpointId ?? props.checkpoints[0]?.id ?? "";
-    candidate.value = undefined;
+    selected.value = [];
     isLate.value = false;
     register.value = true;
     stepUpOpen.value = false;
@@ -89,13 +91,37 @@ watch(
 
 function selectNode(value: string | number) {
   selectedCpId.value = String(value);
-  candidate.value = undefined;
+  selected.value = [];
   errorKey.value = undefined;
 }
 
-function onSelect(item: ActivityParticipantCandidate) {
-  candidate.value = item;
-  register.value = true;
+function toggleCandidate(item: ActivityParticipantCandidate) {
+  errorKey.value = undefined;
+  if (selected.value.some((entry) => entry.user_id === item.user_id)) {
+    selected.value = selected.value.filter((entry) => entry.user_id !== item.user_id);
+    return;
+  }
+  const merged = mergeSelectedCandidates(selected.value, [item]);
+  selected.value = merged.items;
+  if (merged.limitReached) errorKey.value = "activity.manual.batchLimit";
+  else register.value = true;
+}
+
+function toggleMany(candidates: ActivityParticipantCandidate[], shouldSelect: boolean) {
+  errorKey.value = undefined;
+  if (!shouldSelect) {
+    const drop = new Set(candidates.map((item) => item.user_id));
+    selected.value = selected.value.filter((item) => !drop.has(item.user_id));
+    return;
+  }
+  const merged = mergeSelectedCandidates(selected.value, candidates);
+  selected.value = merged.items;
+  if (merged.limitReached) errorKey.value = "activity.manual.batchLimit";
+  else register.value = true;
+}
+
+function removeCandidate(userId: string) {
+  selected.value = selected.value.filter((item) => item.user_id !== userId);
   errorKey.value = undefined;
 }
 
@@ -110,18 +136,32 @@ async function onVerified(payload: { reason: string; stepUpId: string }) {
   if (!target) return;
   busy.value = true;
   errorKey.value = undefined;
-  const res = await manualActivityAttendance(
-    props.activityId,
-    {
-      checkpoint_id: target.checkpoint_id,
-      user_id: target.user_id,
-      is_late: target.is_late,
-      register: target.register,
-      reason: payload.reason,
-      step_up_id: payload.stepUpId,
-    },
-    props.actorId,
-  );
+  const res =
+    target.action === "manual_batch"
+      ? await manualActivityAttendanceBatch(
+          props.activityId,
+          {
+            checkpoint_id: target.checkpoint_id,
+            user_ids: target.user_ids,
+            is_late: target.is_late,
+            register: target.register,
+            reason: payload.reason,
+            step_up_id: payload.stepUpId,
+          },
+          props.actorId,
+        )
+      : await manualActivityAttendance(
+          props.activityId,
+          {
+            checkpoint_id: target.checkpoint_id,
+            user_id: target.user_id,
+            is_late: target.is_late,
+            register: target.register,
+            reason: payload.reason,
+            step_up_id: payload.stepUpId,
+          },
+          props.actorId,
+        );
   busy.value = false;
   stepUpOpen.value = false;
   pendingTarget.value = undefined;
@@ -162,42 +202,69 @@ async function onVerified(payload: { reason: string; stepUpId: string }) {
 
       <ActivityParticipantPicker
         mode="checkin"
+        multiple
         :activity-id="activityId"
         :actor-id="actorId"
         :checkpoint-id="effectiveCpId || undefined"
         :control-id="pickerControlId"
-        :selected-user-id="candidate?.user_id"
+        :selected-user-ids="selectedIds"
         :disabled="busy || !selectedCheckpoint"
-        @select="onSelect"
+        @toggle="toggleCandidate"
+        @toggle-many="toggleMany"
       />
 
-      <div v-if="candidate" class="manual-selected">
-        <span class="activity-muted">{{ t("activity.manual.targetLabel") }}</span>
-        <strong><bdi>{{ adminIdentity(candidate) }}</bdi></strong>
-      </div>
+      <ActivitySelectedCandidates
+        :items="selected"
+        :disabled="busy"
+        @remove="removeCandidate"
+        @clear="
+          selected = [];
+          errorKey = undefined;
+        "
+      />
 
       <UiCheckbox v-model="isLate" :disabled="busy">{{ t("activity.pass.late") }}</UiCheckbox>
 
-      <template v-if="candidate && needsReg">
+      <template v-if="regSummary.someUnregistered">
         <template v-if="requireReg">
           <UiCheckbox :model-value="true" disabled>
             {{ t("activity.manual.ensureReg") }}
           </UiCheckbox>
-          <p class="activity-muted">{{ t("activity.manual.ensureRegRequired") }}</p>
+          <p class="activity-muted">
+            {{
+              selected.length > 1
+                ? t("activity.manual.ensureRegRequiredBatch", {
+                    count: regSummary.unregisteredCount,
+                  })
+                : t("activity.manual.ensureRegRequired")
+            }}
+          </p>
         </template>
         <template v-else-if="canManuallyRegister(activityStatus)">
           <UiCheckbox v-model="register" :disabled="busy" data-testid="manual-checkin-register">
             {{ t("activity.manual.ensureReg") }}
           </UiCheckbox>
-          <p class="activity-muted">{{ t("activity.manual.ensureRegOptional") }}</p>
+          <p class="activity-muted">
+            {{
+              selected.length > 1
+                ? t("activity.manual.ensureRegOptionalBatch", {
+                    count: regSummary.unregisteredCount,
+                  })
+                : t("activity.manual.ensureRegOptional")
+            }}
+          </p>
         </template>
       </template>
-      <p v-else-if="candidate" class="activity-muted">
-        {{ t("activity.manual.alreadyRegisteredHint") }}
+      <p v-else-if="regSummary.allRegistered" class="activity-muted">
+        {{
+          selected.length > 1
+            ? t("activity.manual.alreadyRegisteredHintBatch")
+            : t("activity.manual.alreadyRegisteredHint")
+        }}
       </p>
 
       <UiNotice v-if="errorKey" variant="warning" role="alert">{{ t(errorKey) }}</UiNotice>
-      <p v-else-if="candidate && !targetResult.ok" class="activity-muted" role="status">
+      <p v-else-if="selected.length && !targetResult.ok" class="activity-muted" role="status">
         {{ t(targetResult.key) }}
       </p>
     </div>
@@ -212,7 +279,11 @@ async function onVerified(payload: { reason: string; stepUpId: string }) {
         data-testid="manual-checkin-confirm"
         @click="startStepUp"
       >
-        {{ t("activity.console.manualCheckIn") }}
+        {{
+          selected.length > 1
+            ? t("activity.manual.checkInSubmitCount", { count: selected.length })
+            : t("activity.console.manualCheckIn")
+        }}
       </UiButton>
     </template>
   </UiDialog>
@@ -232,12 +303,3 @@ async function onVerified(payload: { reason: string; stepUpId: string }) {
     @verified="onVerified"
   />
 </template>
-
-<style scoped>
-.manual-selected {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--neoverse-space-2);
-}
-</style>

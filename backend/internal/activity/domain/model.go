@@ -3,6 +3,7 @@ package domain
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"regexp"
@@ -536,18 +537,19 @@ type AuditPage struct {
 }
 
 type StepUpIntent struct {
-	Purpose      string `json:"purpose"`
-	ActivityID   string `json:"activity_id"`
-	Version      int64  `json:"version,omitempty"`
-	Action       string `json:"action,omitempty"`
-	UserID       string `json:"user_id,omitempty"`
-	CheckpointID string `json:"checkpoint_id,omitempty"`
-	AttendanceID string `json:"attendance_id,omitempty"`
-	IsLate       *bool  `json:"is_late,omitempty"`
-	Register     *bool  `json:"register,omitempty"`
-	Reason       string `json:"reason,omitempty"`
-	QRToken      string `json:"qr_token,omitempty"`
-	Code         string `json:"code,omitempty"`
+	Purpose      string   `json:"purpose"`
+	ActivityID   string   `json:"activity_id"`
+	Version      int64    `json:"version,omitempty"`
+	Action       string   `json:"action,omitempty"`
+	UserID       string   `json:"user_id,omitempty"`
+	UserIDs      []string `json:"user_ids,omitempty"`
+	CheckpointID string   `json:"checkpoint_id,omitempty"`
+	AttendanceID string   `json:"attendance_id,omitempty"`
+	IsLate       *bool    `json:"is_late,omitempty"`
+	Register     *bool    `json:"register,omitempty"`
+	Reason       string   `json:"reason,omitempty"`
+	QRToken      string   `json:"qr_token,omitempty"`
+	Code         string   `json:"code,omitempty"`
 }
 
 type ProjectionTokenIssued struct {
@@ -885,6 +887,50 @@ func BindAttendanceOverride(action, activityID, checkpointID, targetID string, i
 	default:
 		return "", ErrInvalid
 	}
+}
+
+const MaxManualCheckInBatch = 50
+
+// CanonicalUUIDBatch validates, deduplicates, and sorts a bounded batch of canonical UUIDs.
+// CanonicalUUIDBatch 校验、去重并按升序排列受限数量的规范化 UUID 列表。
+func CanonicalUUIDBatch(ids []string, max int) ([]string, bool) {
+	if max < 1 || len(ids) == 0 || len(ids) > max {
+		return nil, false
+	}
+	out := make([]string, len(ids))
+	for i, raw := range ids {
+		id, ok := CanonicalUUID(raw)
+		if !ok {
+			return nil, false
+		}
+		out[i] = id
+	}
+	slices.Sort(out)
+	return slices.Compact(out), true
+}
+
+// BindAttendanceOverrideBatch computes the canonical target digest for a batch manual check-in bound to sorted unique users.
+// BindAttendanceOverrideBatch 计算批量人工补签的目标绑定摘要，绑定排序去重后的目标账户、节点、迟到、补报名标志与原因。
+func BindAttendanceOverrideBatch(activityID, checkpointID string, userIDs []string, isLate, register *bool, reason string) (string, error) {
+	aid, ok1 := CanonicalUUID(activityID)
+	cid, ok2 := CanonicalUUID(checkpointID)
+	ids, ok3 := CanonicalUUIDBatch(userIDs, MaxManualCheckInBatch)
+	r, rok := ValidReason(reason)
+	if !ok1 || !ok2 || !ok3 || !rok || isLate == nil {
+		return "", ErrInvalid
+	}
+	// Keep free-form reasons and variable-length user lists in separate JSON fields.
+	// 将自由填写的原因与长度可变的账户列表编码为独立的 JSON 字段。
+	ensureRegistration := register != nil && *register
+	target, err := json.Marshal(StepUpIntent{
+		Purpose: "activity_attendance_override", Action: "manual_batch",
+		ActivityID: aid, CheckpointID: cid, UserIDs: ids,
+		IsLate: isLate, Register: &ensureRegistration, Reason: r,
+	})
+	if err != nil {
+		return "", ErrInvalid
+	}
+	return hashBinding(string(target)), nil
 }
 
 func BindPulseCheckIn(activityID, checkpointID, challengeID string) (string, error) {

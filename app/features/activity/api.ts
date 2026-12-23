@@ -404,6 +404,25 @@ export function manualActivityAttendance(
   );
 }
 
+export function manualActivityAttendanceBatch(
+  id: string,
+  payload: {
+    checkpoint_id: string;
+    user_ids: string[];
+    is_late: boolean;
+    register: boolean;
+    reason: string;
+    step_up_id: string;
+  },
+  expectedUser?: string,
+) {
+  return requestJSON<{ records: AttendanceRecord[] }>(
+    `/api/v1/admin/activities/${id}/attendance/manual-batch`,
+    { method: "POST", body: JSON.stringify(payload) },
+    expectedUser,
+  );
+}
+
 export function revokeActivityAttendance(
   id: string,
   attendanceId: string,

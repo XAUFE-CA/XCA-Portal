@@ -688,6 +688,34 @@ func (s *Service) ManualCheckIn(ctx context.Context, token, activityID, checkpoi
 	return rec, mapAuthzErr(err)
 }
 
+// ManualCheckInBatch records manual check-ins for a bounded deduplicated batch under a single bound step-up proof.
+// ManualCheckInBatch 在单笔目标绑定二次认证证明与单事务内批量记录人工补签。
+func (s *Service) ManualCheckInBatch(ctx context.Context, token, activityID, checkpointID string, targetUserIDs []string, isLate, register bool, reason, stepUpID string) ([]AttendanceRecord, error) {
+	aid, validActivity := domain.CanonicalUUID(activityID)
+	cid, validCheckpoint := domain.CanonicalUUID(checkpointID)
+	ids, validUsers := domain.CanonicalUUIDBatch(targetUserIDs, MaxManualCheckInBatch)
+	trimmedReason, validReason := ValidReason(reason)
+	if !validActivity || !validCheckpoint || !validUsers || !validReason {
+		return nil, ErrInvalid
+	}
+	var records []AttendanceRecord
+	err := s.authz.RunActivityWrite(ctx, token, authorization.ActivityWriteSpec{
+		Permission:     authorization.ActivityAttendanceManage,
+		AllowOrganizer: true,
+		ActivityID:     aid,
+		TargetUsers:    ids,
+		Reason:         trimmedReason,
+	}, func(tx authorization.ActivityAdminWriteTx) error {
+		var err error
+		records, err = tx.ManualCheckInBatch(aid, cid, ids, isLate, register, trimmedReason, stepUpID)
+		return err
+	})
+	if err != nil {
+		return nil, mapAuthzErr(err)
+	}
+	return records, nil
+}
+
 // ListParticipantCandidates returns active accounts for activity-scoped manual selection without exposing member management records.
 // ListParticipantCandidates 返回活动范围内可选的有效账户，不向无 membership.read 权限的调用方暴露成员管理档案。
 func (s *Service) ListParticipantCandidates(ctx context.Context, token, activityID string, f ParticipantCandidateFilter) (ParticipantCandidatePage, error) {
@@ -825,6 +853,9 @@ func (s *Service) ListAudit(ctx context.Context, token string, f AuditFilter) (A
 // CheckStepUpIntent validates authority and returns the bound 64-hex target digest for step-up ceremonies.
 // CheckStepUpIntent 核验操作权限或统一限流下的签到挑战并返回用于二次认证的目标绑定摘要。
 func (s *Service) CheckStepUpIntent(ctx context.Context, token string, ip netip.Addr, intent StepUpIntent) (string, int, error) {
+	if intent.UserIDs != nil && (intent.Purpose != "activity_attendance_override" || intent.Action != "manual_batch") {
+		return "", 0, ErrInvalid
+	}
 	if intent.Purpose != "activity_attendance_override" && (intent.IsLate != nil || intent.Register != nil) {
 		return "", 0, ErrInvalid
 	}
@@ -857,11 +888,20 @@ func (s *Service) CheckStepUpIntent(ctx context.Context, token string, ip netip.
 		}
 		return binding, 0, nil
 	case "activity_attendance_override":
-		target := intent.UserID
-		if intent.Action == "revoke" {
-			target = intent.AttendanceID
+		var binding string
+		var err error
+		if intent.Action == "manual_batch" {
+			if intent.UserID != "" || intent.AttendanceID != "" {
+				return "", 0, ErrInvalid
+			}
+			binding, err = BindAttendanceOverrideBatch(intent.ActivityID, intent.CheckpointID, intent.UserIDs, intent.IsLate, intent.Register, intent.Reason)
+		} else {
+			target := intent.UserID
+			if intent.Action == "revoke" {
+				target = intent.AttendanceID
+			}
+			binding, err = BindAttendanceOverride(intent.Action, intent.ActivityID, intent.CheckpointID, target, intent.IsLate, intent.Register, intent.Reason)
 		}
-		binding, err := BindAttendanceOverride(intent.Action, intent.ActivityID, intent.CheckpointID, target, intent.IsLate, intent.Register, intent.Reason)
 		if err != nil {
 			return "", 0, err
 		}

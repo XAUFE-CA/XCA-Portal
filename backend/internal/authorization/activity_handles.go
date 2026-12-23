@@ -2,6 +2,7 @@ package authorization
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/activity/domain"
@@ -74,6 +75,7 @@ type ActivityAdminWriteTx interface {
 	RotateProjectionToken(activityID string, ttl time.Duration) (domain.ProjectionTokenIssued, error)
 	RevokeProjectionToken(activityID string) error
 	ManualCheckIn(activityID, checkpointID, targetUserID string, isLate, register bool, reason, proof string) (domain.AttendanceRecord, error)
+	ManualCheckInBatch(activityID, checkpointID string, targetUserIDs []string, isLate, register bool, reason, proof string) ([]domain.AttendanceRecord, error)
 	RevokeAttendance(activityID, attendanceID, reason, proof string) (domain.AttendanceRecord, error)
 	ExportCSV(activityID, kind string) (string, []byte, error)
 }
@@ -477,6 +479,35 @@ func (h activityAdminWrite) ManualCheckIn(activityID, checkpointID, targetUserID
 			return err
 		}
 		out, err = activitysql.ManualCheckIn(ctx, tx, p.UserID, activityID, checkpointID, targetUserID, isLate, register, trimmed)
+		return err
+	})
+	return out, err
+}
+
+func (h activityAdminWrite) ManualCheckInBatch(activityID, checkpointID string, targetUserIDs []string, isLate, register bool, reason, proof string) ([]domain.AttendanceRecord, error) {
+	var out []domain.AttendanceRecord
+	err := h.lease.runAdmin(true, false, ActivityAttendanceManage, activityID, "", func(ctx context.Context, tx pgx.Tx, p ActivityPrincipal) error {
+		ids, ok := domain.CanonicalUUIDBatch(targetUserIDs, domain.MaxManualCheckInBatch)
+		if !ok {
+			return ErrInvalid
+		}
+		for _, uid := range ids {
+			if !slices.Contains(h.lease.targets, uid) {
+				return ErrForbidden
+			}
+		}
+		binding, err := domain.BindAttendanceOverrideBatch(activityID, checkpointID, ids, &isLate, &register, reason)
+		if err != nil {
+			return err
+		}
+		trimmed, ok := domain.ValidReason(reason)
+		if !ok {
+			return ErrInvalid
+		}
+		if err := h.lease.confirmBound(proof, "activity_attendance_override", binding, trimmed); err != nil {
+			return err
+		}
+		out, err = activitysql.ManualCheckInBatch(ctx, tx, p.UserID, activityID, checkpointID, ids, isLate, register, trimmed)
 		return err
 	})
 	return out, err

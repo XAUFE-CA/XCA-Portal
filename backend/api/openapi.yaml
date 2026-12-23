@@ -3065,6 +3065,39 @@ paths:
         "403": { $ref: "#/components/responses/AdminForbidden" }
         "409": { $ref: "#/components/responses/ActivityError" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/activities/{id}/attendance/manual-batch:
+    post:
+      operationId: manualActivityAttendanceBatch
+      summary: Record audited manual check-ins for multiple users under one bound step-up proof
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ExpectedUser"
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ManualAttendanceBatchRequest" }
+      responses:
+        "201":
+          description: Manual attendance batch recorded atomically.
+          headers: { Cache-Control: { $ref: "#/components/headers/NoStore" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ManualAttendanceBatchResponse" }
+        "400": { $ref: "#/components/responses/ActivityError" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/ActivityError" }
+        "404": { $ref: "#/components/responses/ActivityError" }
+        "409": { $ref: "#/components/responses/ActivityError" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /api/v1/admin/activities/{id}/attendance/{attendanceId}/revoke:
     post:
       operationId: revokeActivityAttendance
@@ -5303,6 +5336,34 @@ components:
           description: When true, atomically adjust the target registration to registered (subject to capacity and eligibility) before recording manual check-in. Bound into step_up_id.
         reason: { type: string, minLength: 1, maxLength: 240 }
         step_up_id: { $ref: "#/components/schemas/PasskeyBase64url" }
+    ManualAttendanceBatchRequest:
+      type: object
+      additionalProperties: false
+      required: [checkpoint_id, user_ids, is_late, reason, step_up_id]
+      properties:
+        checkpoint_id: { type: string, format: uuid }
+        user_ids:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { type: string, format: uuid }
+        is_late: { type: boolean }
+        register:
+          type: boolean
+          default: false
+          description: When true, atomically adjust unregistered targets to registered (subject to capacity and eligibility) before recording manual check-ins. Bound into step_up_id.
+        reason: { type: string, minLength: 1, maxLength: 240 }
+        step_up_id: { $ref: "#/components/schemas/PasskeyBase64url" }
+    ManualAttendanceBatchResponse:
+      type: object
+      additionalProperties: false
+      required: [records]
+      properties:
+        records:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { $ref: "#/components/schemas/AttendanceRecord" }
     AttendancePage:
       type: object
       additionalProperties: false
@@ -5585,6 +5646,12 @@ components:
         version: { type: integer }
         action: { type: string }
         user_id: { type: string, format: uuid }
+        user_ids:
+          description: Only for activity_attendance_override with action manual_batch. Bound as sorted unique account IDs.
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { type: string, format: uuid }
         checkpoint_id: { type: string, format: uuid }
         attendance_id: { type: string, format: uuid }
         is_late: { type: boolean }

@@ -246,16 +246,16 @@ test("returning to activity management restores the draft until creation succeed
   await expect(name).toHaveValue("");
 });
 
-test("the activity date picker and clock preserve local times and reject invalid ranges", async ({
-  page,
-}) => {
+test("activity date picker preserves local time and rejects invalid ranges", async ({ page }) => {
   await openAdminActivities(page);
   await page.getByTestId("admin-act-create").click();
   await page.getByTestId("admin-act-title").fill("活动时间");
   await page.getByTestId("admin-act-slug").fill("calendar-choice");
+  const today = page.getByRole("button", { name: "今天", exact: true });
   for (const name of ["开始时间", "结束时间"]) {
     await page.getByRole("button", { name, exact: true }).click();
-    await page.getByRole("button", { name: "今天", exact: true }).click();
+    await today.click();
+    await expect(today).toBeHidden();
   }
   const start = page.getByRole("textbox", { name: "开始时间" });
   const end = page.getByRole("textbox", { name: "结束时间" });

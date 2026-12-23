@@ -56,9 +56,14 @@ Status: adopted
 
 - 现场控制台“签到记录”提供“人工补报名”和“补签”入口，补签锁定当前控制台所选节点。后台“活动管理”在“报名名单”提供“人工补报名”、在“签到名单”提供“人工补签”（可切换签到节点）及对有效记录的撤销。“负责人配置”同样通过候选人搜索添加负责人，仅全局 `activity.manage` 可用。
 - 候选人搜索接口 `GET /api/v1/admin/activities/{id}/participant-candidates` 参数为 `scope`（`participant` 默认或 `organizer`）、`q`（可选，去空白后最多 64 字符且不含控制字符）、`checkpoint_id`（可选）、`limit`（1–50，默认 20）和 `cursor`。`participant` 范围要求调用者具备本活动 `activity.registration.manage`、`activity.attendance.manage` 或本活动有效负责人身份，不要求全局 `membership.read`；`organizer` 范围要求全局 `activity.manage`，且只返回账户正常且在籍的成员。响应包含 `login_name`、`real_name`、`is_active_member`、`eligible`（按活动可见性与参与资格实时计算）、可空 `registration_status` 和 `checked_in`，并返回 `Cache-Control: no-store`。
-- 人工补报名复用 `PUT /api/v1/admin/activities/{id}/registrations/{userId}`（`status=registered` 与审计原因）。活动须为 `published`；补报名不受自助报名时间窗口限制，但仍校验参与资格、名额上限与候补递补顺序，并写入活动审计，不要求二次认证。
-- 人工补签走 `POST /api/v1/admin/activities/{id}/attendance/manual`，携带 `checkpoint_id`、`user_id`、`is_late`（显式布尔）、`register`（默认 `false`）、`reason` 和 `step_up_id`。服务端在同一事务内按以下顺序判定：活动须为 `published` 或 `completed`（草稿返回 `404`，已取消或已归档返回冲突）；目标账户须符合活动参与资格（否则 `not_eligible`）；若节点 `require_registration=true` 且目标当前不处于 `registered` 状态，则必须 `register=true`，否则返回 `registration_required`（409）。当 `register=true` 且目标尚未报名时，先调用同一 `AdjustRegistration` 补报名再写入补签，签到记录的 `registration_id` 关联补报名行；当 `register=false` 时，非 `registered` 状态的历史报名记录不会被关联到签到行（保持 `NULL`）。同一目标在同一节点的有效签到唯一约束防止重复补签（`already_checked_in`）。
-- 补签证明摘要 `BindAttendanceOverride("manual", ...)` 绑定活动、节点、目标账户、`is_late` 与 `register` 及原因；`StepUpIntent` 的 `register` 字段仅允许 `purpose=activity_attendance_override`，撤销（`revoke`）仍拒绝携带 `is_late` 或 `register`。前端 `app/features/activity/manual.ts` 与控制台、后台两个弹窗共用同一目标构造规则，候选列表上的禁用态仅作交互提示，最终以服务端事务与唯一约束为准。
+- 人工补报名复用 `PUT /api/v1/admin/activities/{id}/registrations/{userId}`，提交 `status=registered` 与审计原因，无需二次认证。活动须为 `published`，不受自助报名时间窗口限制。弹窗支持跨搜索、翻页多选与全选本页可选账户，单批最多 50 人。
+- 补报名按选择顺序逐人提交，按每个来源每秒 6 次写入的限额控制间隔，不自动重试。遇到限流、未登录或管理权限失效时停止提交。已成功的报名保留，失败和未提交的账户留在选中列表中。
+- 单人补签使用 `POST /api/v1/admin/activities/{id}/attendance/manual`，提交 `checkpoint_id`、`user_id`、`is_late`（显式布尔值）、`register`（默认 `false`）、`reason` 和 `step_up_id`。多人补签使用 `POST /api/v1/admin/activities/{id}/attendance/manual-batch`，以 `user_ids` 代替 `user_id`，请求数组长度为 1–50。成功时 `records` 按规范化账户 ID 升序返回，每个账户一条。
+- 二次认证的 `user_ids` 仅用于 `purpose=activity_attendance_override` 且 `action=manual_batch`，不得同时指定 `user_id` 或 `attendance_id`。批量证明将排序去重后的账户列表、活动、节点、迟到标志、补报名标志和原因编码为独立的 JSON 字段。单人证明与批量证明分开绑定，撤销操作拒绝携带 `is_late`、`register` 或 `user_ids`。
+- 补签仅允许 `published` 或 `completed` 活动。草稿返回 `404`，已取消或已归档返回冲突。事务锁定目标账户与活动后批量核验资格，不符合资格返回 `not_eligible`。
+- 仅 `published` 活动允许为未报名者补报名。设置 `register=true` 时，批内未报名者与单人调整共用容量、候补顺序检查和报名写入逻辑。选中的候补每人只占一个名额，未选中的合格前序候补仍保留名额。
+- 节点要求报名且存在未报名者时，未开启补报名返回 `registration_required`。开放节点仅关联当前有效的报名，历史报名不写入 `registration_id`。同一账户在同一节点的有效签到唯一，重复补签返回 `already_checked_in`。
+- 批量补签在同一事务内消费一次证明、补报名、写入签到并逐人审计。任一环节失败时整批回滚。前端候选人状态仅作提示，最终以服务端事务为准。
 
 ## XCA Pulse 动态签到与投影
 

@@ -1411,6 +1411,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/activities/{id}/attendance/manual-batch": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Record audited manual check-ins for multiple users under one bound step-up proof */
+    post: operations["manualActivityAttendanceBatch"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/activities/{id}/attendance/{attendanceId}/revoke": {
     parameters: {
       query?: never;
@@ -2767,6 +2784,22 @@ export interface components {
       reason: string;
       step_up_id: components["schemas"]["PasskeyBase64url"];
     };
+    ManualAttendanceBatchRequest: {
+      /** Format: uuid */
+      checkpoint_id: string;
+      user_ids: string[];
+      is_late: boolean;
+      /**
+       * @description When true, atomically adjust unregistered targets to registered (subject to capacity and eligibility) before recording manual check-ins. Bound into step_up_id.
+       * @default false
+       */
+      register: boolean;
+      reason: string;
+      step_up_id: components["schemas"]["PasskeyBase64url"];
+    };
+    ManualAttendanceBatchResponse: {
+      records: components["schemas"]["AttendanceRecord"][];
+    };
     AttendancePage: {
       attendance: components["schemas"]["AttendanceRecord"][];
       /** Format: uuid */
@@ -2938,6 +2971,8 @@ export interface components {
       action?: string;
       /** Format: uuid */
       user_id?: string;
+      /** @description Only for activity_attendance_override with action manual_batch. Bound as sorted unique account IDs. */
+      user_ids?: string[];
       /** Format: uuid */
       checkpoint_id?: string;
       /** Format: uuid */
@@ -6387,6 +6422,45 @@ export interface operations {
       401: components["responses"]["AccountAuthenticationRequired"];
       403: components["responses"]["AdminForbidden"];
       409: components["responses"]["ActivityError"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  manualActivityAttendanceBatch: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
+        "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ManualAttendanceBatchRequest"];
+      };
+    };
+    responses: {
+      /** @description Manual attendance batch recorded atomically. */
+      201: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ManualAttendanceBatchResponse"];
+        };
+      };
+      400: components["responses"]["ActivityError"];
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["ActivityError"];
+      404: components["responses"]["ActivityError"];
+      409: components["responses"]["ActivityError"];
+      413: components["responses"]["TooLarge"];
+      415: components["responses"]["InvalidRequest"];
+      429: components["responses"]["RateLimited"];
       503: components["responses"]["Unavailable"];
     };
   };

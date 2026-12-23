@@ -121,24 +121,29 @@ type (
 	ProjectionTokenIssued      = domain.ProjectionTokenIssued
 )
 
+const (
+	MaxManualCheckInBatch = domain.MaxManualCheckInBatch
+)
+
 var (
-	ValidSlug               = domain.ValidSlug
-	ValidHTTPSURL           = domain.ValidHTTPSURL
-	ValidCoverURL           = domain.ValidCoverURL
-	ValidCategory           = domain.ValidCategory
-	ValidFormat             = domain.ValidFormat
-	ValidVisibility         = domain.ValidVisibility
-	ValidEligibility        = domain.ValidEligibility
-	ValidOnlineAccessPolicy = domain.ValidOnlineAccessPolicy
-	ValidCheckpointKind     = domain.ValidCheckpointKind
-	ValidReason             = domain.ValidReason
-	ValidateInput           = domain.ValidateInput
-	ValidateCheckpointInput = domain.ValidateCheckpointInput
-	BindCancel              = domain.BindCancel
-	BindArchive             = domain.BindArchive
-	BindOrganizer           = domain.BindOrganizer
-	BindAttendanceOverride  = domain.BindAttendanceOverride
-	BindPulseCheckIn        = domain.BindPulseCheckIn
-	NormalizeManualCode     = domain.NormalizeManualCode
-	SanitizeCSVCell         = domain.SanitizeCSVCell
+	ValidSlug                   = domain.ValidSlug
+	ValidHTTPSURL               = domain.ValidHTTPSURL
+	ValidCoverURL               = domain.ValidCoverURL
+	ValidCategory               = domain.ValidCategory
+	ValidFormat                 = domain.ValidFormat
+	ValidVisibility             = domain.ValidVisibility
+	ValidEligibility            = domain.ValidEligibility
+	ValidOnlineAccessPolicy     = domain.ValidOnlineAccessPolicy
+	ValidCheckpointKind         = domain.ValidCheckpointKind
+	ValidReason                 = domain.ValidReason
+	ValidateInput               = domain.ValidateInput
+	ValidateCheckpointInput     = domain.ValidateCheckpointInput
+	BindCancel                  = domain.BindCancel
+	BindArchive                 = domain.BindArchive
+	BindOrganizer               = domain.BindOrganizer
+	BindAttendanceOverride      = domain.BindAttendanceOverride
+	BindAttendanceOverrideBatch = domain.BindAttendanceOverrideBatch
+	BindPulseCheckIn            = domain.BindPulseCheckIn
+	NormalizeManualCode         = domain.NormalizeManualCode
+	SanitizeCSVCell             = domain.SanitizeCSVCell
 )
