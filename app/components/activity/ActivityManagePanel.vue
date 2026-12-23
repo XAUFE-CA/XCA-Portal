@@ -5,8 +5,6 @@ import {
   UiButton,
   UiCard,
   UiDialog,
-  UiField,
-  UiInput,
   UiNotice,
   UiSegmentedControl,
 } from "@neoverse-ui/vue";
@@ -40,6 +38,7 @@ import type { MessageKey } from "~/i18n";
 import ActivityAdminContent from "./ActivityAdminContent.vue";
 import ActivityAttendance from "./ActivityAttendance.vue";
 import ActivityCheckpointForm from "./ActivityCheckpointForm.vue";
+import ActivityParticipantPicker from "./ActivityParticipantPicker.vue";
 import ActivityRecords from "./ActivityRecords.vue";
 import ActivityStepUpDialog from "./ActivityStepUpDialog.vue";
 import PulseRotationSetting from "./PulseRotationSetting.vue";
@@ -57,7 +56,7 @@ const published = computed(() => props.detail.status === "published");
 const editableCheckpoints = computed(
   () => props.detail.status !== "cancelled" && props.detail.status !== "archived",
 );
-const newOrgUserId = ref("");
+const organizerIds = computed(() => new Set((props.detail.organizers ?? []).map((o) => o.user_id)));
 const checkpointDialog = ref<{ id: string; deleting: boolean }>();
 const target = computed(() => {
   const id = checkpointDialog.value?.id;
@@ -158,13 +157,10 @@ async function removeCheckpoint() {
   if (saved) closeCheckpoint();
 }
 
-function addOrganizer() {
-  const userId = newOrgUserId.value.trim();
-  if (props.detail.organizers?.some((org) => org.user_id === userId)) {
-    error.value = "activity.conflict.org_add";
-    return;
-  }
-  if (userId) stepUp.value = { kind: "org_add", userId };
+function pickOrganizer(candidate: { user_id: string }) {
+  if (organizerIds.value.has(candidate.user_id)) return;
+  error.value = undefined;
+  stepUp.value = { kind: "org_add", userId: candidate.user_id };
 }
 
 const stepUpTarget = computed(() => {
@@ -185,8 +181,7 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
     await run(op.kind, () => transition(id, version, reason, stepUpId, props.actorId));
   } else {
     const update = op.kind === "org_add" ? addActivityOrganizer : revokeActivityOrganizer;
-    const saved = await run(op.kind, () => update(id, op.userId, reason, stepUpId, props.actorId));
-    if (saved && op.kind === "org_add") newOrgUserId.value = "";
+    await run(op.kind, () => update(id, op.userId, reason, stepUpId, props.actorId));
   }
 }
 </script>
@@ -278,7 +273,12 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
       :audit="panel === 'audit'"
       @refresh="emit('refresh')"
     />
-    <ActivityAttendance v-if="panel === 'attendance'" :detail="detail" />
+    <ActivityAttendance
+      v-if="panel === 'attendance'"
+      :detail="detail"
+      :actor-id="actorId"
+      @refresh="emit('refresh')"
+    />
     <KeepAlive>
       <ActivityAdminContent
         v-if="panel === 'content'"
@@ -383,23 +383,18 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
       </UiCard>
     </KeepAlive>
     <UiCard v-if="panel === 'organizers'" class="activity-panel" surface="auto">
-      <form
-        v-if="admin.can('activity.manage')"
-        class="activity-control-row"
-        @submit.prevent="addOrganizer"
-      >
-        <UiField
-          v-slot="{ controlAttrs }"
-          control-id="org-uid"
-          :label="t('activity.admin.userId')"
-          required
-        >
-          <UiInput v-bind="controlAttrs" v-model="newOrgUserId" />
-        </UiField>
-        <UiButton type="submit" :disabled="pending || !newOrgUserId.trim()" variant="secondary">{{
-          t("activity.admin.addOrganizer")
-        }}</UiButton>
-      </form>
+      <template v-if="admin.can('activity.manage')">
+        <p class="activity-muted">{{ t("activity.manual.organizerPickerHint") }}</p>
+        <ActivityParticipantPicker
+          mode="organizer"
+          :activity-id="detail.id"
+          :actor-id="actorId"
+          control-id="org-candidate-search"
+          :disabled="pending"
+          :exclude-ids="organizerIds"
+          @select="pickOrganizer"
+        />
+      </template>
       <p v-else class="activity-muted">{{ t("activity.admin.organizerPermission") }}</p>
       <div v-for="org in detail.organizers" :key="org.id" class="activity-toolbar">
         <bdi>{{ adminIdentity(org) }}</bdi>

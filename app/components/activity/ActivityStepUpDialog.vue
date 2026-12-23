@@ -13,6 +13,7 @@ const props = defineProps<{
   open: boolean;
   purpose: ActivityStepUpPurpose;
   title?: string;
+  defaultReason?: string;
   target: Omit<ActivityStepUpTarget, "reason">;
   actorId?: string;
 }>();
@@ -22,7 +23,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useSiteLocale();
-const reason = ref("");
+const reason = ref(props.defaultReason ?? "");
 const method = ref<"passkey" | "email_otp">("passkey");
 const busy = ref(false);
 const errorText = ref("");
@@ -37,7 +38,7 @@ watch(
   () => props.open,
   (isOpen) => {
     if (isOpen) {
-      reason.value = "";
+      reason.value = props.defaultReason ?? "";
       errorText.value = "";
       method.value = "passkey";
     }

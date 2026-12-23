@@ -821,3 +821,151 @@ func TestCloseoutWaitlistBidirectionalConcurrencyRaces(t *testing.T) {
 		}
 	})
 }
+
+func TestManualParticipantOverridesAndCandidateSearch(t *testing.T) {
+	f := setupFixture(t)
+	_, adminTok := f.createUser(t, "mreg-admin", true, authorization.ActivityAdmin)
+	orgID, orgTok := f.createUser(t, "mreg-org", true, "")
+	nonMemID, nonMemTok := f.createUser(t, "mreg-nonmember", false, "")
+	targetID, _ := f.createUser(t, "mreg-target", true, "")
+
+	in := sampleDraft("manual-participant-rules", nil, false)
+	in.Visibility = activity.VisibilityPublic
+	in.Eligibility = activity.EligibilityActiveMember
+	act, err := f.service.Create(f.ctx, adminTok, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp, err := f.service.UpsertCheckpoint(f.ctx, adminTok, act.ID, act.Checkpoints[0].ID, activity.CheckpointInput{
+		Kind: activity.CheckpointCheckIn, Title: "Main Entry", SortOrder: 0,
+		RequiredForCompletion: true, AllowQR: true, AllowCode: true, RequireRegistration: true,
+		RotationSeconds: 30, GraceSeconds: 15,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	openCp, err := f.service.UpsertCheckpoint(f.ctx, adminTok, act.ID, "", activity.CheckpointInput{
+		Kind: activity.CheckpointCheckpoint, Title: "Open Break", SortOrder: 1,
+		RequiredForCompletion: false, AllowQR: true, AllowCode: true, RequireRegistration: false,
+		RotationSeconds: 30, GraceSeconds: 15,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	addOrgProof := f.otpProof(t, adminTok, activity.StepUpIntent{
+		Purpose: "activity_organizer", Action: "add", ActivityID: act.ID, UserID: orgID, Reason: "Host session",
+	})
+	if _, err := f.service.AddOrganizer(f.ctx, adminTok, act.ID, orgID, "Host session", addOrgProof); err != nil {
+		t.Fatal(err)
+	}
+	act, err = f.service.Publish(f.ctx, adminTok, act.ID, act.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Organizer without membership.read can search participant candidates and sees exact eligibility and registration facts.
+	// 无 membership.read 的活动负责人可以搜索候选人，并获得准确的参与资格与报名状态。
+	page, err := f.service.ListParticipantCandidates(f.ctx, orgTok, act.ID, activity.ParticipantCandidateFilter{
+		Scope: "participant", Q: "mreg-", Limit: 20,
+	})
+	if err != nil {
+		t.Fatalf("organizer candidate search: %v", err)
+	}
+	byID := map[string]activity.ParticipantCandidate{}
+	for _, c := range page.Candidates {
+		byID[c.UserID] = c
+	}
+	tCand, ok := byID[targetID]
+	if !ok || !tCand.Eligible || tCand.RegistrationStatus != nil || tCand.IsActiveMember != true {
+		t.Fatalf("unexpected target candidate: %+v found=%v", tCand, ok)
+	}
+	nCand, ok := byID[nonMemID]
+	if !ok || nCand.Eligible || nCand.IsActiveMember {
+		t.Fatalf("unexpected non-member candidate: %+v found=%v", nCand, ok)
+	}
+	if _, err := f.service.ListParticipantCandidates(f.ctx, nonMemTok, act.ID, activity.ParticipantCandidateFilter{}); !errors.Is(err, activity.ErrForbidden) {
+		t.Fatalf("expected non-manager candidate search forbidden, got %v", err)
+	}
+	if _, err := f.service.ListParticipantCandidates(f.ctx, orgTok, act.ID, activity.ParticipantCandidateFilter{Scope: "organizer"}); !errors.Is(err, activity.ErrForbidden) {
+		t.Fatalf("expected organizer-scope search without activity.manage forbidden, got %v", err)
+	}
+	orgPage, err := f.service.ListParticipantCandidates(f.ctx, adminTok, act.ID, activity.ParticipantCandidateFilter{Scope: "organizer", Q: "mreg-", Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range orgPage.Candidates {
+		if !c.IsActiveMember {
+			t.Fatalf("organizer candidate must be active member: %+v", c)
+		}
+	}
+
+	// Unregistered target cannot be manually checked in without register=true when checkpoint requires registration.
+	// 要求报名的节点禁止在未开启 register 时对未报名目标补签。
+	late := false
+	noReg := false
+	p1 := f.otpProof(t, orgTok, activity.StepUpIntent{
+		Purpose: "activity_attendance_override", Action: "manual", ActivityID: act.ID,
+		CheckpointID: cp.ID, UserID: targetID, IsLate: &late, Register: &noReg, Reason: "Door check",
+	})
+	if _, err := f.service.ManualCheckIn(f.ctx, orgTok, act.ID, cp.ID, targetID, false, false, "Door check", p1); !errors.Is(err, activity.ErrRegistrationRequired) {
+		t.Fatalf("expected ErrRegistrationRequired, got %v", err)
+	}
+
+	// Target participation eligibility is enforced even when register=true is requested.
+	// 即使请求补报名，目标不符合参与资格时仍拒绝补签。
+	nonMemReg := true
+	pNonMem := f.otpProof(t, orgTok, activity.StepUpIntent{
+		Purpose: "activity_attendance_override", Action: "manual", ActivityID: act.ID,
+		CheckpointID: openCp.ID, UserID: nonMemID, IsLate: &late, Register: &nonMemReg, Reason: "Walk-in",
+	})
+	if _, err := f.service.ManualCheckIn(f.ctx, orgTok, act.ID, openCp.ID, nonMemID, false, true, "Walk-in", pNonMem); !errors.Is(err, activity.ErrNotEligible) {
+		t.Fatalf("expected ErrNotEligible for non-member on active_member activity, got %v", err)
+	}
+
+	// Atomic register=true + manual check-in creates both registration and linked attendance under one proof.
+	// 原子 register=true 补报名加人工补签在同一证明下生成报名与关联签到。
+	isLate := true
+	doReg := true
+	pAtomic := f.otpProof(t, orgTok, activity.StepUpIntent{
+		Purpose: "activity_attendance_override", Action: "manual", ActivityID: act.ID,
+		CheckpointID: cp.ID, UserID: targetID, IsLate: &isLate, Register: &doReg, Reason: "On-site late arrival",
+	})
+	rec, err := f.service.ManualCheckIn(f.ctx, orgTok, act.ID, cp.ID, targetID, true, true, "On-site late arrival", pAtomic)
+	if err != nil || !rec.IsLate || rec.VerificationMethod != activity.MethodManual {
+		t.Fatalf("atomic manual check-in failed: %+v %v", rec, err)
+	}
+	var regCount int
+	if err := f.pool.QueryRow(f.ctx, `SELECT count(*)::int FROM activity_registrations WHERE activity_id = $1 AND user_id = $2 AND status = 'registered'`, act.ID, targetID).Scan(&regCount); err != nil || regCount != 1 {
+		t.Fatalf("expected registered row after atomic manual check-in, count=%d err=%v", regCount, err)
+	}
+	var linkedReg *string
+	if err := f.pool.QueryRow(f.ctx, `SELECT registration_id::text FROM activity_attendance WHERE id = $1`, rec.ID).Scan(&linkedReg); err != nil || linkedReg == nil {
+		t.Fatalf("expected non-null registration_id on manual attendance: %v", err)
+	}
+	orgCandidates, err := f.service.ListParticipantCandidates(f.ctx, orgTok, act.ID, activity.ParticipantCandidateFilter{
+		Scope: "participant", Q: "mreg-target", CheckpointID: cp.ID, Limit: 10,
+	})
+	if err != nil || len(orgCandidates.Candidates) != 1 || !orgCandidates.Candidates[0].CheckedIn {
+		t.Fatalf("expected checked_in=true in candidate search: %+v err=%v", orgCandidates, err)
+	}
+
+	// Open checkpoint without registration leaves registration_id NULL for cancelled registrations instead of linking stale rows.
+	// 开放节点在未开启补报名时，对已取消报名的用户补签不关联失效报名记录。
+	if _, err := f.service.AdjustRegistration(f.ctx, adminTok, act.ID, targetID, activity.RegCancelled, "Withdrawn"); err != nil {
+		t.Fatal(err)
+	}
+	openLate := false
+	openNoReg := false
+	pOpen := f.otpProof(t, orgTok, activity.StepUpIntent{
+		Purpose: "activity_attendance_override", Action: "manual", ActivityID: act.ID,
+		CheckpointID: openCp.ID, UserID: targetID, IsLate: &openLate, Register: &openNoReg, Reason: "Open node entry",
+	})
+	openRec, err := f.service.ManualCheckIn(f.ctx, orgTok, act.ID, openCp.ID, targetID, false, false, "Open node entry", pOpen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var openRegID *string
+	if err := f.pool.QueryRow(f.ctx, `SELECT registration_id::text FROM activity_attendance WHERE id = $1`, openRec.ID).Scan(&openRegID); err != nil || openRegID != nil {
+		t.Fatalf("expected NULL registration_id for cancelled registration on open node, got %v err=%v", openRegID, err)
+	}
+}

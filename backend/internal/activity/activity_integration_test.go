@@ -498,7 +498,7 @@ func TestPulseConcurrencyPasskeyManualOverrideAndExport(t *testing.T) {
 	manProof := f.otpProof(t, adminTok, activity.StepUpIntent{
 		Purpose: "activity_attendance_override", Action: "manual", ActivityID: act.ID, CheckpointID: cp2.ID, UserID: u2ID, IsLate: &manualLate, Reason: "Confirmed by host at door",
 	})
-	manRec, err := f.service.ManualCheckIn(f.ctx, adminTok, act.ID, cp2.ID, u2ID, false, "Confirmed by host at door", manProof)
+	manRec, err := f.service.ManualCheckIn(f.ctx, adminTok, act.ID, cp2.ID, u2ID, false, false, "Confirmed by host at door", manProof)
 	if err != nil || manRec.VerificationMethod != activity.MethodManual {
 		t.Fatalf("ManualCheckIn: %+v %v", manRec, err)
 	}

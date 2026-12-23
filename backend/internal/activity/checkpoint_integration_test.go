@@ -91,7 +91,7 @@ func TestCheckpointOwnershipHistoryAndRotation(t *testing.T) {
 		Purpose: "activity_attendance_override", Action: "manual", ActivityID: act.ID,
 		CheckpointID: entry.ID, UserID: memberID, IsLate: &late, Reason: "Entry confirmed",
 	})
-	mark, err := f.service.ManualCheckIn(f.ctx, admin, act.ID, entry.ID, memberID, late, "Entry confirmed", manual)
+	mark, err := f.service.ManualCheckIn(f.ctx, admin, act.ID, entry.ID, memberID, late, false, "Entry confirmed", manual)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -320,7 +320,8 @@ test("checkpoint rotation accepts whole seconds and rejects invalid input withou
   }
   await interval.fill("120");
   await page.getByRole("radio", { name: "负责人配置" }).click();
-  await expect(page.locator("#org-uid")).toBeVisible();
+  await expect(page.locator("#org-candidate-search")).toBeVisible();
+  await expect(page.locator("#org-uid")).toHaveCount(0);
   await page.getByRole("radio", { name: "签到节点" }).click();
   await expect(page.locator("#cp-title")).toHaveValue("实践验收");
   await expect(interval).toHaveValue("120");

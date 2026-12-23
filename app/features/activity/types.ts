@@ -36,6 +36,8 @@ export type CheckpointMark = Schemas["CheckpointMark"];
 export type ActivityOrganizer = Schemas["ActivityOrganizer"];
 export type ActivityRegistration = Schemas["ActivityRegistration"];
 export type AdminActivityRegistration = Schemas["AdminActivityRegistration"];
+export type ActivityParticipantCandidate = Schemas["ActivityParticipantCandidate"];
+export type ActivityParticipantCandidatePage = Schemas["ActivityParticipantCandidatePage"];
 export type AttendanceRecord = Schemas["AttendanceRecord"];
 export type AttendancePage = Schemas["AttendancePage"];
 export type PulseSession = Schemas["PulseSession"];
@@ -87,6 +89,7 @@ export const ACTIVITY_ERROR_KEYS = {
   invalid_request: "activity.error.invalid_request",
   not_eligible: "activity.error.not_eligible",
   registration_closed: "activity.error.registration_closed",
+  registration_required: "activity.error.registration_required",
   activity_full: "activity.error.activity_full",
   already_checked_in: "activity.error.already_checked_in",
   checkpoint_has_history: "activity.error.checkpoint_has_history",
@@ -118,6 +121,8 @@ export type ConflictAction =
   | "register"
   | "withdraw"
   | "roster"
+  | "manual_reg"
+  | "manual_checkin"
   | "checkpoint"
   | "org_add"
   | "org_revoke"
@@ -130,10 +135,20 @@ export type ConflictAction =
 export function activityErrorKey(code: string | undefined, action?: ConflictAction) {
   if (code === "activity_conflict" && action) return `activity.conflict.${action}` as const;
   if (code === "not_eligible" && action === "org_add") return "activity.admin.organizerIneligible";
-  if (code === "not_eligible" && action === "roster") return "activity.admin.participantIneligible";
+  if (
+    code === "not_eligible" &&
+    (action === "roster" || action === "manual_reg" || action === "manual_checkin")
+  ) {
+    return "activity.admin.participantIneligible";
+  }
   if (code === "activity_not_found" && action === "checkpoint")
     return "activity.admin.checkpointNotFound";
-  if (code === "activity_not_found" && action === "org_add") return "activity.admin.userNotFound";
+  if (
+    code === "activity_not_found" &&
+    (action === "org_add" || action === "manual_reg" || action === "manual_checkin")
+  ) {
+    return "activity.admin.userNotFound";
+  }
   if (code === "activity_not_found" && action === "org_revoke")
     return "activity.conflict.org_revoke";
   if (

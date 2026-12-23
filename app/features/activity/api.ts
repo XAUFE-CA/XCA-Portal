@@ -391,6 +391,7 @@ export function manualActivityAttendance(
     checkpoint_id: string;
     user_id: string;
     is_late: boolean;
+    register: boolean;
     reason: string;
     step_up_id: string;
   },

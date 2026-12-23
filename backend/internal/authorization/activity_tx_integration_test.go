@@ -440,67 +440,101 @@ func TestActivityHighRiskHandlesRequireBoundStepUp(t *testing.T) {
 		t.Fatalf("organizer global-only ArchiveActivity: expected ErrForbidden, got %v", err)
 	}
 
-	// 3. ManualCheckIn & RevokeAttendance require bound proofs at the handle boundary, including explicit isLate binding.
-	// 3. 人工补签与撤销签到在句柄边界强制核验目标绑定证明，并校验人工补签的显式 isLate 绑定与防篡改。
+	// 3. ManualCheckIn & RevokeAttendance bind isLate and register into proofs, enforce registration rules, and register atomically on request.
+	// 3. 人工补签与撤销签到绑定 isLate 与 register 证明参数，校验报名规则，并支持同事务原子补报名后补签。
 	manualReason := "Verified on site"
 	lateFalse := false
 	lateTrue := true
-	if _, err := domain.BindAttendanceOverride("manual", act.ID, cpID, memID, nil, manualReason); !errors.Is(err, domain.ErrInvalid) {
+	regFalse := false
+	regTrue := true
+	if _, err := domain.BindAttendanceOverride("manual", act.ID, cpID, memID, nil, nil, manualReason); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("BindAttendanceOverride manual with nil isLate: expected ErrInvalid, got %v", err)
 	}
-	manualBindFalse, err := domain.BindAttendanceOverride("manual", act.ID, cpID, memID, &lateFalse, manualReason)
+	manualBindFalse, err := domain.BindAttendanceOverride("manual", act.ID, cpID, memID, &lateFalse, &regFalse, manualReason)
 	if err != nil {
 		t.Fatal(err)
 	}
-	manualBindTrue, err := domain.BindAttendanceOverride("manual", act.ID, cpID, memID, &lateTrue, manualReason)
+	manualBindTrue, err := domain.BindAttendanceOverride("manual", act.ID, cpID, memID, &lateTrue, &regTrue, manualReason)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if manualBindFalse == manualBindTrue {
-		t.Fatal("expected distinct step-up binding digests for isLate=false vs isLate=true")
+	manualBindReg, err := domain.BindAttendanceOverride("manual", act.ID, cpID, memID, &lateFalse, &regTrue, manualReason)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manualBindFalse == manualBindTrue || manualBindFalse == manualBindReg {
+		t.Fatal("expected distinct step-up binding digests across isLate and register combinations")
 	}
 	if err := authz.RunActivityWrite(ctx, adminTok2, authorization.ActivityWriteSpec{
 		Permission: authorization.ActivityAttendanceManage, ActivityID: act.ID, TargetUsers: []string{memID},
 	}, func(tx authorization.ActivityAdminWriteTx) error {
-		_, err := tx.ManualCheckIn(act.ID, cpID, memID, false, manualReason, "")
+		_, err := tx.ManualCheckIn(act.ID, cpID, memID, false, false, manualReason, "")
 		return err
 	}); !errors.Is(err, authorization.ErrStepUp) {
 		t.Fatalf("ManualCheckIn missing proof: expected ErrStepUp, got %v", err)
 	}
-	// Proof bound to isLate=false MUST fail if caller submits isLate=true, and proof bound to isLate=true MUST fail for isLate=false.
-	// 绑定 isLate=false 的证明在提交 isLate=true 时必须拒绝，反之亦然。
 	manualProofFalse := issueOTPProof(t, pk, adminTok2, "activity_attendance_override", manualBindFalse)
 	if err := authz.RunActivityWrite(ctx, adminTok2, authorization.ActivityWriteSpec{
 		Permission: authorization.ActivityAttendanceManage, ActivityID: act.ID, TargetUsers: []string{memID},
 	}, func(tx authorization.ActivityAdminWriteTx) error {
-		_, err := tx.ManualCheckIn(act.ID, cpID, memID, true, manualReason, manualProofFalse)
+		_, err := tx.ManualCheckIn(act.ID, cpID, memID, true, false, manualReason, manualProofFalse)
 		return err
 	}); !errors.Is(err, passkey.ErrPasskeyInvalidStepUp) {
 		t.Fatalf("ManualCheckIn tampered isLate false->true: expected passkey.ErrPasskeyInvalidStepUp, got %v", err)
 	}
-	manualProofTrue := issueOTPProof(t, pk, adminTok4, "activity_attendance_override", manualBindTrue)
-	if err := authz.RunActivityWrite(ctx, adminTok4, authorization.ActivityWriteSpec{
+	if err := authz.RunActivityWrite(ctx, adminTok2, authorization.ActivityWriteSpec{
 		Permission: authorization.ActivityAttendanceManage, ActivityID: act.ID, TargetUsers: []string{memID},
 	}, func(tx authorization.ActivityAdminWriteTx) error {
-		_, err := tx.ManualCheckIn(act.ID, cpID, memID, false, manualReason, manualProofTrue)
+		_, err := tx.ManualCheckIn(act.ID, cpID, memID, false, true, manualReason, manualProofFalse)
 		return err
 	}); !errors.Is(err, passkey.ErrPasskeyInvalidStepUp) {
-		t.Fatalf("ManualCheckIn tampered isLate true->false: expected passkey.ErrPasskeyInvalidStepUp, got %v", err)
+		t.Fatalf("ManualCheckIn tampered register false->true: expected passkey.ErrPasskeyInvalidStepUp, got %v", err)
 	}
-	var rec domain.AttendanceRecord
-	if err := authz.RunActivityWrite(ctx, adminTok4, authorization.ActivityWriteSpec{
+	// Unregistered target on a require_registration checkpoint is rejected with registration_required when register=false.
+	// 报名状态不符且节点要求先报名时，register=false 的证明提交返回 registration_required。
+	if err := authz.RunActivityWrite(ctx, adminTok2, authorization.ActivityWriteSpec{
 		Permission: authorization.ActivityAttendanceManage, ActivityID: act.ID, TargetUsers: []string{memID},
 	}, func(tx authorization.ActivityAdminWriteTx) error {
+		_, err := tx.ManualCheckIn(act.ID, cpID, memID, false, false, manualReason, manualProofFalse)
+		return err
+	}); !errors.Is(err, domain.ErrRegistrationRequired) {
+		t.Fatalf("ManualCheckIn unregistered target without register: expected ErrRegistrationRequired, got %v", err)
+	}
+	manualProofReg := issueOTPProof(t, pk, adminTok3, "activity_attendance_override", manualBindReg)
+	if err := authz.RunActivityWrite(ctx, adminTok3, authorization.ActivityWriteSpec{
+		Permission: authorization.ActivityAttendanceManage, ActivityID: act.ID, TargetUsers: []string{memID},
+	}, func(tx authorization.ActivityAdminWriteTx) error {
+		_, err := tx.ManualCheckIn(act.ID, cpID, memID, false, false, manualReason, manualProofReg)
+		return err
+	}); !errors.Is(err, passkey.ErrPasskeyInvalidStepUp) {
+		t.Fatalf("ManualCheckIn tampered register true->false: expected passkey.ErrPasskeyInvalidStepUp, got %v", err)
+	}
+	// Atomic register + manual check-in on a fresh unregistered member.
+	// 对未报名成员在同一事务内完成补报名与人工补签。
+	autoID, _ := seedActivityActor(t, pool, "stepup-auto", "")
+	autoBind, _ := domain.BindAttendanceOverride("manual", act.ID, cpID, autoID, &lateTrue, &regTrue, manualReason)
+	autoProof := issueOTPProof(t, pk, adminTok4, "activity_attendance_override", autoBind)
+	var rec domain.AttendanceRecord
+	if err := authz.RunActivityWrite(ctx, adminTok4, authorization.ActivityWriteSpec{
+		Permission: authorization.ActivityAttendanceManage, ActivityID: act.ID, TargetUsers: []string{autoID},
+	}, func(tx authorization.ActivityAdminWriteTx) error {
 		var err error
-		rec, err = tx.ManualCheckIn(act.ID, cpID, memID, true, manualReason, manualProofTrue)
+		rec, err = tx.ManualCheckIn(act.ID, cpID, autoID, true, true, manualReason, autoProof)
 		return err
 	}); err != nil || !rec.IsLate {
-		t.Fatalf("valid ManualCheckIn (isLate=true): rec=%+v err=%v", rec, err)
+		t.Fatalf("valid ManualCheckIn with atomic registration (isLate=true): rec=%+v err=%v", rec, err)
+	}
+	var autoRegStatus string
+	if err := pool.QueryRow(ctx, `SELECT status FROM activity_registrations WHERE activity_id = $1 AND user_id = $2`, act.ID, autoID).Scan(&autoRegStatus); err != nil || autoRegStatus != domain.RegRegistered {
+		t.Fatalf("expected registered status after atomic manual check-in, got %q err=%v", autoRegStatus, err)
 	}
 
 	revokeAttReason := "Recorded wrong person"
-	if _, err := domain.BindAttendanceOverride("revoke", act.ID, "", rec.ID, &lateFalse, revokeAttReason); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := domain.BindAttendanceOverride("revoke", act.ID, "", rec.ID, &lateFalse, nil, revokeAttReason); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("BindAttendanceOverride revoke with non-nil isLate: expected ErrInvalid, got %v", err)
+	}
+	if _, err := domain.BindAttendanceOverride("revoke", act.ID, "", rec.ID, nil, &regFalse, revokeAttReason); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatalf("BindAttendanceOverride revoke with non-nil register: expected ErrInvalid, got %v", err)
 	}
 	if err := authz.RunActivityWrite(ctx, adminTok2, authorization.ActivityWriteSpec{
 		Permission: authorization.ActivityAttendanceManage, ActivityID: act.ID,
@@ -510,7 +544,7 @@ func TestActivityHighRiskHandlesRequireBoundStepUp(t *testing.T) {
 	}); !errors.Is(err, authorization.ErrStepUp) {
 		t.Fatalf("RevokeAttendance missing proof: expected ErrStepUp, got %v", err)
 	}
-	revokeAttBind, err := domain.BindAttendanceOverride("revoke", act.ID, "", rec.ID, nil, revokeAttReason)
+	revokeAttBind, err := domain.BindAttendanceOverride("revoke", act.ID, "", rec.ID, nil, nil, revokeAttReason)
 	if err != nil {
 		t.Fatal(err)
 	}

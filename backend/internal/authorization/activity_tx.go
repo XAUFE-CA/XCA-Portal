@@ -296,6 +296,50 @@ func (s *Service) RunActivityRead(ctx context.Context, token, activityID string,
 	})
 }
 
+// RunActivityParticipantRead authorizes candidate search for registration managers, attendance managers, organizers, or global organizer managers.
+// RunActivityParticipantRead 为报名管理、签到管理、活动负责人或全局负责人管理权限开放候选人搜索，避免要求 membership.read。
+func (s *Service) RunActivityParticipantRead(ctx context.Context, token, activityID, scope string, work func(ActivityAdminReadTx) error) error {
+	if work == nil || (scope != "participant" && scope != "organizer") {
+		return ErrInvalid
+	}
+	if _, ok := canonicalID(activityID); !ok {
+		return ErrInvalid
+	}
+	return s.withRead(ctx, token, func(tx pgx.Tx, actor *session.Principal) error {
+		need := Permission(ActivityRegistrationManage)
+		var principal ActivityPrincipal
+		if scope == "organizer" {
+			p, err := checkActivityAuthority(ctx, tx, actor.UserID, activityID, ActivityManage, false)
+			if err != nil {
+				return err
+			}
+			need = ActivityManage
+			principal = p
+		} else {
+			var err error
+			principal, err = checkActivityAuthority(ctx, tx, actor.UserID, activityID, ActivityRegistrationManage, true)
+			if err != nil {
+				principal, err = checkActivityAuthority(ctx, tx, actor.UserID, activityID, ActivityAttendanceManage, true)
+				if err != nil {
+					return err
+				}
+				need = ActivityAttendanceManage
+			}
+		}
+		lease := &activityLease{
+			ctx:            ctx,
+			tx:             tx,
+			mode:           leaseAdminRead,
+			permission:     need,
+			allowOrganizer: scope != "organizer",
+			activityID:     activityID,
+			actor:          actor.UserID,
+			principal:      principal,
+		}
+		return runActivityWork(lease, ActivityAdminReadTx(activityAdminRead{lease}), work)
+	})
+}
+
 // RunActivityWrite enforces canonical lock order (users -> session -> activity), step-up consumption,
 // restricted handle lifetime, and post-work authority recheck.
 // RunActivityWrite 按固定锁顺序加锁，通过受限句柄执行活动写入，并在提交前复核授权、会话与证明。

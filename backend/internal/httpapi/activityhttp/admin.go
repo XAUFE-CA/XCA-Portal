@@ -199,6 +199,30 @@ func (h *handler) serveAdminSubresource(w http.ResponseWriter, r *http.Request, 
 		}
 		cp, err := h.service.UpsertCheckpoint(r.Context(), token, activityID, "", in)
 		respond(w, http.StatusCreated, cp, err)
+	case "participant-candidates":
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", "GET")
+			transport.WriteError(w, http.StatusMethodNotAllowed, "invalid_request")
+			return
+		}
+		q := r.URL.Query()
+		limit := 20
+		if raw := q.Get("limit"); raw != "" {
+			n, err := strconv.Atoi(raw)
+			if err != nil || n < 1 || n > 50 {
+				writeErr(w, activity.ErrInvalid)
+				return
+			}
+			limit = n
+		}
+		page, err := h.service.ListParticipantCandidates(r.Context(), token, activityID, activity.ParticipantCandidateFilter{
+			Scope:        q.Get("scope"),
+			Q:            q.Get("q"),
+			CheckpointID: q.Get("checkpoint_id"),
+			Limit:        limit,
+			Cursor:       q.Get("cursor"),
+		})
+		respond(w, http.StatusOK, page, err)
 	case "registrations":
 		if r.Method != http.MethodGet {
 			w.Header().Set("Allow", "GET")
@@ -333,6 +357,7 @@ func (h *handler) serveAdminItemSubresource(w http.ResponseWriter, r *http.Reque
 				CheckpointID string `json:"checkpoint_id"`
 				UserID       string `json:"user_id"`
 				IsLate       *bool  `json:"is_late"`
+				Register     bool   `json:"register"`
 				Reason       string `json:"reason"`
 				StepUpID     string `json:"step_up_id"`
 			}
@@ -347,7 +372,7 @@ func (h *handler) serveAdminItemSubresource(w http.ResponseWriter, r *http.Reque
 				writeErr(w, activity.ErrStepUp)
 				return
 			}
-			rec, err := h.service.ManualCheckIn(r.Context(), token, activityID, req.CheckpointID, req.UserID, *req.IsLate, req.Reason, req.StepUpID)
+			rec, err := h.service.ManualCheckIn(r.Context(), token, activityID, req.CheckpointID, req.UserID, *req.IsLate, req.Register, req.Reason, req.StepUpID)
 			respond(w, http.StatusCreated, rec, err)
 			return
 		}

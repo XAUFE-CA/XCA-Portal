@@ -1,20 +1,40 @@
 <script setup lang="ts">
 import { UiAction, UiButton, UiCard, UiField, UiNotice, UiSelect } from "@neoverse-ui/vue";
-import { computed, shallowRef, watch } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
-import type { ActivityDetail, AttendancePage } from "~/features/activity/types";
+import { revokeActivityAttendance } from "~/features/activity/api";
+import {
+  type ActivityDetail,
+  type AttendancePage,
+  activityErrorKey,
+} from "~/features/activity/types";
 import { useAdmin } from "~/features/admin/context";
 import { useAdminQuery } from "~/features/admin/query";
+import type { MessageKey } from "~/i18n";
 import ActivityAttendanceTable from "./ActivityAttendanceTable.vue";
+import ActivityManualCheckInDialog from "./ActivityManualCheckInDialog.vue";
+import ActivityStepUpDialog from "./ActivityStepUpDialog.vue";
 
-const props = defineProps<{ detail: ActivityDetail }>();
+const props = defineProps<{ detail: ActivityDetail; actorId?: string }>();
+const emit = defineEmits<{ refresh: [] }>();
 const { t } = useSiteLocale();
 const admin = useAdmin();
 const selection = shallowRef({ checkpoint: "", cursors: [] as string[] });
+const checkInOpen = ref(false);
+const revokeId = ref<string>();
+const actionError = ref<MessageKey>();
 const options = computed(() => [
   { value: "", label: t("activity.admin.allCheckpoints") },
   ...props.detail.checkpoints.map((cp) => ({ value: cp.id, label: cp.title })),
 ]);
+const revokeTarget = computed(() => {
+  if (!revokeId.value) return undefined;
+  return {
+    activity_id: props.detail.id,
+    action: "revoke",
+    attendance_id: revokeId.value,
+  };
+});
 const { data, state, refresh } = useAdminQuery<AttendancePage>(() => {
   if (!admin.can("activity.attendance.manage")) return;
   const params = new URLSearchParams();
@@ -33,6 +53,24 @@ function page(next: boolean) {
   if (next && cursor) selection.value = { checkpoint, cursors: [...cursors, cursor] };
   if (!next && cursors.length) selection.value = { checkpoint, cursors: cursors.slice(0, -1) };
 }
+
+async function onRevokeVerified(payload: { reason: string; stepUpId: string }) {
+  const id = revokeId.value;
+  revokeId.value = undefined;
+  actionError.value = undefined;
+  if (!id) return;
+  const res = await revokeActivityAttendance(
+    props.detail.id,
+    id,
+    payload.reason,
+    payload.stepUpId,
+    props.actorId,
+  );
+  if (!res.ok) actionError.value = activityErrorKey(res.code);
+  void refresh();
+  emit("refresh");
+}
+
 watch(
   () => props.detail,
   () => {
@@ -60,20 +98,42 @@ watch(
           @update:model-value="select"
         />
       </UiField>
-      <UiAction
-        variant="secondary"
-        :href="`/api/v1/admin/activities/${detail.id}/export?kind=attendance`"
-      >
-        {{ t("activity.console.exportAttendance") }}
-      </UiAction>
+      <div class="activity-inline-actions">
+        <UiButton
+          variant="secondary"
+          :disabled="!detail.checkpoints.length"
+          data-testid="admin-manual-checkin-btn"
+          @click="checkInOpen = true"
+        >
+          {{ t("activity.console.manualCheckIn") }}
+        </UiButton>
+        <UiAction
+          variant="secondary"
+          :href="`/api/v1/admin/activities/${detail.id}/export?kind=attendance`"
+        >
+          {{ t("activity.console.exportAttendance") }}
+        </UiAction>
+      </div>
     </div>
+    <UiNotice v-if="actionError" variant="warning" role="alert">{{ t(actionError) }}</UiNotice>
     <AccountReveal :loading="state === 'loading'" :label="t('activity.loading')" variant="table">
       <template v-if="data">
         <ActivityAttendanceTable
           v-if="data.attendance.length"
           :attendance="data.attendance"
           show-checkpoint
-        />
+        >
+          <template #action="{ record }">
+            <UiButton
+              v-if="record.status === 'valid'"
+              size="sm"
+              variant="ghost"
+              @click="revokeId = record.id"
+            >
+              {{ t("activity.console.revokeAttendance") }}
+            </UiButton>
+          </template>
+        </ActivityAttendanceTable>
         <p v-else class="activity-muted" role="status">{{ t("activity.admin.noAttendance") }}</p>
         <nav
           v-if="selection.cursors.length || data.next_cursor"
@@ -106,5 +166,27 @@ watch(
         t("activity.error.permission_denied")
       }}</UiNotice>
     </AccountReveal>
+    <ActivityManualCheckInDialog
+      :open="checkInOpen"
+      :activity-id="detail.id"
+      :activity-status="detail.status"
+      :checkpoints="detail.checkpoints"
+      :checkpoint-id="selection.checkpoint || undefined"
+      :actor-id="actorId"
+      @close="checkInOpen = false"
+      @done="
+        refresh();
+        emit('refresh');
+      "
+    />
+    <ActivityStepUpDialog
+      v-if="revokeId && revokeTarget"
+      open
+      purpose="activity_attendance_override"
+      :actor-id="actorId"
+      :target="revokeTarget"
+      @close="revokeId = undefined"
+      @verified="onRevokeVerified"
+    />
   </UiCard>
 </template>

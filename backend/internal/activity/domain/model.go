@@ -67,26 +67,27 @@ const (
 )
 
 var (
-	ErrUnauthenticated    = errors.New("authentication_required")
-	ErrForbidden          = errors.New("permission_denied")
-	ErrInvalid            = errors.New("invalid_request")
-	ErrNotFound           = errors.New("activity_not_found")
-	ErrConflict           = errors.New("activity_conflict")
-	ErrVersionConflict    = errors.New("version_conflict")
-	ErrUnavailable        = errors.New("service_unavailable")
-	ErrStepUp             = errors.New("invalid_or_expired_step_up")
-	ErrNotEligible        = errors.New("not_eligible")
-	ErrRegistrationClosed = errors.New("registration_closed")
-	ErrCapacityFull       = errors.New("activity_full")
-	ErrChallengeInvalid   = errors.New("invalid_or_expired_challenge")
-	ErrPasskeyRequired    = errors.New("passkey_required")
-	ErrAlreadyCheckedIn   = errors.New("already_checked_in")
-	ErrCheckpointHistory  = errors.New("checkpoint_has_history")
-	ErrCheckpointActive   = errors.New("checkpoint_session_active")
-	ErrLastCheckpoint     = errors.New("last_checkpoint")
-	ErrRateLimited        = errors.New("rate_limited")
-	ErrProjectionExpired  = errors.New("projection_expired")
-	ErrProjectionRevoked  = errors.New("projection_revoked")
+	ErrUnauthenticated      = errors.New("authentication_required")
+	ErrForbidden            = errors.New("permission_denied")
+	ErrInvalid              = errors.New("invalid_request")
+	ErrNotFound             = errors.New("activity_not_found")
+	ErrConflict             = errors.New("activity_conflict")
+	ErrVersionConflict      = errors.New("version_conflict")
+	ErrUnavailable          = errors.New("service_unavailable")
+	ErrStepUp               = errors.New("invalid_or_expired_step_up")
+	ErrNotEligible          = errors.New("not_eligible")
+	ErrRegistrationRequired = errors.New("registration_required")
+	ErrRegistrationClosed   = errors.New("registration_closed")
+	ErrCapacityFull         = errors.New("activity_full")
+	ErrChallengeInvalid     = errors.New("invalid_or_expired_challenge")
+	ErrPasskeyRequired      = errors.New("passkey_required")
+	ErrAlreadyCheckedIn     = errors.New("already_checked_in")
+	ErrCheckpointHistory    = errors.New("checkpoint_has_history")
+	ErrCheckpointActive     = errors.New("checkpoint_session_active")
+	ErrLastCheckpoint       = errors.New("last_checkpoint")
+	ErrRateLimited          = errors.New("rate_limited")
+	ErrProjectionExpired    = errors.New("projection_expired")
+	ErrProjectionRevoked    = errors.New("projection_revoked")
 )
 
 var (
@@ -287,6 +288,33 @@ type AdminRegistration struct {
 type AttendancePage struct {
 	Attendance []AttendanceRecord `json:"attendance"`
 	NextCursor *string            `json:"next_cursor"`
+}
+
+// ParticipantCandidateFilter bounds an activity-scoped account search for manual registration, check-in, or organizer assignment.
+// ParticipantCandidateFilter 限定活动范围内用于人工补报名、补签或指派负责人的账户搜索参数。
+type ParticipantCandidateFilter struct {
+	Scope        string
+	Q            string
+	CheckpointID string
+	Limit        int
+	Cursor       string
+}
+
+// ParticipantCandidate exposes minimal identity, eligibility, registration, and checkpoint state without requiring membership.read.
+// ParticipantCandidate 提供最小身份信息、参与资格、报名状态与签到状态，不要求调用方具备 membership.read 权限。
+type ParticipantCandidate struct {
+	UserID             string  `json:"user_id"`
+	LoginName          string  `json:"login_name"`
+	RealName           string  `json:"real_name"`
+	IsActiveMember     bool    `json:"is_active_member"`
+	Eligible           bool    `json:"eligible"`
+	RegistrationStatus *string `json:"registration_status"`
+	CheckedIn          bool    `json:"checked_in"`
+}
+
+type ParticipantCandidatePage struct {
+	Candidates []ParticipantCandidate `json:"candidates"`
+	NextCursor *string                `json:"next_cursor"`
 }
 
 type AttendanceRecord struct {
@@ -516,6 +544,7 @@ type StepUpIntent struct {
 	CheckpointID string `json:"checkpoint_id,omitempty"`
 	AttendanceID string `json:"attendance_id,omitempty"`
 	IsLate       *bool  `json:"is_late,omitempty"`
+	Register     *bool  `json:"register,omitempty"`
 	Reason       string `json:"reason,omitempty"`
 	QRToken      string `json:"qr_token,omitempty"`
 	Code         string `json:"code,omitempty"`
@@ -824,9 +853,9 @@ func BindOrganizer(action, activityID, userID, reason string) (string, error) {
 	return hashBinding("activity_organizer", action, aid, uid, r), nil
 }
 
-// BindAttendanceOverride computes the canonical target digest for manual check-in (requiring explicit isLate) or attendance revocation.
-// BindAttendanceOverride 计算人工补签（强制显式传入 isLate）或签到撤销的规范化二次认证目标绑定摘要。
-func BindAttendanceOverride(action, activityID, checkpointID, targetID string, isLate *bool, reason string) (string, error) {
+// BindAttendanceOverride computes the canonical target digest for manual check-in (with explicit isLate and optional ensure-registration) or revocation.
+// BindAttendanceOverride 计算人工补签（显式绑定 isLate 与可选的补报名标志 register）或签到撤销的规范化二次认证目标绑定摘要。
+func BindAttendanceOverride(action, activityID, checkpointID, targetID string, isLate, register *bool, reason string) (string, error) {
 	aid, ok1 := CanonicalUUID(activityID)
 	tid, ok2 := CanonicalUUID(targetID)
 	r, rok := ValidReason(reason)
@@ -843,9 +872,13 @@ func BindAttendanceOverride(action, activityID, checkpointID, targetID string, i
 		if *isLate {
 			lateToken = "late=true"
 		}
-		return hashBinding("activity_attendance_override", action, aid, cid, tid, lateToken, r), nil
+		registerToken := "register=false"
+		if register != nil && *register {
+			registerToken = "register=true"
+		}
+		return hashBinding("activity_attendance_override", action, aid, cid, tid, lateToken, registerToken, r), nil
 	case "revoke":
-		if isLate != nil {
+		if isLate != nil || register != nil {
 			return "", ErrInvalid
 		}
 		return hashBinding("activity_attendance_override", action, aid, tid, r), nil

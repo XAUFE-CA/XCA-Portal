@@ -107,6 +107,8 @@ func writeErr(w http.ResponseWriter, err error) {
 		transport.WriteError(w, http.StatusConflict, "version_conflict")
 	case errors.Is(err, activity.ErrCapacityFull):
 		transport.WriteError(w, http.StatusConflict, "activity_full")
+	case errors.Is(err, activity.ErrRegistrationRequired):
+		transport.WriteError(w, http.StatusConflict, "registration_required")
 	case errors.Is(err, activity.ErrRegistrationClosed):
 		transport.WriteError(w, http.StatusConflict, "registration_closed")
 	case errors.Is(err, activity.ErrAlreadyCheckedIn):

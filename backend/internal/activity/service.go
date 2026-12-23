@@ -6,6 +6,8 @@ import (
 	"net/netip"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/activity/domain"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/authorization"
@@ -663,9 +665,9 @@ func (s *Service) CheckIn(ctx context.Context, token string, ip netip.Addr, req 
 	return pass, 0, mapAuthzErr(err)
 }
 
-func (s *Service) ManualCheckIn(ctx context.Context, token, activityID, checkpointID, targetUserID string, isLate bool, reason, stepUpID string) (AttendanceRecord, error) {
+func (s *Service) ManualCheckIn(ctx context.Context, token, activityID, checkpointID, targetUserID string, isLate, register bool, reason, stepUpID string) (AttendanceRecord, error) {
 	var rec AttendanceRecord
-	if _, err := BindAttendanceOverride("manual", activityID, checkpointID, targetUserID, &isLate, reason); err != nil {
+	if _, err := BindAttendanceOverride("manual", activityID, checkpointID, targetUserID, &isLate, &register, reason); err != nil {
 		return rec, err
 	}
 	aid, _ := domain.CanonicalUUID(activityID)
@@ -677,17 +679,61 @@ func (s *Service) ManualCheckIn(ctx context.Context, token, activityID, checkpoi
 		AllowOrganizer: true,
 		ActivityID:     aid,
 		TargetUsers:    []string{uid},
+		Reason:         trimmedReason,
 	}, func(tx authorization.ActivityAdminWriteTx) error {
 		var err error
-		rec, err = tx.ManualCheckIn(aid, cid, uid, isLate, trimmedReason, stepUpID)
+		rec, err = tx.ManualCheckIn(aid, cid, uid, isLate, register, trimmedReason, stepUpID)
 		return err
 	})
 	return rec, mapAuthzErr(err)
 }
 
+// ListParticipantCandidates returns active accounts for activity-scoped manual selection without exposing member management records.
+// ListParticipantCandidates 返回活动范围内可选的有效账户，不向无 membership.read 权限的调用方暴露成员管理档案。
+func (s *Service) ListParticipantCandidates(ctx context.Context, token, activityID string, f ParticipantCandidateFilter) (ParticipantCandidatePage, error) {
+	var page ParticipantCandidatePage
+	aid, ok := domain.CanonicalUUID(activityID)
+	if !ok {
+		return page, ErrInvalid
+	}
+	f.Q = strings.TrimSpace(f.Q)
+	if f.Limit <= 0 {
+		f.Limit = 20
+	}
+	if f.Limit > 50 || utf8.RuneCountInString(f.Q) > 64 || strings.IndexFunc(f.Q, unicode.IsControl) >= 0 {
+		return page, ErrInvalid
+	}
+	if f.Scope == "" {
+		f.Scope = "participant"
+	}
+	if f.Scope != "participant" && f.Scope != "organizer" {
+		return page, ErrInvalid
+	}
+	if f.CheckpointID != "" {
+		cid, ok := domain.CanonicalUUID(f.CheckpointID)
+		if !ok {
+			return page, ErrInvalid
+		}
+		f.CheckpointID = cid
+	}
+	if f.Cursor != "" {
+		cursor, ok := domain.CanonicalUUID(f.Cursor)
+		if !ok {
+			return page, ErrInvalid
+		}
+		f.Cursor = cursor
+	}
+	err := s.authz.RunActivityParticipantRead(ctx, token, aid, f.Scope, func(tx authorization.ActivityAdminReadTx) error {
+		var err error
+		page, err = tx.ListParticipantCandidates(aid, f)
+		return err
+	})
+	return page, mapAuthzErr(err)
+}
+
 func (s *Service) RevokeAttendance(ctx context.Context, token, activityID, attendanceID, reason, stepUpID string) (AttendanceRecord, error) {
 	var rec AttendanceRecord
-	if _, err := BindAttendanceOverride("revoke", activityID, "", attendanceID, nil, reason); err != nil {
+	if _, err := BindAttendanceOverride("revoke", activityID, "", attendanceID, nil, nil, reason); err != nil {
 		return rec, err
 	}
 	aid, _ := domain.CanonicalUUID(activityID)
@@ -779,7 +825,7 @@ func (s *Service) ListAudit(ctx context.Context, token string, f AuditFilter) (A
 // CheckStepUpIntent validates authority and returns the bound 64-hex target digest for step-up ceremonies.
 // CheckStepUpIntent 核验操作权限或统一限流下的签到挑战并返回用于二次认证的目标绑定摘要。
 func (s *Service) CheckStepUpIntent(ctx context.Context, token string, ip netip.Addr, intent StepUpIntent) (string, int, error) {
-	if intent.Purpose != "activity_attendance_override" && intent.IsLate != nil {
+	if intent.Purpose != "activity_attendance_override" && (intent.IsLate != nil || intent.Register != nil) {
 		return "", 0, ErrInvalid
 	}
 	switch intent.Purpose {
@@ -815,7 +861,7 @@ func (s *Service) CheckStepUpIntent(ctx context.Context, token string, ip netip.
 		if intent.Action == "revoke" {
 			target = intent.AttendanceID
 		}
-		binding, err := BindAttendanceOverride(intent.Action, intent.ActivityID, intent.CheckpointID, target, intent.IsLate, intent.Reason)
+		binding, err := BindAttendanceOverride(intent.Action, intent.ActivityID, intent.CheckpointID, target, intent.IsLate, intent.Register, intent.Reason)
 		if err != nil {
 			return "", 0, err
 		}

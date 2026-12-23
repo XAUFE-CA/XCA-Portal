@@ -386,7 +386,9 @@ onBeforeUnmount(() => {
       <PulseAttendancePanel
         :key="checkpointId"
         :activity-id="state.activity_id"
+        :activity-status="state.activity_status"
         :checkpoint-id="checkpointId"
+        :checkpoints="state.checkpoints"
         :actor-id="actorId"
         :attendance="state.attendance"
         @refresh="refresh"

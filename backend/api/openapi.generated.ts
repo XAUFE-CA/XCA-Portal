@@ -1274,6 +1274,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/activities/{id}/participant-candidates": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Search active accounts for manual registration, manual check-in, or organizer selection without membership.read */
+    get: operations["listActivityParticipantCandidates"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/activities/{id}/registrations": {
     parameters: {
       query?: never;
@@ -2595,6 +2612,22 @@ export interface components {
       status: components["schemas"]["RegistrationStatus"];
       reason: string;
     };
+    ActivityParticipantCandidate: {
+      /** Format: uuid */
+      user_id: string;
+      login_name: string;
+      real_name: string;
+      is_active_member: boolean;
+      eligible: boolean;
+      /** @enum {string|null} */
+      registration_status: "registered" | "waitlisted" | "cancelled" | "rejected" | null;
+      checked_in: boolean;
+    };
+    ActivityParticipantCandidatePage: {
+      candidates: components["schemas"]["ActivityParticipantCandidate"][];
+      /** Format: uuid */
+      next_cursor: string | null;
+    };
     ActivitySummary: components["schemas"]["ActivitySummaryFields"];
     ActivitySummaryFields: {
       /** Format: uuid */
@@ -2726,6 +2759,11 @@ export interface components {
       /** Format: uuid */
       user_id: string;
       is_late: boolean;
+      /**
+       * @description When true, atomically adjust the target registration to registered (subject to capacity and eligibility) before recording manual check-in. Bound into step_up_id.
+       * @default false
+       */
+      register: boolean;
       reason: string;
       step_up_id: components["schemas"]["PasskeyBase64url"];
     };
@@ -2905,6 +2943,7 @@ export interface components {
       /** Format: uuid */
       attendance_id?: string;
       is_late?: boolean;
+      register?: boolean;
       reason?: string;
       qr_token?: string;
       code?: string;
@@ -3027,6 +3066,7 @@ export interface components {
           | "version_conflict"
           | "activity_full"
           | "registration_closed"
+          | "registration_required"
           | "already_checked_in"
           | "checkpoint_has_history"
           | "checkpoint_session_active"
@@ -6039,6 +6079,46 @@ export interface operations {
       403: components["responses"]["AdminForbidden"];
       404: components["responses"]["ActivityNotFound"];
       409: components["responses"]["ActivityError"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  listActivityParticipantCandidates: {
+    parameters: {
+      query?: {
+        /** @description participant allows activity registration/attendance managers and organizers; organizer requires global activity.manage and returns active members only. */
+        scope?: "participant" | "organizer";
+        /** @description Case-insensitive substring matched against login name, real name, or display name. */
+        q?: string;
+        /** @description When provided, reports whether each candidate already has valid attendance on this checkpoint. */
+        checkpoint_id?: string;
+        cursor?: string;
+        limit?: number;
+      };
+      header?: {
+        /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
+        "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Matching active accounts with activity eligibility and registration state. */
+      200: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ActivityParticipantCandidatePage"];
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["AdminForbidden"];
+      404: components["responses"]["ActivityNotFound"];
       503: components["responses"]["Unavailable"];
     };
   };

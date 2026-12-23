@@ -920,26 +920,77 @@ func attendanceIdentity(ctx context.Context, tx pgx.Tx, rec *domain.AttendanceRe
 	return nil
 }
 
-func ManualCheckIn(ctx context.Context, tx pgx.Tx, actorID, activityID, checkpointID, targetUserID string, isLate bool, reason string) (domain.AttendanceRecord, error) {
+// ManualCheckIn records an audited manual check-in and optionally registers the target first in the same transaction.
+// ManualCheckIn 在单事务内统一校验目标参与资格、报名要求与补报名状态，记录受审计的人工补签，可选原子补报名。
+func ManualCheckIn(ctx context.Context, tx pgx.Tx, actorID, activityID, checkpointID, targetUserID string, isLate, register bool, reason string) (domain.AttendanceRecord, error) {
 	var rec domain.AttendanceRecord
+	var actStatus, visibility, eligibility string
+	if err := tx.QueryRow(ctx, `SELECT status, visibility, eligibility FROM activities WHERE id = $1`, activityID).Scan(&actStatus, &visibility, &eligibility); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return rec, domain.ErrNotFound
+		}
+		return rec, domain.ErrUnavailable
+	}
+	if actStatus == domain.StatusDraft {
+		return rec, domain.ErrNotFound
+	}
+	if actStatus != domain.StatusPublished && actStatus != domain.StatusCompleted {
+		return rec, domain.ErrConflict
+	}
 	var cpTitle, cpKind string
-	if err := tx.QueryRow(ctx, `SELECT title, kind FROM activity_current_checkpoints WHERE id = $1 AND activity_id = $2`, checkpointID, activityID).Scan(&cpTitle, &cpKind); err != nil {
+	var requireReg bool
+	if err := tx.QueryRow(ctx, `SELECT title, kind, require_registration FROM activity_current_checkpoints WHERE id = $1 AND activity_id = $2`, checkpointID, activityID).Scan(&cpTitle, &cpKind, &requireReg); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return rec, domain.ErrNotFound
 		}
 		return rec, domain.ErrUnavailable
 	}
 	rec.UserID = targetUserID
-	if err := attendanceIdentity(ctx, tx, &rec); err != nil {
-		return rec, err
+	var userStatus string
+	var isActiveMember bool
+	if err := tx.QueryRow(ctx, `SELECT u.login_name, COALESCE(p.real_name, ''), u.status, COALESCE(m.status = 'active', false)
+		FROM users u LEFT JOIN memberships m ON m.user_id = u.id
+		LEFT JOIN account_profiles p ON p.user_id = u.id WHERE u.id = $1`, targetUserID).Scan(
+		&rec.LoginName, &rec.RealName, &userStatus, &isActiveMember,
+	); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return rec, domain.ErrNotFound
+		}
+		return rec, domain.ErrUnavailable
+	}
+	if !domain.CanParticipate(visibility, eligibility, domain.Viewer{Authenticated: userStatus == "active", IsActiveMember: isActiveMember}) {
+		return rec, domain.ErrNotEligible
 	}
 	var regID *string
-	_ = tx.QueryRow(ctx, `SELECT id::text FROM activity_registrations WHERE activity_id = $1 AND user_id = $2`, activityID, targetUserID).Scan(&regID)
+	var rawRegID, rawRegStatus string
+	err := tx.QueryRow(ctx, `SELECT id::text, status FROM activity_registrations WHERE activity_id = $1 AND user_id = $2 FOR UPDATE`, activityID, targetUserID).Scan(&rawRegID, &rawRegStatus)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return rec, domain.ErrUnavailable
+	}
+	if err == nil {
+		regID = &rawRegID
+	}
+	if rawRegStatus != domain.RegRegistered {
+		if register {
+			if actStatus != domain.StatusPublished {
+				return rec, domain.ErrConflict
+			}
+			adj, err := AdjustRegistration(ctx, tx, actorID, activityID, targetUserID, domain.RegRegistered, reason)
+			if err != nil {
+				return rec, err
+			}
+			regID = &adj.ID
+		} else if requireReg {
+			return rec, domain.ErrRegistrationRequired
+		} else {
+			regID = nil
+		}
+	}
 	var supersedesID *string
 	_ = tx.QueryRow(ctx, `SELECT id::text FROM activity_attendance WHERE checkpoint_id = $1 AND user_id = $2 AND status = 'revoked'
 		ORDER BY revoked_at DESC, id DESC LIMIT 1`, checkpointID, targetUserID).Scan(&supersedesID)
 
-	err := tx.QueryRow(ctx, `INSERT INTO activity_attendance (
+	err = tx.QueryRow(ctx, `INSERT INTO activity_attendance (
 		activity_id, checkpoint_id, user_id, registration_id, status, verification_method,
 		is_late, checked_in_at, recorded_by, override_reason, supersedes_id
 	) VALUES ($1, $2, $3, $4, 'valid', 'manual', $5, clock_timestamp(), $6, $7, $8)

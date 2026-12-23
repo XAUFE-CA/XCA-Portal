@@ -361,6 +361,17 @@ func TestActivityHTTPAPIOriginNoStoreAndProjectionIsolation(t *testing.T) {
 	if res := doReq(http.MethodGet, base+"/attendance", memberTok, "", nil, nil); res.Code != http.StatusForbidden || strings.Contains(res.Body.String(), "林明") {
 		t.Fatalf("ordinary participant received roster access: %d", res.Code)
 	}
+	if res := doReq(http.MethodGet, base+"/participant-candidates?limit=8", adminTok, "", nil, nil); res.Code != http.StatusOK ||
+		res.Header().Get("Cache-Control") != "no-store" || !strings.Contains(res.Body.String(), `"candidates"`) ||
+		!strings.Contains(res.Body.String(), `"eligible"`) {
+		t.Fatalf("participant candidates endpoint failed contract check: %d %s", res.Code, res.Body.String())
+	}
+	if res := doReq(http.MethodGet, base+"/participant-candidates", memberTok, "", nil, nil); res.Code != http.StatusForbidden || strings.Contains(res.Body.String(), "林明") {
+		t.Fatalf("ordinary participant received participant candidate search: %d", res.Code)
+	}
+	if res := doReq(http.MethodGet, base+"/participant-candidates?limit=0", adminTok, "", nil, nil); res.Code != http.StatusBadRequest {
+		t.Fatalf("invalid participant candidate limit returned %d", res.Code)
+	}
 	if res := doReq(http.MethodGet, base+"/attendance?cursor=bad", adminTok, "", nil, nil); res.Code != http.StatusBadRequest {
 		t.Fatalf("invalid attendance cursor returned %d", res.Code)
 	}

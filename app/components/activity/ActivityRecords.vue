@@ -7,6 +7,7 @@ import {
   listActivityAudit,
   listActivityRegistrations,
 } from "~/features/activity/api";
+import { canManuallyRegister } from "~/features/activity/manual";
 import {
   type ActivityAuditEvent,
   type ActivityDetail,
@@ -16,6 +17,7 @@ import {
 } from "~/features/activity/types";
 import { adminIdentity } from "~/features/admin/identity";
 import type { MessageKey } from "~/i18n";
+import ActivityManualRegisterDialog from "./ActivityManualRegisterDialog.vue";
 
 const props = defineProps<{ detail: ActivityDetail; actorId: string; audit: boolean }>();
 const emit = defineEmits<{ refresh: [] }>();
@@ -25,6 +27,7 @@ const events = ref<ActivityAuditEvent[]>([]);
 const error = ref<MessageKey>();
 const loading = ref(true);
 const busy = ref(false);
+const registerOpen = ref(false);
 let sequence = 0;
 
 async function adjust(userId: string, status: "registered" | "cancelled") {
@@ -103,6 +106,17 @@ watch([() => props.detail, () => props.audit], load, { immediate: true });
         <p v-else class="activity-muted">{{ t("activity.admin.noAudit") }}</p>
       </template>
       <template v-else>
+        <div class="activity-inline-actions">
+          <UiButton
+            size="sm"
+            variant="secondary"
+            :disabled="busy || !canManuallyRegister(detail.status)"
+            data-testid="admin-manual-register-btn"
+            @click="registerOpen = true"
+          >
+            {{ t("activity.manual.register") }}
+          </UiButton>
+        </div>
         <div class="activity-meta">
           <strong>{{
             detail.capacity
@@ -167,5 +181,14 @@ watch([() => props.detail, () => props.audit], load, { immediate: true });
         <p v-else class="activity-muted">{{ t("activity.admin.noRegistrations") }}</p>
       </template>
     </AccountReveal>
+    <ActivityManualRegisterDialog
+      v-if="!audit"
+      :open="registerOpen"
+      :activity-id="detail.id"
+      :activity-status="detail.status"
+      :actor-id="actorId"
+      @close="registerOpen = false"
+      @done="emit('refresh')"
+    />
   </UiCard>
 </template>

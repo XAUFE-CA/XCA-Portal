@@ -46,6 +46,7 @@ type ActivityMemberWriteTx interface {
 type ActivityAdminReadTx interface {
 	GetAdminDetail(activityID string) (domain.ActivityDetail, error)
 	ListRegistrations(activityID, statusFilter string) ([]domain.AdminRegistration, error)
+	ListParticipantCandidates(activityID string, filter domain.ParticipantCandidateFilter) (domain.ParticipantCandidatePage, error)
 	ListAttendance(activityID, checkpointID, cursor string) (domain.AttendancePage, error)
 	LoadPulseConsole(pulseKey []byte, publicOrigin, activityID, checkpointID string) (domain.PulseConsoleState, error)
 	LoadPulseDisplay(pulseKey []byte, publicOrigin, activityID, checkpointID string) (domain.PulseDisplayState, error)
@@ -72,7 +73,7 @@ type ActivityAdminWriteTx interface {
 	TransitionPulseSession(pulseKey []byte, publicOrigin, activityID, checkpointID, action string) (domain.PulseSession, error)
 	RotateProjectionToken(activityID string, ttl time.Duration) (domain.ProjectionTokenIssued, error)
 	RevokeProjectionToken(activityID string) error
-	ManualCheckIn(activityID, checkpointID, targetUserID string, isLate bool, reason, proof string) (domain.AttendanceRecord, error)
+	ManualCheckIn(activityID, checkpointID, targetUserID string, isLate, register bool, reason, proof string) (domain.AttendanceRecord, error)
 	RevokeAttendance(activityID, attendanceID, reason, proof string) (domain.AttendanceRecord, error)
 	ExportCSV(activityID, kind string) (string, []byte, error)
 }
@@ -223,6 +224,16 @@ func (h activityAdminRead) ListRegistrations(activityID, statusFilter string) ([
 	err := h.lease.runAdmin(false, false, ActivityRegistrationManage, activityID, "", func(ctx context.Context, tx pgx.Tx, _ ActivityPrincipal) error {
 		var err error
 		out, err = activitysql.ListRegistrations(ctx, tx, activityID, statusFilter)
+		return err
+	})
+	return out, err
+}
+
+func (h activityAdminRead) ListParticipantCandidates(activityID string, filter domain.ParticipantCandidateFilter) (domain.ParticipantCandidatePage, error) {
+	var out domain.ParticipantCandidatePage
+	err := h.lease.runAdmin(false, false, h.lease.permission, activityID, "", func(ctx context.Context, tx pgx.Tx, _ ActivityPrincipal) error {
+		var err error
+		out, err = activitysql.ListParticipantCandidates(ctx, tx, activityID, filter)
 		return err
 	})
 	return out, err
@@ -451,10 +462,10 @@ func (h activityAdminWrite) RevokeProjectionToken(activityID string) error {
 	})
 }
 
-func (h activityAdminWrite) ManualCheckIn(activityID, checkpointID, targetUserID string, isLate bool, reason, proof string) (domain.AttendanceRecord, error) {
+func (h activityAdminWrite) ManualCheckIn(activityID, checkpointID, targetUserID string, isLate, register bool, reason, proof string) (domain.AttendanceRecord, error) {
 	var out domain.AttendanceRecord
 	err := h.lease.runAdmin(true, false, ActivityAttendanceManage, activityID, targetUserID, func(ctx context.Context, tx pgx.Tx, p ActivityPrincipal) error {
-		binding, err := domain.BindAttendanceOverride("manual", activityID, checkpointID, targetUserID, &isLate, reason)
+		binding, err := domain.BindAttendanceOverride("manual", activityID, checkpointID, targetUserID, &isLate, &register, reason)
 		if err != nil {
 			return err
 		}
@@ -465,7 +476,7 @@ func (h activityAdminWrite) ManualCheckIn(activityID, checkpointID, targetUserID
 		if err := h.lease.confirmBound(proof, "activity_attendance_override", binding, trimmed); err != nil {
 			return err
 		}
-		out, err = activitysql.ManualCheckIn(ctx, tx, p.UserID, activityID, checkpointID, targetUserID, isLate, trimmed)
+		out, err = activitysql.ManualCheckIn(ctx, tx, p.UserID, activityID, checkpointID, targetUserID, isLate, register, trimmed)
 		return err
 	})
 	return out, err
@@ -474,7 +485,7 @@ func (h activityAdminWrite) ManualCheckIn(activityID, checkpointID, targetUserID
 func (h activityAdminWrite) RevokeAttendance(activityID, attendanceID, reason, proof string) (domain.AttendanceRecord, error) {
 	var out domain.AttendanceRecord
 	err := h.lease.runAdmin(true, false, ActivityAttendanceManage, activityID, "", func(ctx context.Context, tx pgx.Tx, p ActivityPrincipal) error {
-		binding, err := domain.BindAttendanceOverride("revoke", activityID, "", attendanceID, nil, reason)
+		binding, err := domain.BindAttendanceOverride("revoke", activityID, "", attendanceID, nil, nil, reason)
 		if err != nil {
 			return err
 		}

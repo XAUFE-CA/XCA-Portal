@@ -2798,6 +2798,51 @@ paths:
         "404": { $ref: "#/components/responses/ActivityNotFound" }
         "409": { $ref: "#/components/responses/ActivityError" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/activities/{id}/participant-candidates:
+    get:
+      operationId: listActivityParticipantCandidates
+      summary: Search active accounts for manual registration, manual check-in, or organizer selection without membership.read
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ExpectedUser"
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: scope
+          in: query
+          description: participant allows activity registration/attendance managers and organizers; organizer requires global activity.manage and returns active members only.
+          schema:
+            type: string
+            enum: [participant, organizer]
+            default: participant
+        - name: q
+          in: query
+          description: Case-insensitive substring matched against login name, real name, or display name.
+          schema: { type: string, maxLength: 64 }
+        - name: checkpoint_id
+          in: query
+          description: When provided, reports whether each candidate already has valid attendance on this checkpoint.
+          schema: { type: string, format: uuid }
+        - name: cursor
+          in: query
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        "200":
+          description: Matching active accounts with activity eligibility and registration state.
+          headers: { Cache-Control: { $ref: "#/components/headers/NoStore" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActivityParticipantCandidatePage" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/AdminForbidden" }
+        "404": { $ref: "#/components/responses/ActivityNotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /api/v1/admin/activities/{id}/registrations:
     get:
       operationId: listActivityRegistrations
@@ -5011,6 +5056,39 @@ components:
       properties:
         status: { $ref: "#/components/schemas/RegistrationStatus" }
         reason: { type: string, minLength: 1, maxLength: 240 }
+    ActivityParticipantCandidate:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          user_id,
+          login_name,
+          real_name,
+          is_active_member,
+          eligible,
+          registration_status,
+          checked_in,
+        ]
+      properties:
+        user_id: { type: string, format: uuid }
+        login_name: { type: string, minLength: 1, maxLength: 128 }
+        real_name: { type: string, maxLength: 64 }
+        is_active_member: { type: boolean }
+        eligible: { type: boolean }
+        registration_status:
+          type: [string, "null"]
+          enum: [registered, waitlisted, cancelled, rejected, null]
+        checked_in: { type: boolean }
+    ActivityParticipantCandidatePage:
+      type: object
+      additionalProperties: false
+      required: [candidates, next_cursor]
+      properties:
+        candidates:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/ActivityParticipantCandidate" }
+        next_cursor: { type: [string, "null"], format: uuid }
     ActivitySummary:
       allOf:
         - $ref: "#/components/schemas/ActivitySummaryFields"
@@ -5219,6 +5297,10 @@ components:
         checkpoint_id: { type: string, format: uuid }
         user_id: { type: string, format: uuid }
         is_late: { type: boolean }
+        register:
+          type: boolean
+          default: false
+          description: When true, atomically adjust the target registration to registered (subject to capacity and eligibility) before recording manual check-in. Bound into step_up_id.
         reason: { type: string, minLength: 1, maxLength: 240 }
         step_up_id: { $ref: "#/components/schemas/PasskeyBase64url" }
     AttendancePage:
@@ -5506,6 +5588,7 @@ components:
         checkpoint_id: { type: string, format: uuid }
         attendance_id: { type: string, format: uuid }
         is_late: { type: boolean }
+        register: { type: boolean }
         reason: { type: string }
         qr_token: { type: string }
         code: { type: string }
@@ -5700,6 +5783,7 @@ components:
                   version_conflict,
                   activity_full,
                   registration_closed,
+                  registration_required,
                   already_checked_in,
                   checkpoint_has_history,
                   checkpoint_session_active,
