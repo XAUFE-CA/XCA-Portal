@@ -1,0 +1,216 @@
+<script setup lang="ts">
+import {
+  UiAvatar,
+  UiBadge,
+  UiButton,
+  UiCard,
+  UiField,
+  UiNotice,
+  UiTextarea,
+} from "@neoverse-ui/vue";
+import { computed, ref, watch } from "vue";
+import { updateAdminActivity } from "~/features/activity/api";
+import {
+  activityContentDraft,
+  activityContentEqual,
+  activityContentPayload,
+} from "~/features/activity/editor";
+import { type ActivityDetail, activityErrorKey } from "~/features/activity/types";
+import type { MessageKey } from "~/i18n";
+import ActivityAgendaFields from "./ActivityAgendaFields.vue";
+import ActivityMarkdown from "./ActivityMarkdown.vue";
+import ActivityResourceList from "./ActivityResourceList.vue";
+import ActivityResourcesFields from "./ActivityResourcesFields.vue";
+import ActivitySpeakersFields from "./ActivitySpeakersFields.vue";
+
+const props = defineProps<{
+  detail: ActivityDetail;
+  actorId: string;
+  editable: boolean;
+  disabled: boolean;
+}>();
+const emit = defineEmits<{ refresh: []; updated: [detail: ActivityDetail] }>();
+const { t } = useSiteLocale();
+
+const draft = ref(activityContentDraft(props.detail));
+const saving = ref(false);
+const error = ref<MessageKey>();
+const savedNotice = ref(false);
+const dirty = computed(() => !activityContentEqual(draft.value, props.detail));
+const locked = computed(() => saving.value || props.disabled);
+
+watch(
+  () => props.detail,
+  (next, prev) => {
+    if (!prev || next.id !== prev.id || activityContentEqual(draft.value, prev)) {
+      draft.value = activityContentDraft(next);
+      error.value = undefined;
+    }
+  },
+);
+
+function clearFeedback() {
+  error.value = undefined;
+  savedNotice.value = false;
+}
+
+function discard() {
+  draft.value = activityContentDraft(props.detail);
+  clearFeedback();
+}
+
+async function save() {
+  if (!props.editable || locked.value || !dirty.value) return;
+  const payload = activityContentPayload(draft.value, props.detail);
+  if ("error" in payload) {
+    error.value = payload.error;
+    savedNotice.value = false;
+    return;
+  }
+  saving.value = true;
+  clearFeedback();
+  const res = await updateAdminActivity(props.detail.id, payload.input, props.actorId);
+  saving.value = false;
+  if (res.ok) {
+    draft.value = activityContentDraft(res.data);
+    savedNotice.value = true;
+    emit("updated", res.data);
+    return;
+  }
+  error.value = activityErrorKey(res.code, "edit");
+  if (res.code === "version_conflict" || res.code === "activity_conflict") emit("refresh");
+}
+</script>
+
+<template>
+  <form
+    v-if="editable"
+    class="admin-stack"
+    data-testid="admin-activity-content"
+    @submit.prevent="save"
+    @input="clearFeedback"
+  >
+    <UiCard class="activity-panel" surface="auto">
+      <ActivitySpeakersFields
+        v-model="draft.speakers"
+        :disabled="locked"
+        @update:model-value="clearFeedback"
+      />
+    </UiCard>
+
+    <UiCard class="activity-panel" surface="auto">
+      <ActivityAgendaFields
+        v-model="draft.agenda"
+        :disabled="locked"
+        :activity-start="detail.starts_at"
+        :speakers="draft.speakers"
+        @update:model-value="clearFeedback"
+        @change="clearFeedback"
+      />
+    </UiCard>
+
+    <UiCard class="activity-panel" surface="auto">
+      <section class="activity-section">
+        <h3>{{ t("activity.tabRecap") }}</h3>
+        <ActivityResourcesFields
+          v-model="draft.resources"
+          :disabled="locked"
+          @update:model-value="clearFeedback"
+          @change="clearFeedback"
+        />
+        <UiField
+          v-slot="{ controlAttrs }"
+          control-id="act-recap"
+          :label="t('activity.admin.recapMd')"
+        >
+          <UiTextarea
+            v-bind="controlAttrs"
+            v-model="draft.recap_md"
+            :disabled="locked"
+            :rows="5"
+            maxlength="32000"
+          />
+        </UiField>
+      </section>
+    </UiCard>
+
+    <UiCard class="activity-panel" surface="auto">
+      <UiNotice v-if="error" role="alert" variant="warning">{{ t(error) }}</UiNotice>
+      <UiNotice v-else-if="savedNotice" role="status" variant="success">{{
+        t("activity.admin.contentSaved")
+      }}</UiNotice>
+      <div class="activity-toolbar">
+        <UiButton
+          type="button"
+          variant="secondary"
+          :disabled="locked || !dirty"
+          data-testid="admin-content-discard"
+          @click="discard"
+        >
+          {{ t("activity.admin.discardContent") }}
+        </UiButton>
+        <UiButton
+          type="submit"
+          :loading="saving"
+          :disabled="locked || !dirty"
+          data-testid="admin-content-save"
+        >
+          {{ t("activity.admin.saveContent") }}
+        </UiButton>
+      </div>
+    </UiCard>
+  </form>
+
+  <UiCard v-else class="activity-panel" surface="auto" data-testid="admin-activity-content">
+    <section class="activity-section">
+      <h3>{{ t("activity.tabAgenda") }}</h3>
+      <div v-if="detail.agenda.length" class="activity-agenda-list">
+        <div v-for="(item, idx) in detail.agenda" :key="idx" class="activity-agenda-row">
+          <span class="activity-agenda-time">{{ item.time }}</span>
+          <div class="activity-heading">
+            <div class="activity-inline-actions">
+              <strong>{{ item.title }}</strong>
+              <UiBadge v-if="item.speaker" size="sm" variant="neutral">{{ item.speaker }}</UiBadge>
+            </div>
+            <p v-if="item.description" class="activity-muted">{{ item.description }}</p>
+          </div>
+        </div>
+      </div>
+      <p v-else class="activity-muted">{{ t("activity.noAgenda") }}</p>
+    </section>
+
+    <section class="activity-section">
+      <h3>{{ t("activity.tabRecap") }}</h3>
+      <template v-if="detail.resources.length">
+        <h4>{{ t("activity.resources") }}</h4>
+        <ActivityResourceList :items="detail.resources" />
+      </template>
+      <template v-if="detail.recap_md">
+        <h4>{{ t("activity.recap") }}</h4>
+        <ActivityMarkdown :content="detail.recap_md" />
+      </template>
+      <p v-if="!detail.resources.length && !detail.recap_md" class="activity-muted">
+        {{ t("activity.noResources") }}
+      </p>
+    </section>
+
+    <section class="activity-section">
+      <h3>{{ t("activity.speakers") }}</h3>
+      <div v-if="detail.speakers.length" class="activity-speaker-grid">
+        <div v-for="(sp, idx) in detail.speakers" :key="idx" class="activity-speaker-card">
+          <UiAvatar :name="sp.name" size="md" />
+          <div class="activity-heading">
+            <div class="activity-inline-actions">
+              <strong>{{ sp.name }}</strong>
+              <UiBadge v-if="sp.role" size="sm" variant="neutral">{{ sp.role }}</UiBadge>
+            </div>
+            <p v-if="sp.bio" class="activity-muted">{{ sp.bio }}</p>
+          </div>
+        </div>
+      </div>
+      <p v-else class="activity-muted">
+        {{ t("activity.admin.noSpeakers") }}
+      </p>
+    </section>
+  </UiCard>
+</template>

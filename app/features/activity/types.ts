@@ -18,6 +18,9 @@ export type ActivitySummary = Schemas["ActivitySummary"];
 export type ActivityDetail = Schemas["ActivityDetail"];
 export type ActivityInput = Schemas["ActivityInput"];
 export type ActivityUpdateInput = Schemas["ActivityUpdateInput"];
+export type ActivitySpeaker = Schemas["ActivitySpeaker"];
+export type ActivityAgendaItem = Schemas["ActivityAgendaItem"];
+export type ActivityResourceLink = Schemas["ActivityResourceLink"];
 export type ActivityCheckpoint = Schemas["ActivityCheckpoint"];
 export type ActivityCheckpointInput = Schemas["ActivityCheckpointInput"];
 export type CheckpointSettings = Pick<
@@ -49,6 +52,16 @@ export type ActivityStepUpPurpose = Schemas["ActivityStepUpRequest"]["purpose"];
 export type ActivityStepUpTarget = Schemas["ActivityStepUpTarget"];
 
 export const MAX_ACTIVITY_CATEGORIES = 12;
+export const MAX_ACTIVITY_SPEAKERS = 24;
+export const MAX_ACTIVITY_AGENDA = 40;
+export const MAX_ACTIVITY_RESOURCES = 30;
+
+export const ACTIVITY_RESOURCE_KINDS = ["link", "slides", "repo", "doc", "video"] as const;
+export type ActivityResourceKind = (typeof ACTIVITY_RESOURCE_KINDS)[number];
+
+export function isActivityResourceKind(kind: string): kind is ActivityResourceKind {
+  return (ACTIVITY_RESOURCE_KINDS as readonly string[]).includes(kind);
+}
 
 export const ACTIVITY_FORMATS: readonly ActivityFormat[] = ["offline", "online", "hybrid"];
 

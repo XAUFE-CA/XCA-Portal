@@ -37,6 +37,7 @@ import {
 import { useAdmin } from "~/features/admin/context";
 import { adminIdentity } from "~/features/admin/identity";
 import type { MessageKey } from "~/i18n";
+import ActivityAdminContent from "./ActivityAdminContent.vue";
 import ActivityAttendance from "./ActivityAttendance.vue";
 import ActivityCheckpointForm from "./ActivityCheckpointForm.vue";
 import ActivityRecords from "./ActivityRecords.vue";
@@ -44,7 +45,7 @@ import ActivityStepUpDialog from "./ActivityStepUpDialog.vue";
 import PulseRotationSetting from "./PulseRotationSetting.vue";
 
 const props = defineProps<{ detail: ActivityDetail; actorId: string; refreshing: boolean }>();
-const emit = defineEmits<{ refresh: []; edit: [] }>();
+const emit = defineEmits<{ refresh: []; edit: []; updated: [detail: ActivityDetail] }>();
 const { locale, t } = useSiteLocale();
 const { categoryNames } = useActivityCategories();
 const admin = useAdmin();
@@ -71,6 +72,7 @@ const stepUp = ref<
 const panels = computed(() => [
   { value: "registrations", label: t("activity.admin.manageRegistrations") },
   { value: "attendance", label: t("activity.admin.manageAttendance") },
+  { value: "content", label: t("activity.admin.manageContent") },
   { value: "checkpoints", label: t("activity.admin.manageCheckpoints") },
   { value: "organizers", label: t("activity.admin.manageOrganizers") },
   { value: "audit", label: t("activity.admin.audit") },
@@ -277,6 +279,17 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
       @refresh="emit('refresh')"
     />
     <ActivityAttendance v-if="panel === 'attendance'" :detail="detail" />
+    <KeepAlive>
+      <ActivityAdminContent
+        v-if="panel === 'content'"
+        :detail="detail"
+        :actor-id="actorId"
+        :editable="detail.status !== 'archived'"
+        :disabled="pending"
+        @refresh="emit('refresh')"
+        @updated="emit('updated', $event)"
+      />
+    </KeepAlive>
     <KeepAlive>
       <UiCard v-if="panel === 'checkpoints'" class="activity-panel" surface="auto">
         <ActivityCheckpointForm

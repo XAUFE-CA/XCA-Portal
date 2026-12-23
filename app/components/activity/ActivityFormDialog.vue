@@ -269,14 +269,6 @@ async function save() {
             maxlength="32000"
           />
         </UiField>
-        <UiField
-          v-if="editing"
-          v-slot="{ controlAttrs }"
-          control-id="act-recap"
-          :label="t('activity.admin.recapMd')"
-        >
-          <UiTextarea v-bind="controlAttrs" v-model="form.recap_md" :rows="3" maxlength="32000" />
-        </UiField>
       </section>
     </form>
     <template #footer>

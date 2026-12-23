@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {
   UiAction,
+  UiAvatar,
+  UiBadge,
   UiButton,
   UiCard,
   UiDivider,
@@ -22,6 +24,7 @@ import { useActivityViewer } from "~/features/activity/viewer";
 import type { MessageKey } from "~/i18n";
 import ActivityMarkdown from "./ActivityMarkdown.vue";
 import ActivityParticipation from "./ActivityParticipation.vue";
+import ActivityResourceList from "./ActivityResourceList.vue";
 import "./activity.css";
 
 const props = defineProps<{ slug: string }>();
@@ -146,19 +149,36 @@ onBeforeUnmount(() => {
             <template v-if="detail.speakers.length">
               <UiDivider />
               <h2>{{ t("activity.speakers") }}</h2>
-              <div v-for="(sp, idx) in detail.speakers" :key="idx">
-                <strong>{{ sp.name }}</strong><span v-if="sp.role"> · {{ sp.role }}</span>
-                <p v-if="sp.bio" class="activity-muted">{{ sp.bio }}</p>
+              <div class="activity-speaker-grid">
+                <div v-for="(sp, idx) in detail.speakers" :key="idx" class="activity-speaker-card">
+                  <UiAvatar :name="sp.name" size="md" />
+                  <div class="activity-heading">
+                    <div class="activity-inline-actions">
+                      <strong>{{ sp.name }}</strong>
+                      <UiBadge v-if="sp.role" size="sm" variant="neutral">{{ sp.role }}</UiBadge>
+                    </div>
+                    <p v-if="sp.bio" class="activity-muted">{{ sp.bio }}</p>
+                  </div>
+                </div>
               </div>
             </template>
           </UiCard>
           <UiCard v-else-if="activeTab === 'agenda'" class="activity-panel" surface="auto">
-            <div v-for="(item, idx) in detail.agenda" :key="idx" class="activity-section">
-              <strong>{{ item.time }} · {{ item.title }}</strong>
-              <span v-if="item.speaker" class="activity-muted">{{ item.speaker }}</span>
-              <p v-if="item.description">{{ item.description }}</p>
+            <div v-if="detail.agenda.length" class="activity-agenda-list">
+              <div v-for="(item, idx) in detail.agenda" :key="idx" class="activity-agenda-row">
+                <span class="activity-agenda-time">{{ item.time }}</span>
+                <div class="activity-heading">
+                  <div class="activity-inline-actions">
+                    <strong>{{ item.title }}</strong>
+                    <UiBadge v-if="item.speaker" size="sm" variant="neutral">{{
+                      item.speaker
+                    }}</UiBadge>
+                  </div>
+                  <p v-if="item.description" class="activity-muted">{{ item.description }}</p>
+                </div>
+              </div>
             </div>
-            <p v-if="!detail.agenda.length">{{ t("activity.noAgenda") }}</p>
+            <p v-else>{{ t("activity.noAgenda") }}</p>
           </UiCard>
           <UiCard v-else-if="activeTab === 'checkpoints'" class="activity-panel" surface="auto">
             <div v-for="cp in detail.checkpoints" :key="cp.id" class="activity-section">
@@ -200,11 +220,7 @@ onBeforeUnmount(() => {
           <UiCard v-else class="activity-panel" surface="auto">
             <template v-if="detail.resources.length">
               <h2>{{ t("activity.resources") }}</h2>
-              <ul>
-                <li v-for="(res, idx) in detail.resources" :key="idx">
-                  <a :href="res.url" target="_blank" rel="noopener noreferrer">{{ res.title }}</a>
-                </li>
-              </ul>
+              <ActivityResourceList :items="detail.resources" />
             </template>
             <template v-if="detail.recap_md">
               <UiDivider v-if="detail.resources.length" />

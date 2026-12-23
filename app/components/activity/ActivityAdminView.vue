@@ -114,6 +114,7 @@ onMounted(loadList);
         :refreshing="loading"
         @refresh="selectActivity(selected.id)"
         @edit="editing = true"
+        @updated="selected = $event"
       />
       <UiCard v-else-if="items.length" class="admin-panel" surface="auto">
         <UiTable class="admin-table">
