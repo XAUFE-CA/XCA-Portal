@@ -170,7 +170,8 @@
   :root:is(
       [data-xca-intro="pending"],
       [data-xca-intro="running"],
-      :has(.xca-terminal-hero--intro, .xca-terminal-hero--focused)
+      [data-xca-hero-intro],
+      [data-xca-terminal-focused]
     )
     .site-header-wrap
     > .site-navigation {

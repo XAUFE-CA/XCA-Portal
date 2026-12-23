@@ -1,17 +1,37 @@
 <script setup lang="ts">
 import { UiScrollbar } from "@neoverse-ui/vue";
+import { computed } from "vue";
 import { useRoute } from "vue-router";
 import SiteFooter from "~/components/site/SiteFooter.vue";
 import SiteHeader from "~/components/site/SiteHeader.vue";
 import SitePreviewNotice from "~/components/site/SitePreviewNotice.vue";
-import { SITE } from "~/config/site";
+import { ACCOUNT_ROUTE, PROFILE_SETUP_ROUTE, SITE } from "~/config/site";
 import VibeBackdrop from "~/features/vibe-hall/VibeBackdrop.vue";
 
 const route = useRoute();
+// Keep shell layout classes derived from route and workspace state instead of root :has() rules.
+// 由路由和工作区状态推导外壳类，避免顶层 :has() 在点击控件时触发全页样式重算。
+const isAccountShell = computed(
+  () =>
+    route.path !== PROFILE_SETUP_ROUTE &&
+    (route.path === ACCOUNT_ROUTE ||
+      route.path.startsWith(`${ACCOUNT_ROUTE}/`) ||
+      route.path === "/admin" ||
+      route.path.startsWith("/admin/")),
+);
+const accountSidebar = useState("xca-account-sidebar", () => true);
 </script>
 
 <template>
-  <div class="site-shell" :class="{ 'site-shell--home': route.path === SITE.routes.home }">
+  <div
+    class="site-shell"
+    :class="{
+      'site-shell--home': route.path === SITE.routes.home,
+      'site-shell--about': route.path === SITE.routes.about,
+      'site-shell--account': isAccountShell,
+      'site-shell--workspace-sidebar': isAccountShell && accountSidebar,
+    }"
+  >
     <VibeBackdrop v-if="route.path === SITE.routes.vibe || route.path === SITE.routes.vibeSubmit" />
     <SiteHeader />
     <main id="main-content" class="site-main">

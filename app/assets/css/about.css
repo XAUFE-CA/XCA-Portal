@@ -1,6 +1,6 @@
 /* The opaque site shell covers the fixed body gradients, but they still trigger scroll repaints.
    站点框架的不透明底色已盖住 body 的固定渐变，保留它们仍会触发滚动重绘。 */
-body:has(.site-main > .about-page) {
+html[data-xca-about-page] body {
   background-image: none;
 }
 .about-page {
@@ -472,7 +472,7 @@ body:has(.site-main > .about-page) {
 @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
   /* Let the browser restore its scroll offset before anchoring to the chapter layout.
      在章节布局可用前，保留浏览器恢复的滚动偏移，不提前重新锚定。 */
-  :root:has(.about-chapter--hero:not([data-about-phase])) {
+  :root[data-xca-about-page]:has(.about-chapter--hero:not([data-about-phase])) {
     overflow-anchor: none;
   }
   .about-card__banner img[data-ready]:not([data-instant]) {

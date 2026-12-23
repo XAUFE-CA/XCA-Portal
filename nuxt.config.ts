@@ -109,7 +109,6 @@ export default defineNuxtConfig({
   },
   css: [
     "@neoverse-ui/vue/index.css",
-    "@neoverse-ui/tailwind/prose.css",
     "~/assets/css/fonts.css",
     "~/assets/css/main.css",
     "~/assets/css/terminal.css",

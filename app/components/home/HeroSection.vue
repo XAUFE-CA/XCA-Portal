@@ -272,6 +272,17 @@ onMounted(() => {
     },
     { immediate: true, flush: "sync" },
   );
+  watch(
+    [phase, revealing, expanded],
+    ([currentPhase, isRevealing, isExpanded]) => {
+      const root = document.documentElement;
+      if (currentPhase === "ready") delete root.dataset.xcaHeroIntro;
+      else root.dataset.xcaHeroIntro = isRevealing ? "revealing" : "intro";
+      if (isExpanded) root.dataset.xcaTerminalFocused = "";
+      else delete root.dataset.xcaTerminalFocused;
+    },
+    { immediate: true, flush: "sync" },
+  );
   document.addEventListener("pointerdown", resumeTitleOutsideTerminal);
 });
 onBeforeRouteLeave(() => {
@@ -279,6 +290,8 @@ onBeforeRouteLeave(() => {
 });
 onBeforeUnmount(() => {
   $invitationLink.value = undefined;
+  delete document.documentElement.dataset.xcaHeroIntro;
+  delete document.documentElement.dataset.xcaTerminalFocused;
   window.cancelAnimationFrame(terminalFocusFrame);
   unsubscribeAuth?.();
   stopAuth?.();

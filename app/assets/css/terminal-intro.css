@@ -55,7 +55,7 @@ html[data-xca-intro="pending"] .xca-terminal-hero__heading {
    文档滚动条不得拦截全屏启动或聚焦终端。 */
 html[data-xca-intro="pending"] .xca-document-scrollbar,
 html[data-xca-intro="running"] .xca-document-scrollbar,
-body:has(.xca-terminal-hero--focused) > .xca-document-scrollbar {
+html[data-xca-terminal-focused] .xca-document-scrollbar {
   visibility: hidden;
 }
 .xca-terminal-hero--intro {
@@ -121,21 +121,21 @@ body:has(.xca-terminal-hero--focused) > .xca-document-scrollbar {
   will-change: transform;
   transform-origin: center center;
 }
-body:has(.xca-terminal-hero--intro) {
+html[data-xca-hero-intro] body {
   overflow: hidden;
 }
-.site-shell:has(.xca-terminal-hero--revealing) .site-header-wrap,
-.site-shell:has(.xca-terminal-hero--revealing) .site-footer {
+html[data-xca-hero-intro="revealing"] .site-shell--home .site-header-wrap,
+html[data-xca-hero-intro="revealing"] .site-shell--home .site-footer {
   opacity: 1;
   transform: none;
   pointer-events: auto;
 }
-.site-shell:has(.xca-terminal-hero--intro:not(.xca-terminal-hero--revealing)) .site-header-wrap,
-.site-shell:has(.xca-terminal-hero--intro:not(.xca-terminal-hero--revealing)) .site-footer {
+html[data-xca-hero-intro="intro"] .site-shell--home .site-header-wrap,
+html[data-xca-hero-intro="intro"] .site-shell--home .site-footer {
   opacity: 0;
   pointer-events: none;
 }
-.site-shell:has(.xca-terminal-hero--intro:not(.xca-terminal-hero--revealing)) .site-footer {
+html[data-xca-hero-intro="intro"] .site-shell--home .site-footer {
   transform: translateY(var(--neoverse-motion-distance-mid));
 }
 /* Linux-style typed boot and ASCII printer share one origin; neither remounts TerminalSession.
@@ -320,7 +320,7 @@ body:has(.xca-terminal-hero--intro) {
 .xca-terminal-hero--focused .xca-terminal-anchor {
   z-index: 1;
 }
-body:has(.xca-terminal-hero--focused) {
+html[data-xca-terminal-focused] body {
   overflow: hidden;
 }
 html[data-xca-intro="pending"] .xca-terminal-window {

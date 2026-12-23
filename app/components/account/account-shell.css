@@ -1,4 +1,4 @@
-.site-shell:has(.account-shell) {
+.site-shell--account {
   --workspace-header: var(--xca-site-header-height, var(--neoverse-space-22));
   --workspace-inset: var(--neoverse-space-4);
   --workspace-gap: clamp(var(--neoverse-space-6), 4vw, var(--neoverse-space-16));
@@ -21,7 +21,7 @@
    history restoration, the skip link and the portal scrollbar still share one position.
    侧栏跨正文和页脚两行。整页沿用文档滚动，历史恢复、跳转链接和门户滚动条共用同一位置。 */
 @media (width > 54rem) {
-  .site-shell:has(.workspace-sidebar) {
+  .site-shell--workspace-sidebar {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: auto 1fr auto;

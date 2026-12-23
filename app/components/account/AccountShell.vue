@@ -8,7 +8,7 @@ import {
   UiSidebar,
   UiSkeleton,
 } from "@neoverse-ui/vue";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from "vue";
 import AccountNavigation from "~/components/account/AccountNavigation.vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
@@ -31,6 +31,7 @@ const title = computed(() => {
   return props.section ? t(`accountCenter.${props.section}`) : t("accountCenter.heading");
 });
 const compact = useState("account-sidebar-compact", () => false);
+const accountSidebar = useState("xca-account-sidebar", () => true);
 const mobile = ref(false);
 const open = ref(false);
 const content = ref<HTMLElement>();
@@ -39,6 +40,9 @@ function updateLayout() {
   mobile.value = !!media?.matches;
   open.value = false;
 }
+watchEffect(() => {
+  accountSidebar.value = !mobile.value && Boolean(props.checking || props.identity);
+});
 onMounted(() => {
   media = window.matchMedia("(max-width: 54rem)");
   updateLayout();

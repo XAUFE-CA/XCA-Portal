@@ -43,6 +43,8 @@ watchEffect(() => {
   }
 });
 
+useHead({ htmlAttrs: { "data-xca-about-page": "" } });
+
 useSeoMeta({
   title: () => page.value?.title,
   description: () => page.value?.description,
