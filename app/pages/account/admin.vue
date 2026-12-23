@@ -11,7 +11,7 @@ import { allowsModule, moduleAt } from "~/features/admin/modules";
 import type { PermissionController } from "~/features/authorization/controller";
 import "~/components/admin/admin.css";
 
-definePageMeta({ path: "/admin", glassEdgePass: "css" });
+definePageMeta({ path: "/admin" });
 
 const props = defineProps<{ account: AccountController; permissions: PermissionController }>();
 const { status, info, retry } = props.account;

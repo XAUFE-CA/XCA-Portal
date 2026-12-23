@@ -35,31 +35,15 @@
 .admin-stack a:hover {
   text-decoration: underline;
 }
+.admin-panel,
+.admin-stack .activity-panel {
+  /* Keep blur and elevation on the card to avoid Chromium repaint bands across nested tables.
+     背景模糊和外阴影只由卡片绘制，避免 Chromium 重绘时在内嵌表格上留下横带。 */
+  --neoverse-table-elevated-shadow: var(--neoverse-shadow-none);
+}
 .admin-panel {
   min-inline-size: 0;
   padding: clamp(var(--neoverse-space-3), 2vw, var(--neoverse-space-5));
-}
-
-/* Sample the backdrop once per card, not again behind each field, badge and action.
-   Nested blur can leave stale horizontal tiles when Chromium repaints a hovered control.
-   每张卡片只采样一次背景，避免字段、徽标和按钮重复模糊，在 Chromium 重绘悬停控件时留下横纹。 */
-.admin-stack :is(.admin-panel, .activity-panel) :not(dialog, dialog *, [popover], [popover] *) {
-  --neoverse-material-glass-subtle-filter: none;
-  --neoverse-control-button-filter: none;
-  --neoverse-form-control-filter: none;
-}
-
-/* The refraction layer spans the entire card and resamples the backdrop independently of blur.
-   折射层覆盖整张卡片，关闭模糊后仍会在滚动时重新采样背景。 */
-.site-shell:has(.admin-stack :is(.admin-table, .pulse-attendance)) {
-  :is(.site-header, .workspace-sidebar, .admin-panel, .activity-panel) {
-    --neoverse-material-edge-display: none;
-  }
-  :is(.admin-panel, .activity-panel) {
-    --neoverse-material-filter: none;
-    --neoverse-material-background: var(--neoverse-material-background-fallback);
-    --neoverse-table-elevated-shadow: var(--neoverse-surface-inset-outline-rest);
-  }
 }
 
 /* Highlight the current row immediately instead of animating every cell the pointer passes.

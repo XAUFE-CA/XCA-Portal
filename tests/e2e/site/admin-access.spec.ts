@@ -422,10 +422,7 @@ test("account security keeps passkey and role details clear over a changing back
   expect(Math.abs(after - before)).toBeLessThan(5);
 });
 
-test("audit headers keep a visible rim without sampling the backdrop", async ({
-  page,
-  context,
-}) => {
+test("admin pages share one glass renderer without duplicate blur", async ({ page, context }) => {
   await installMemberAdmin(context);
   await page.emulateMedia({ colorScheme: "light" });
   const event = {
@@ -445,32 +442,30 @@ test("audit headers keep a visible rim without sampling the backdrop", async ({
   const panel = page.getByRole("region", { name: /^(审计记录|Audit records)$/ });
   const table = panel.getByRole("table");
   await expect(table.getByRole("link")).toBeVisible();
-  await expect(panel).toHaveCSS("backdrop-filter", "none");
+  await expect(page.locator("html")).toHaveAttribute("data-neoverse-glass-renderer", "webgl");
+  await expect(page.locator("canvas[data-neoverse-glass-renderer-canvas]")).toHaveCount(1);
+  await expect(panel).toHaveCSS("backdrop-filter", /blur\(/);
   await expect(table).toHaveCSS("backdrop-filter", "none");
-  const surfaces = page.locator(".site-header, .workspace-sidebar, .admin-panel");
-  const sampling = await surfaces.evaluateAll((elements) =>
-    elements.some((element) => {
-      const edge = getComputedStyle(element, "::before");
-      return edge.display !== "none" && edge.content !== "none" && edge.backdropFilter !== "none";
-    }),
-  );
-  expect(sampling).toBe(false);
+  await expect(panel.locator("[data-ui-table-region]")).toHaveCSS("box-shadow", "none");
+  const input = page.locator('.admin-panel input[name="operator"]');
+  await expect(input).toHaveCSS("backdrop-filter", /blur\(/);
+  const edgeSampling = await page
+    .locator(".site-header, .workspace-sidebar, .admin-panel")
+    .evaluateAll((els) =>
+      els.some((el) => {
+        const e = getComputedStyle(el, "::before");
+        return e.display !== "none" && e.content !== "none" && e.backdropFilter !== "none";
+      }),
+    );
+  expect(edgeSampling).toBe(false);
 
   const header = table.getByRole("columnheader").first();
-  await header.scrollIntoViewIfNeeded();
-  const { padding, rim } = await header.evaluate((cell) => {
-    const { x, y, width, height } = cell.getBoundingClientRect();
-    return {
-      padding: { x: Math.floor(x + width / 2), y: Math.ceil(y) + 2, width: 8, height: 6 },
-      rim: { x: Math.round(x), y: Math.round(y + height / 2), width: 1, height: 4 },
-    };
-  });
-  const before = await sampleRegionBrightness(page, padding);
-  const edge = await sampleRegionBrightness(page, rim);
-  expect(before - edge).toBeGreaterThan(10);
-  await page.addStyleTag({ content: "main { background: black; }" });
-  const after = await sampleRegionBrightness(page, padding);
-  expect(Math.abs(after - before)).toBeLessThan(5);
+  await expect(header).toHaveCSS("border-block-end-style", "solid");
+
+  await page.locator('a[href="/account"]').first().click();
+  await expect(page).toHaveURL(/\/account/);
+  await expect(page.locator("canvas[data-neoverse-glass-renderer-canvas]")).toHaveCount(1);
+  await expect(page.locator("html")).toHaveAttribute("data-neoverse-glass-renderer", "webgl");
 });
 
 test.describe("audit time filters", () => {

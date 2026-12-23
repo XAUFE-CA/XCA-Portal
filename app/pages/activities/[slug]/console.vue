@@ -2,8 +2,6 @@
 import { computed } from "vue";
 import PulseConsoleView from "~/components/activity/PulseConsoleView.vue";
 
-definePageMeta({ glassEdgePass: "css" });
-
 const route = useRoute();
 const { t } = useSiteLocale();
 const slug = computed(() => String(route.params.slug ?? ""));
