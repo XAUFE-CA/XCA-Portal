@@ -138,7 +138,7 @@ func UpdateActivity(ctx context.Context, tx pgx.Tx, viewer domain.Viewer, actorI
 		}
 	} else if in.CoverURL == nil {
 		in.CoverURL = currentURL
-	} else if currentCoverID != nil || (!domain.ValidCoverURL(in.CoverURL) && (currentURL == nil || *currentURL != *in.CoverURL)) {
+	} else if currentCoverID != nil || currentURL == nil || *currentURL != *in.CoverURL {
 		return detail, domain.ErrInvalid
 	}
 

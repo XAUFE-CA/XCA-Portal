@@ -269,3 +269,13 @@ export async function openTwoEditors(context: BrowserContext, page: Page) {
 export function returnFocus(page: Page) {
   return page.evaluate(() => window.dispatchEvent(new Event("focus")));
 }
+
+export async function galleryForm(page: Page) {
+  await installAccountFixture(page.context());
+  await page.route("**/api/v1/gallery/mine", (route) =>
+    route.fulfill({ json: { member: true, canReview: false, projects: [] } }),
+  );
+  await page.route("**/api/v1/media/capabilities", (route) =>
+    route.fulfill({ json: { gallery_thumbnail: true, activity_cover: false } }),
+  );
+}

@@ -67,7 +67,7 @@ Status: adopted
 - 网络与访问控制：[compose.override.example.yaml](../../deploy/postgres/compose.override.example.yaml) 将既有 PostgreSQL 18.4 持久化接入 `xca_net`、清除 `0.0.0.0:35432` 公网映射并挂载 `/etc/xca/pki/postgres-tls/`；[pg_hba.tls.conf.example](../../deploy/postgres/pg_hba.tls.conf.example) 拒绝一切 TCP 明文连接并将 `hostssl` 收敛到精确 `xca_net` 子网、目标数据库与对应角色，结尾以 `hostssl all all 0.0.0.0/0 reject` 兜底，不再泛信任全部 RFC 1918 私网段。
 - 最小权限与 `schema_migrations` 保护：[init-db.sql.template](../../deploy/postgres/init-db.sql.template) 在设置 `ALTER DEFAULT PRIVILEGES` **之前**预先创建 `public.schema_migrations`（属主为迁移角色）并撤销 `PUBLIC` 与运行角色的全部权限，避免首次迁移触发默认权限向运行角色授予迁移表写权限。
 - 容器管理：初始化、备份与恢复独立配置容器 OS 用户和数据库管理角色；初始化显式连接管理数据库，备份与恢复连接业务目标库。HBA 仅生成新候选文件，现用规则由运维人员合并并审核，详见 [首次部署与上线验收](../../deploy/runbooks/first-deployment.md)。
-- 逻辑备份与恢复：`deploy.mjs backup` 校验 `pg_dump -Fc` 归档目录并完整解码，原子写入 `0600` 文件并生成 `.sha256`。`deploy.mjs restore --confirm` 先校验归档，恢复后修复属主和运行权限，撤销运行角色对 `schema_migrations` 的权限。恢复检查按备份版本核对图片约束，不执行升级。
+- 逻辑备份与恢复：`deploy.mjs backup` 校验 `pg_dump -Fc` 归档目录并完整解码，原子写入 `0600` 文件并生成 `.sha256`。`deploy.mjs restore --confirm` 先校验归档，恢复后修复属主和运行权限，撤销运行角色对 `schema_migrations` 的权限。恢复只接受显式隔离容器和空目标，按备份版本核对图片约束，不执行升级。
 
 ### 创意大厅授权
 
@@ -86,6 +86,10 @@ Status: adopted
 [Compose](../../deploy/compose.yaml) 保持根文件系统只读，仅 `api` 以 `65532:65532` 访问本项目的独立本机卷。Go 通过 `MEDIA_ROOT=/var/lib/xca/images` 读写成品，不接云存储，不向浏览器提供卷路径。访客通过门户同源接口读取，权限取决于当前作品或活动。作品和活动的新上传分别由 `GALLERY_UPLOADS_ENABLED` 与 `ACTIVITY_UPLOADS_ENABLED` 控制，默认关闭，不影响既有图片读取和清理。
 
 [迁移 000022](../../backend/migrations/000022_media_webp.up.sql) 仅扩充 `media.images` 的 `images_content_type_check`。v21 允许 `image/jpeg`、`image/png`，v22 增加 `image/webp`，不改字段、数据或权限。部署新版 API 前须先升级数据库。
+
+[卷检查](../../deploy/scripts/lib/media.mjs) 核对项目标签、卷标识、独占挂载、文件权限、磁盘余量、inode 与数据库引用。CLI 建卷，Compose 使用 `external` 和 `nocopy`，仅在空库或首次跨入 v21 时初始化。迁移前后核对 `gallery.app_role` 和 [有效授权](../../deploy/scripts/lib/runtime-grants.mjs)。v21 起即使迁移版本相同，跨摘要切换仍须停写，由 [配对归档](../../deploy/scripts/lib/media-archive.mjs) 同时保全数据库、私有卷及清单。验收会比对门户能力、运行配置和文件。
+
+使用 `uploads` 在 v22 同摘要重建 API。CLI 验证结果后写回两项开关和容量设置，异常时按原配置恢复并复验。具体参数见 [私有卷与上传开关](../../deploy/runbooks/updates.md#私有卷与上传开关)。
 
 浏览器提交处理后的静态 JPEG 或 PNG，新上传的作品和活动封面由 Go 编码为 WebP，保留透明和半透明区域。v21 的文件和回执不转换，仍按原类型读取。选图和请求限制见 [封面上传与读取](backend.md#封面上传与读取)。
 

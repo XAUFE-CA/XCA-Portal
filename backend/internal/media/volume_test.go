@@ -40,3 +40,21 @@ func TestPrivateVolumeExclusiveCreation(t *testing.T) {
 		t.Fatalf("file still visible: %v", err)
 	}
 }
+
+func TestCapacityReservesSpaceForConcurrentUploads(t *testing.T) {
+	c := Capacity{BudgetBytes: 2 * MaxBytes, MinFreeBytes: 100, MinFreeInodes: 10}
+	for _, tc := range []struct {
+		used, pending, free, inodes int64
+		ok                          bool
+	}{
+		{MaxBytes, 1, 2*MaxBytes + 100, 12, true},
+		{MaxBytes + 1, 1, 2*MaxBytes + 100, 12, false},
+		{MaxBytes, 1, 2*MaxBytes + 99, 12, false},
+		{MaxBytes, 1, 2*MaxBytes + 100, 11, false},
+		{MaxBytes, 1, 2*MaxBytes + 100, -1, true},
+	} {
+		if (c.admit(t.Context(), tc.used, tc.pending, tc.free, tc.inodes) == nil) != tc.ok {
+			t.Fatalf("capacity: %+v", tc)
+		}
+	}
+}

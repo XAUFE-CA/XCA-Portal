@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { parseEnvFile, validateEnv } from "./env.mjs";
 import { backupPath, checkSpace, inspectJournal, journalPath, privatePath } from "./journal.mjs";
+import { checkMedia, requireFresh } from "./media.mjs";
 import { live, model, verifyRuntime } from "./runtime.mjs";
 import { diagnostic, showPlan } from "./terminal.mjs";
 import { parseImageReference } from "./validate.mjs";
@@ -25,9 +26,11 @@ export function validateOptions(ctx) {
   const { command, options, envFiles } = ctx;
   const extra = {
     update: ["approveMigration"],
+    uploads: ["gallery", "activity", "budgetMib", "minFreeMib", "minFreeInodes"],
     rollback: ["image"],
     recover: ["deploymentId"],
     backup: ["out", "adminDatabase"],
+    restore: ["in", "sha256", "pairSha256", "confirm", "adminDatabase"],
   };
   const allowed = new Set([...common, ...(extra[command] ?? [])]);
   if (targetCommands.includes(command)) {
@@ -56,6 +59,8 @@ export function validateOptions(ctx) {
   ) {
     throw new Error("Non-interactive mode requires --digest or --release");
   }
+  if (command === "restore" && (!options.in || !options.container))
+    throw new Error("Specify --in and an explicit isolated --container");
   if (command === "recover" && !options.deploymentId)
     throw new Error("Specify --deployment-id for a reviewed interruption");
 }
@@ -77,7 +82,7 @@ export function loadSettings(ctx) {
     const values = parseEnvFile(file, contents);
     if (
       file === options.envFile &&
-      targetCommands.includes(ctx.command) &&
+      (targetCommands.includes(ctx.command) || ctx.command === "uploads") &&
       (contents.match(/^\s*XCA_BACKEND_IMAGE\s*=/gm)?.length !== 1 ||
         !/^\s*XCA_BACKEND_IMAGE=/m.test(contents))
     ) {
@@ -157,6 +162,51 @@ function database(ctx) {
     throw new Error(`Database migration dirty at v${schema.version}; do not force or retry`);
 }
 
+function prepareBackup(ctx) {
+  const { env, record } = ctx;
+  database(ctx);
+  describe(ctx, live(ctx));
+  if (ctx.options.requireDigest && !parseImageReference(env.XCA_BACKEND_IMAGE).hasDigest) {
+    throw new Error("Backup configuration requires an immutable image digest");
+  }
+  if (record.previousSchema >= 21) {
+    if (!["absent", "exited", "running"].includes(record.container.status))
+      throw new Error("Unstable API state for backup");
+    ctx.db.checkMigration(ctx, record.previousSchema, false);
+    if (record.container.status === "running") {
+      validateEnv(env, true, { requireDigest: true });
+      ctx.previousModel = model(ctx, env.XCA_BACKEND_IMAGE);
+      describe(ctx, live(ctx, ctx.previousModel));
+      ctx.ui.log("配对备份期间将暂停 API 并在校验通过后恢复");
+    }
+    checkMedia(ctx, { apiId: record.container.id });
+  }
+  record.backupPath = backupPath(ctx);
+  ctx.ui.log(`备份  ${record.backupPath}`);
+}
+
+function prepareOffline(ctx) {
+  const { command, env, record } = ctx;
+  database(ctx);
+  const version = record.previousSchema;
+  if (command === "up" && version !== 0 && version !== ctx.db.MAX_SCHEMA)
+    throw new Error("Use update or the offline migration runbook before up");
+  ctx.db.checkMigration(ctx, version, true, ctx.db.MAX_SCHEMA);
+  describe(ctx, live(ctx));
+  if (!["absent", "exited"].includes(record.container.status))
+    throw new Error("Stop existing API writers or use update");
+  record.targetSchema = ctx.db.MAX_SCHEMA;
+  record.plan = {
+    maintenance: true,
+    pending: [],
+    backupPath: version === 0 || version === record.targetSchema ? null : backupPath(ctx),
+  };
+  ctx.target = { image: env.XCA_BACKEND_IMAGE };
+  ctx.targetModel = model(ctx, ctx.target.image);
+  if (version >= 21) checkMedia(ctx, { apiId: record.container.id });
+  else requireFresh(ctx);
+}
+
 export async function preflight(ctx) {
   const { command, env, record } = ctx;
   if (command === "history") return;
@@ -172,17 +222,7 @@ export async function preflight(ctx) {
   }
   checkSpace(dirname(ctx.options.envFile), ctx.minBytes);
   ctx.run("docker", ["version", "--format", "{{.Server.Version}}"]);
-  if (command === "backup") {
-    database(ctx);
-    describe(ctx, live(ctx));
-    if (ctx.options.requireDigest && !parseImageReference(env.XCA_BACKEND_IMAGE).hasDigest) {
-      throw new Error("Backup configuration requires an immutable image digest");
-    }
-    record.backupPath = backupPath(ctx);
-    ctx.ui.log(`备份  ${record.backupPath}`);
-    return;
-  }
-  validateEnv(env, true, { requireDigest: true });
+  if (command === "restore") return;
   if (
     env.XCACTL_DATABASE_URL ||
     env.NUXT_BACKEND_PROXY_SECRET ||
@@ -190,7 +230,11 @@ export async function preflight(ctx) {
   ) {
     throw new Error("Do not include operator credentials, proxy secrets or Compose overrides");
   }
+  if (command === "backup") return prepareBackup(ctx);
+  const initial = command === "migrate" || command === "up";
+  validateEnv(env, true, { requireDigest: !initial || ctx.options.requireDigest });
   ctx.run("docker", ["compose", "version"]);
+  if (initial) return prepareOffline(ctx);
   ctx.release.verifyImageName(ctx, env.XCA_BACKEND_IMAGE);
   await ctx.release.checkRegistry(ctx);
   database(ctx);
@@ -200,7 +244,9 @@ export async function preflight(ctx) {
   describe(ctx, current);
   if (command !== "rollback" && current.health !== "healthy")
     throw new Error("Current API unhealthy; inspect status before changing the deployment");
-  if (command === "check" || command === "recover") {
+  if (command === "uploads" && record.previousSchema < 22)
+    throw new Error("Upload configuration requires v22");
+  if (command === "check" || command === "recover" || command === "uploads") {
     await verifyRuntime(ctx, ctx.previousModel, current.imageId, record.previousSchema);
   }
 }
@@ -224,7 +270,13 @@ export async function resolveArtifacts(ctx) {
   const request = targetCommands.includes(ctx.command)
     ? await selection(ctx)
     : { digest: record.previousDigest };
-  const target = await release.verifyRelease(ctx, request);
+  const target = await verified(
+    ctx,
+    request,
+    targetCommands.includes(ctx.command) && request.digest !== record.previousDigest
+      ? "target"
+      : "current",
+  );
   ctx.target = target;
   Object.assign(record, {
     targetDigest: target.digest,
@@ -235,7 +287,7 @@ export async function resolveArtifacts(ctx) {
   const same = target.digest === record.previousDigest;
   const previous = same
     ? target
-    : await release.verifyRelease(ctx, { digest: record.previousDigest });
+    : await verified(ctx, { digest: record.previousDigest }, "current");
   record.previousRelease = previous.release;
   record.previousRevision = previous.revision;
   if (
@@ -255,9 +307,16 @@ export async function resolveArtifacts(ctx) {
     throw new Error("Rollback cannot change the database schema");
   if (record.previousSchema < 21 && record.targetSchema >= 21) {
     ctx.db.checkMigration(ctx, record.previousSchema, false, record.targetSchema);
+    requireFresh(ctx);
   }
   if (ctx.options.approveMigration && ctx.options.approveMigration !== target.digest)
     throw new Error("Migration approval does not match the verified target");
+  if (record.previousSchema >= 21 && targetCommands.includes(ctx.command)) {
+    if (same)
+      await verifyRuntime(ctx, ctx.previousModel, record.container.imageId, record.previousSchema);
+    else checkMedia(ctx, { apiId: record.container.id });
+  }
+  if (ctx.command === "uploads") configureUploads(ctx);
   if (same) {
     if (record.container.health !== "healthy")
       throw new Error("Same digest but API is not healthy");
@@ -270,31 +329,36 @@ export async function resolveArtifacts(ctx) {
 
 export async function confirmPlan(ctx) {
   const { record, ui, options } = ctx;
-  const same = record.previousDigest === record.targetDigest;
+  const same = record.previousDigest === record.targetDigest && !ctx.candidate;
   const pending = ctx.target.migrations.slice(record.previousSchema);
-  const maintenance = pending.length > 0;
-  const actions = maintenance ? ["停写并核对连接", "备份", "迁移"] : ["备份", "核对结构"];
+  const maintenance =
+    pending.length > 0 || (!same && !ctx.candidate && record.previousSchema >= 21);
+  const actions = ctx.candidate
+    ? ["保存配置快照"]
+    : maintenance
+      ? ["停写并核对连接", "备份", "迁移"]
+      : ["备份", "核对结构"];
   record.plan = {
     pending,
     maintenance,
-    backupPath: same ? null : backupPath(ctx),
+    backupPath: same || ctx.candidate ? null : backupPath(ctx),
     actions: same ? ["同一摘要，不变更"] : [...actions, "切换 API", "健康检查", "写回配置"],
     risk: same
       ? "无变更"
       : maintenance
         ? "须先隔离流量及其他写入方；从备份前停服至验收结束"
         : "替换单实例期间可能短暂中断",
-    rollback: maintenance
+    rollback: pending.length
       ? "迁移后禁止自动回滚，须人工恢复"
       : "仅限相同迁移链和干净版本，不回退数据库",
   };
   if (maintenance && record.previousSchema >= 21)
-    record.plan.risk += "。自动备份不含图片，须另行配对备份数据库和私有卷";
+    record.plan.risk += "。停写期间配对备份数据库和私有卷";
   showPlan(ui, record);
   if (ctx.preview || same) return;
   if (!options.yes && (!ui.interactive || (await ui.ask("确认执行？[y/N] ")).toLowerCase() !== "y"))
     throw new Error("Deployment not confirmed; automation requires --yes");
-  if (maintenance && !options.approveMigration) {
+  if (pending.length && !options.approveMigration) {
     if (
       !ui.interactive ||
       (await ui.ask("确认迁移审批、恢复演练和入口停写，输入完整目标摘要：")) !== record.targetDigest
@@ -304,4 +368,53 @@ export async function confirmPlan(ctx) {
       );
     }
   }
+}
+
+async function verified(ctx, request, label) {
+  try {
+    return await ctx.release.verifyRelease(ctx, request);
+  } catch (error) {
+    throw new Error(
+      `${label} image verification failed (${request.digest ?? request.release}): ${error.message}`,
+    );
+  }
+}
+
+function configureUploads(ctx) {
+  const { record, options } = ctx;
+  const keys = {
+    gallery: "GALLERY_UPLOADS_ENABLED",
+    activity: "ACTIVITY_UPLOADS_ENABLED",
+    budgetMib: "MEDIA_BUDGET_MIB",
+    minFreeMib: "MEDIA_MIN_FREE_MIB",
+    minFreeInodes: "MEDIA_MIN_FREE_INODES",
+  };
+  const original = ctx.files.get(options.envFile);
+  const nl = original.includes("\r\n") ? "\r\n" : "\n";
+  let content = original;
+  const changes = {};
+  for (const [option, key] of Object.entries(keys)) {
+    if (options[option] === undefined) continue;
+    const re = new RegExp(`^[ \\t]*${key}[ \\t]*=[^\\r\\n]*`, "gm");
+    if ((content.match(re)?.length ?? 0) > 1) throw new Error(`Duplicate ${key}`);
+    const value = options[option];
+    if (!(key.endsWith("_ENABLED") ? /^(true|false)$/ : /^[1-9]\d{0,7}$/).test(value))
+      throw new Error(`Invalid ${key}`);
+    changes[key] = value;
+    const line = `${key}=${value}`;
+    content = content.match(re)
+      ? content.replace(re, line)
+      : content + (content.endsWith("\n") ? "" : nl) + line + nl;
+  }
+  if (!Object.keys(changes).length) throw new Error("Specify a managed upload setting");
+  ctx.overrides = changes;
+  record.uploadSettings = changes;
+  ctx.ui.log(`图片配置  ${JSON.stringify(changes)}`);
+  if (Object.entries(changes).every(([key, value]) => ctx.previousModel.environment[key] === value))
+    return;
+  checkMedia(ctx, { apiId: record.container.id });
+  ctx.candidate = content;
+  ctx.targetModel = model(ctx, record.container.image);
+  ctx.target.image = record.container.image;
+  ctx.imageId = record.container.imageId;
 }

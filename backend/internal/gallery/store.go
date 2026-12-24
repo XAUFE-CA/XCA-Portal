@@ -34,6 +34,12 @@ func SubmitInTx(ctx context.Context, tx pgx.Tx, user string, input Submission) (
 		}
 		return id, err
 	}
+	if input.Project.Thumbnail != "" {
+		if id, err := existing(); err != nil || id != "" {
+			return id, err
+		}
+		return "", ErrInvalid
+	}
 	if imageID != "" {
 		if id, err := existing(); err != nil || id != "" {
 			return id, err

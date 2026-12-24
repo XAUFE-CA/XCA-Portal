@@ -129,7 +129,8 @@ export function checkSpace(path, minBytes) {
     if (parent === directory) throw new Error("Backup filesystem is unavailable");
     directory = parent;
   }
-  const { bsize, bavail } = statfsSync(directory);
+  const { bsize, bavail, files, ffree } = statfsSync(directory);
+  if (files > 0 && ffree < 8) throw new Error("Insufficient backup inodes");
   if (bsize * bavail < minBytes)
     throw new Error(`Insufficient disk space at ${directory} (minimum ${minBytes} bytes)`);
 }
@@ -137,7 +138,11 @@ export function checkSpace(path, minBytes) {
 export function backupPath(ctx) {
   const automatic = join(ctx.root, "backups", `${ctx.record.id}.dump`);
   const file = ctx.options.out ? resolve(ctx.options.out) : automatic;
-  if ([file, `${file}.sha256`].some((path) => lstatSync(path, { throwIfNoEntry: false }))) {
+  if (
+    [file, `${file}.sha256`, `${file}.media.tar`, `${file}.pair`].some((path) =>
+      lstatSync(path, { throwIfNoEntry: false }),
+    )
+  ) {
     throw new Error("Refusing to overwrite an existing backup or checksum");
   }
   if (existsSync(dirname(file))) privatePath(dirname(file), true);
@@ -184,6 +189,24 @@ export function rotate(ctx) {
       }
     } finally {
       closeSync(fd);
+    }
+    if (backup.media || backup.pair) {
+      for (const [item, suffix] of [
+        [backup.media, ".media.tar"],
+        [backup.pair, ".pair"],
+      ]) {
+        if (item?.path !== backup.path + suffix) throw new Error("Unexpected paired archive path");
+        privatePath(item.path);
+        const fd = openSync(item.path, "r");
+        try {
+          if (digestFile(fd) !== item.sha256)
+            throw new Error("Retention checksum conflict; preserve paired backups");
+        } finally {
+          closeSync(fd);
+        }
+      }
+      unlinkSync(backup.pair.path);
+      unlinkSync(backup.media.path);
     }
     unlinkSync(backup.path);
     unlinkSync(hash);

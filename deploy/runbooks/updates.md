@@ -47,12 +47,31 @@ node "$CLI" check -c "$APP" -m "$MIG"
 
 ## 私有卷与上传开关
 
-[Compose](../compose.yaml) 只给 `api` 挂载本机命名卷 `<COMPOSE_PROJECT_NAME>_media`，固定 `MEDIA_ROOT=/var/lib/xca/images`。首次挂载空卷时 Docker 从 [运行镜像](../../backend/Dockerfile) 初始化 `images/`，属主 `65532:65532`，权限 `0700`，无需在宿主机创建目录。保留默认复制行为和只读根文件系统。禁止挂到 Nginx、静态目录或其他服务，禁止给容器提权。
+[Compose](../compose.yaml) 将外部命名卷 `<COMPOSE_PROJECT_NAME>_media` 仅挂到 `api` 的 `/var/lib/xca`，禁用目录复制。`MEDIA_ROOT=/var/lib/xca/images` 固定。正式和预览环境各用独立项目名，禁止修改已有项目名、向静态目录挂载、执行 `down -v` 或清理卷。
 
-1. 预览和正式分别使用 `xca-portal-api-staging_media` 和 `xca-portal-api-production_media`。首次部署或从 v20 及更早版本升级前核对同名卷未被占用。已有 v21 或 v22 数据时，先核实原卷和属主，禁止更换项目名、执行 `down -v`、清理卷或用新空卷代替。`deploy.mjs down` 保留命名卷。
-2. 两项开关缺省均为 `false`，旧环境文件可保留。以 `check` 核对运行容器，再从门户请求 `GET /api/v1/media/capabilities`，确认 `gallery_thumbnail` 和 `activity_cover` 均为 `false`。切换前核对 [双语法律文本](../../docs/architecture/site-shell/legal.md)、容量监控、备份和恢复演练。
-3. 在预览环境先单独设 `GALLERY_UPLOADS_ENABLED=true`。在无待用迁移且版本、摘要不变的维护窗口执行同环境的 `config`、`up`、`check`，复查门户能力、待审核与下架图片拒绝匿名读取、已通过图片可读。再单独评估 `ACTIVITY_UPLOADS_ENABLED=true`，核对新建、替换、移除和收窄可见性。不要用同摘要的 `update` 代替重建容器。
-4. 正式环境另行审批。出现故障先把对应开关改回 `false`，按同样步骤重建并复核。保留原卷，抽查旧图片读取、访问控制和过期清理。卷缺失或异常时隔离入口，检查磁盘空间、文件数量、删除队列积压和失败次数，不能仅凭健康检查放行。
+首次部署或从 v20 升级时，CLI 要求同名卷不存在。确认停写后创建卷，记录唯一标识，设置目录属主 `65532:65532` 和权限 `0700`。从 v21 起必须保留原卷。CLI 核对本机驱动、标签、历史标识、独占挂载、空间和 inode，检查文件属主、权限、引用和字节数。维护时实际试写。发现卷缺失、调换或文件不匹配时停止，不补建空卷。辅助检查复用本地 PostgreSQL 镜像，要求包含 GNU tar、find 和 stat，临时容器断网且不拉取镜像。
+
+两项上传默认关闭。门户 `GET /api/v1/media/capabilities` 返回 `404` 时，前端保留旧接口的请求格式。返回两个布尔值时，分别按 `gallery_thumbnail` 和 `activity_cover` 展示上传入口。先在预览环境检查 [法律文本](../../docs/architecture/site-shell/legal.md)、配对恢复和容量，再分项开启。
+
+`xca` 是已有运维命令的简写。没有包装命令时，可在仓库根目录设置 `APP`、`MIG` 后使用以下 Bash 函数。示例操作按需要单独执行。
+
+```bash
+xca() {
+  local action="$1"
+  shift
+  node deploy/scripts/deploy.mjs "$action" -c "$APP" -m "$MIG" "$@"
+}
+
+xca uploads --gallery true --dry-run
+xca uploads --gallery true
+xca uploads --activity true
+xca uploads --budget-mib 10240 --min-free-mib 1024 --min-free-inodes 4096
+xca uploads --gallery false --activity false
+```
+
+`uploads` 要求 v22，核验当前摘要、签名和运行状态，保留配置快照，用同一镜像只重建 API。验证通过后原子写回运行文件，无变化时跳过。失败时在结构干净且原镜像可核验的前提下恢复原配置和容器，再次验证。遇到并发修改或回退失败时按部署记录处理。关停新上传不影响已有图片的读取和清理。
+
+容量参数依次对应 `MEDIA_BUDGET_MIB`、`MEDIA_MIN_FREE_MIB`、`MEDIA_MIN_FREE_INODES`，示例值即默认值。第一个限制全站图片总量，后两项保留文件系统余量。接近限制时检查告警、过期清理和删除队列。必要时扩容，禁止删除有效图片。具体计费和拒绝条件见 [封面上传与读取](../../docs/architecture/backend.md#封面上传与读取)。
 
 ## 日常更新与自动化
 
@@ -75,9 +94,9 @@ node "$CLI" update -c "$APP" -m "$MIG" --digest "$DIGEST" --yes --json
 ```
 
 - `COMMIT` 为发布提交的完整小写 Git 哈希。交互列表来自 GitHub Container Registry（GHCR）的单一 `sha-` 标签版本。选中后再校验；不接受 `latest`、任意分支、其他仓库或签名缺失的旧镜像。无终端、`--non-interactive` 或 `--json` 时不提示选版；更新、计划和回滚必须显式指定目标。自动应用须加 `--yes`。`--no-color` 或 `NO_COLOR` 关闭颜色。
-- `plan`、`check`、`status`、`history` 和 `--dry-run` 不拉取镜像、不启动任务容器、不写配置、锁或部署记录。允许读取远程索引、签名证明和本机状态，外部工具可能更新本机信任缓存。`status` 供诊断，数据库不可用时查看 `databaseError`；门禁使用 `check`。`history` 不访问 Docker 或数据库。
-- 实际更新先加锁。按 [发布工作流](../../.github/workflows/quality.yml) 核验当前与目标 OCI 索引、Cosign 身份、OIDC 颁发者、GitHub SLSA 构建来源及提交。按提交读取迁移文件名与 Git 对象标识，禁止改写已用迁移、降级或超出已审查的 v22。升级前确认 [用户名的回退限制](../../docs/architecture/backend-deployment.md#个人资料升级检查)。只按固定摘要拉取，最多三次，再核对平台、镜像 ID 和发布标签。此时取消只会留下审计记录和本机镜像缓存。
-- 变更前保留运行配置，使用目标镜像验证数据库 TLS 1.3 与 PQC 密钥交换。没有待用迁移时保留旧 API 至替换，单实例仍可能短暂中断。新 API 启动最多等待 75 秒；回环 `/healthz`、`/readyz` 和门户匿名 `GET /api/v1/auth/session` 每次最多 4 秒，最多三轮。禁止重定向，要求访客身份为空且响应不缓存。不要公开内部探针、注入共享密钥或关闭认证。核对容器配置、镜像和数据库版本后，才原子写回 `XCA_BACKEND_IMAGE`。
+- `plan`、`check`、`status`、`history` 和 `--dry-run` 不拉取镜像，不运行迁移，不写配置、锁或部署记录。检查文件或归档时会运行临时只读容器。允许读取远程索引、签名证明和本机状态，外部工具可能更新本机信任缓存。`status` 供诊断，数据库不可用时查看 `databaseError`；门禁使用 `check`。`history` 不访问 Docker 或数据库。
+- 实际更新先加锁。按 [发布工作流](../../.github/workflows/quality.yml) 核验当前与目标 OCI 索引、Cosign 身份、OIDC 颁发者、GitHub SLSA 构建来源及提交。Cosign 子进程独立限时 120 秒。根据报错中的 `target` 或 `current` 和对应摘要排查。按提交读取迁移文件名与 Git 对象标识，禁止改写已用迁移、降级或超出已审查的 v22。升级前确认 [用户名的回退限制](../../docs/architecture/backend-deployment.md#个人资料升级检查)。只按固定摘要拉取，最多三次，再核对平台、镜像 ID 和发布标签。此时取消只会留下审计记录和本机镜像缓存。
+- 变更前保留运行配置，使用目标镜像验证数据库 TLS 1.3 与 PQC 密钥交换。从 v21 起即使迁移链相同，切换版本前也须停写配对备份。单实例替换会短暂中断。新 API 启动最多等待 75 秒；回环 `/healthz`、`/readyz` 和门户匿名 `GET /api/v1/auth/session` 每次最多 4 秒，最多三轮。禁止重定向，要求访客身份为空且响应不缓存。v21 起还核对门户图片能力与实际环境一致，复查私有卷和数据库。不要公开内部探针、注入共享密钥或关闭认证。核对容器配置、镜像和数据库版本后，才原子写回 `XCA_BACKEND_IMAGE`。
 
 ### 迁移审批
 
@@ -85,7 +104,7 @@ node "$CLI" update -c "$APP" -m "$MIG" --digest "$DIGEST" --yes --json
 
 当前镜像与干净的 v21 一致时，`check` 按 JPEG 和 PNG 约束验收。`check` 和 `status` 提示部署新版 API 前升级至 v22，JSON 结果包含 `upgradeTo: 22`。用 `plan` 核对 v21 → v22 只待执行 `000022_media_webp.up.sql`。
 
-从 v21 升级前须完成 [数据库与原卷的配对备份](#私有卷备份与恢复)。受管更新的自动备份不含私有卷，也不会停下来等待卷归档。需要在本次停写期间归档原卷时，按 [正式环境手册](production.md#停写与备份) 分步操作，不使用无人值守更新。
+从 v20 升至 v22 时，`plan` 应列出 `000021_media.up.sql` 和 `000022_media_webp.up.sql`。原库无图片卷，只备份数据库。已使用 v21 或 v22 的环境自动执行 [配对备份](#私有卷备份与恢复)。核对项目、原卷、停写和异地恢复演练后，日常升级只需执行 `xca update`。
 
 有待用迁移一律按不兼容变更处理。先核对 [正式升级限制](production.md)，完成独立恢复演练和审批，暂停入口、旧实例、其他写入方及自动重启，保留部署主机经原门户入口进行访客核验的能力。不要提前移除受管 API。交互模式须另行输入完整目标摘要。自动化只能在独立审批通过后传入审核过的同一摘要，不可从候选自动生成批准值。
 
@@ -122,40 +141,22 @@ node "$CLI" backup -c "$APP" -m "$MIG" --out "$BACKUP_DIR/$BACKUP_NAME.dump" --j
 
 ### 私有卷备份与恢复
 
-`backup`、受管更新的自动备份和 `restore --confirm` **只处理数据库**。它们不会保存、恢复或轮换图片文件。v21 和 v22 的可恢复备份须包含同一停写窗口的数据库、私有卷、校验值和环境记录。
+v21 起，`backup` 和跨摘要更新、回滚在同一停写窗口归档数据库与图片。先隔离外部流量、其他写入方和自动重启。CLI 暂停运行中的 API，检查容器状态和数据库连接，校验数据库归档，写入 `.dump.media.tar` 并逐项比对原文件，最后生成 `.dump.pair`。任一步失败都不得进入迁移。保留残留文件与记录，排查后人工恢复。单独执行 `backup` 时仅在归档通过后重启原先运行的 API 并验收。
 
-先隔离流量并停止所有 API、后台清理和其他写入方，再按 [停写与备份](production.md#停写与备份) 生成数据库归档。保持停写直至完成以下步骤。
+整组保管 `.dump`、`.dump.sha256`、`.dump.media.tar`、`.dump.pair` 和独立可信的部署记录。保留策略在校验整组后轮换，不轮换自选路径。迁移至 v21 之前的数据库备份没有图片归档，恢复时省略 `--pair-sha256`。禁止根据来源不明的文件重新生成可信校验值。
 
-在使用本机 Docker `local` 卷的 Linux 主机上，以获准访问该卷的管理员执行。`PROJECT` 取自核准的运行文件，`BACKUP_DIR` 为该环境的独立 `0700` 目录，`DUMP` 为本次数据库归档文件名。示例不适用于远程 Docker 上下文或 UID 映射不同的环境。
+恢复仅用于隔离演练。单独准备配置、空业务库和两个权限受限的登录角色。`COMPOSE_PROJECT_NAME` 形如 `xca-restore-<唯一标识>`，与源项目不同。PostgreSQL 容器使用 `--network none`，禁用特权和继承挂载，唯一可写挂载为独占的本机卷 `<项目名>_pg`，目标 `/var/lib/postgresql`。容器和卷均须带标签 `net.xcac.restore=<项目名>`。禁止预建目标图片卷。参考可在开发机执行的 [隔离演练](../../scripts/deploy/media-drill.mjs)。
+
+从原始记录分别取得 `backup.sha256` 与 `backup.pair.sha256`。以下 Bash 命令使用隔离配置和明确的目标容器，先验证再执行。
 
 ```bash
-set -euo pipefail
-umask 077
-: "${PROJECT:?}" "${BACKUP_DIR:?}" "${DUMP:?}"
-VOL="${PROJECT}_media"
-[[ $(docker volume inspect -f '{{.Driver}}:{{index .Labels "com.docker.compose.project"}}' "$VOL") == "local:$PROJECT" ]]
-ROOT=$(docker volume inspect -f '{{.Mountpoint}}' "$VOL")
-[[ -d $ROOT/images && ! -L $ROOT/images && $(stat -c '%u:%g:%a' "$ROOT/images") == 65532:65532:700 ]]
-[[ -z $(docker ps -q --filter "volume=$VOL") ]]
-(
-  cd "$BACKUP_DIR"
-  sha256sum -c "$DUMP.sha256"
-  set -C
-  tar --numeric-owner -C "$ROOT" -cf - images > "$DUMP.media.tar"
-  tar -tf "$DUMP.media.tar" > /dev/null
-  sha256sum "$DUMP.media.tar" > "$DUMP.media.tar.sha256"
-  sha256sum -c "$DUMP.media.tar.sha256"
-)
+args=(-c "$RESTORE_APP" -m "$RESTORE_MIG" --container "$RESTORE_PG"
+      --in "$DUMP_PATH" --sha256 "$DUMP_SHA" --pair-sha256 "$PAIR_SHA")
+node "$CLI" restore "${args[@]}" --dry-run
+node "$CLI" restore "${args[@]}" --confirm
 ```
 
-成对加密保管并按批准的期限销毁，不把对象列表或图片发到公开服务、工单、CI 或日志。恢复时：
-
-1. 在隔离主机使用独立项目名和独立空库，关闭两个上传入口。核对备份版本，不能先对恢复目标执行新版 `up`。`pg_restore --clean` 只清理归档中列出的对象，旧归档不能清除新版新增的对象。
-2. v21 和 v22 须用与备份版本相同的镜像及另一个临时空库执行 `up` 初始化目标卷，随后 `down`，不接生产入口。按上例核对目标 `VOL`、`ROOT` 与权限，确认 `images/` 为空。切回恢复目标库的配置，禁止复用源卷。v20 及更早的正式备份没有图片卷，跳过卷操作。
-3. 核实归档来源、同一备份编号和校验值。按 [恢复命令](../README.md#4-镜像发布tlspqc-校验与运维) 恢复数据库。核对属主和运行权限。工具按归档恢复后的版本检查图片约束，不改号或自动升级。检查失败时保持隔离，不要重新覆盖。
-4. 仅接受来自可信源、只含 `images/` 及其普通文件、无链接和越界路径的图片归档。以 `tar --numeric-owner -xpf "$BACKUP_DIR/$DUMP.media.tar" -C "$ROOT"` 恢复文件并复核属主。按 `media.images.object_key` 对照文件、成品类型、字节数、状态和业务引用。v21 只允许 JPEG、PNG，v22 还允许 WebP。不要重编码、改名或混用不同备份的文件与回执。
-5. 核实备份后发生的下架、撤权、删除和可见性变化，检查过期时间和 `media.deletions`，隔离多余文件。缺失文件、已撤回内容或权限差异未处置前不得开放读取，不能从旧备份重新公开图片。
-6. 使用当前 API 时，旧库先按 [正式环境手册](production.md#迁移至-v22) 在停写状态升级至 v22，保留配对的旧文件。启动隔离 API，分别以匿名、本人和管理者核对可见性、旧链接失效、过期清理和删除重试。记录核对结果和差异处置，经审批后再切换。
+CLI 校验归档内容、配对关系和空目标，用单事务导入数据库，恢复属主和权限，新建隔离图片卷并逐项比对文件与引用。检查隔离项目记录、成员和撤销历史、图片访问权限与业务内容。失败时保留目标供排查，重新演练须另用空目标。不得直接在生产库恢复、覆盖新写入或自动接回流量。
 
 ## 回滚与中断恢复
 
@@ -183,4 +184,4 @@ node "$CLI" recover -c "$APP" -m "$MIG" --deployment-id "$DEPLOYMENT_ID" --yes
 node "$CLI" check -c "$APP" -m "$MIG"
 ```
 
-退出码 `0` 表示成功或同摘要跳过，`1` 表示拒绝或执行失败，`2` 表示命令行解析或无法完成结构化结果，`3` 表示变更后需要人工恢复。结合 `status`、`failedStage`、`rollbackStatus` 和 `requiresRecovery` 判断，不按退出码自动重试。原有 `init`、`pki`、`pg-init`、`config`、`pull`、`up`、`migrate`、`down`、`restore`、`logs`、`verify-tls`、`xcactl` 与 `build` 保留手动语义，不提供完整的受管验证。特别是 `up` 会带起迁移依赖，不能代替回滚。`status` 现报告 API、数据库和部署锁，不再透传 Compose 表格。
+退出码 `0` 表示成功或同摘要跳过，`1` 表示拒绝或执行失败，`2` 表示命令行解析或无法完成结构化结果，`3` 表示变更后需要人工恢复。结合 `status`、`failedStage`、`rollbackStatus` 和 `requiresRecovery` 判断，不按退出码自动重试。`up` 只用于空库或已到 v22 的停写环境。`migrate` 用于获批的离线迁移，升级已有库时也先备份。两者要求本机已有经核验的目标镜像，均不能代替 `update` 或 `rollback`。`status` 报告 API、数据库和部署锁。

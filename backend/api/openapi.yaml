@@ -3176,7 +3176,7 @@ paths:
     get:
       operationId: getMediaCapabilities
       summary: Read which cover uploads are enabled
-      description: Deployment switches only, not permission to upload. Both default to disabled.
+      description: Both switches default to disabled and do not grant permission. A 404 from an older API means cover changes are unsupported.
       security: []
       responses:
         "200":
@@ -3193,7 +3193,7 @@ paths:
       summary: Upload a cover for a new gallery project or activity
       description: >-
         Requires active membership for a project or global activity.manage for a new activity.
-        Disabled purposes return 404. Reusing an upload ID for the same account, purpose,
+        Disabled purposes return 404. Storage pressure rejects new reservations with 503. Reusing an upload ID for the same account, purpose,
         target and bytes returns the existing receipt or processing status, never a second image.
       security: [{ sessionCookie: [] }]
       parameters:
@@ -3224,7 +3224,7 @@ paths:
     put:
       operationId: uploadActivityCover
       summary: Upload a replacement cover restricted to one editable activity
-      description: Requires permission to edit this activity. Disabled uploads return 404. Replays must match the original target and bytes.
+      description: Requires permission to edit this activity. Disabled uploads return 404. Storage pressure rejects new reservations with 503. Replays must match the original target and bytes.
       security: [{ sessionCookie: [] }]
       parameters:
         - name: purpose
@@ -3350,7 +3350,7 @@ paths:
       description: >-
         Requires active portal membership. Supplying thumbnailImageId also requires
         X-XCA-Expected-User. Replaying the same requestId and content returns the original
-        project ID; changing the cover or other content returns 409. Only approval makes it public.
+        project ID. Legacy project.thumbnail is accepted only for identical replays. Changes return 409. Only approved projects are public.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: "#/components/parameters/Origin"
@@ -3646,6 +3646,8 @@ components:
         thumbnail:
           {
             type: string,
+            deprecated: true,
+            description: Returned for historical records and accepted only for identical submission replays.,
             maxLength: 200,
             pattern: '^/vibe-thumbnails/[a-zA-Z0-9_-]+\.(png|jpg|jpeg|webp|avif|svg)$',
           }
@@ -5542,6 +5544,9 @@ components:
     ActivityInput:
       allOf:
         - $ref: "#/components/schemas/ActivityInputFields"
+        - type: object
+          properties:
+            cover_url: { type: [string, "null"], pattern: '^\s*$' }
       not:
         required: [cover_change]
         properties:
@@ -5564,7 +5569,7 @@ components:
         description_md: { type: string }
         cover_url:
           type: [string, "null"]
-          description: Legacy site path or unchanged existing URL. Omit or leave empty with cover_change. Empty values alone never remove an uploaded cover.
+          description: Existing value on edit only. New paths and URLs are rejected. Omit or leave empty with cover_change. Empty values alone retain the cover.
         cover_change: { $ref: "#/components/schemas/ActivityCoverChange" }
         categories: { $ref: "#/components/schemas/ActivityCategories" }
         department_slug: { type: [string, "null"] }

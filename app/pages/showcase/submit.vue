@@ -4,17 +4,16 @@ import { NuxtLink } from "#components";
 import SkeletonReveal from "~/components/site/SkeletonReveal.vue";
 import { SITE } from "~/config/site";
 import { useGalleryAccount } from "~/features/vibe-hall/useGalleryAccount";
-import { useVibeContent, useVibeLocalReview } from "~/features/vibe-hall/useVibeContent";
+import { useVibeContent } from "~/features/vibe-hall/useVibeContent";
 import VibeSubmission from "~/features/vibe-hall/VibeSubmission.vue";
 import VibeSubmissionSkeleton from "~/features/vibe-hall/VibeSubmissionSkeleton.vue";
 
 const { t } = useSiteLocale();
-const localReview = useVibeLocalReview();
-const { account, refreshing, refresh: refreshAccount } = useGalleryAccount(localReview);
+const { account, refreshing, refresh: refreshAccount } = useGalleryAccount();
 const { data, status, refresh } = await useVibeContent();
 const loading = computed(() =>
   data.value
-    ? !localReview && account.value.state === "loading"
+    ? account.value.state === "loading"
     : status.value === "idle" || status.value === "pending",
 );
 useSeoMeta({ title: () => t("vibe.submit") });
@@ -35,7 +34,7 @@ useSeoMeta({ title: () => t("vibe.submit") });
       <h1>{{ t("vibe.submit") }}</h1>
     </header>
     <SkeletonReveal :loading="loading" :label="t('vibe.loading')">
-      <template #skeleton><VibeSubmissionSkeleton :account="!localReview" /></template>
+      <template #skeleton><VibeSubmissionSkeleton /></template>
       <VibeSubmission
         v-if="data"
         :key="account.session?.userId"

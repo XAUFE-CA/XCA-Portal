@@ -3,12 +3,10 @@ import { UiCard, UiSkeleton, UiSurface } from "@neoverse-ui/vue";
 import CoverPickerSkeleton from "~/features/media/CoverPickerSkeleton.vue";
 import CoverSkeleton from "~/features/media/CoverSkeleton.vue";
 import ProjectFieldSkeleton from "./ProjectFieldSkeleton.vue";
-
-defineProps<{ account: boolean }>();
 </script>
 
 <template>
-  <div v-if="account" class="vibe-submission__section">
+  <div class="vibe-submission__section">
     <UiSkeleton
       variant="rect"
       height="var(--vibe-disclosure-height)"

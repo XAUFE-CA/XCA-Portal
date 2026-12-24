@@ -198,10 +198,13 @@ func TestCoverBindingContract(t *testing.T) {
 		name, method, path, body string
 		valid                    bool
 	}{
-		{"static thumbnail", "POST", projects, submission + project + legacy, true},
+		{"legacy replay shape", "POST", projects, submission + project + legacy, true},
 		{"uploaded thumbnail", "POST", projects, submission + thumbnail + project + `}}`, true},
 		{"two thumbnail sources", "POST", projects, submission + thumbnail + project + legacy, false},
 		{"nested image id", "POST", projects, submission + project + `,"thumbnailImageId":"` + mediaImage + `"}}`, false},
+		{"no new static cover", "POST", activities, draft + `,"cover_url":"/brand/demo.png"}`, false},
+		{"empty legacy field", "POST", activities, draft + `,"cover_url":""}`, true},
+		{"unchanged legacy shape", "PUT", edit, update + `,"cover_url":"/brand/demo.png"}`, true},
 		{"create with cover", "POST", activities, draft + set, true},
 		{"nothing to remove at creation", "POST", activities, draft + remove, false},
 		{"keep", "PUT", edit, update + `}`, true},

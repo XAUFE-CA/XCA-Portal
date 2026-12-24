@@ -13,6 +13,7 @@ require (
 	github.com/zitadel/oidc/v3 v3.56.0
 	golang.org/x/net v0.65.0
 	golang.org/x/oauth2 v0.38.0
+	golang.org/x/sys v0.51.0
 )
 
 require (
@@ -50,6 +51,5 @@ require (
 	go.yaml.in/yaml/v4 v4.0.0 // indirect
 	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 )

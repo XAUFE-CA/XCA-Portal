@@ -243,11 +243,25 @@ func TestActivityLegacyCoverURL(t *testing.T) {
 		t.Fatalf("new external cover: %v", err)
 	}
 	in.CoverURL = &local
+	if _, err := f.service.Create(f.ctx, admin, in); !errors.Is(err, activity.ErrInvalid) {
+		t.Fatalf("new static cover: %v", err)
+	}
+	in.CoverURL = nil
 	draft, err := f.service.Create(f.ctx, admin, in)
-	if err != nil || draft.CoverURL == nil || *draft.CoverURL != local {
-		t.Fatalf("static cover: %+v, %v", draft.ActivitySummary, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.CoverURL = &local
+	if _, err := f.service.Update(f.ctx, admin, draft.ID, draft.Version, in); !errors.Is(err, activity.ErrInvalid) {
+		t.Fatalf("added static cover: %v", err)
 	}
 	var version int64
+	if err := f.pool.QueryRow(f.ctx, `UPDATE activities SET cover_url=$2 WHERE id=$1 RETURNING version`, draft.ID, local).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	if updated, err := f.service.Update(f.ctx, admin, draft.ID, version, in); err != nil || updated.CoverURL == nil || *updated.CoverURL != local {
+		t.Fatalf("static round trip: %v", err)
+	}
 	if err := f.pool.QueryRow(f.ctx, `UPDATE activities SET cover_url=$2 WHERE id=$1 RETURNING version`, draft.ID, legacy).Scan(&version); err != nil {
 		t.Fatal(err)
 	}

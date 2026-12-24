@@ -10,9 +10,9 @@
 
 正式门户使用 `portal.xcac.net`，由 EdgeOne Makers 同源代理至 `api.xcac.net`。`xca.shenshijun.space` 是过渡域名，正式 HTTPS 验收后再配置永久重定向。涉及实际云服务器、DNS、既有 PostgreSQL 配置、宝塔 Nginx 或真实凭据的操作，须先完成变更评审与授权。
 
-**正式环境必须先按手册核对版本、停写和备份。** 下列预览示例不替代正式环境操作。`up` 会执行全部待用迁移，不能用于探测升级条件。
+**正式环境必须先按手册核对版本、停写和备份。** 下列预览示例不替代正式环境操作。`up` 仅接受空库或 v22，现有服务按 [更新手册](runbooks/updates.md) 使用 `xca update`。
 
-从 v21 起只给 `api` 挂载按项目隔离的 [封面私有卷](runbooks/updates.md#私有卷与上传开关)。`GALLERY_UPLOADS_ENABLED` 和 `ACTIVITY_UPLOADS_ENABLED` 默认关闭。`backup` 和 `restore` 只处理数据库，已有图片须按 [配对恢复步骤](runbooks/updates.md#私有卷备份与恢复) 单独保全文件。
+从 v21 起只给 `api` 挂载按项目隔离的 [封面私有卷](runbooks/updates.md#私有卷与上传开关)。`GALLERY_UPLOADS_ENABLED` 和 `ACTIVITY_UPLOADS_ENABLED` 默认关闭。CLI 使用 `uploads` 管理开关和容量，跨版本更新自动停写并执行 [配对备份](runbooks/updates.md#私有卷备份与恢复)。
 
 部署当前 API 前先 [迁移至 v22](runbooks/production.md#迁移至-v22)。新上传的作品和活动封面保存为 WebP，v21 的 JPEG、PNG 文件和回执不转换。
 
@@ -118,7 +118,7 @@ node deploy/scripts/deploy.mjs pull --config-file /etc/xca/api-staging.env --mig
 node deploy/scripts/deploy.mjs backup --config-file /etc/xca/api-staging.env --migrate-file /etc/xca/api-staging.migrate.env --out /etc/xca/backups/xca_staging.dump
 # Restore only into an isolated empty database on a separate host.
 # 仅在独立恢复主机上使用隔离空库的配置，禁止覆盖来源库。
-node deploy/scripts/deploy.mjs restore --config-file /etc/xca/restore/api.env --migrate-file /etc/xca/restore/migrate.env --in /etc/xca/backups/xca_staging.dump --confirm
+node deploy/scripts/deploy.mjs restore --config-file /etc/xca/restore/api.env --migrate-file /etc/xca/restore/migrate.env --in /etc/xca/backups/xca_staging.dump --sha256 "$DUMP_SHA" --pair-sha256 "$PAIR_SHA" --container "$RESTORE_PG" --confirm
 
 # 启动（先执行 migrate up，失败则阻断 api；成功后等待 /readyz 变为 healthy）
 node deploy/scripts/deploy.mjs up --config-file /etc/xca/api-staging.env --migrate-file /etc/xca/api-staging.migrate.env
@@ -141,6 +141,12 @@ node deploy/scripts/deploy.mjs xcactl --config-file /etc/xca/api-staging.env --m
 - 构建时只需 Node、Bun、锁文件与源码；有 Git 提交信息时可输出公开页脚版本，无 Git 时可选 `GITHUB_SHA`。浏览器认证无需 `NUXT_PUBLIC_*`，浏览器只访问当前门户的 `/api/v1/`。
 - 服务端运行时配置见 [门户环境变量示例](../.env.example)。在 Makers 正式环境私有配置中设置 `NUXT_BACKEND_API=https://api.xcac.net`、`NUXT_BACKEND_PROXY_SECRET`（与正式 Nginx 一致）、`NUXT_SITE_NOINDEX=false`。只有确认平台覆盖访客提供的 `eo-connecting-ip` 后才设置 `NUXT_TRUST_EDGEONE_IP=true`；上线前验证真实来源与限流分桶。运行时变量不写入构建命令、客户端或构建产物。
 - Passkey 验证：Go 保持 `APP_ENV=production` 与原有 HTTPS、SMTP、数据库 TLS 及代理限制。使用 [正式 Go 模板](.env.production.example)，设置 `PUBLIC_ORIGIN=https://portal.xcac.net`、`WEBAUTHN_RP_ID=portal.xcac.net`、`WEBAUTHN_RP_NAME=XCA`；管理与登录按验收范围各自设为 `true`。在个人中心验证凭据管理，在首页终端验证登录。两项 Go 开关默认关闭；旧域名、预览和 localhost 的凭据不会迁移至正式 RP。
+
+### 封面代理验收
+
+确认 [Nuxt 适配](https://pages.edgeone.ai/zh/document/framework-nuxt) 后的实际请求路径与 [云函数限制](https://pages.edgeone.ai/document/cloud-functions)。云函数文档列出的请求和响应上限为 6 MB，默认执行时限 30 秒，仍须核对当前套餐、路由和站点规则。对 `/api/v1/` 禁用缓存、图片转换和重定向，拒绝直连绕过门户。
+
+在预览站用真实会话上传 768 KiB 以内的二进制 JPEG 或 PNG。核对 Nitro 的 15 秒超时、Nginx 的 1 MiB 请求上限及 15 秒正文、上游读写超时。确认 `Origin`、`Cookie`、`X-XCA-Expected-User` 和 `Content-Type` 透传，不转发浏览器的 `Authorization` 或伪造代理头。验证响应含 `no-store`，未授权、待审核和下架后的匿名读取均为 `404`，公开时可读，活动可见性收窄后旧地址立即受限。关闭新上传后复核已有图片与清理。
 
 ## 6. OIDC 部署交接
 

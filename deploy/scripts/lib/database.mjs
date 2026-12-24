@@ -16,6 +16,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { buildSanitizedDockerEnv, parsePostgresURL } from "./env.mjs";
 import { digestFile, privatePath } from "./journal.mjs";
 
+import { runtimeGrants } from "./runtime-grants.mjs";
 export const MAX_SCHEMA = 22;
 
 export function assertSafeIdentifier(value, label) {
@@ -155,7 +156,7 @@ export function discover(ctx, host) {
   return id;
 }
 
-function query(ctx, sql, { admin, database, port } = connection(ctx)) {
+export function query(ctx, sql, { admin, database, port } = connection(ctx)) {
   return ctx.run("docker", [
     ...adminExec(admin, "psql", { database, port, readOnly: true }),
     "-Atq",
@@ -293,6 +294,7 @@ export function checkRestoredSchema(ctx) {
   if (dirty || version > MAX_SCHEMA)
     throw new Error(`Unsupported or dirty restored schema v${version}; keep the API stopped`);
   if (version >= 21) checkStructure(ctx, version);
+  checkRuntime(ctx, version);
   return version;
 }
 
@@ -322,6 +324,11 @@ function checkAdmins(ctx, version) {
   }
 }
 
+function checkRuntime(ctx, version) {
+  if (version >= 20 && query(ctx, runtimeGrants(databaseTarget(ctx.env).role, version)) !== "t")
+    throw new Error("Unexpected PostgreSQL runtime role privileges");
+}
+
 export function checkMigration(ctx, version, stopped, targetVersion = version) {
   if (!Number.isInteger(version) || (version !== 0 && (version < 11 || version > MAX_SCHEMA))) {
     throw new Error("Unsupported migration starting version; see deploy/runbooks/production.md");
@@ -343,6 +350,7 @@ export function checkMigration(ctx, version, stopped, targetVersion = version) {
   ) {
     throw new Error("Verify gallery.app_role for the API login required since migration 000021");
   }
+  checkRuntime(ctx, version);
   if (
     stopped &&
     query(
@@ -360,7 +368,7 @@ export function checkMigration(ctx, version, stopped, targetVersion = version) {
 // Only the TOC is text; binary archives flow directly through file descriptors and never enter logs.
 // 仅归档目录以文本返回，二进制归档通过文件描述符传输，不进入日志。
 export function runArchive(args, inputFd, outputFd) {
-  const list = args.includes("--list");
+  const list = args.includes("--list") || args.at(-1)?.startsWith("tar --list");
   const result = spawnSync("docker", args, {
     env: buildSanitizedDockerEnv(),
     stdio: [inputFd ?? "ignore", outputFd ?? (list ? "pipe" : "ignore"), "ignore"],
@@ -370,12 +378,14 @@ export function runArchive(args, inputFd, outputFd) {
     maxBuffer: 16 * 1024 * 1024,
   });
   if (result.error || result.status !== 0) {
-    throw new Error(`${args.includes("pg_dump") ? "pg_dump" : "pg_restore"} failed or timed out`);
+    throw new Error(
+      `${args[0] === "run" ? "media archive" : args.includes("pg_dump") ? "pg_dump" : "pg_restore"} failed or timed out`,
+    );
   }
   return result.stdout ?? "";
 }
 
-export function verifyArchive(admin, path, run, expectedSha, restore) {
+export function verifyArchive(admin, path, run, expectedSha, restore, checkList) {
   const fd = openSync(path, "r");
   try {
     const file = fstatSync(fd);
@@ -391,6 +401,7 @@ export function verifyArchive(admin, path, run, expectedSha, restore) {
         if (current.ino !== file.ino || current.dev !== file.dev)
           throw new Error("Backup archive replaced during verification");
         const output = run([...args, ...flags], input, null);
+        if (flags[0] === "--list") checkList?.(output);
         if (flags[0] === "--list" && !/^\d+;\s+\d+\s+\d+\s+\S/m.test(output)) {
           throw new Error("Backup archive has no restorable TOC entries");
         }

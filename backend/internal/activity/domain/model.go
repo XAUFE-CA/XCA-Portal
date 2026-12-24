@@ -632,8 +632,8 @@ func ValidCoverURL(raw *string) bool {
 	return len(*raw) <= 500 && !strings.Contains(*raw, "..") && staticCoverRegexp.MatchString(*raw)
 }
 
-// ValidateCover allows a legacy HTTPS value on edit only pending comparison with the locked row.
-// ValidateCover 仅在编辑时暂时接受旧 HTTPS 地址，最终须与锁定的活动记录核对。
+// ValidateCover allows a legacy cover value on edit only pending comparison with the locked row.
+// ValidateCover 仅在编辑时暂时接受旧封面地址，最终须与锁定的活动记录核对。
 func (in *ActivityInput) ValidateCover(creating bool) error {
 	if in.CoverURL != nil {
 		trimmed := strings.TrimSpace(*in.CoverURL)
@@ -645,7 +645,7 @@ func (in *ActivityInput) ValidateCover(creating bool) error {
 	}
 	change := in.CoverChange
 	if change == nil {
-		if ValidCoverURL(in.CoverURL) || (!creating && ValidHTTPSURL(*in.CoverURL)) {
+		if in.CoverURL == nil || !creating && (ValidCoverURL(in.CoverURL) || ValidHTTPSURL(*in.CoverURL)) {
 			return nil
 		}
 		return ErrInvalid

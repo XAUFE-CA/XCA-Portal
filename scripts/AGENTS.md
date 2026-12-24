@@ -58,6 +58,9 @@ scripts/
 | deploy/backend-scope.test.ts | 后端镜像跨次补发、仅验收改动与手动发布条件测试 |
 | deploy/deploy-env.test.ts | 部署结构化校验、无回显密码交互、幂等初始化与宿主机环境隔离 |
 | deploy/database.test.ts | PostgreSQL 身份、迁移约束、归档校验与恢复前检查 |
+| deploy/deployment-host.ts | 隔离的部署测试环境与模拟服务 |
+| deploy/media.test.ts | 封面卷、配对归档、容量与同摘要设置回退 |
+| deploy/media-drill.mjs | 隔离 Docker 迁移及配对恢复演练 |
 | deploy/deployment.test.ts | 部署命令、更新、停写、互斥、中断恢复、回滚与脱敏 |
 | deploy/release.test.ts | 镜像发布策略、签名证明、镜像源、迁移链与拉取重试 |
 | deploy/deploy-security.test.ts | 域名与 PKI 路径一致性、PostgreSQL 最小权限模板、Compose 与 CI 供应链门禁测试 |

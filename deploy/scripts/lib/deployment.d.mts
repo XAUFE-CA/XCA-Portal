@@ -35,6 +35,7 @@ interface Services {
   ): string;
   fetch?(url: URL, options: RequestInit): Promise<Response>;
   pause?(ms: number): Promise<void>;
+  runArchive?: database.ArchiveRunner;
   db?: Pick<
     typeof database,
     "MAX_SCHEMA" | "readSchema" | "checkDatabase" | "checkMigration" | "backup"

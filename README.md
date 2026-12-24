@@ -45,7 +45,7 @@ bun install
 bun run dev
 ```
 
-创意大厅默认连接门户 Go API。正式学社成员可在 `/showcase` 投稿，内容管理员在同页审核。访问条件见 [创意大厅](docs/architecture/backend.md#创意大厅)。仅预览界面时可设置 `NUXT_PUBLIC_VIBE_LOCAL_REVIEW=true`，投稿和缩略图只保存在当前浏览器。
+创意大厅默认连接门户 Go API。正式学社成员可在 `/showcase` 投稿，内容管理员在同页审核。访问条件见 [创意大厅](docs/architecture/backend.md#创意大厅)。封面上传由后端按用途启用。
 
 按 [Go 后端配置](docs/architecture/backend.md#配置) 将 `backend/.env.example` 复制为 `backend/.env`，填写本地数据库和密钥配置。在仓库根目录启动后端：
 

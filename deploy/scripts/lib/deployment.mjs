@@ -1,7 +1,10 @@
 import { setTimeout as pause } from "node:timers/promises";
 import * as database from "./database.mjs";
 import { acquire, newRecord, rotate, saveRecord } from "./journal.mjs";
+import { checkMedia, createMedia } from "./media.mjs";
+import { archiveMedia } from "./media-archive.mjs";
 import { confirmPlan, inspectHistory, loadSettings, preflight, resolveArtifacts } from "./plan.mjs";
+import { restoreDatabase } from "./postgres.mjs";
 import * as releases from "./release.mjs";
 import {
   assertSchema,
@@ -65,7 +68,19 @@ async function prepare(ctx) {
 
 function beforeBackup(ctx) {
   const { record, target } = ctx;
-  if (ctx.command === "backup") return;
+  if (ctx.command === "up" || ctx.command === "migrate") return;
+  if (ctx.command === "backup") {
+    if (record.previousSchema < 21) return;
+    if (record.container.status === "running") {
+      if (live(ctx, ctx.previousModel, record.container.imageId).id !== record.container.id)
+        throw new Error("API changed after preflight");
+      record.requiresRecovery = true;
+      persist(ctx);
+      ctx.run("docker", ["stop", record.container.id]);
+    }
+    ctx.db.checkMigration(ctx, record.previousSchema, true);
+    return;
+  }
   const current = live(ctx, ctx.previousModel, record.container.imageId);
   if (current.id !== record.container.id) throw new Error("API changed after preflight");
   snapshot(ctx);
@@ -88,12 +103,37 @@ function beforeBackup(ctx) {
   }
 }
 
+function stopped(ctx) {
+  const id = ctx.record.container.id;
+  if (
+    id &&
+    ctx.record.previousSchema >= 21 &&
+    ctx.run("docker", ["inspect", "--type", "container", "--format", "{{.State.Running}}", id]) !==
+      "false"
+  )
+    throw new Error("API still running during media backup");
+}
+
 async function archive(ctx) {
   const { record } = ctx;
   beforeBackup(ctx);
   unchanged(ctx);
   assertSchema(ctx, record.previousSchema);
-  record.backup = await ctx.db.backup(ctx, record.backupPath ?? record.plan.backupPath);
+  const path = record.backupPath ?? record.plan?.backupPath;
+  if (path) {
+    stopped(ctx);
+    record.backup = await ctx.db.backup(ctx, path);
+    persist(ctx);
+    if (record.previousSchema >= 21) {
+      archiveMedia(ctx, record.backup, record.container.id);
+      stopped(ctx);
+    }
+  }
+  if (record.previousSchema < 21 && record.targetSchema >= 21) {
+    createMedia(ctx);
+    checkMedia(ctx, { empty: true, write: true });
+    persist(ctx);
+  }
   assertSchema(ctx, record.previousSchema);
 }
 
@@ -108,8 +148,8 @@ function rollout(ctx) {
 async function verify(ctx) {
   const { record } = ctx;
   const active = await verifyRuntime(ctx, ctx.targetModel, ctx.imageId, record.targetSchema);
-  ctx.switching = false;
   commitImage(ctx);
+  ctx.switching = false;
   record.activeDigest = active.digest;
   record.requiresRecovery = false;
   if (ctx.command === "rollback") record.rollbackStatus = "PASS";
@@ -118,7 +158,7 @@ async function verify(ctx) {
 async function rollbackFailure(ctx) {
   const { record } = ctx;
   if (!ctx.switching) return;
-  if (record.plan.maintenance || record.container.health !== "healthy") {
+  if (record.plan.pending.length || record.container.health !== "healthy") {
     record.rollbackStatus = "BLOCKED";
     return;
   }
@@ -126,6 +166,7 @@ async function rollbackFailure(ctx) {
     unchanged(ctx);
     assertSchema(ctx, record.previousSchema);
     ctx.db.checkMigration(ctx, record.previousSchema, false);
+    ctx.overrides = undefined;
     const old = record.container;
     verifyLocalImage(ctx, old.image, old.imageId);
     record.rollbackStatus = "RUNNING";
@@ -183,21 +224,69 @@ async function execute(ctx) {
   const { command, record } = ctx;
   await stage(ctx, "preflight", prepare);
   if (command === "history" || command === "status") return;
+  if (command === "restore") {
+    await stage(ctx, "verification", () => {
+      unchanged(ctx);
+      record.restored = restoreDatabase(ctx.envFiles, ctx.options);
+      record.volumeId = record.restored.volumeId;
+      record.targetSchema = record.restored.version;
+    });
+    return;
+  }
+  if (command === "up" || command === "migrate") {
+    if (ctx.preview) return;
+    await stage(ctx, "backup", archive);
+    await stage(ctx, "migration", migrate);
+    if (command === "up") {
+      await stage(ctx, "rollout", () => startApi(ctx, ctx.target.image));
+      await stage(ctx, "verification", () => {
+        const current = live(ctx, ctx.options.requireDigest ? ctx.targetModel : null);
+        if (current.health !== "healthy")
+          throw new Error("API not healthy after initial deployment");
+        checkMedia(ctx, { apiId: current.id, write: true });
+      });
+    }
+    return;
+  }
   if (command === "backup") {
-    if (!ctx.preview) await stage(ctx, "backup", archive);
+    if (!ctx.preview) {
+      await stage(ctx, "backup", archive);
+      if (record.requiresRecovery)
+        await stage(ctx, "verification", async () => {
+          ctx.run("docker", ["start", record.container.id]);
+          for (let n = 0; n < 75; n++) {
+            const current = live(ctx, ctx.previousModel, record.container.imageId);
+            if (current.id !== record.container.id) throw new Error("API changed during backup");
+            if (current.health !== "starting") break;
+            await ctx.pause(1000);
+          }
+          await verifyRuntime(
+            ctx,
+            ctx.previousModel,
+            record.container.imageId,
+            record.previousSchema,
+          );
+          record.requiresRecovery = false;
+        });
+    }
     return;
   }
   await stage(ctx, "artifact", resolveArtifacts);
   if (command === "check") return;
   if (command === "recover") return stage(ctx, "verification", reconcile);
   await stage(ctx, "plan", confirmPlan);
-  if (record.previousDigest === record.targetDigest) {
+  if (record.previousDigest === record.targetDigest && !ctx.candidate) {
     record.status = "SKIPPED";
     record.activeDigest = record.previousDigest;
     return;
   }
   if (ctx.preview) return;
-  await stage(ctx, "backup", archive);
+  if (command === "uploads") {
+    if (live(ctx, ctx.previousModel, record.container.imageId).id !== record.container.id)
+      throw new Error("API changed after preflight");
+    snapshot(ctx);
+    checkMedia(ctx, { apiId: record.container.id, write: true });
+  } else await stage(ctx, "backup", archive);
   if (command === "update") {
     record.requiresRecovery = true;
     await stage(ctx, "migration", migrate);
@@ -254,6 +343,7 @@ export async function runDeployment(command, { envFiles, options }, composeBaseA
     pause: io.pause ?? pause,
     release: io.release ?? releases,
     db: io.db ?? database,
+    runArchive: io.runArchive,
   };
   record.readOnly = ctx.preview;
   record.stages = Object.keys(advice).map((name) => ({ name, status: "PENDING" }));

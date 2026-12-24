@@ -6,8 +6,9 @@ import {
   assertSafeIdentifier,
   checkRestoredSchema,
   discover,
-  MAX_SCHEMA,
   postgresAdmin,
+  query,
+  readSchema,
   runArchive,
   verifyArchive,
 } from "./database.mjs";
@@ -18,6 +19,8 @@ import {
   redactSecrets,
   restrictPermissions,
 } from "./env.mjs";
+import { privatePath } from "./journal.mjs";
+import { checkIsolation, restoreMedia, verifyPair } from "./media-archive.mjs";
 
 function escapeSqlLiteral(value) {
   return value.replaceAll("'", "''");
@@ -361,8 +364,8 @@ export function initPostgresDatabase(deployDir, envFiles, options) {
 // Verifies archive integrity and checksum before restoring, then reconciles ownership and least-privilege grants.
 // 恢复前先验证校验和与归档完整性，恢复后立即修复对象属主、默认权限与业务角色最小权限。
 export function restoreDatabase(envFiles, options) {
-  if (!options.confirm) {
-    throw new Error("Database restore is destructive; pass --confirm to proceed");
+  if (!options.confirm && !options.dryRun) {
+    throw new Error("Pass --confirm for an isolated restore");
   }
   const { merged, migrator, app } = loadDatabaseRoles(envFiles);
   const admin = manualAdmin(options, merged);
@@ -370,44 +373,78 @@ export function restoreDatabase(envFiles, options) {
   const inPath = resolve(options.in);
   if (!existsSync(inPath)) throw new Error(`Backup dump file not found: ${inPath}`);
 
-  const expectedSha =
-    options.sha256 ||
-    (existsSync(`${inPath}.sha256`)
-      ? readFileSync(`${inPath}.sha256`, "utf8").trim().split(/\s+/)[0]
-      : "");
+  const expectedSha = options.sha256;
+  if (!/^[0-9a-f]{64}$/.test(expectedSha ?? ""))
+    throw new Error("Require --sha256 from the deployment record");
+  privatePath(dirname(inPath), true);
+  privatePath(inPath);
+  const ctx = {
+    env: merged,
+    options: { ...admin, container: options.container, pairSha256: options.pairSha256 },
+    run: (_, args) => runDockerExec(args).trim(),
+  };
+  checkIsolation(ctx, admin);
+  const pair = options.pairSha256 ? verifyPair(ctx, inPath, expectedSha) : null;
+  const blank = () => {
+    if (
+      readSchema(ctx).version !== 0 ||
+      query(
+        ctx,
+        `SELECT to_regclass('public.schema_migrations') IS NULL AND
+      NOT EXISTS (SELECT FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND backend_type='client backend')
+      AND (SELECT count(*) FROM pg_roles WHERE rolname IN ('${migrator.role}','${app.role}') AND rolcanlogin
+      AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls))=2`,
+      ) !== "t"
+    )
+      throw new Error("Restore requires a new empty database, restricted roles and no clients");
+  };
+  blank();
   const target = { input: true, database: migrator.dbName, port: migrator.port };
-  verifyArchive(admin, inPath, runArchive, expectedSha, (fd) => {
-    runArchive(
-      [
-        ...adminExec(admin, "pg_restore", target),
-        "--clean",
-        "--if-exists",
-        "--no-owner",
-        "--no-privileges",
-        "--exit-on-error",
-      ],
-      fd,
-      null,
-    );
-  });
+  verifyArchive(
+    admin,
+    inPath,
+    runArchive,
+    expectedSha,
+    (fd) => {
+      checkIsolation(ctx, admin);
+      blank();
+      if (options.dryRun) return;
+      runArchive(
+        [
+          ...adminExec(admin, "pg_restore", target),
+          "--single-transaction",
+          "--no-owner",
+          "--no-privileges",
+          "--exit-on-error",
+        ],
+        fd,
+        null,
+      );
+    },
+    (toc) => {
+      if (/\bTABLE media images\b/.test(toc) !== !!pair)
+        throw new Error("Missing or unexpected media pair for this archive");
+    },
+  );
 
+  const restored = {
+    path: inPath,
+    sha256: expectedSha,
+    pairSha256: options.pairSha256,
+    sourceDeployment: pair?.manifest.deployment,
+    container: admin.container,
+  };
+  if (options.dryRun) return restored;
   const postSql = buildPostRestorePrivilegeSql(migrator.dbName, migrator.role, app.role);
   runDockerExec([...adminExec(admin, "psql", target), "-v", "ON_ERROR_STOP=1"], postSql, [
     migrator.password,
     app.password,
   ]);
-  const version = checkRestoredSchema({
-    env: merged,
-    options: admin,
-    run: (_, args) => runDockerExec(args).trim(),
-  });
-  console.log(
-    `Restored ${inPath} (v${version}) into ${migrator.dbName} on ${admin.container} and reconciled ownership (${migrator.role}) and least-privilege grants (${app.role})`,
-  );
-  if (version >= 21)
-    console.log("Restore and verify the matching private media volume before starting the API.");
-  if (version < MAX_SCHEMA)
-    console.log(
-      `Follow deploy/runbooks/production.md to upgrade to v${MAX_SCHEMA} before starting the current API.`,
-    );
+  const version = checkRestoredSchema(ctx);
+  if (pair) {
+    if (version !== pair.manifest.schema)
+      throw new Error("Restored database version disagrees with media pair");
+    restoreMedia(ctx, pair);
+  } else if (version >= 21) throw new Error("Media pair required");
+  return { ...restored, version, volumeId: ctx.volumeId };
 }

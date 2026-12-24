@@ -104,6 +104,10 @@ test("cover switches cannot be set by an ambiguous boolean or point outside the 
     expect(() => validateEnv({ ...values, [key]: "yes" }, false)).toThrow(key);
     expect(() => validateEnv({ ...values, [key]: "true" }, false)).not.toThrow();
   }
+  for (const key of ["MEDIA_BUDGET_MIB", "MEDIA_MIN_FREE_MIB", "MEDIA_MIN_FREE_INODES"]) {
+    for (const value of ["0", "-1", "1.5", "999999999", ""])
+      expect(() => validateEnv({ ...values, [key]: value }, false)).toThrow(key);
+  }
   expect(() => validateEnv({ ...values, MEDIA_ROOT: "/public" }, false)).toThrow(/MEDIA_ROOT/);
 });
 

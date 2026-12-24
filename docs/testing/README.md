@@ -8,6 +8,8 @@ Status: adopted
 
 [官方套件](https://openid.net/certification/connect_op_testing/) 在独立 TLS 网络使用静态机密客户端、发现元数据、授权码和默认响应模式。先执行 `oidcc-ensure-request-with-valid-pkce-succeeds`，以官方兑换、验签及声明检查为准。通过后再分组执行 Basic、Config 和退出计划。记录官方原始结果与人工证据，独立客户端、数据库和浏览器专项不能代替官方验收。专项通过不代表获得 OpenID 认证。
 
+[作品投稿](../../tests/e2e/passkey/gallery-session.spec.ts) 和 [活动封面](../../tests/e2e/passkey/activity-cover.spec.ts) 使用真实 Go 后端。站点分片用受控响应覆盖没有图片能力的旧版本与关闭上传的版本。部署单测使用隔离配置和模拟服务。涉及迁移、卷和归档的修改另在仓库根目录运行 `node scripts/deploy/media-drill.mjs`。该演练要求本机已缓存 [测试镜像](../../backend/compose.test.yaml) 中的 PostgreSQL，使用两个断网容器，检查 v20 → v22、缺图、配对校验、空目标与重复恢复保护，只回收本次创建的资源。
+
 ## 层级
 
 | 层级 | 范围 | 执行器 |
@@ -75,6 +77,7 @@ Scope 为仓库相对路径，可含 `*` 通配符。Args 记录该范围固定�
 | scripts/deploy/backend-scope.test.ts | module | bun-test | — | isolated |
 | scripts/deploy/database.test.ts | module | bun-test | — | isolated |
 | scripts/deploy/deployment.test.ts | module | bun-test | — | isolated |
+| scripts/deploy/media.test.ts | module | bun-test | — | isolated |
 | scripts/deploy/deploy-env.test.ts | module | bun-test | — | isolated |
 | scripts/deploy/deploy-security.test.ts | module | bun-test | — | isolated |
 | scripts/deploy/nitro-proxy.test.ts | unit | bun-test | — | — |

@@ -32,6 +32,9 @@ deploy/
       runtime.mjs            Compose 配置、容器与健康检查
       terminal.mjs           终端、命令隔离与诊断脱敏
       database.mjs           PostgreSQL 身份、迁移前提与归档校验
+      runtime-grants.mjs     作品与封面运行角色的有效权限核对
+      media.mjs              私有卷创建、归属、容量与图片引用核对
+      media-archive.mjs      配对归档、校验、目标隔离与文件恢复
       *.d.mts                测试使用的模块类型声明
       validate.mjs           结构化配置校验、不可变镜像摘要策略、CIDR 解析与日志脱敏
       env.mjs                原子写入、无回显密码交互、幂等初始化与密钥轮换

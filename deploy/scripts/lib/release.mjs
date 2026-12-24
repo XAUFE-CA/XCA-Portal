@@ -161,16 +161,20 @@ export function listReleases(ctx) {
 // Cosign may also return verified provenance bundles, which are not image signatures.
 // Cosign 还可能返回已经验证的来源证明，不能用它代替镜像签名。
 function verifySignature(ctx, digest) {
-  const output = ctx.run("cosign", [
-    "verify",
-    "--certificate-identity",
-    IDENTITY,
-    "--certificate-oidc-issuer",
-    ISSUER,
-    "--output",
-    "json",
-    `${OFFICIAL}@${digest}`,
-  ]);
+  const output = ctx.run(
+    "cosign",
+    [
+      "verify",
+      "--certificate-identity",
+      IDENTITY,
+      "--certificate-oidc-issuer",
+      ISSUER,
+      "--output",
+      "json",
+      `${OFFICIAL}@${digest}`,
+    ],
+    { timeout: 120_000 },
+  );
   const signatures = parseResponse(output, "Cosign");
   if (
     !Array.isArray(signatures) ||

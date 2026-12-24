@@ -525,3 +525,133 @@ test("@live-passkey disabled uploads offer no cover path and a manual retry with
     cleanup(title, author.id, author.id);
   }
 });
+
+async function completePreview(page: Page) {
+  await page.clock.install({ time: new Date(2026, 11, 3, 12) });
+  await page.goto("/showcase");
+  await expect(page.locator("html")).toHaveClass(/\bui-scrollbar-target\b/);
+  await page.getByRole("link", { name: "提交作品" }).click();
+  await expect(page).toHaveURL(/\/showcase\/submit$/);
+  await expect(page.locator(".vibe-backdrop")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "创意大厅", selected: true })).toBeVisible();
+  const form = page.getByRole("form", { name: "作品信息" });
+  await expect(form).toHaveAttribute("data-surface", "glass-elevated");
+  const preview = page.getByRole("complementary", { name: "展示预览" });
+  await expect(page.locator("#xca-command-input")).toHaveCount(0);
+  await form.getByRole("textbox", { name: "作品名称" }).fill("Review project");
+  await form.getByRole("textbox", { name: "作者" }).fill("Reviewer");
+  await form.getByRole("combobox", { name: "主分类" }).click();
+  await page.getByRole("option", { name: "创意实验" }).click();
+  const tagInput = form.getByRole("textbox", { name: "自定义标签" });
+  const previewTags = preview.getByRole("list", { name: "自定义标签" });
+  await tagInput.fill("粒子回放， Grid, grid, 临时标签");
+  await expect(previewTags).toHaveCount(0);
+  await tagInput.press("Enter");
+  await expect(tagInput).toHaveValue("");
+  await expect(tagInput).toBeFocused();
+  await expect(previewTags.getByText("Grid", { exact: true })).toHaveCount(1);
+  await expect(previewTags.getByText("临时标签")).toBeVisible();
+  await form.getByRole("button", { name: "移除标签 临时标签" }).click();
+  await expect(tagInput).toBeFocused();
+  await expect(previewTags.getByText("临时标签")).toHaveCount(0);
+  await form.getByRole("textbox", { name: "作品简介" }).fill("Submission example.");
+  await form.locator('input[type="file"]').setInputFiles("tests/e2e/support/project-thumbnail.png");
+  await expect(preview.getByRole("img", { name: "项目缩略图" })).toBeVisible();
+  await expect(preview.getByText("创意实验")).toBeVisible();
+  await expect(previewTags.getByText("粒子回放")).toBeVisible();
+
+  await form.getByRole("combobox", { name: "预览途径" }).click();
+  await page.getByRole("option", { name: "作者站点" }).click();
+  const url = form.getByRole("textbox", { name: "预览链接" });
+  await url.fill("invalid URL");
+  await form.getByRole("button", { name: "提交作品" }).click();
+  await expect(url).toBeFocused();
+  await expect(form.getByRole("alert")).toHaveText("请输入有效的 HTTP 或 HTTPS 预览链接。");
+  await url.fill("https://review.example");
+
+  const releaseDate = form.getByRole("button", { name: "发布日期" });
+  await form.getByRole("button", { name: "提交作品" }).click();
+  await expect(releaseDate).toBeFocused();
+  await expect(form.getByRole("alert")).toHaveText("请选择发布日期");
+  await releaseDate.press("Enter");
+  const calendar = page.getByRole("dialog", { name: "2026年12月" });
+  await expect(calendar).toBeVisible();
+  await calendar.getByRole("button", { name: "今天" }).click();
+  await expect(releaseDate).toHaveText("2026年12月3日");
+  await releaseDate.click();
+  await calendar.getByRole("button", { name: "清除日期" }).click();
+  await expect(releaseDate).toHaveText("请选择发布日期");
+  await releaseDate.press("Enter");
+  await calendar.getByRole("button", { name: /2026年12月3日/ }).click();
+  await expect(calendar).toBeHidden();
+  await expect(form.getByRole("alert")).toHaveCount(0);
+  await form.getByRole("textbox", { name: "当前版本" }).fill("v1.0");
+  await form.getByRole("textbox", { name: "更新日志" }).fill("Initial review.");
+  await tagInput.fill("WebGL");
+  return form.getByRole("button", { name: "提交作品" });
+}
+
+test("@live-passkey a reviewed submission retains its category, tags and image after reload", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const author = galleryMember(false);
+  const reviewer = galleryMember(true);
+  const context = await browser.newContext({ baseURL: origin });
+  try {
+    await openSecurity(page);
+    await otpLogin(page, request, author);
+    const writes: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() !== "GET" && /\/(gallery|media)\//.test(r.url())) writes.push(r.method());
+    });
+    const submit = await completePreview(page);
+    expect(writes).toEqual([]);
+    await submit.click();
+    await expect(page.getByText("作品已提交，等待审核。")).toBeVisible();
+    expect(writes).toEqual(["PUT", "POST"]);
+    const queue = await context.newPage();
+    await openSecurity(queue);
+    await otpLogin(queue, request, reviewer);
+    await queue.goto("/showcase/submit");
+    await queue.getByText("作品审核").click();
+    await queue.getByText("Review project", { exact: true }).click();
+    await queue.getByRole("button", { name: "通过并发布" }).click();
+    await expect(queue.getByRole("button", { name: "通过并发布" })).toHaveCount(0);
+    await page.goto("/showcase");
+    await page.reload();
+    const results = page.getByRole("region", { name: "作品浏览" }).getByRole("article");
+    await expect(results.getByRole("heading", { name: "Review project" })).toBeVisible();
+    await page.getByRole("searchbox").fill("粒子回放");
+    await expect(results).toHaveCount(1);
+    await expect(results.first()).toContainText("Review project");
+    await expect(results.first()).toContainText("创意实验");
+    await expect(results.first().getByRole("button", { name: "WebGL", exact: true })).toBeVisible();
+    await expect(results.first().getByRole("button", { name: "临时标签" })).toHaveCount(0);
+    await expect(results.first().locator("img")).toHaveAttribute(
+      "src",
+      /^\/api\/v1\/media\/images\//,
+    );
+    await expect(results.first().locator("img")).toHaveJSProperty("naturalWidth", 16);
+
+    const category = page.getByRole("combobox", { name: "作品分类" });
+    await category.click();
+    await expect(page.getByRole("option", { name: "粒子回放" })).toHaveCount(0);
+    await page.getByRole("option", { name: "创意实验" }).click();
+    await expect(results).toHaveCount(1);
+    const cover = results.first().getByRole("button", { name: "查看 Review project 的作品详情" });
+    await cover.locator("img").click();
+    const dialog = page.getByRole("dialog", { name: "Review project" });
+    await expect(dialog.getByRole("img")).toHaveJSProperty("naturalWidth", 16);
+    await expect(dialog.locator("time")).toHaveAttribute("datetime", "2026-12-03");
+    await expect(dialog.getByText("Initial review.")).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "review.example" })).toHaveAttribute(
+      "href",
+      "https://review.example/",
+    );
+  } finally {
+    await context.close();
+    cleanup("Review project", reviewer.id, author.id);
+  }
+});

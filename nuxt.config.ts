@@ -57,7 +57,7 @@ export default defineNuxtConfig({
     // Only this origin's banner files may be relayed for clipboard encoding.
     // 只有该源站的横幅文件可以转发给剪贴板编码。
     assetOrigin: "https://assets.shenshijun.space",
-    public: { buildInfo: readBuildInfo() ?? undefined, vibeLocalReview: false },
+    public: { buildInfo: readBuildInfo() ?? undefined },
   },
   modules: ["@nuxtjs/mdc"],
   mdc: { components: { prose: false } },

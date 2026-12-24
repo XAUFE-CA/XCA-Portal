@@ -11,7 +11,6 @@ import type { MessageKey } from "~/i18n";
 import GalleryMine from "./GalleryMine.vue";
 import GalleryReviews from "./GalleryReviews.vue";
 import type { GallerySession } from "./gallery";
-import { saveLocalProject } from "./local-projects";
 import ProjectField from "./ProjectField.vue";
 import ProjectTags from "./ProjectTags.vue";
 import {
@@ -22,7 +21,6 @@ import {
   previewSources,
 } from "./projects";
 import type { GalleryAccount } from "./useGalleryAccount";
-import { useVibeLocalReview } from "./useVibeContent";
 import VibeSubmitPreview from "./VibeSubmitPreview.vue";
 
 const props = defineProps<{
@@ -33,9 +31,8 @@ const props = defineProps<{
 const emit = defineEmits<{ refresh: [] }>();
 const { locale, t } = useSiteLocale();
 const menu = useCoverMenu("gallery");
-const localReview = useVibeLocalReview();
 const mine = computed(() => props.account.mine);
-const canSubmit = computed(() => localReview || mine.value?.member);
+const canSubmit = computed(() => mine.value?.member);
 let requestId = "";
 let lastContent = "";
 const limits = {
@@ -75,7 +72,6 @@ const coverProcessing = ref(false);
 const { enabled, checkingUpload, uploading, upload, boundResource, committed } = useCoverUpload(
   "gallery-thumbnail",
   cover,
-  localReview,
 );
 const saving = ref(false);
 const saved = ref(false);
@@ -236,10 +232,7 @@ async function submit(event: SubmitEvent) {
   const session = props.account.session;
   saving.value = true;
   try {
-    if (localReview) {
-      await saveLocalProject(project.value, cover.value);
-      saved.value = true;
-    } else if (session) {
+    if (session) {
       saved.value = await submitToGallery(session);
     }
   } catch {
@@ -247,15 +240,14 @@ async function submit(event: SubmitEvent) {
   } finally {
     saving.value = false;
   }
-  if (saved.value && localReview) await navigateTo(SITE.routes.vibe);
-  else if (session && !session.signal.aborted) emit("refresh");
+  if (session && !session.signal.aborted) emit("refresh");
 }
 </script>
 
 <template>
   <div :ref="menu.regionRef">
     <ContextMenuHost :menu="menu" />
-    <section v-if="!localReview" class="vibe-submission__section" aria-live="polite">
+    <section class="vibe-submission__section" aria-live="polite">
       <UiNotice v-if="saved" variant="success">{{ t("vibe.received") }}</UiNotice>
       <UiNotice v-if="account.state === 'guest'">
         {{ t("vibe.loginHint") }}
@@ -447,7 +439,7 @@ async function submit(event: SubmitEvent) {
         <UiNotice v-if="saveError" variant="danger" role="alert">{{ t(saveError) }}</UiNotice>
         <div class="vibe-submission__actions">
           <p class="vibe-submission__hint">
-            {{ t(localReview ? "vibe.localReviewHint" : "vibe.pendingHint") }}
+            {{ t("vibe.pendingHint") }}
           </p>
           <UiButton type="submit" variant="primary" :disabled="blocked" aria-live="polite">
             {{ t(uploading ? "vibe.uploading" : saving ? "vibe.saving" : "vibe.submit") }}

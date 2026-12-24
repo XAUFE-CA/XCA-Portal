@@ -18,7 +18,13 @@ export type DatabaseContext = {
   run: (file: string, args: string[]) => string;
   runArchive?: ArchiveRunner;
 };
-export type Backup = { path: string; sha256: string; bytes: number };
+export type Backup = {
+  path: string;
+  sha256: string;
+  bytes: number;
+  media?: { path: string; sha256: string; files: number };
+  pair?: { path: string; sha256: string };
+};
 export type Schema = { version: number; dirty: boolean };
 
 export declare function discover(ctx: DatabaseContext, host: string): string;

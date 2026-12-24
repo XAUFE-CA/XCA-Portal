@@ -101,10 +101,15 @@ services:
       - type: volume
         source: media
         target: /var/lib/xca
+        volume:
+          nocopy: true
     environment:
       <<: *runtime-env
       DATABASE_URL: "${API_DATABASE_URL:?Set API_DATABASE_URL}"
       MEDIA_ROOT: /var/lib/xca/images
+      MEDIA_BUDGET_MIB: "${MEDIA_BUDGET_MIB:-10240}"
+      MEDIA_MIN_FREE_MIB: "${MEDIA_MIN_FREE_MIB:-1024}"
+      MEDIA_MIN_FREE_INODES: "${MEDIA_MIN_FREE_INODES:-4096}"
       GALLERY_UPLOADS_ENABLED: "${GALLERY_UPLOADS_ENABLED:-false}"
       ACTIVITY_UPLOADS_ENABLED: "${ACTIVITY_UPLOADS_ENABLED:-false}"
     healthcheck:
@@ -157,6 +162,8 @@ services:
 
 volumes:
   media:
+    external: true
+    name: ${COMPOSE_PROJECT_NAME}_media
 
 networks:
   postgres_net:

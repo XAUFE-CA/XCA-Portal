@@ -6,7 +6,7 @@ export type GalleryAccount =
   | { state: "loading" | "guest" | "error"; session?: GallerySession; mine?: undefined }
   | { state: "ready"; session: GallerySession; mine: GalleryMine };
 
-export function useGalleryAccount(localReview: boolean) {
+export function useGalleryAccount() {
   const account = shallowRef<GalleryAccount>({ state: "loading" });
   const refreshing = shallowRef(false);
   let revision = 0;
@@ -69,7 +69,6 @@ export function useGalleryAccount(localReview: boolean) {
   }
 
   onMounted(() => {
-    if (localReview) return;
     const auth = getAuthClient();
     unsubscribe = auth.subscribe(sessionChanged);
     stop = auth.start();

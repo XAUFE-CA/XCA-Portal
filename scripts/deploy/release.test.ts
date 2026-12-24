@@ -540,3 +540,17 @@ test("mismatched pins are never pulled and inspect failures never trigger anothe
     expect(data.pauses).toEqual([]);
   }
 });
+
+test("Cosign verification alone receives the two minute process timeout", () => {
+  const { ctx, calls } = fixture();
+  verifyRelease(ctx, { digest });
+  expect(
+    calls.find((call) => call.file === "cosign" && call.args[0] === "verify")?.opts?.timeout,
+  ).toBe(120000);
+  const run = ctx.run;
+  ctx.run = (file, args, opts) => {
+    if (file === "cosign") throw new Error("cosign verify (ETIMEDOUT)");
+    return run(file, args, opts);
+  };
+  expect(() => verifyRelease(ctx, { digest })).toThrow("ETIMEDOUT");
+});

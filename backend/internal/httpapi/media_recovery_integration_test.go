@@ -22,7 +22,7 @@ func TestMediaCancelAndRecheck(t *testing.T) {
 	}
 	data := samplePNG(t, 80)
 	digest := sha256.Sum256(data)
-	u := media.Upload{ID: firstUpload, Purpose: media.Gallery, Source: "global-test", Size: len(data), Digest: digest[:]}
+	u := media.Upload{Volume: media.Volume(f.cfg.Media.Root), Capacity: media.Capacity{BudgetBytes: 10 << 30}, ID: firstUpload, Purpose: media.Gallery, Source: "global-test", Size: len(data), Digest: digest[:]}
 	service := az.New(f.pool)
 	reserve := func() media.Reservation {
 		t.Helper()
@@ -125,5 +125,27 @@ func TestMediaFailedCommitReclaimsFile(t *testing.T) {
 	}
 	if files, err := os.ReadDir(f.cfg.Media.Root); err != nil || len(files) != 0 {
 		t.Fatal("failed commit leaked a file")
+	}
+}
+
+func TestMediaPressurePreservesReplays(t *testing.T) {
+	f := mediaSetup(t)
+	data := samplePNG(t, 90)
+	f.check(t, f.author, f.user, "PUT", covers+firstUpload, data, 201)
+	for _, setting := range []string{"budget", "disk"} {
+		cfg := f.cfg
+		if setting == "budget" {
+			cfg.Media.BudgetBytes = media.MaxBytes
+		} else {
+			cfg.Media.MinFreeBytes = 1 << 60
+		}
+		var err error
+		f.h, err = NewAuthHandler(f.pool, nil, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.check(t, f.author, f.user, "PUT", covers+firstUpload, data, 200)
+		f.check(t, f.author, f.user, "PUT", covers+nextUpload, data, 503)
+		f.check(t, f.author, f.user, "GET", uploads+nextUpload, nil, 404)
 	}
 }

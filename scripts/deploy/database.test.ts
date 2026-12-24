@@ -79,6 +79,7 @@ function fixture() {
     empty: "f",
     structure: "t|f|",
     appRole: "portal_app",
+    grants: "t",
     admins: "3|2|1",
     clients: "0",
     missing: "",
@@ -95,10 +96,13 @@ function fixture() {
     if (
       !args.includes("psql") ||
       !/^(SELECT|WITH) /.test(sql) ||
-      /\b(UPDATE|ALTER|INSERT|DELETE|TRUNCATE|DROP)\b/i.test(sql)
+      /\b(UPDATE|ALTER|INSERT|DELETE|TRUNCATE|DROP)\b/i.test(
+        sql.replaceAll(/\x27[^\x27]*\x27/g, ""),
+      )
     ) {
       throw new Error("Refusing non-read-only SQL");
     }
+    if (sql.includes("FROM pg_roles r")) return state.grants;
     if (sql.includes("inet_server_addr")) return state.identity;
     if (sql.includes("pg_largeobject_metadata")) return state.empty;
     if (sql.includes("CASE WHEN to_regclass")) return state.table;
@@ -302,6 +306,10 @@ test("upgrading to v21 requires a matching runtime login and a complete media sc
     expect(() => checkMigration(ctx, 20, true, 21)).toThrow(/gallery.app_role/);
   }
   state.appRole = "portal_app";
+  state.grants = "f";
+  expect(() => checkMigration(ctx, 20, true, 22)).toThrow(/runtime role/);
+  state.grants = "t";
+  checkMigration(ctx, 20, true, 22);
   checkMigration(ctx, 20, true, 21);
   state.row = "21|false";
   state.structure = "f|f|membership_admin";

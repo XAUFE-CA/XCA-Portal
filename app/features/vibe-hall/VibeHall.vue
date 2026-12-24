@@ -5,7 +5,6 @@ import type { VibeCatalogue, VibeHallDocument } from "#shared/types/portal-docum
 import SkeletonReveal from "~/components/site/SkeletonReveal.vue";
 import { ContextMenuHost, useCoverMenu } from "~/features/context-menu";
 import { galleryProjects } from "./gallery";
-import { listLocalProjects } from "./local-projects";
 import ProjectCard from "./ProjectCard.vue";
 import ProjectDetails from "./ProjectDetails.vue";
 import {
@@ -14,7 +13,6 @@ import {
   matchesProject,
   normalizeSearch,
 } from "./projects";
-import { useVibeLocalReview } from "./useVibeContent";
 import VibeEmptyGuide from "./VibeEmptyGuide.vue";
 import VibeHallHero from "./VibeHallHero.vue";
 import VibeHallSkeleton from "./VibeHallSkeleton.vue";
@@ -25,7 +23,6 @@ const props = defineProps<{
 }>();
 const { locale, t } = useSiteLocale();
 const menu = useCoverMenu("gallery");
-const localReview = useVibeLocalReview();
 const entries = shallowRef<ExhibitionProject[]>([]);
 const status = ref<"pending" | "ready" | "error">("pending");
 const category = ref("");
@@ -34,7 +31,6 @@ const searchId = useId();
 const projectsHeadingId = useId();
 const selectedId = ref<string>();
 const detailsOpen = ref(false);
-const imageUrls: string[] = [];
 let disposed = false;
 
 const loading = computed(() => !props.page || status.value === "pending");
@@ -54,20 +50,9 @@ const results = computed(() =>
 async function loadProjects() {
   status.value = "pending";
   try {
-    if (localReview) {
-      const projects = await listLocalProjects();
-      if (disposed) return;
-      entries.value = projects.map(({ project, thumbnail }) => {
-        if (!thumbnail) return project;
-        const url = URL.createObjectURL(thumbnail);
-        imageUrls.push(url);
-        return { ...project, thumbnail: url };
-      });
-    } else {
-      const projects = await galleryProjects();
-      if (disposed) return;
-      entries.value = projects;
-    }
+    const projects = await galleryProjects();
+    if (disposed) return;
+    entries.value = projects;
     status.value = "ready";
   } catch {
     if (!disposed) status.value = "error";
@@ -78,7 +63,6 @@ onMounted(loadProjects);
 
 onScopeDispose(() => {
   disposed = true;
-  for (const url of imageUrls) URL.revokeObjectURL(url);
 });
 
 function openProject(id: string) {
@@ -144,7 +128,7 @@ function clearFilters() {
         </div>
 
         <UiNotice v-if="status === 'error'" variant="warning">
-          {{ t(localReview ? "vibe.localLoadFailed" : "vibe.publicLoadFailed") }}
+          {{ t("vibe.publicLoadFailed") }}
           <UiButton size="sm" variant="ghost" @click="loadProjects">{{ t("vibe.retry") }}</UiButton>
         </UiNotice>
         <VibeEmptyGuide v-else-if="!entries.length" />

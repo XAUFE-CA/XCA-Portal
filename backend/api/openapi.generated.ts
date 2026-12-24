@@ -1477,7 +1477,7 @@ export interface paths {
     };
     /**
      * Read which cover uploads are enabled
-     * @description Deployment switches only, not permission to upload. Both default to disabled.
+     * @description Both switches default to disabled and do not grant permission. A 404 from an older API means cover changes are unsupported.
      */
     get: operations["getMediaCapabilities"];
     put?: never;
@@ -1498,7 +1498,7 @@ export interface paths {
     get?: never;
     /**
      * Upload a cover for a new gallery project or activity
-     * @description Requires active membership for a project or global activity.manage for a new activity. Disabled purposes return 404. Reusing an upload ID for the same account, purpose, target and bytes returns the existing receipt or processing status, never a second image.
+     * @description Requires active membership for a project or global activity.manage for a new activity. Disabled purposes return 404. Storage pressure rejects new reservations with 503. Reusing an upload ID for the same account, purpose, target and bytes returns the existing receipt or processing status, never a second image.
      */
     put: operations["uploadCover"];
     post?: never;
@@ -1518,7 +1518,7 @@ export interface paths {
     get?: never;
     /**
      * Upload a replacement cover restricted to one editable activity
-     * @description Requires permission to edit this activity. Disabled uploads return 404. Replays must match the original target and bytes.
+     * @description Requires permission to edit this activity. Disabled uploads return 404. Storage pressure rejects new reservations with 503. Replays must match the original target and bytes.
      */
     put: operations["uploadActivityCover"];
     post?: never;
@@ -1584,7 +1584,7 @@ export interface paths {
     put?: never;
     /**
      * Submit a project for review
-     * @description Requires active portal membership. Supplying thumbnailImageId also requires X-XCA-Expected-User. Replaying the same requestId and content returns the original project ID; changing the cover or other content returns 409. Only approval makes it public.
+     * @description Requires active portal membership. Supplying thumbnailImageId also requires X-XCA-Expected-User. Replaying the same requestId and content returns the original project ID. Legacy project.thumbnail is accepted only for identical replays. Changes return 409. Only approved projects are public.
      */
     post: operations["submitGalleryProject"];
     delete?: never;
@@ -1700,6 +1700,10 @@ export interface components {
       };
       /** Format: uri */
       repository?: string;
+      /**
+       * @deprecated
+       * @description Returned for historical records and accepted only for identical submission replays.
+       */
       thumbnail?: string;
       /** Format: date */
       releaseDate: string;
@@ -2893,13 +2897,15 @@ export interface components {
           /** @enum {string} */
           action: "remove";
         };
-    ActivityInput: components["schemas"]["ActivityInputFields"];
+    ActivityInput: components["schemas"]["ActivityInputFields"] & {
+      cover_url?: string | null;
+    };
     ActivityInputFields: {
       slug: string;
       title: string;
       summary?: string;
       description_md?: string;
-      /** @description Legacy site path or unchanged existing URL. Omit or leave empty with cover_change. Empty values alone never remove an uploaded cover. */
+      /** @description Existing value on edit only. New paths and URLs are rejected. Omit or leave empty with cover_change. Empty values alone retain the cover. */
       cover_url?: string | null;
       cover_change?: components["schemas"]["ActivityCoverChange"];
       categories: components["schemas"]["ActivityCategories"];

@@ -36,6 +36,7 @@ type handler struct {
 	service           *az.Service
 	cookie            transport.SessionCookie
 	volume            media.Volume
+	capacity          media.Capacity
 	flags             capabilities
 	origin            string
 	trusted           []netip.Prefix
@@ -51,7 +52,13 @@ func New(pool *pgxpool.Pool, service *az.Service, cookie transport.SessionCookie
 	if err := volume.Check(); err != nil {
 		return nil, err
 	}
-	return &handler{pool: pool, service: service, cookie: cookie, volume: volume, flags: capabilities{cfg.Media.Gallery, cfg.Media.Activity},
+	capacity := media.Capacity{
+		BudgetBytes:   cfg.Media.BudgetBytes,
+		MinFreeBytes:  cfg.Media.MinFreeBytes,
+		MinFreeInodes: cfg.Media.MinFreeInodes,
+	}
+	return &handler{pool: pool, service: service, cookie: cookie, volume: volume, capacity: capacity,
+		flags:  capabilities{cfg.Media.Gallery, cfg.Media.Activity},
 		origin: cfg.PublicOrigin, trusted: cfg.TrustedProxies, key: cfg.RateLimitHMACKey, timeout: cfg.DependencyTimeout,
 		limit: min(media.MaxBytes, cfg.MaxBodyBytes), readers: make(chan struct{}, 8), decoders: make(chan struct{}, 2)}, nil
 }
@@ -135,7 +142,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.status(ctx, w, token, parts[1], writeRequest)
 		return
 	}
-	u := media.Upload{ID: parts[len(parts)-1], Purpose: parts[1]}
+	u := media.Upload{Volume: h.volume, Capacity: h.capacity, ID: parts[len(parts)-1], Purpose: parts[1]}
 	if len(parts) == 4 {
 		if !session.ValidOperationID(parts[2]) {
 			fail(w, az.ErrInvalid)

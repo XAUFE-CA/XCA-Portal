@@ -53,7 +53,7 @@ const form = toRef(editor, "form");
 const error = toRef(editor, "error");
 const file = toRef(editor, "file");
 const media = useCoverUpload("activity-cover", file);
-const { enabled, checkingUpload, uploading } = media;
+const { enabled, supported, checkingUpload, uploading } = media;
 const removed = ref(false);
 const current = computed(() => (removed.value ? undefined : activityCoverSource(base.value)));
 const hasCover = computed(() => !!(base.value?.cover_image || base.value?.cover_url));
@@ -96,7 +96,7 @@ function cancel() {
 function removeCover() {
   file.value = undefined;
   editor.blocked = false;
-  removed.value = hasCover.value;
+  removed.value = supported.value && hasCover.value;
   error.value = undefined;
 }
 
@@ -181,7 +181,7 @@ async function save() {
       if (!active() || !imageId) return;
       input.cover_url = null;
       input.cover_change = { action: "set", image_id: imageId };
-    } else if (removed.value) {
+    } else if (removed.value && supported.value) {
       input.cover_url = null;
       input.cover_change = { action: "remove" };
     }
@@ -322,7 +322,7 @@ async function save() {
             <span class="activity-muted">{{
               t(current ? "activity.cover.kept" : "activity.cover.external")
             }}</span>
-            <UiButton type="button" variant="secondary" @click="removeCover">{{
+            <UiButton v-if="supported" type="button" variant="secondary" @click="removeCover">{{
               t("media.remove")
             }}</UiButton>
           </template>

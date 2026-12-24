@@ -46,6 +46,9 @@ export const COMPOSE_MANAGED_KEYS = [
   "WEBAUTHN_RP_NAME",
   "PASSKEY_RECENT_OTP_WINDOW",
   "MEDIA_ROOT",
+  "MEDIA_BUDGET_MIB",
+  "MEDIA_MIN_FREE_MIB",
+  "MEDIA_MIN_FREE_INODES",
   "GALLERY_UPLOADS_ENABLED",
   "ACTIVITY_UPLOADS_ENABLED",
   "API_READ_TIMEOUT",
@@ -298,6 +301,16 @@ function validateOrigin(raw, errors) {
   }
 }
 
+function validateMediaSettings(values, errors) {
+  for (const key of ["MEDIA_BUDGET_MIB", "MEDIA_MIN_FREE_MIB", "MEDIA_MIN_FREE_INODES"]) {
+    if (values[key] !== undefined && !/^[1-9]\d{0,7}$/.test(values[key]))
+      errors.push(`${key} must be a positive integer`);
+  }
+  if (values.MEDIA_ROOT && values.MEDIA_ROOT !== "/var/lib/xca/images") {
+    errors.push("MEDIA_ROOT is fixed to /var/lib/xca/images in Compose");
+  }
+}
+
 function validateFeatureSettings(values, errors) {
   const flags = ["PASSKEY_MANAGEMENT_ENABLED", "PASSKEY_AUTHENTICATION_ENABLED"];
   for (const key of [...flags, "GALLERY_UPLOADS_ENABLED", "ACTIVITY_UPLOADS_ENABLED"]) {
@@ -305,9 +318,7 @@ function validateFeatureSettings(values, errors) {
       errors.push(`${key} must be true or false`);
     }
   }
-  if (values.MEDIA_ROOT && values.MEDIA_ROOT !== "/var/lib/xca/images") {
-    errors.push("MEDIA_ROOT is fixed to /var/lib/xca/images in Compose");
-  }
+  validateMediaSettings(values, errors);
   if (
     !flags.some((key) => values[key] === "true") &&
     !values.WEBAUTHN_RP_ID &&

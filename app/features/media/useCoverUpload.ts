@@ -1,4 +1,4 @@
-import { onMounted, onScopeDispose, type Ref, ref, watch } from "vue";
+import { computed, onMounted, onScopeDispose, type Ref, ref, watch } from "vue";
 import type { MessageKey } from "~/i18n";
 import { deferred } from "../../utils/deferred";
 import { isUUID } from "../../utils/uuid";
@@ -138,31 +138,45 @@ class Transfer {
   }
 }
 
-async function enabledFor(purpose: Purpose, signal: AbortSignal) {
-  const response = await fetch(`${base}/capabilities`, { cache: "no-store", signal });
-  if (!response.ok) return false;
+type Availability = "checking" | "unsupported" | "unavailable" | "enabled" | "disabled";
+
+async function availabilityFor(purpose: Purpose, signal: AbortSignal): Promise<Availability> {
+  const response = await fetch(`${base}/capabilities`, {
+    cache: "no-store",
+    redirect: "error",
+    signal,
+  });
+  if (response.status === 404) return "unsupported";
+  if (!response.ok) return "unavailable";
   const flags: unknown = await response.json();
-  if (!flags || typeof flags !== "object") return false;
-  return purpose === "gallery-thumbnail"
-    ? "gallery_thumbnail" in flags && flags.gallery_thumbnail === true
-    : "activity_cover" in flags && flags.activity_cover === true;
+  if (
+    !flags ||
+    typeof flags !== "object" ||
+    !("gallery_thumbnail" in flags) ||
+    typeof flags.gallery_thumbnail !== "boolean" ||
+    !("activity_cover" in flags) ||
+    typeof flags.activity_cover !== "boolean"
+  )
+    return "unavailable";
+  const active = purpose === "gallery-thumbnail" ? flags.gallery_thumbnail : flags.activity_cover;
+  return active ? "enabled" : "disabled";
 }
 
-export function useCoverUpload(purpose: Purpose, file: Ref<File | undefined>, local = false) {
-  const enabled = ref(local);
-  const checkingUpload = ref(!local);
+export function useCoverUpload(purpose: Purpose, file: Ref<File | undefined>) {
+  const availability = ref<Availability>("checking");
+  const enabled = computed(() => availability.value === "enabled");
+  const supported = computed(() => enabled.value || availability.value === "disabled");
+  const checkingUpload = computed(() => availability.value === "checking");
   const uploading = ref(false);
   const life = new AbortController();
   let current: Transfer | undefined;
 
   onMounted(async () => {
-    if (local) return;
     const active = await requestWithTimeout(life.signal, 15_000, (signal) =>
-      enabledFor(purpose, signal),
-    ).catch(() => false);
+      availabilityFor(purpose, signal),
+    ).catch(() => "unavailable" as const);
     if (life.signal.aborted) return;
-    enabled.value = active;
-    checkingUpload.value = false;
+    availability.value = active;
   });
 
   function release(saved: boolean) {
@@ -180,8 +194,7 @@ export function useCoverUpload(purpose: Purpose, file: Ref<File | undefined>, lo
   async function upload(userId: string, targetActivityId?: string) {
     const selected = file.value;
     if (!selected) return;
-    if (local || !enabled.value || uploading.value || life.signal.aborted)
-      throw new CoverUploadError(409);
+    if (!enabled.value || uploading.value || life.signal.aborted) throw new CoverUploadError(409);
     if (
       !isUUID(userId) ||
       (targetActivityId !== undefined &&
@@ -220,6 +233,8 @@ export function useCoverUpload(purpose: Purpose, file: Ref<File | undefined>, lo
   return {
     enabled,
     checkingUpload,
+    supported,
+    availability,
     uploading,
     upload,
     boundResource,

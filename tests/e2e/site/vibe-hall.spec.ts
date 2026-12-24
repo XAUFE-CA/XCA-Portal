@@ -1,9 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
+import { galleryForm } from "../support/account-center";
 import { acknowledgePreview, useBriefEntry } from "../support/entry";
 
 test.beforeEach(acknowledgePreview);
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/api/v1/gallery/projects", (route) => route.fulfill({ json: [] }));
 });
 
 async function waitForPortal(page: Page) {
@@ -11,30 +13,22 @@ async function waitForPortal(page: Page) {
 }
 
 async function seedSubmissions(page: Page) {
-  await page.addInitScript(() => {
-    const request = indexedDB.open("xca-vibe-review", 1);
-    request.onupgradeneeded = () => {
-      const store = request.result.createObjectStore("projects", { keyPath: "project.id" });
-      for (const [index, category] of ["web", "creative"].entries()) {
-        store.add({
-          saved: index,
-          project: {
-            id: crypto.randomUUID(),
-            name: `Submission ${index}`,
-            author: `Reviewer ${index}`,
-            category,
-            description: "Submitted for review.",
-            tags: [category],
-            preview: { source: "author", url: "https://preview.example/" },
-            repository: "https://repo.example/",
-            releaseDate: "2026-12-03",
-            version: "v1.0",
-          },
-        });
-      }
-    };
-    request.onsuccess = () => request.result.close();
-  });
+  await page.route("**/api/v1/gallery/projects", (route) =>
+    route.fulfill({
+      json: ["web", "creative"].map((category, index) => ({
+        id: crypto.randomUUID(),
+        name: `Submission ${index}`,
+        author: `Reviewer ${index}`,
+        category,
+        description: "Submitted for review.",
+        tags: [category],
+        preview: { source: "author", url: "https://preview.example/" },
+        repository: "https://repo.example/",
+        releaseDate: "2026-12-03",
+        version: "v1.0",
+      })),
+    }),
+  );
 }
 
 test("the hall has localized SSR content and no terminal", async ({ request }) => {
@@ -251,108 +245,9 @@ test("navigation, keyboard filtering and language share the portal shell", async
   await expect(page.locator("#xca-command-input")).toHaveCount(0);
 });
 
-test("a local submission retains its primary category, tags and thumbnail after reload", async ({
-  page,
-}) => {
-  const writes: string[] = [];
-  page.on("request", (r) => /\/(gallery|media)\//.test(r.url()) && writes.push(r.url()));
-  await page.clock.install({ time: new Date(2026, 11, 3, 12) });
-  await page.goto("/showcase");
-  await waitForPortal(page);
-  await page.getByRole("link", { name: "提交作品" }).click();
-  await expect(page).toHaveURL(/\/showcase\/submit$/);
-  await expect(page.locator(".vibe-backdrop")).toBeVisible();
-  await expect(page.getByRole("tab", { name: "创意大厅", selected: true })).toBeVisible();
-  const form = page.getByRole("form", { name: "作品信息" });
-  await expect(form).toHaveAttribute("data-surface", "glass-elevated");
-  const preview = page.getByRole("complementary", { name: "展示预览" });
-  await expect(page.locator("#xca-command-input")).toHaveCount(0);
-  await form.getByRole("textbox", { name: "作品名称" }).fill("Review project");
-  await form.getByRole("textbox", { name: "作者" }).fill("Reviewer");
-  await form.getByRole("combobox", { name: "主分类" }).click();
-  await page.getByRole("option", { name: "创意实验" }).click();
-  const tagInput = form.getByRole("textbox", { name: "自定义标签" });
-  const previewTags = preview.getByRole("list", { name: "自定义标签" });
-  await tagInput.fill("粒子回放， Grid, grid, 临时标签");
-  await expect(previewTags).toHaveCount(0);
-  await tagInput.press("Enter");
-  await expect(tagInput).toHaveValue("");
-  await expect(tagInput).toBeFocused();
-  await expect(previewTags.getByText("Grid", { exact: true })).toHaveCount(1);
-  await expect(previewTags.getByText("临时标签")).toBeVisible();
-  await form.getByRole("button", { name: "移除标签 临时标签" }).click();
-  await expect(tagInput).toBeFocused();
-  await expect(previewTags.getByText("临时标签")).toHaveCount(0);
-  await form.getByRole("textbox", { name: "作品简介" }).fill("A local review example.");
-  await form.locator('input[type="file"]').setInputFiles("tests/e2e/support/project-thumbnail.png");
-  await expect(preview.getByRole("img", { name: "项目缩略图" })).toBeVisible();
-  await expect(preview.getByText("创意实验")).toBeVisible();
-  await expect(previewTags.getByText("粒子回放")).toBeVisible();
-
-  await form.getByRole("combobox", { name: "预览途径" }).click();
-  await page.getByRole("option", { name: "作者站点" }).click();
-  const url = form.getByRole("textbox", { name: "预览链接" });
-  await url.fill("invalid URL");
-  await form.getByRole("button", { name: "提交作品" }).click();
-  await expect(url).toBeFocused();
-  await expect(form.getByRole("alert")).toHaveText("请输入有效的 HTTP 或 HTTPS 预览链接。");
-  await url.fill("https://review.example");
-
-  const releaseDate = form.getByRole("button", { name: "发布日期" });
-  await form.getByRole("button", { name: "提交作品" }).click();
-  await expect(releaseDate).toBeFocused();
-  await expect(form.getByRole("alert")).toHaveText("请选择发布日期");
-  await releaseDate.press("Enter");
-  const calendar = page.getByRole("dialog", { name: "2026年12月" });
-  await expect(calendar).toBeVisible();
-  await calendar.getByRole("button", { name: "今天" }).click();
-  await expect(releaseDate).toHaveText("2026年12月3日");
-  await releaseDate.click();
-  await calendar.getByRole("button", { name: "清除日期" }).click();
-  await expect(releaseDate).toHaveText("请选择发布日期");
-  await releaseDate.press("Enter");
-  await calendar.getByRole("button", { name: /2026年12月3日/ }).click();
-  await expect(calendar).toBeHidden();
-  await expect(form.getByRole("alert")).toHaveCount(0);
-  await form.getByRole("textbox", { name: "当前版本" }).fill("v1.0");
-  await form.getByRole("textbox", { name: "更新日志" }).fill("Initial review.");
-  await tagInput.fill("WebGL");
-  await form.getByRole("button", { name: "提交作品" }).click();
-  await expect(page).toHaveURL(/\/showcase$/);
-  await expect(page.getByRole("heading", { name: "Review project" })).toBeVisible();
-
-  await page.reload();
-  const results = page.getByRole("region", { name: "作品浏览" }).getByRole("article");
-  await expect(results.getByRole("heading", { name: "Review project" })).toBeVisible();
-  await page.getByRole("searchbox").fill("粒子回放");
-  await expect(results).toHaveCount(1);
-  await expect(results.first()).toContainText("Review project");
-  await expect(results.first()).toContainText("创意实验");
-  await expect(results.first().getByRole("button", { name: "WebGL", exact: true })).toBeVisible();
-  await expect(results.first().getByRole("button", { name: "临时标签" })).toHaveCount(0);
-  await expect(results.first().locator("img")).toHaveAttribute("src", /^blob:/);
-  await expect(results.first().locator("img")).toHaveJSProperty("naturalWidth", 16);
-
-  const category = page.getByRole("combobox", { name: "作品分类" });
-  await category.click();
-  await expect(page.getByRole("option", { name: "粒子回放" })).toHaveCount(0);
-  await page.getByRole("option", { name: "创意实验" }).click();
-  await expect(results).toHaveCount(1);
-  const cover = results.first().getByRole("button", { name: "查看 Review project 的作品详情" });
-  await cover.locator("img").click();
-  const dialog = page.getByRole("dialog", { name: "Review project" });
-  await expect(dialog.getByRole("img")).toHaveJSProperty("naturalWidth", 16);
-  expect(writes).toEqual([]);
-  await expect(dialog.locator("time")).toHaveAttribute("datetime", "2026-12-03");
-  await expect(dialog.getByText("Initial review.")).toBeVisible();
-  await expect(dialog.getByRole("link", { name: "review.example" })).toHaveAttribute(
-    "href",
-    "https://review.example/",
-  );
-});
-
 test("submission warns at the first missing field and enforces text limits", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
+  await galleryForm(page);
   await page.goto("/showcase/submit");
   await waitForPortal(page);
   const form = page.getByRole("form", { name: "作品信息" });
@@ -386,6 +281,7 @@ test("submission warns at the first missing field and enforces text limits", asy
 
 test("custom tags fade and reflow when edited", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  await galleryForm(page);
   await page.goto("/showcase/submit");
   await waitForPortal(page);
   const form = page.getByRole("form", { name: "作品信息" });
@@ -562,17 +458,12 @@ test("an empty hall shows only the localized submission guide and no filters", a
 });
 
 test("a failed project read offers a retry before showing the guide", async ({ page }) => {
-  await page.addInitScript(() => {
-    const open = indexedDB.open.bind(indexedDB);
-    indexedDB.open = (name, version) => {
-      if (name !== "xca-vibe-review") return open(name, version);
-      indexedDB.open = open;
-      throw new DOMException("Storage unavailable", "SecurityError");
-    };
+  await page.route("**/api/v1/gallery/projects", (route) => route.fulfill({ status: 503 }), {
+    times: 1,
   });
   await page.goto("/showcase");
   await waitForPortal(page);
-  await expect(page.getByText("无法读取当前浏览器中的审核作品。")).toBeVisible();
+  await expect(page.getByText("暂时无法加载成员投稿。")).toBeVisible();
   await expect(page.getByText("这里还没有作品")).toHaveCount(0);
   await page.getByRole("button", { name: "重试" }).click();
   await expect(page.getByText("这里还没有作品")).toBeVisible();

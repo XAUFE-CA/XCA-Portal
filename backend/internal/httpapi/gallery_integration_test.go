@@ -50,7 +50,8 @@ func TestGalleryLifecycle(t *testing.T) {
 	const projects = "/api/v1/gallery/projects"
 	const mine = "/api/v1/gallery/mine"
 	const reviews = "/api/v1/gallery/reviews"
-	const body = `{"requestId":"cca16a13-f028-474d-b547-4743a569d8e7","project":{"name":"Campus","author":"Display","description":"Example","category":"web","tags":["Go"],"releaseDate":"2026-12-01","version":"1","thumbnail":"/vibe-thumbnails/demo.png","preview":{"source":"author","url":"https://example.test/"}}}`
+	const oldBody = `{"requestId":"cca16a13-f028-474d-b547-4743a569d8e7","project":{"name":"Campus","author":"Display","description":"Example","category":"web","tags":["Go"],"releaseDate":"2026-12-01","version":"1","thumbnail":"/vibe-thumbnails/demo.png","preview":{"source":"author","url":"https://example.test/"}}}`
+	body := strings.Replace(oldBody, `"thumbnail":"/vibe-thumbnails/demo.png",`, "", 1)
 	call := func(path, token, content string) *httptest.ResponseRecorder {
 		method := http.MethodGet
 		if content != "" {
@@ -110,7 +111,8 @@ func TestGalleryLifecycle(t *testing.T) {
 	}
 	check(projects, author, body+"{}", 400, "")
 	check(projects, author, strings.Replace(body, "https://example.test/", "javascript:alert(1)", 1), 400, "")
-	check(projects, author, strings.Replace(body, "demo.png", "../other.png", 1), 400, "")
+	check(projects, author, oldBody, 400, "")
+	check(projects, author, strings.Replace(oldBody, "demo.png", "../other.png", 1), 400, "")
 	check(projects, author, strings.Replace(body, `"name":`, `"status":"approved","name":`, 1), 400, "")
 	check(projects, author, strings.Repeat(" ", 8193), 413, "")
 	first := check(projects, author, body, 200, "id")
@@ -184,6 +186,15 @@ func TestGalleryLifecycle(t *testing.T) {
 	check(reviews, reviewer, reviewPending, 403, "")
 	check(reviews, global, reviewPending, 204, "")
 	check(projects, "", "", 200, "Reviewer project")
+	legacy := strings.Replace(oldBody, "cca16", "bba16", 1)
+	var oldID string
+	if err := f.pool.QueryRow(ctx, `INSERT INTO gallery.projects(author_id, request_id, content, status)
+		VALUES ($1, ($2::jsonb->>'requestId')::uuid, $2::jsonb->'project','withdrawn') RETURNING id`, authorID, legacy).Scan(&oldID); err != nil {
+		t.Fatal(err)
+	}
+	check(projects, author, legacy, 200, oldID)
+	check(projects, author, strings.Replace(legacy, "demo.png", "other.png", 1), 409, "")
+	check(mine, author, "", 200, "/vibe-thumbnails/demo.png")
 	setStatus(authorID, "left")
 	check(mine, author, "", 200, "retired")
 	check(projects, author, body, 403, "")

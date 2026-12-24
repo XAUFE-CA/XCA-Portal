@@ -164,7 +164,7 @@ Staging 已完成真实邮件投递验收。新建环境时，在 `/etc/xca/api-
 
 ## 8. 执行数据库迁移并启动 Go API 容器
 
-按 [私有卷与上传开关](updates.md#私有卷与上传开关) 核对项目名、卷名和磁盘容量。首次部署默认关闭作品与活动封面上传，`api` 启动时初始化独立私有卷。数据库备份不含卷内容。
+按 [私有卷与上传开关](updates.md#私有卷与上传开关) 核对项目名、卷名和磁盘容量。首次部署默认关闭作品与活动封面上传。CLI 在迁移前建立独立私有卷，v21 起自动配对备份。先执行 `pull`，确认预期镜像已在本机。
 
 ```sh
 cd /opt/xca-portal
@@ -174,6 +174,8 @@ node deploy/scripts/deploy.mjs config \
   --config-file /etc/xca/api-staging.env \
   --migrate-file /etc/xca/api-staging.migrate.env \
   --require-digest
+
+node deploy/scripts/deploy.mjs pull -c /etc/xca/api-staging.env -m /etc/xca/api-staging.migrate.env --require-digest
 
 # 2. 在容器内验证真实 pgx TLS 1.3 + X25519MLKEM768 + verify-full 握手
 node deploy/scripts/deploy.mjs verify-tls \
@@ -200,7 +202,7 @@ curl -sf http://127.0.0.1:8081/healthz && curl -sf http://127.0.0.1:8081/readyz
 ```
 
 - 预期输出：`verify-tls` 输出 `"pqc_level": "level_2_hybrid_kex"`；`migrate` 退出码 `0`；`api` 容器 `healthy`；`/healthz` 与 `/readyz` 返回 `200`。
-- 失败处理：若 `migrate` 失败，Compose 阻断新 `api` 启动。保持停写，检查迁移输出、权限和数据库状态，禁止跳过迁移直接启动。`rollback` 不是数据库回退，不得让旧版程序处理成员邀请，见 [升级与恢复限制](production.md#故障与恢复)。
+- 失败处理：若 `migrate` 失败，CLI 阻断新 `api` 启动。保持停写，检查迁移输出、权限和数据库状态，禁止跳过迁移直接启动。`rollback` 不是数据库回退，不得让旧版程序处理成员邀请，见 [升级与恢复限制](production.md#故障与恢复)。
 
 ## 9. 配置宝塔 Nginx、DNS 与 HTTPS
 
@@ -223,13 +225,15 @@ nginx -t && nginx -s reload
 
 先由 GHCR 摘要发布包含 Passkey 能力接口的 Go 镜像，再部署兼容该接口的门户。验证能力接口结果与 Go 开关一致。初次接入先完成 OTP 与代理检查，再按需开启 Go 的管理和登录开关。验收结束后按上线决策保留或关闭对应开关。
 
+仅涉及封面的升级允许先发布门户。能力接口缺失时应能正常提交无图作品、编辑活动且不发送封面变更。部署 Go 后核对两项布尔值和缓存策略，再按 [封面代理验收](../README.md#封面代理验收) 检查。
+
 ### 已有预览环境的升级检查
 
 已使用签名摘要、数据库结构与当前镜像一致的环境，优先按 [后端更新与恢复](updates.md) 执行 `plan` 和 `update`。首次接入或人工演练不得与受管更新并行。
 
-沿用第 8 节的配置校验、备份、TLS 检查和健康检查，不重复初始化 PostgreSQL 或修改生效的 HBA。只选择可验证的新后端镜像摘要，保留既有来源、RP ID、密钥和证书。`up` 会执行全部待用迁移。
+沿用第 8 节的配置校验、备份、TLS 检查和健康检查，不重复初始化 PostgreSQL 或修改生效的 HBA。只选择可验证的新后端镜像摘要，保留既有来源、RP ID、密钥和证书。已上线环境改用 [受管更新](updates.md#日常更新与自动化)。
 
-预览环境只使用预览配置。升级前先停写、备份并核对有效全局管理员，已有 v21 数据时将原卷和数据库配对归档。按 [迁移至 v22](production.md#迁移至-v22) 的版本限制处理旧分配，核对 [创意大厅授权](../../docs/architecture/backend-deployment.md#创意大厅授权) 及 `gallery.app_role`，再迁移并切换同版服务和门户。
+预览环境只使用预览配置。升级前先停写、备份并核对有效全局管理员，已有 v21 或 v22 数据时由 CLI 对原卷和数据库配对归档。按 [迁移至 v22](production.md#迁移至-v22) 的版本限制处理旧分配，核对 [创意大厅授权](../../docs/architecture/backend-deployment.md#创意大厅授权) 及 `gallery.app_role`，再迁移并切换同版服务和门户。
 
 用已授权的测试账户检查双标签页、Passkey 登录、主动邮件回退和最后一把 Passkey 的邮箱恢复。分别核定 `OTP_DAILY_REQUEST_BUDGET`（默认 3000 次申请／UTC 日）、`OTP_DAILY_MAIL_BUDGET`（默认 100 次投递预占／UTC 日）和 `OTP_MONTHLY_MAIL_BUDGET`（默认 3000 次／UTC 月）。这些上限只记录门户自身的投递预占；月中升级时按服务商剩余额度设置月上限，不能假设旧用量为零。升级当天保守计入旧版日申请计数，不在同一数据库并行运行新旧发送进程。维持限流，检查汇总日志与警告，不批量发信验收。按下节检查实时代理、Cookie、缓存和数据库角色；未确认之前不得把本地验证等同于在线通过。
 

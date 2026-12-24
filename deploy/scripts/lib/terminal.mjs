@@ -138,6 +138,21 @@ export function report(result, options) {
   if (result.lock) console.log(`锁  ${result.lock}`);
   if (result.unfinished?.length) console.log(`未完成  ${result.unfinished.join(", ")}`);
   if (result.backup) console.log(`备份  ${result.backup.path}  SHA-256 ${result.backup.sha256}`);
+  if (result.backup?.media) {
+    const { media, pair } = result.backup;
+    console.log(`私有卷  ${media.path}  SHA-256 ${media.sha256}`);
+    console.log(`配对清单  ${pair.path}  SHA-256 ${pair.sha256}`);
+  }
+  if (result.restored) {
+    const status = result.readOnly ? "仅核验归档与目标" : `v${result.targetSchema}`;
+    console.log(`隔离恢复  ${result.restored.path}  ${status}`);
+  }
+  if (result.media) {
+    const { files, available, inodes, bytes, budget } = result.media;
+    console.log(
+      `图片  ${files} 个文件，已用 ${bytes}/${budget} 字节，剩余 ${available} 字节，${inodes} 个 inode`,
+    );
+  }
   if (result.rollbackStatus !== "SKIPPED") console.log(`回滚  ${result.rollbackStatus}`);
   if (result.error) console.error(`${result.failedStage}: ${result.error}`);
   if (result.rollbackError) console.error(`回滚失败：${result.rollbackError}`);

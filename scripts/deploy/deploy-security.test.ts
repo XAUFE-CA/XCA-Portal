@@ -27,6 +27,32 @@ test("domain and PKI paths are consistent across templates", () => {
   expect(prodNginx).toContain("location = /healthz { return 404; }");
 });
 
+test("both Nginx routes preserve binary cover uploads without forwarding arbitrary headers or caching", () => {
+  for (const host of ["api.xcac.net", "api.xca.shenshijun.space"]) {
+    const template = readFileSync(resolve(`deploy/nginx/${host}.conf.template`), "utf8");
+    for (const directive of [
+      "client_max_body_size 1m",
+      "client_body_timeout 15s",
+      "proxy_send_timeout 15s",
+      "proxy_read_timeout 15s",
+      "proxy_request_buffering off",
+      "proxy_pass_request_headers off",
+      "proxy_set_header Content-Type $http_content_type",
+      "proxy_set_header Origin $http_origin",
+      "proxy_set_header X-XCA-Expected-User $http_x_xca_expected_user",
+      "default $http_cookie",
+      "proxy_cache off",
+      'add_header Cache-Control "no-store" always',
+    ])
+      expect(template).toContain(`${directive};`);
+    expect(template).toMatch(
+      /map \$uri \$xca_\w+_authorization \{\s+default "";\s+~\^\/api\/v1\/oidc\/\(token\|userinfo\|revoke\)\$ \$http_authorization;\s+\}/,
+    );
+    expect(template).toMatch(/proxy_set_header Cookie \$xca_\w+_cookie;/);
+    expect(template).toMatch(/proxy_set_header Authorization \$xca_\w+_authorization;/);
+  }
+});
+
 test("PostgreSQL templates protect schema_migrations before default privileges and scope pg_hba", () => {
   const initSql = readFileSync(resolve("deploy/postgres/init-db.sql.template"), "utf8");
   const createIndex = initSql.indexOf("CREATE TABLE IF NOT EXISTS public.schema_migrations");
@@ -130,8 +156,12 @@ test("HBA candidate creation never overwrites an existing shared-instance config
 test("compose.yaml and Dockerfile enforce production runtime security constraints", () => {
   const compose = readFileSync(resolve("deploy/compose.yaml"), "utf8");
   expect(compose).toContain('APP_ENV: "production"');
-  expect(compose).toContain("127.0.0.1:${API_HOST_PORT:?Set API_HOST_PORT}:8080");
+  expect(compose).toContain(`127.0.0.1:\${API_HOST_PORT:?Set API_HOST_PORT}:8080`);
   expect(compose).toContain("condition: service_completed_successfully");
+  expect(compose).toMatch(
+    /volumes:\s+media:\s+external: true\s+name: \$\{COMPOSE_PROJECT_NAME\}_media/,
+  );
+  expect(compose).toMatch(/source: media\s+target: \/var\/lib\/xca\s+volume:\s+nocopy: true/);
   expect(compose).toContain("read_only: true");
   expect(compose).toContain("no-new-privileges:true");
 

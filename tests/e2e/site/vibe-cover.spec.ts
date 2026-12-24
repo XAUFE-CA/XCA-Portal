@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { galleryForm } from "../support/account-center";
 import { acknowledgePreview } from "../support/entry";
 
 test.beforeEach(acknowledgePreview);
@@ -8,6 +9,7 @@ test("a broken replacement cannot silently submit an old cover or an empty selec
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 740 });
+  await galleryForm(page);
   await page.goto("/showcase/submit");
   await expect(page.locator("html")).toHaveClass(/\bui-scrollbar-target\b/);
   const form = page.getByRole("form", { name: "作品信息" });
@@ -59,12 +61,10 @@ async function checkCatalogueRatios(page: Page, target: Locator) {
 test("older static covers keep the catalogue crop but open uncropped in details", async ({
   page,
 }) => {
-  await page.addInitScript(() => {
-    const request = indexedDB.open("xca-vibe-review", 1);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore("projects", { keyPath: "project.id" }).add({
-        saved: 1,
-        project: {
+  await page.route("**/api/v1/gallery/projects", (route) =>
+    route.fulfill({
+      json: [
+        {
           id: crypto.randomUUID(),
           name: "Legacy",
           author: "Reviewer",
@@ -73,10 +73,9 @@ test("older static covers keep the catalogue crop but open uncropped in details"
           tags: [],
           thumbnail: "/vibe-thumbnails/pixel-prompt.svg",
         },
-      });
-    };
-    request.onsuccess = () => request.result.close();
-  });
+      ],
+    }),
+  );
   const download = Promise.withResolvers<void>();
   await page.route("**/vibe-thumbnails/pixel-prompt.svg", async (route) => {
     await download.promise;

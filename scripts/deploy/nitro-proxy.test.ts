@@ -148,6 +148,9 @@ test("cover relay preserves binary bytes and refuses a content coding before for
       req.method !== "PUT" ||
       req.headers["content-type"] !== "image/png" ||
       req.headers["x-xca-expected-user"] !== "account" ||
+      req.headers.cookie !== "session=fixture" ||
+      req.headers.origin !== "https://portal.xcac.net" ||
+      req.headers.authorization !== undefined ||
       !Buffer.concat(chunks).equals(body)
     ) {
       res.writeHead(400).end();
@@ -157,7 +160,13 @@ test("cover relay preserves binary bytes and refuses a content coding before for
       .writeHead(201, { "Content-Type": "application/json", "X-Content-Type-Options": "nosniff" })
       .end('{"state":"ready"}');
   });
-  const headers = { "content-type": "image/png", "x-xca-expected-user": "account" };
+  const headers = {
+    "content-type": "image/png",
+    "x-xca-expected-user": "account",
+    cookie: "session=fixture",
+    origin: "https://portal.xcac.net",
+    authorization: "Bearer ignored",
+  };
   const upload = await relay(upstream, new Request(path, { method: "PUT", body, headers }));
   expect(upload.status).toBe(201);
   expect(upload.headers.get("x-content-type-options")).toBe("nosniff");

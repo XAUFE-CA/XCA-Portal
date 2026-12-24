@@ -492,6 +492,7 @@ test("basic edit overlay stays lightweight and keeps agenda, resources and recap
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator('input[type="file"]')).toHaveCount(0);
   await expect(dialog).toContainText("不会自动加载外部图片");
+  await expect(dialog.getByRole("button", { name: "移除封面" })).toBeVisible();
   await expect(dialog.getByTestId("editor-agenda")).toHaveCount(0);
   await expect(dialog.getByTestId("editor-resources")).toHaveCount(0);
   await expect(dialog.getByTestId("editor-speakers")).toHaveCount(0);
@@ -607,4 +608,29 @@ test("archived activities keep agenda and materials readable while disabling inl
   await expect(content).toContainText("文档");
   await expect(content).toContainText("example.org/archive");
   await expect(content.getByTestId("admin-content-save")).toHaveCount(0);
+});
+
+test("a legacy backend keeps an existing cover without receiving a change field", async ({
+  page,
+}) => {
+  await setupAdmin(page, true);
+  const existing = { ...base, cover_url: "/brand/old.png" };
+  await page.route("**/api/v1/media/capabilities", (r) => r.fulfill({ status: 404 }));
+  await page.route("**/api/v1/admin/activities", (r) =>
+    r.fulfill({ json: { activities: [existing] } }),
+  );
+  await page.route(`**/api/v1/admin/activities/${id}`, (r) => r.fulfill({ json: existing }));
+  await page.goto("/admin/activities");
+  await page.getByTestId("admin-act-select").click();
+  await page.getByRole("button", { name: "编辑活动" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator(".cover-picker-skeleton")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "移除封面" })).toHaveCount(0);
+  await expect(dialog.locator('input[type="file"]')).toHaveCount(0);
+  await dialog.getByTestId("admin-act-title").fill("系统工程实践营（更新）");
+  const update = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith(`/${id}`));
+  await dialog.getByTestId("admin-act-save").click();
+  const saved = (await update).postDataJSON();
+  expect(saved.cover_url).toBe(existing.cover_url);
+  expect(saved).not.toHaveProperty("cover_change");
 });

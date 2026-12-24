@@ -8,7 +8,7 @@ import { runDeployment } from "./lib/deployment.mjs";
 import { buildSanitizedDockerEnv, initEnvironment, parseEnvFile, validateEnv } from "./lib/env.mjs";
 import { acquire, journalPath } from "./lib/journal.mjs";
 import { backupPKI, initPKI, renewPKI, restorePKI } from "./lib/pki.mjs";
-import { initPostgresDatabase, restoreDatabase } from "./lib/postgres.mjs";
+import { initPostgresDatabase } from "./lib/postgres.mjs";
 import { diagnostic, report } from "./lib/terminal.mjs";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -18,6 +18,12 @@ const composeFile = resolve(deployDir, "compose.yaml");
 const backendDir = resolve(repoRoot, "backend");
 
 const VALUE_FLAGS = new Map([
+  ["--gallery", "gallery"],
+  ["--activity", "activity"],
+  ["--budget-mib", "budgetMib"],
+  ["--min-free-mib", "minFreeMib"],
+  ["--min-free-inodes", "minFreeInodes"],
+  ["--pair-sha256", "pairSha256"],
   ["--digest", "digest"],
   ["--release", "release"],
   ["--approve-migration", "approveMigration"],
@@ -166,6 +172,7 @@ function printUsage() {
       "Managed deployment: --config-file <file> [--migrate-file <file>] [--container <pg>] [--os-user <user>] [--admin-user <role>]",
       "  update | plan    [--digest sha256:… | --release sha-…] [--approve-migration sha256:…]",
       "  rollback         [--digest sha256:… | --release sha-… | --image <pinned-ref>]",
+      "  uploads [--gallery true|false] [--activity true|false] [--budget-mib N] [--min-free-mib N] [--min-free-inodes N]",
       "  check | status | history | backup [--out <dump>] | recover --deployment-id <id>",
       "  Options: --dry-run --yes --json --no-color --non-interactive --require-digest",
       "  Without a TTY or with --json, specify the target and use --yes to apply changes.",
@@ -177,7 +184,7 @@ function printUsage() {
       "  build      [--tag <image>] [--platform <linux/amd64,linux/arm64>] [--goproxy <url>] [--push]",
       "  pull       --config-file <file> [--migrate-file <file>] [--require-digest]",
       "  config     --config-file <file> [--migrate-file <file>] [--skip-cert-check] [--require-digest]",
-      "  restore    --config-file <file> [--migrate-file <file>] --in <dump> [--sha256 <hex>] --confirm [--container <name>] [--os-user <user>] [--admin-user <role>]",
+      "  restore    --config-file <file> [--migrate-file <file>] --in <dump> --sha256 <hex> [--pair-sha256 <hex>] --confirm --container <isolated-pg> [--os-user <user>] [--admin-user <role>]",
       "  migrate    --config-file <file> [--migrate-file <file>] [--require-digest]",
       "  up         --config-file <file> [--migrate-file <file>] [--require-digest]",
       "  down       --config-file <file> [--migrate-file <file>]",
@@ -233,12 +240,6 @@ function handleComposeCommand(command, envFiles, options, passthrough) {
     case "config":
       loadAndValidate(envFiles, !options.skipCertCheck, options);
       return runDocker([...composeBaseArgs(envFiles), "config", "--quiet"]);
-    case "migrate":
-      loadAndValidate(envFiles, true, options);
-      return runDocker([...composeBaseArgs(envFiles), "run", "--rm", "migrate"]);
-    case "up":
-      loadAndValidate(envFiles, true, options);
-      return runDocker([...composeBaseArgs(envFiles), "up", "--detach", "--wait"]);
     case "down":
       return runDocker([...composeBaseArgs(envFiles), "down", "--remove-orphans"]);
     case "logs": {
@@ -267,12 +268,16 @@ function handleComposeCommand(command, envFiles, options, passthrough) {
 
 const managedCommands = new Set([
   "update",
+  "uploads",
+  "migrate",
+  "up",
   "plan",
   "rollback",
   "check",
   "history",
   "status",
   "backup",
+  "restore",
   "recover",
 ]);
 
@@ -316,9 +321,7 @@ async function main() {
   }
   const { envFiles, options, passthrough } = parseFlags(rest);
   const runtime = envFiles.find((file) => file !== options.migrateEnvFile);
-  const manualWrite = ["init", "pg-init", "restore", "migrate", "up", "down", "xcactl"].includes(
-    command,
-  );
+  const manualWrite = ["init", "pg-init", "down", "xcactl"].includes(command);
   const unlock =
     manualWrite && runtime && existsSync(runtime)
       ? acquire(journalPath(runtime, parseEnvFile(runtime).COMPOSE_PROJECT_NAME), randomUUID())
@@ -331,11 +334,6 @@ async function main() {
       case "pg-init":
         if (envFiles.length === 0) throw new Error("pg-init requires --config-file <file>");
         return initPostgresDatabase(deployDir, envFiles, options);
-      case "restore":
-        if (envFiles.length === 0 || !options.in) {
-          throw new Error("restore requires --config-file <file> and --in <dump-path> --confirm");
-        }
-        return restoreDatabase(envFiles, options);
       case "build":
         return handleBuild(options);
       default:

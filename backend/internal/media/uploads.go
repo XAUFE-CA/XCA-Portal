@@ -18,6 +18,8 @@ type Upload struct {
 	ID, Purpose, Target, Source string
 	Digest                      []byte
 	Size                        int
+	Capacity                    Capacity
+	Volume                      Volume
 }
 
 type Receipt struct {
@@ -99,6 +101,9 @@ func Reserve(ctx context.Context, tx pgx.Tx, user string, u Upload) (Reservation
 	current, err := Lookup(ctx, tx, user, u.ID, &u)
 	if !errors.Is(err, ErrNotFound) {
 		return Reservation{Receipt: current}, err
+	}
+	if err := u.Capacity.reserve(ctx, tx, u.Volume); err != nil {
+		return Reservation{}, err
 	}
 	if err := charge(ctx, tx, user, u); err != nil {
 		return Reservation{}, err

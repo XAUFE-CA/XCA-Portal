@@ -47,7 +47,7 @@ func mediaSetup(t *testing.T) mediaFixture {
 	f := mediaFixture{adminFixture: adminSetup(t)}
 	f.author, f.user = f.activeMember(t, "cover-author")
 	f.cfg = config.Config{Environment: "test", PublicOrigin: adminOrigin, DependencyTimeout: 3 * time.Second, SessionTTL: time.Hour,
-		MaxBodyBytes: 1 << 20, RateLimitHMACKey: make([]byte, 32), Media: config.MediaConfig{Root: t.TempDir(), Gallery: true, Activity: true}}
+		MaxBodyBytes: 1 << 20, RateLimitHMACKey: make([]byte, 32), Media: config.MediaConfig{BudgetBytes: 10 << 30, Root: t.TempDir(), Gallery: true, Activity: true}}
 	var err error
 	f.h, err = NewAuthHandler(f.pool, nil, f.cfg)
 	if err != nil {

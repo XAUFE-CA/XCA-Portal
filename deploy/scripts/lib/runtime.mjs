@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { updateImageReference, writeSecretFile } from "./env.mjs";
 import { privatePath } from "./journal.mjs";
+import { checkMedia, inspectMediaVolume, limits } from "./media.mjs";
 
 function decode(text, label) {
   try {
@@ -23,14 +24,14 @@ export function compose(ctx, image, args, timeout = 30000) {
   unchanged(ctx);
   return ctx.run("docker", [...ctx.composeArgs, ...args], {
     timeout,
-    env: { XCA_BACKEND_IMAGE: image },
+    env: { XCA_BACKEND_IMAGE: image, ...ctx.overrides },
   });
 }
 
 const mediaPath = "/var/lib/xca";
 const caPath = "/etc/xca/certs/postgres-ca.crt";
 const uploadFlags = ["GALLERY_UPLOADS_ENABLED", "ACTIVITY_UPLOADS_ENABLED"];
-const mediaKeys = ["MEDIA_ROOT", ...uploadFlags];
+const mediaKeys = ["MEDIA_ROOT", ...uploadFlags, ...Object.keys(limits)];
 
 function validMounts(config, env) {
   const { api, migrate } = config.services;
@@ -47,6 +48,9 @@ function validMounts(config, env) {
     migrate.volumes.some(ca) &&
     media?.type === "volume" &&
     media.source === "media" &&
+    media.volume?.nocopy === true &&
+    config.volumes?.media?.external === true &&
+    Object.entries(limits).every(([key, value]) => api.environment[key] === (env[key] || value)) &&
     !media.read_only &&
     config.volumes?.media?.name === `${env.COMPOSE_PROJECT_NAME}_media` &&
     api.environment.MEDIA_ROOT === `${mediaPath}/images` &&
@@ -59,7 +63,7 @@ function validMounts(config, env) {
 export function model(ctx, image) {
   const config = decode(compose(ctx, image, ["config", "--format", "json"]), "Compose");
   const { api, migrate } = config.services;
-  const { env } = ctx;
+  const env = { ...ctx.env, ...ctx.overrides };
   if (
     config.name !== env.COMPOSE_PROJECT_NAME ||
     api.image !== image ||
@@ -108,6 +112,46 @@ export function verifyLocalImage(ctx, image, expectedId) {
   }
 }
 
+function legacyContainer(ctx, api, media, actual) {
+  // A running pre-v21 container predates the private volume and all three API settings.
+  // 正在运行的 v21 以前的容器没有私有数据卷和三项图片配置。
+  return (
+    api === ctx.previousModel &&
+    ctx.record.previousSchema < 21 &&
+    !media &&
+    mediaKeys.every((key) => !actual.has(key))
+  );
+}
+
+function environmentMatches(ctx, api, actual, legacy) {
+  const previousLimits =
+    api === ctx.previousModel &&
+    Object.keys(limits).every((key) => !actual.has(key) && !ctx.env[key]);
+  return !Object.entries(api.environment).some(
+    ([key, value]) =>
+      !(legacy && mediaKeys.includes(key)) &&
+      !(previousLimits && Object.hasOwn(limits, key)) &&
+      actual.get(key) !== value,
+  );
+}
+
+function inspectedDigest(ctx, image, imageId) {
+  const [local] = decode(ctx.run("docker", ["image", "inspect", imageId]), "image");
+  const digests = new Set(
+    local.RepoDigests?.map((ref) => ref.split("@")[1]).filter((value) =>
+      /^sha256:[a-f0-9]{64}$/.test(value),
+    ),
+  );
+  const pinned = image.split("@")[1];
+  return pinned
+    ? digests.has(pinned)
+      ? pinned
+      : null
+    : digests.size === 1
+      ? [...digests][0]
+      : null;
+}
+
 export function live(ctx, api = null, expectedId = null) {
   const item = container(ctx);
   if (!item) {
@@ -117,24 +161,10 @@ export function live(ctx, api = null, expectedId = null) {
   const { Config, State, Image, HostConfig, NetworkSettings, Mounts } = item;
   const image = Config.Image;
   if (!api && !ctx.options.requireDigest) {
-    const [local] = decode(ctx.run("docker", ["image", "inspect", Image]), "image");
-    const digests = new Set(
-      local.RepoDigests?.map((ref) => ref.split("@")[1]).filter((value) =>
-        /^sha256:[a-f0-9]{64}$/.test(value),
-      ),
-    );
-    const pinned = image.split("@")[1];
-    const digest = pinned
-      ? digests.has(pinned)
-        ? pinned
-        : null
-      : digests.size === 1
-        ? [...digests][0]
-        : null;
     return {
       id: item.Id,
       imageId: Image,
-      digest,
+      digest: inspectedDigest(ctx, image, Image),
       status: State.Status,
       health: State.Health?.Status ?? "unknown",
     };
@@ -152,14 +182,9 @@ export function live(ctx, api = null, expectedId = null) {
         return [pair.slice(0, i), pair.slice(i + 1)];
       }),
     );
-    // A running pre-v21 container predates the private volume and all three API settings.
-    // 正在运行的 v21 以前的容器没有私有数据卷和三项图片配置。
-    const legacy =
-      api === ctx.previousModel &&
-      ctx.record.previousSchema < 21 &&
-      !media &&
-      mediaKeys.every((key) => !actual.has(key));
+    const legacy = legacyContainer(ctx, api, media, actual);
     if (
+      Mounts.length !== (legacy ? 1 : 2) ||
       image !== api.image ||
       !State.Running ||
       Config.User !== api.user ||
@@ -176,9 +201,7 @@ export function live(ctx, api = null, expectedId = null) {
         (media?.Type !== "volume" ||
           media.Name !== `${ctx.env.COMPOSE_PROJECT_NAME}_media` ||
           !media.RW)) ||
-      Object.entries(api.environment).some(
-        ([key, value]) => !(legacy && mediaKeys.includes(key)) && actual.get(key) !== value,
-      )
+      !environmentMatches(ctx, api, actual, legacy)
     ) {
       throw new Error(
         "API not running with expected image, environment, mounts, network or loopback binding",
@@ -204,10 +227,20 @@ async function probe(ctx, origin, path, key, expected) {
       signal: AbortSignal.timeout(4000),
     });
     if (response.status !== 200) throw new Error(`HTTP ${response.status}`);
-    if (key === "identity" && !/\bno-store\b/i.test(response.headers.get("cache-control") ?? "")) {
+    if (
+      path.startsWith("/api/") &&
+      !/\bno-store\b/i.test(response.headers.get("cache-control") ?? "")
+    ) {
       throw new Error("missing no-store");
     }
-    if ((await response.json())?.[key] !== expected) throw new Error("unexpected response");
+    const result = await response.json();
+    if (key === "capabilities") {
+      if (
+        result?.gallery_thumbnail !== (expected.GALLERY_UPLOADS_ENABLED === "true") ||
+        result?.activity_cover !== (expected.ACTIVITY_UPLOADS_ENABLED === "true")
+      )
+        throw new Error("unexpected response");
+    } else if (result?.[key] !== expected) throw new Error("unexpected response");
   } catch (error) {
     const message = /^(HTTP \d{3}|missing no-store|unexpected response)$/.test(error.message)
       ? error.message
@@ -225,12 +258,21 @@ export async function verifyRuntime(ctx, api, imageId, version) {
       await probe(ctx, loopback, "/healthz", "status", "ok");
       await probe(ctx, loopback, "/readyz", "status", "ready");
       await probe(ctx, ctx.env.PUBLIC_ORIGIN, "/api/v1/auth/session", "identity", null);
+      if (version >= 21)
+        await probe(
+          ctx,
+          ctx.env.PUBLIC_ORIGIN,
+          "/api/v1/media/capabilities",
+          "capabilities",
+          api.environment,
+        );
     } catch (error) {
       if (attempt === 3) throw error;
       await ctx.pause(1000);
       continue;
     }
     assertSchema(ctx, version);
+    if (version >= 21) checkMedia(ctx, { apiId: current.id });
     const final = live(ctx, api, imageId);
     if (final.id !== current.id || final.health !== "healthy")
       throw new Error("API changed during verification");
@@ -257,6 +299,12 @@ export function migrate(ctx) {
   const { previousSchema, targetSchema, plan } = ctx.record;
   assertSchema(ctx, previousSchema);
   ctx.db.checkMigration(ctx, previousSchema, plan.maintenance, targetSchema);
+  if (targetSchema >= 21)
+    checkMedia(ctx, {
+      apiId: previousSchema >= 21 ? ctx.record.container.id : undefined,
+      empty: previousSchema < 21,
+      write: true,
+    });
   compose(
     ctx,
     ctx.target.image,
@@ -270,6 +318,7 @@ export function migrate(ctx) {
 // Running the dependency here would invoke migrate up again, including on rollback.
 // 此处启动依赖会再次执行迁移，回滚时也不例外。
 export function startApi(ctx, image) {
+  if (ctx.record.targetSchema >= 21) inspectMediaVolume(ctx);
   compose(
     ctx,
     image,
@@ -277,6 +326,7 @@ export function startApi(ctx, image) {
       "up",
       "--no-deps",
       "--no-build",
+      ...(ctx.command === "uploads" ? ["--force-recreate"] : []),
       "--pull",
       "never",
       "--detach",
@@ -291,5 +341,6 @@ export function startApi(ctx, image) {
 
 export function commitImage(ctx) {
   unchanged(ctx);
-  updateImageReference(ctx.options.envFile, ctx.target.image);
+  if (ctx.command === "uploads") writeSecretFile(ctx.options.envFile, ctx.candidate);
+  else updateImageReference(ctx.options.envFile, ctx.target.image);
 }

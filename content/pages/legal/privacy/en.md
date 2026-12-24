@@ -131,7 +131,6 @@ The Portal does not use third-party advertising or analytics cookies. The storag
 | `xca-passkey-operation-v1` | Local storage, deleted when the operation completes or is cancelled | Temporarily stores a random ID used by Passkey management operations |
 | `xca-auth-invalidate-v1` | Local storage, each notification overwrites the previous one | Notifies other tabs that sign-in state, profile, or permissions may have changed when direct same-origin tab messaging is unavailable; contains no credentials or profile data |
 | `xca.terminal.session.v1` | Session storage, current tab | Store terminal display records, command history, current directory, and background; deleted when the tab closes |
-| `xca-vibe-review` | IndexedDB, local review mode only, until the browser clears site data | Store local review projects and covers in this browser without uploading them or automatically importing them into Showcase submissions |
 
 A legacy `xca-theme` local storage record is migrated to a cookie on first access and then deleted.
 
