@@ -1,0 +1,31 @@
+services:
+  portal:
+    image: ${XCA_PORTAL_IMAGE:?Set XCA_PORTAL_IMAGE}
+    user: "65532:65532"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+    stop_signal: SIGTERM
+    stop_grace_period: 15s
+    mem_limit: ${PORTAL_MEM_LIMIT:-512m}
+    cpus: ${PORTAL_CPUS:-1.0}
+    pids_limit: 128
+    ports:
+      - "127.0.0.1:${PORTAL_HOST_PORT:?Set PORTAL_HOST_PORT}:3000"
+    environment:
+      NUXT_SITE_NOINDEX: "${NUXT_SITE_NOINDEX:?Set NUXT_SITE_NOINDEX to true or false}"
+      XCA_DISABLE_BACKEND_PROXY: "1"
+    logging:
+      driver: json-file
+      options:
+        max-size: "${LOG_MAX_SIZE:-10m}"
+        max-file: "${LOG_MAX_FILE:-10}"
+    networks:
+      - portal_net
+
+networks:
+  portal_net: {}

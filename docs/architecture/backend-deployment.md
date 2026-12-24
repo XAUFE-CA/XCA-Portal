@@ -6,6 +6,10 @@ Status: adopted
 
 ## 部署架构与域名规划
 
+Go 从进入请求处理器起给正文读取和后续业务操作共用的上下文设置期限，取 `API_WRITE_TIMEOUT` 和 15 秒中的较小值。连接读写时限仍单独生效。Nginx 的读写空闲时限不等于整次请求期限。
+
+[自托管门户候选](../../deploy/README.md#自托管门户的本机验收)与现行 Makers 入口分开验收。候选入口由 EO 回源至 Nginx，Nginx 将业务 API 和发现文档直接交给 Go，将页面和正文交给独立网络中的 Nuxt。前端镜像通过 `XCA_DISABLE_BACKEND_PROXY=1` 禁用 Nitro 业务代理，不使用数据库、私有卷或旧入口密钥。容器检查不证明公网已切换。
+
 可选的[同源身份提供方](oidc-operations.md)要求先升级至 `000009_oidc_correlation` 并更新运行和运维角色权限，再按环境独立初始化签名密钥与客户端。两个标准发现路径和 `/api/v1/oidc/` 必须经同一门户来源转发，不能把内部回源域名当成 Issuer。
 
 - 前端：Nuxt 4 与 Nitro 部署至 EdgeOne Makers，经 `server/api/v1/[...path].ts` 将 `/api/v1/` 同源转发至 `NUXT_BACKEND_API`，保留现有 OpenAPI 契约与 Host-only Session Cookie。
@@ -41,12 +45,10 @@ Status: adopted
 
 - 固定与 [go.mod](../../backend/go.mod) 版本一致的 Go Alpine 构建镜像及 `gcr.io/distroless/static-debian13:nonroot` 运行镜像的多架构 OCI 摘要，静态编译 `api`、`migrate`、`xcactl`（`0:0`、`0555`、`USER 65532:65532`、`STOPSIGNAL SIGTERM`），写入完整 OCI 标签（`title`、`description`、`url`、`source`、`vendor`、`licenses=MIT`、`version`、`revision`、`created`）。
 - CI 集成在 [.github/workflows/quality.yml](../../.github/workflows/quality.yml)，不建立职责重复的工作流：
-  - `main` 推送触发 Quality 时，[镜像范围判断](../../scripts/ci/backend-scope.ts) 将当前 Docker 构建输入与最近一次发布的提交比较。发布依据是本仓库 `main` 上由 Quality 推送或手动发布、完成签名验证后上传的 `backend-ghcr-release-*` 产物。门禁失败或运行取消后，只要构建输入仍有差异，下一次触发 Quality 的 `main` 推送就会重新构建、验收并在门禁通过后发布，即使本次只改了门户。
-  - 发布产物保留 30 天。没有可用记录或无法在检出历史中找到发布提交时，按需要发布处理。读取发布记录的请求失败时，范围判断作业失败。
-  - PR 只按本次差异验收，不发布。Go 测试、门户及通用工作流改动本身不触发镜像构建。Compose、镜像验收脚本或漏洞扫描规则按本次差异判断，只触发验收。
-  - 手动运行 Quality 默认不构建镜像。需要验证镜像或修改了工作流中的镜像构建步骤时，开启 `verify_backend_image`；确需补发时，在 `main` 最新提交上开启 `publish_backend_image`。
-  - `backend-container-verify` 在 PR 与 `main` 阶段（仅 `contents: read`）**仅构建一次**双架构 OCI 镜像布局（`outputs: type=oci,tar=false`，内置 `sbom: true` 与 `provenance: mode=max`），经 [oci-layout.mjs](../../scripts/ci/oci-layout.mjs) 校验全部索引/清单/层/证明摘要后，使用 `skopeo` 直接从该布局加载 `linux/amd64` 与 `linux/arm64` 至本地 Docker 并核对 `RootFS` DiffID 一致性，随后由 [verify-backend-container.mjs](../../scripts/ci/verify-backend-container.mjs) 在双架构（`arm64` 经 QEMU）上校验标签、非 root、无 shell、四入口、文件系统与 Compose 解析；使用 Trivy 扫描双架构镜像并阻断未获批准的 `CRITICAL`/`HIGH` 漏洞；生成双架构 SPDX SBOM 并留存证据；在 `main` 分支将通过全部验收的 OCI 布局打包并记录 SHA-256 移交发布作业。
-  - `backend-image-publish` 仅在范围判断要求发布或明确请求手动发布，且通过 `backend`、`integration`、`auth-browser` 与 `backend-container-verify` 后运行。只发布 `main` 最新提交，**不再二次构建镜像**。作业先核对下载的 OCI 布局归档校验和及预期索引摘要，再以最小权限（`packages: write`、`id-token: write`、`attestations: write`）使用 `skopeo copy --all --preserve-digests` 将同一 OCI 布局原样推送至 `ghcr.io/xaufe-ca/xca-portal-backend:sha-<12位SHA>`（不推送 `:latest`），通过 `skopeo inspect --raw` 与 `oci-layout.mjs verify-published` 强制核验远端摘要与已验收摘要逐字节一致，确认一致后才附加 `actions/attest-build-provenance` SLSA 证明与无密钥 Sigstore Cosign 签名并执行 `cosign verify`。
+  - [镜像范围判断](../../scripts/ci/backend-scope.ts) 按上一份经过来源核验的完整发布中各角色的源码提交分别比较。首次发布或找不到来源提交时重新构建相应镜像。手动 `verify_backend_image` 请求后端验收，`publish_backend_image` 在最新主分支请求完整发布。
+  - [前端镜像](../../deploy/Dockerfile.portal) 只打包 Linux 候选 `.output` 和按摘要固定的 Node.js。保留 Windows 独立启动检查。平台相关二进制阻断跨架构复用。前后端均核对 `linux/amd64`、`linux/arm64`、OCI 布局、启动及 Trivy 扫描结果。
+  - `image-publish` 不重新构建，按验收摘要提升 OCI 布局。官方包分别为 `ghcr.io/xaufe-ca/xca-portal-frontend` 和 `ghcr.io/xaufe-ca/xca-portal-backend`，标签为各自源码提交的 `sha-<12位哈希>`。签名和构建证明绑定本仓库主分支的 Quality 工作流。
+  - [组合发布](../../scripts/ci/portal-release.mjs) 核验新旧角色后生成 `portal-release.json`，证明附件来源并发布至 `portal-<完整提交>`。短期工作流产物不能代替 GitHub Release。部署工具先校验清单摘要、来源及版本，再分别核验当前和目标镜像。迁移链只信任后端来源提交。操作见[更新手册](../../deploy/runbooks/updates.md#自托管门户与组合发布)。
   - 所有第三方供应链 Action 均固定至 40 位不可变提交 SHA；漏洞例外统一登记于 [.trivyignore.yaml](../../.trivyignore.yaml)（默认为空，必须写明 CVE、原因与影响范围及到期日）。
 
 ## 后量子密码学（PQC）分级与实测结论

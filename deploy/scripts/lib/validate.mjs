@@ -24,6 +24,14 @@ export const REQUIRED_KEYS = [
 // deploy/compose.yaml 插值使用的全部变量以及 Compose 控制变量，用于隔离宿主机环境覆盖。
 export const COMPOSE_MANAGED_KEYS = [
   ...REQUIRED_KEYS,
+  "XCA_PORTAL_IMAGE",
+  "XCA_PORTAL_RELEASE",
+  "XCA_MANIFEST_DIGEST",
+  "PORTAL_HOST_PORT",
+  "PORTAL_MEM_LIMIT",
+  "PORTAL_CPUS",
+  "NUXT_SITE_NOINDEX",
+  "COMPOSE_REMOVE_ORPHANS",
   "APP_ENV",
   "DATABASE_URL",
   "POSTGRES_NETWORK",

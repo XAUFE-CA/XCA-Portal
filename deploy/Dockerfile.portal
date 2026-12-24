@@ -1,0 +1,25 @@
+FROM docker.io/library/node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+
+ARG XCA_PORTAL_REVISION
+ARG IMAGE_VERSION
+RUN node -e "const sha=process.env.XCA_PORTAL_REVISION; if (!/^[0-9a-f]{40}$/.test(sha) || process.env.IMAGE_VERSION!=='sha-'+sha.slice(0,12)) process.exit(1)"
+LABEL org.opencontainers.image.title="XCA Portal Frontend" \
+  org.opencontainers.image.source="https://github.com/XAUFE-CA/XCA-Portal" \
+  org.opencontainers.image.licenses="MIT" \
+  org.opencontainers.image.version="${IMAGE_VERSION}" \
+  org.opencontainers.image.revision="${XCA_PORTAL_REVISION}"
+
+ENV NODE_ENV=production \
+    NITRO_HOST=0.0.0.0 \
+    NITRO_PORT=3000 \
+    NUXT_SITE_NOINDEX=true \
+    XCA_DISABLE_BACKEND_PROXY=1 \
+    XCA_PORTAL_REVISION=${XCA_PORTAL_REVISION}
+WORKDIR /app
+COPY --chown=65532:65532 .output/ .output/
+USER 65532:65532
+EXPOSE 3000
+STOPSIGNAL SIGTERM
+HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
+  CMD ["node", "--input-type=module", "-e", "const r = await fetch('http://127.0.0.1:3000/robots.txt', { redirect: 'error' }); const index = process.env.NUXT_SITE_NOINDEX; if (r.status !== 200 || !['true', 'false'].includes(index) || await r.text() !== 'User-Agent: *\\nDisallow:' + (index === 'true' ? ' /' : '') + '\\n') process.exit(1)"]
+CMD ["node", ".output/server/index.mjs"]

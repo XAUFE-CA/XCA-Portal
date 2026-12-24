@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { combinationOptions, preparePair, resolvePair } from "./combination.mjs";
 import { parseEnvFile, validateEnv } from "./env.mjs";
 import { backupPath, checkSpace, inspectJournal, journalPath, privatePath } from "./journal.mjs";
 import { checkMedia, requireFresh } from "./media.mjs";
@@ -25,7 +26,8 @@ const common = [
 export function validateOptions(ctx) {
   const { command, options, envFiles } = ctx;
   const extra = {
-    update: ["approveMigration"],
+    update: ["approveMigration", "adoptPortal", "portalPort"],
+    plan: ["adoptPortal", "portalPort"],
     uploads: ["gallery", "activity", "budgetMib", "minFreeMib", "minFreeInodes"],
     rollback: ["image"],
     recover: ["deploymentId"],
@@ -36,6 +38,7 @@ export function validateOptions(ctx) {
   if (targetCommands.includes(command)) {
     allowed.add("digest");
     allowed.add("release");
+    allowed.add("manifestDigest");
   }
   if (Object.keys(options).some((key) => !allowed.has(key)))
     throw new Error(`Unsupported option for ${command}`);
@@ -50,8 +53,8 @@ export function validateOptions(ctx) {
     throw new Error("Specify exactly one target");
   if (options.digest && !/^sha256:[a-f0-9]{64}$/.test(options.digest))
     throw new Error("Expected --digest sha256:<64 lowercase hex characters>");
-  if (options.release && !/^sha-[a-f0-9]{12}$/.test(options.release))
-    throw new Error("Expected --release sha-<12 lowercase hex characters>");
+  if (options.release && !/^(sha-[a-f0-9]{12}|portal-[a-f0-9]{40})$/.test(options.release))
+    throw new Error("Expected --release sha-<12 hex> or portal-<40 hex>");
   if (
     targetCommands.includes(command) &&
     !ctx.ui.interactive &&
@@ -97,12 +100,14 @@ export function loadSettings(ctx) {
     Object.assign(env, values);
   }
   env.POSTGRES_NETWORK ||= "xca_net";
+  if (ctx.command !== "history") combinationOptions(ctx);
   ctx.root = journalPath(options.envFile, env.COMPOSE_PROJECT_NAME);
   record.environment = env.COMPOSE_PROJECT_NAME;
   options.container ??= env.DEPLOY_PG_CONTAINER || undefined;
   options.adminUser ??= env.DEPLOY_PG_ADMIN_USER || undefined;
   options.osUser ??= env.DEPLOY_PG_OS_USER || undefined;
   ctx.minBytes = integer(env.DEPLOY_MIN_FREE_MIB, 512) * 1024 * 1024;
+  record.minBytes = ctx.minBytes;
   ctx.keep = integer(env.DEPLOY_BACKUP_KEEP, null);
   ctx.ui.log(`${record.environment}  ${record.id}  ${ctx.command}`);
   if (targetCommands.includes(ctx.command)) {
@@ -267,16 +272,7 @@ async function selection(ctx) {
 
 export async function resolveArtifacts(ctx) {
   const { record, release } = ctx;
-  const request = targetCommands.includes(ctx.command)
-    ? await selection(ctx)
-    : { digest: record.previousDigest };
-  const target = await verified(
-    ctx,
-    request,
-    targetCommands.includes(ctx.command) && request.digest !== record.previousDigest
-      ? "target"
-      : "current",
-  );
+  const target = ctx.portalSettings ? await resolvePair(ctx) : await backendTarget(ctx);
   ctx.target = target;
   Object.assign(record, {
     targetDigest: target.digest,
@@ -285,9 +281,9 @@ export async function resolveArtifacts(ctx) {
     revision: target.revision,
   });
   const same = target.digest === record.previousDigest;
-  const previous = same
-    ? target
-    : await verified(ctx, { digest: record.previousDigest }, "current");
+  const previous =
+    ctx.previousPair?.backend ??
+    (same ? target : await verified(ctx, { digest: record.previousDigest }, "current"));
   record.previousRelease = previous.release;
   record.previousRevision = previous.revision;
   if (
@@ -317,6 +313,7 @@ export async function resolveArtifacts(ctx) {
     else checkMedia(ctx, { apiId: record.container.id });
   }
   if (ctx.command === "uploads") configureUploads(ctx);
+  if (ctx.pairConfig) await preparePair(ctx);
   if (same) {
     if (record.container.health !== "healthy")
       throw new Error("Same digest but API is not healthy");
@@ -327,12 +324,25 @@ export async function resolveArtifacts(ctx) {
   if (!ctx.preview) ctx.imageId = await release.pullRelease(ctx, target);
 }
 
-export async function confirmPlan(ctx) {
-  const { record, ui, options } = ctx;
-  const same = record.previousDigest === record.targetDigest && !ctx.candidate;
+async function backendTarget(ctx) {
+  const request = targetCommands.includes(ctx.command)
+    ? await selection(ctx)
+    : { digest: ctx.record.previousDigest };
+  return verified(
+    ctx,
+    request,
+    request.digest === ctx.record.previousDigest ? "current" : "target",
+  );
+}
+
+function describePlan(ctx) {
+  const { record } = ctx;
+  const apiUnchanged = record.previousDigest === record.targetDigest && !ctx.candidate;
+  const same = apiUnchanged && !ctx.pairConfig;
+  ctx.portalOnly = apiUnchanged && !!ctx.pairConfig;
   const pending = ctx.target.migrations.slice(record.previousSchema);
   const maintenance =
-    pending.length > 0 || (!same && !ctx.candidate && record.previousSchema >= 21);
+    pending.length > 0 || (!apiUnchanged && !ctx.candidate && record.previousSchema >= 21);
   const actions = ctx.candidate
     ? ["保存配置快照"]
     : maintenance
@@ -341,7 +351,7 @@ export async function confirmPlan(ctx) {
   record.plan = {
     pending,
     maintenance,
-    backupPath: same || ctx.candidate ? null : backupPath(ctx),
+    backupPath: apiUnchanged || ctx.candidate ? null : backupPath(ctx),
     actions: same ? ["同一摘要，不变更"] : [...actions, "切换 API", "健康检查", "写回配置"],
     risk: same
       ? "无变更"
@@ -354,6 +364,19 @@ export async function confirmPlan(ctx) {
   };
   if (maintenance && record.previousSchema >= 21)
     record.plan.risk += "。停写期间配对备份数据库和私有卷";
+  if (ctx.portalOnly) {
+    record.plan.actions = ["保存配置快照", "联合验收", "写回组合"];
+    if (record.portalChanged) record.plan.actions.splice(1, 0, "切换 Portal");
+    record.plan.risk = "不停止 API，不迁移或归档数据；仅门户可能短暂中断";
+    record.plan.rollback = record.adoption ? "移除首次接入的门户，保留原入口" : "仅恢复原门户";
+  } else if (record.portalChanged) record.plan.actions.splice(-2, 0, "切换 Portal");
+  return same;
+}
+
+export async function confirmPlan(ctx) {
+  const { record, ui, options } = ctx;
+  const same = describePlan(ctx);
+  const { pending } = record.plan;
   showPlan(ui, record);
   if (ctx.preview || same) return;
   if (!options.yes && (!ui.interactive || (await ui.ask("确认执行？[y/N] ")).toLowerCase() !== "y"))

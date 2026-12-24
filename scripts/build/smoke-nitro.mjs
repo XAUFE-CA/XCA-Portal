@@ -28,6 +28,7 @@ async function withNitro(overrides, check) {
       NITRO_HOST: "127.0.0.1",
       NITRO_PORT: "0",
       NUXT_BACKEND_API: "disabled:",
+      XCA_DISABLE_BACKEND_PROXY: "0",
       ...overrides,
     },
     stdio: ["ignore", "pipe", "inherit"],
@@ -140,6 +141,32 @@ const upstream = createServer(async (request, response) => {
 upstream.listen(0, "127.0.0.1");
 await once(upstream, "listening");
 try {
+  await withNitro(
+    {
+      XCA_DISABLE_BACKEND_PROXY: "1",
+      NUXT_SITE_NOINDEX: "true",
+      NUXT_BACKEND_API: `http://127.0.0.1:${upstream.address().port}`,
+      NUXT_BACKEND_PROXY_SECRET: secret,
+    },
+    async (request) => {
+      for (const path of [
+        `${authPath}/session`,
+        "/.well-known/openid-configuration",
+        "/.well-known/oauth-authorization-server",
+      ]) {
+        const response = await request(path, { headers: { Cookie: cookie } });
+        assert.equal(response.status, 404, path);
+        assert.equal(response.headers.get("cache-control"), "no-store");
+        assert.deepEqual(await response.json(), { error: { code: "not_found" } });
+      }
+      const robots = await request("/robots.txt");
+      assert.match(await robots.text(), /^Disallow: \/$/m);
+      const about = await request("/about");
+      assert.match(about.headers.get("x-robots-tag") ?? "", /noindex/);
+      assert.match(await about.text(), /<h1\b[^>]*>\s*关于我们/);
+      assert.equal(requests.length, 0, "Self-hosted Nitro must never contact Go");
+    },
+  );
   await withNitro(
     {
       NUXT_BACKEND_API: `http://127.0.0.1:${upstream.address().port}`,

@@ -16,6 +16,22 @@
 
 部署当前 API 前先 [迁移至 v22](runbooks/production.md#迁移至-v22)。新上传的作品和活动封面保存为 WebP，v21 的 JPEG、PNG 文件和回执不转换。
 
+## 自托管门户的本机验收
+
+此流程只验收候选产物，不发布、不切换域名。正式选版使用[组合发布](runbooks/updates.md#自托管门户与组合发布)。先在仓库根目录运行 `bun run build` 和 `node scripts/build/smoke-nitro.mjs .output`。在 Linux 上用全新的目录打包，`REVISION` 必须是构建时的完整提交：
+
+```sh
+work=$(mktemp -d)
+node deploy/scripts/portal-context.mjs .output "$work/context"
+docker build --network none --build-arg XCA_PORTAL_REVISION="$REVISION" \
+  --build-arg IMAGE_VERSION="sha-$(printf '%.12s' "$REVISION")" \
+  -t xca-portal-frontend:verify "$work/context"
+```
+
+不得将仓库根目录作为构建上下文。[Compose 附加文件](compose.portal.yaml) 与后端定义共用项目名，只为 `portal` 设置镜像、回环端口、资源上限和索引策略，示例见环境模板的注释。检查端口占用后再选端口。禁止把整个后端环境文件传入容器。预览设置 `NUXT_SITE_NOINDEX=true`，正式设置为 `false`。
+
+容器健康检查不替代页面验收。运行 `node scripts/deploy/verify-portal.mjs "$PORTAL_HOST_PORT" "$REVISION" noindex`，正式索引策略用 `index`。检查失败时保留原入口。另按[首次部署手册](runbooks/first-deployment.md)核对代理，不能把回环检查当作 EO 验收。
+
 ## 服务器受控目录规范
 
 仓库内的 `deploy/` 仅存放无敏感信息的模板与工具，运行期密钥与证书存放在服务器仓库外目录：
@@ -183,12 +199,12 @@ node deploy/scripts/deploy.mjs xcactl \
 - 将门户的 `/.well-known/openid-configuration` 和 `/.well-known/oauth-authorization-server` 交给 Nitro，分别转至 `/api/v1/oidc/` 下的同名资源。仅 `token`、`userinfo`、`revoke` 传递 `Authorization`，三者均不传 Cookie。核实代理原样返回重定向状态与 `Location`，不跟随跳转。确认 `/auth/consent` 与 `/auth/logout` 禁止缓存、发送来源地址和被嵌入。
 - 在 EdgeOne、宝塔及所有日志采集处禁用协议与确认页缓存，不记录完整请求、查询参数、正文、凭据头、`Referer` 或 `Location`。核实错误页、调试、链路追踪和安全防护日志也遵守该限制。核对后通道退出目标的 HTTPS、证书、出站访问与失败重试，按 [OIDC 运维说明](../docs/architecture/oidc-operations.md) 演练恢复和应急撤销。
 
-## GHCR 后端镜像保留
+## GHCR 镜像保留
 
-[GHCR backend retention](../.github/workflows/package-retention.yml) 每周一 03:17 UTC 在 `main` 生成只读报告，只检查 `ghcr.io/xaufe-ca/xca-portal-backend`。保留最近 10 个发布版本及最近 30 天有变动的版本；只考虑带 `sha-<12 位提交哈希>` 标签的发布，不清理无标签子清单、签名、证明和其他标签版本。
+[GHCR portal retention](../.github/workflows/package-retention.yml) 分别审计 `xca-portal-backend` 和 `xca-portal-frontend`。每个包保留最近 10 个发布版本及最近 30 天有变动的版本；只考虑带 `sha-<12 位提交哈希>` 标签的发布，不清理无标签子清单、签名、证明和其他标签版本。
 
-人工清理前，在仓库变量 `GHCR_PROTECTED_DIGESTS` 写入所有环境实际部署和需要回滚的完整 `sha256:…` 摘要（空格、换行或逗号分隔），逐条核对最新报告。部署按摘要固定，仅从 GHCR 版本列表无法判断实例使用了哪个摘要；无法核对所有部署及回滚摘要时，保持只读。
+在仓库变量 `GHCR_PROTECTED_RELEASES` 中按 `40位发布提交@sha256:清单摘要` 登记正式、预览、待恢复及所有可回滚组合，空格、换行或逗号分隔。复用同一镜像的任一受保护清单均阻止删除。未接入组合发布的后端摘要另写入 `GHCR_PROTECTED_DIGESTS`。无法核对全部引用时保持只读。
 
 先在仓库 Settings → Environments 中创建 `ghcr-retention`，限制为 `main`，添加 Required reviewers 并禁止管理员绕过审批。有两位或更多维护者时，启用 Prevent self-review。确认审批规则已保存、仓库对该 GHCR 包有 Admin 访问后，再设置仓库变量 `GHCR_RETENTION_APPLY_ENABLED=true`。没有 Required reviewers 时不要启用删除。
 
-在 Actions 中手动运行工作流，勾选 `apply`，填入报告中已复核的 `VERSION_ID@sha256:DIGEST`（每次最多 10 个），并输入 `delete reviewed backend versions`。审查者在运行详情页点击 **Review deployments**，选中 `ghcr-retention` 后点击 **Approve and deploy** 或 **Reject**。这是 GitHub 的环境审批按钮，不会部署应用。批准后，任务重新读取元数据并校验 OCI 清单及平台和证明；任何不匹配都会停止，已成功删除的版本会逐项记录。定时任务从不删除。
+在 Actions 中手动运行工作流，勾选 `apply`，填入报告中已复核的 `frontend:VERSION_ID@sha256:DIGEST` 或 `backend:VERSION_ID@sha256:DIGEST`。每次仅限一个包，最多 10 个版本。按角色输入 `delete reviewed frontend versions` 或 `delete reviewed backend versions`。审查者在 `ghcr-retention` 环境审批。批准后重新读取元数据并校验 OCI 清单、平台和证明；任何不匹配都会停止，已删除的版本逐项记录。定时任务从不删除。

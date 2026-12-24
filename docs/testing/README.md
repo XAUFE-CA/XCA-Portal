@@ -10,6 +10,8 @@ Status: adopted
 
 [作品投稿](../../tests/e2e/passkey/gallery-session.spec.ts) 和 [活动封面](../../tests/e2e/passkey/activity-cover.spec.ts) 使用真实 Go 后端。站点分片用受控响应覆盖没有图片能力的旧版本与关闭上传的版本。部署单测使用隔离配置和模拟服务。涉及迁移、卷和归档的修改另在仓库根目录运行 `node scripts/deploy/media-drill.mjs`。该演练要求本机已缓存 [测试镜像](../../backend/compose.test.yaml) 中的 PostgreSQL，使用两个断网容器，检查 v20 → v22、缺图、配对校验、空目标与重复恢复保护，只回收本次创建的资源。
 
+自托管门户使用 `node scripts/build/smoke-nitro.mjs .output` 核对开发代理和禁用代理两种模式。镜像启动后按[本机验收](../../deploy/README.md#自托管门户的本机验收)检查实际页面。`node scripts/deploy/nginx-drill.mjs` 单独演练 Nginx，不能代替真实 EO 和 Go 联调。
+
 ## 层级
 
 | 层级 | 范围 | 执行器 |
@@ -75,6 +77,7 @@ Scope 为仓库相对路径，可含 `*` 通配符。Args 记录该范围固定�
 | scripts/build/build-info.test.ts | unit | bun-test | — | — |
 | scripts/build/portal-documents.test.ts | module | bun-test | — | isolated |
 | scripts/deploy/backend-scope.test.ts | module | bun-test | — | isolated |
+| scripts/deploy/combination.test.ts | module | bun-test | — | isolated |
 | scripts/deploy/database.test.ts | module | bun-test | — | isolated |
 | scripts/deploy/deployment.test.ts | module | bun-test | — | isolated |
 | scripts/deploy/media.test.ts | module | bun-test | — | isolated |
@@ -82,6 +85,8 @@ Scope 为仓库相对路径，可含 `*` 通配符。Args 记录该范围固定�
 | scripts/deploy/deploy-security.test.ts | module | bun-test | — | isolated |
 | scripts/deploy/nitro-proxy.test.ts | unit | bun-test | — | — |
 | scripts/deploy/oci-layout.test.ts | module | bun-test | — | isolated |
+| scripts/deploy/portal-image.test.ts | module | bun-test | — | isolated |
+| scripts/deploy/portal-runtime.test.ts | module | bun-test | — | isolated |
 | scripts/deploy/package-retention.test.ts | module | bun-test | — | — |
 | scripts/deploy/release.test.ts | module | bun-test | — | — |
 | scripts/gates/quality-cli.test.ts | module | bun-test | — | isolated |

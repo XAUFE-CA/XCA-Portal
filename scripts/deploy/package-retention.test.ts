@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 import {
   applyReviewed,
   assertReleaseIndex,
-  CONFIRMATION,
   parseProtectedDigests,
   parseReviewedVersions,
   planRetention,
+  protectedPackages,
 } from "../ci/package-retention.mjs";
 
 const day = 86_400_000;
@@ -71,18 +71,58 @@ test("retention keeps recent, deployed, rollback, untagged, and non-release vers
 });
 
 test("only complete explicit IDs and digests are accepted for review and protection", () => {
-  expect([...parseReviewedVersions(`11@${digest(11)}, 12@${digest(12)}`)]).toEqual([
+  const { role, reviewed } = parseReviewedVersions(
+    `frontend:11@${digest(11)}, frontend:12@${digest(12)}`,
+  );
+  expect(role).toBe("frontend");
+  expect([...reviewed]).toEqual([
     [11, digest(11)],
     [12, digest(12)],
   ]);
   expect(() => parseReviewedVersions("11 12")).toThrow();
-  expect(() => parseReviewedVersions(`11@${digest(11)} 11@${digest(12)}`)).toThrow();
+  expect(() => parseReviewedVersions(`11@${digest(11)}`)).toThrow();
+  expect(() =>
+    parseReviewedVersions(`frontend:11@${digest(11)} backend:12@${digest(12)}`),
+  ).toThrow();
+  expect(() =>
+    parseReviewedVersions(`backend:11@${digest(11)} backend:11@${digest(12)}`),
+  ).toThrow();
   expect(() => parseProtectedDigests("latest")).toThrow();
+});
+
+test("pinned combinations retain reused roots, platform children and legacy backend only", () => {
+  const image = (role: string, id: number) => ({
+    image: `ghcr.io/xaufe-ca/xca-portal-${role}@${digest(id)}`,
+    platforms: { "linux/amd64": digest(id + 1), "linux/arm64": digest(id + 2) },
+  });
+  const a = "a".repeat(40);
+  const b = "b".repeat(40);
+  const resolve = ({ release }: { release: string }) => ({
+    frontend: image("frontend", release === `portal-${a}` ? 11 : 14),
+    backend: image("backend", 17),
+  });
+  const pins = `${a}@${digest(1)} ${b}@${digest(2)}`;
+  const packages = protectedPackages(pins, resolve, digest(20));
+  const versions = [...newer(), ...Array.from({ length: 10 }, (_, i) => version(i + 11))];
+  const candidates = (set: Set<string>) =>
+    planRetention(versions, set, now).candidates.map(({ id }) => id);
+  expect(candidates(packages.frontend)).toEqual([17, 18, 19, 20]);
+  expect(candidates(packages.backend)).toEqual([11, 12, 13, 14, 15, 16]);
+  expect(() => protectedPackages("", resolve)).toThrow();
+  expect(() => protectedPackages(`${pins} ${a}@${digest(2)}`, resolve)).toThrow("Conflicting");
+  expect(() =>
+    protectedPackages(pins, () => {
+      throw new Error("Untrusted release");
+    }),
+  ).toThrow("Untrusted release");
 });
 
 test("require verified OCI index bytes, both platforms, and reference-matched attestations", () => {
   const { bytes, digest: root } = indexPayload();
-  expect(() => assertReleaseIndex(bytes, root)).not.toThrow();
+  expect([...assertReleaseIndex(bytes, root)]).toEqual([
+    ["amd64", digest(51)],
+    ["arm64", digest(52)],
+  ]);
   expect(() => assertReleaseIndex(bytes, digest(11))).toThrow("reviewed digest");
   const shape = indexShape();
   shape.manifests.pop();
@@ -99,10 +139,13 @@ function applyFixture() {
     old,
     deleted,
     options: {
-      plan: planRetention([...newer(), old], protectedDigests, now),
-      protectedDigests,
-      reviewed: parseReviewedVersions(`11@${old.name}`),
-      confirmation: CONFIRMATION,
+      plans: {
+        frontend: planRetention([...newer(), old], protectedDigests, now),
+        backend: planRetention(newer(), protectedDigests, now),
+      },
+      packages: { frontend: protectedDigests, backend: protectedDigests },
+      ...parseReviewedVersions(`frontend:11@${old.name}`),
+      confirmation: "delete reviewed frontend versions",
       currentVersion: async () => old,
       inspectIndex: async () => index.bytes,
       deleteVersion: async (id: number) => {
@@ -115,9 +158,17 @@ function applyFixture() {
 test("apply requires confirmation, protected digests and a matching reviewed version", async () => {
   const { options, deleted } = applyFixture();
   await expect(applyReviewed({ ...options, confirmation: "" })).rejects.toThrow();
-  await expect(applyReviewed({ ...options, protectedDigests: new Set() })).rejects.toThrow();
   await expect(
-    applyReviewed({ ...options, protectedDigests: new Set([digest(99)]) }),
+    applyReviewed({ ...options, confirmation: "delete reviewed backend versions" }),
+  ).rejects.toThrow();
+  await expect(
+    applyReviewed({ ...options, packages: { ...options.packages, backend: new Set() } }),
+  ).rejects.toThrow();
+  await expect(
+    applyReviewed({
+      ...options,
+      packages: { ...options.packages, backend: new Set([digest(99)]) },
+    }),
   ).rejects.toThrow("missing");
   await expect(
     applyReviewed({ ...options, reviewed: new Map([[10, digest(10)]]) }),

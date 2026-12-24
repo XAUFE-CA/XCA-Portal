@@ -52,15 +52,22 @@ scripts/
 
 | 文件 | 职责 |
 | --- | --- |
-| ci/backend-scope.ts | 按最近发布的提交和本次改动判断后端镜像的验收与发布范围 |
+| ci/backend-scope.ts | 按最近完整组合和两端构建输入决定镜像验收与发布范围 |
+| ci/portal-release.mjs | 核验上次发布、生成并发布组合清单 |
+| ci/package-retention.mjs | 双包引用保护、只读审计及逐项清理 |
 | ci/oci-layout.mjs | 校验多架构 OCI 镜像布局、加载镜像 DiffID 一致性与远端推送摘要一致性 |
 | ci/verify-backend-container.mjs | 验证后端容器的非 root 权限、OCI 标签、四入口、文件系统与 Compose 解析 |
 | deploy/backend-scope.test.ts | 后端镜像跨次补发、仅验收改动与手动发布条件测试 |
 | deploy/deploy-env.test.ts | 部署结构化校验、无回显密码交互、幂等初始化与宿主机环境隔离 |
 | deploy/database.test.ts | PostgreSQL 身份、迁移约束、归档校验与恢复前检查 |
 | deploy/deployment-host.ts | 隔离的部署测试环境与模拟服务 |
+| deploy/combination.test.ts | 首次接入、按服务更新、故障恢复与配置并发测试 |
 | deploy/media.test.ts | 封面卷、配对归档、容量与同摘要设置回退 |
 | deploy/media-drill.mjs | 隔离 Docker 迁移及配对恢复演练 |
+| deploy/nginx-drill.mjs | 断网容器中的同源入口演练 |
+| deploy/portal-image.test.ts | 前端镜像构建目录与容器隔离测试 |
+| deploy/portal-runtime.test.ts | 门户容器运行配置、探测、资源保留与回收测试 |
+| deploy/verify-portal.mjs | 回环端口的 SSR、提交、样式、索引和代理关闭检查 |
 | deploy/deployment.test.ts | 部署命令、更新、停写、互斥、中断恢复、回滚与脱敏 |
 | deploy/release.test.ts | 镜像发布策略、签名证明、镜像源、迁移链与拉取重试 |
 | deploy/deploy-security.test.ts | 域名与 PKI 路径一致性、PostgreSQL 最小权限模板、Compose 与 CI 供应链门禁测试 |

@@ -2,6 +2,12 @@
 
 Status: adopted
 
+## 自托管入口的独立预检
+
+先完成[本机验收](../README.md#自托管门户的本机验收)。保留 `.output`，准备 OpenSSL 和[演练脚本](../../scripts/deploy/nginx-drill.mjs)指定摘要的 Nginx 与 Playwright 镜像。在仓库根目录执行 `node scripts/deploy/nginx-drill.mjs`，断网验证[门户模板](../nginx/portal.conf.template)、[njs 过滤规则](../nginx/portal.js)及 Nuxt 双语页面。
+
+模板在 Nginx 的 `http` 块引入，需要 SSL、RealIP 和 `ngx_http_js_module`。按环境分别填写站点标识、主机名、证书、日志、回环端口、njs 路径、EO 出口网段、独立回源密钥和索引策略。EO 必须覆盖写入 `X-XCA-Origin-Secret` 和 `EO-Connecting-IP`。核实来源、Host、SNI 与证书后再申请预览接入。旧 API 站点保留独立密钥。无法证明来源或缺少模块时禁止切换。
+
 本手册以预览环境 `xca.shenshijun.space` 为例。使用最小权限、固定镜像摘要和 PostgreSQL TLS 1.3 + `X25519MLKEM768`，保留宝塔已有数据。命令默认在腾讯云 Ubuntu 26.04 LTS（`x86_64`）以具备 Docker 与 `/etc/xca` 权限的受控运维账户执行。
 
 > 正式 HTTPS Passkey 验收必须使用 `portal.xcac.net` / `api.xcac.net`，按正式模板使用独立数据库、凭据、端口与 API 站点，不把正式域名绑到旧预览实例。涉及实际服务器、DNS 与 Makers 部署操作前，须先取得变更授权。

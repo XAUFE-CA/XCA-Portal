@@ -25,6 +25,16 @@ import (
 	"github.com/XAUFE-CA/XCA-Portal/backend/migrations"
 )
 
+// Socket deadlines alone do not cancel database work after a slow request body.
+// 连接读写时限不会取消慢速正文之后的数据库操作，所有阶段共用请求期限。
+func requestDeadline(next http.Handler, budget time.Duration) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), budget)
+		defer cancel()
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "--tls-probe" {
 		opts, err := parseTLSProbeArgs(os.Args[2:])
@@ -188,7 +198,7 @@ func run(logger *slog.Logger) error {
 	readHeaderTimeout := min(cfg.ReadTimeout, 5*time.Second)
 	server := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           handler,
+		Handler:           requestDeadline(handler, min(cfg.WriteTimeout, 15*time.Second)),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       cfg.ReadTimeout,
 		WriteTimeout:      cfg.WriteTimeout,

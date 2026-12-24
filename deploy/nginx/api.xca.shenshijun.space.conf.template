@@ -16,6 +16,11 @@ map $status $xca_staging_error {
     ~^[45]  1;
 }
 
+map "$request_method:$request_uri" $xca_staging_pulse {
+    default "";
+    ~^GET:/api/v1/activities/[A-Za-z0-9_-]+/pulse/display(?:\?|$) $http_x_xca_pulse_display;
+}
+
 map $uri $xca_staging_authorization {
     default "";
     ~^/api/v1/oidc/(token|userinfo|revoke)$ $http_authorization;
@@ -110,6 +115,7 @@ server {
         proxy_set_header X-XCA-Expected-User $http_x_xca_expected_user;
         proxy_set_header Authorization $xca_staging_authorization;
         proxy_set_header Cookie $xca_staging_cookie;
+        proxy_set_header X-XCA-Pulse-Display $xca_staging_pulse;
         absolute_redirect off;
         proxy_redirect off;
         proxy_ignore_headers X-Accel-Redirect;

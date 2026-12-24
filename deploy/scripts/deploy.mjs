@@ -26,6 +26,8 @@ const VALUE_FLAGS = new Map([
   ["--pair-sha256", "pairSha256"],
   ["--digest", "digest"],
   ["--release", "release"],
+  ["--manifest-digest", "manifestDigest"],
+  ["--portal-port", "portalPort"],
   ["--approve-migration", "approveMigration"],
   ["--deployment-id", "deploymentId"],
   ["--env", "env"],
@@ -75,6 +77,7 @@ const BOOLEAN_FLAGS = new Map([
   ["--require-pqc-kex", "requirePqcKex"],
   ["--require-pqc-full", "requirePqcFull"],
   ["--require-digest", "requireDigest"],
+  ["--adopt-portal", "adoptPortal"],
 ]);
 
 // Runs a docker CLI command with all Compose-managed host environment variables stripped.
@@ -172,6 +175,8 @@ function printUsage() {
       "Managed deployment: --config-file <file> [--migrate-file <file>] [--container <pg>] [--os-user <user>] [--admin-user <role>]",
       "  update | plan    [--digest sha256:… | --release sha-…] [--approve-migration sha256:…]",
       "  rollback         [--digest sha256:… | --release sha-… | --image <pinned-ref>]",
+      "  update | plan    [--adopt-portal [--portal-port N]]",
+      "  update | plan | rollback  --release portal-<40 hex> [--manifest-digest sha256:…]",
       "  uploads [--gallery true|false] [--activity true|false] [--budget-mib N] [--min-free-mib N] [--min-free-inodes N]",
       "  check | status | history | backup [--out <dump>] | recover --deployment-id <id>",
       "  Options: --dry-run --yes --json --no-color --non-interactive --require-digest",
@@ -241,7 +246,7 @@ function handleComposeCommand(command, envFiles, options, passthrough) {
       loadAndValidate(envFiles, !options.skipCertCheck, options);
       return runDocker([...composeBaseArgs(envFiles), "config", "--quiet"]);
     case "down":
-      return runDocker([...composeBaseArgs(envFiles), "down", "--remove-orphans"]);
+      return runDocker([...composeBaseArgs(envFiles), "down"]);
     case "logs": {
       const logArgs = [...composeBaseArgs(envFiles), "logs", "--tail", options.tail || "100"];
       if (options.follow) logArgs.push("--follow");
@@ -305,6 +310,9 @@ async function main() {
         "--yes",
         "--json",
         "--release",
+        "--manifest-digest",
+        "--adopt-portal",
+        "--portal-port",
         "--digest",
         "--approve-migration",
         "--deployment-id",

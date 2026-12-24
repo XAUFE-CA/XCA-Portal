@@ -1,0 +1,143 @@
+# 在 http 块引入，每个环境使用不同的 __SITE__（仅字母数字）。
+# 需要 http_realip、http_ssl 和已加载的 ngx_http_js_module。
+# __EO_CIDRS__ 指向受控文件，每行「经核验的 EO 出口 CIDR 1;」。不得信任全网。
+# EO 覆写 X-XCA-Origin-Secret（独立随机十六进制串）和 EO-Connecting-IP。
+# __ROBOTS__ 预览填 noindex, nofollow, noarchive，正式填空串。
+js_import portal__SITE__ from __PORTAL_JS__;
+geo $realip_remote_addr $xca___SITE___edge {
+    default 0;
+    include __EO_CIDRS__;
+}
+# geo 将解析失败的地址视为 255.255.255.255。
+geo $http_eo_connecting_ip $xca___SITE___ip {
+    default 1;
+    255.255.255.255 0;
+}
+js_set $xca___SITE___policy portal__SITE__.policy;
+js_set $xca___SITE___cookie portal__SITE__.cookie;
+js_set $xca___SITE___cache portal__SITE__.cache;
+map $xca___SITE___policy $xca___SITE___authorization {
+    default "";
+    client $http_authorization;
+}
+map $xca___SITE___policy $xca___SITE___operation {
+    default "";
+    browser $http_x_xca_auth_operation;
+}
+map $xca___SITE___policy $xca___SITE___user {
+    default "";
+    browser $http_x_xca_expected_user;
+}
+map "$request_method:$request_uri" $xca___SITE___pulse {
+    default "";
+    ~^GET:/api/v1/activities/[A-Za-z0-9_-]+/pulse/display(?:\?|$) $http_x_xca_pulse_display;
+}
+map $xca___SITE___policy $xca___SITE___origin {
+    page "";
+    default $http_origin;
+}
+map $status $xca___SITE___failure {
+    default 0;
+    ~^[45] 1;
+}
+log_format xca___SITE___safe '[$time_local] "$request_method $uri" $status $body_bytes_sent $request_time';
+
+server {
+    listen 443 ssl;
+    server_name __HOST__;
+    ssl_certificate __TLS_CERT_PATH__;
+    ssl_certificate_key __TLS_KEY_PATH__;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_tickets off;
+    server_tokens off;
+    access_log __ACCESS_LOG__ xca___SITE___safe;
+    access_log __ERROR_LOG__ xca___SITE___safe if=$xca___SITE___failure;
+    error_log /dev/null;
+
+    if ($host != __HOST__) { return 403; }
+    if ($http_host != __HOST__) { return 403; }
+    if ($ssl_server_name != __HOST__) { return 403; }
+    if ($xca___SITE___edge = 0) { return 403; }
+    if ($http_x_xca_origin_secret != "__EO_SECRET__") { return 403; }
+    if ($xca___SITE___ip = 0) { return 403; }
+    set $xca_route $xca___SITE___policy;
+    if ($xca_route = invalid) { return 400; }
+    if ($xca___SITE___policy = blocked) { return 404; }
+    if ($xca___SITE___policy = method) { return 405; }
+    if ($xca___SITE___policy = encoded) { return 415; }
+    if ($xca_route !~ ^(page|browser|public|client)$) { return 400; }
+
+    client_max_body_size 1m;
+    client_header_timeout 10s;
+    client_body_timeout 15s;
+    proxy_connect_timeout 5s;
+    proxy_send_timeout 15s;
+    proxy_read_timeout 15s;
+    proxy_next_upstream off;
+    proxy_buffering off;
+    proxy_request_buffering off;
+    proxy_cache off;
+    proxy_redirect off;
+    absolute_redirect off;
+    proxy_ignore_headers X-Accel-Redirect X-Accel-Buffering X-Accel-Limit-Rate X-Accel-Charset;
+    proxy_hide_header Cache-Control;
+    proxy_hide_header Expires;
+    proxy_hide_header Referrer-Policy;
+    proxy_hide_header X-Content-Type-Options;
+    proxy_hide_header X-Frame-Options;
+    proxy_hide_header Strict-Transport-Security;
+    add_header Cache-Control $xca___SITE___cache always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header Referrer-Policy no-referrer always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header X-Robots-Tag "__ROBOTS__" always;
+
+    proxy_http_version 1.1;
+    proxy_pass_request_headers off;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-For $http_eo_connecting_ip;
+    proxy_set_header Accept $http_accept;
+    proxy_set_header Content-Type $http_content_type;
+    proxy_set_header Origin $xca___SITE___origin;
+    proxy_set_header Authorization $xca___SITE___authorization;
+    proxy_set_header Cookie $xca___SITE___cookie;
+    proxy_set_header X-XCA-Auth-Operation $xca___SITE___operation;
+    proxy_set_header X-XCA-Expected-User $xca___SITE___user;
+    proxy_set_header X-XCA-Pulse-Display $xca___SITE___pulse;
+
+    location = /.well-known/openid-configuration {
+        js_header_filter portal__SITE__.response;
+        proxy_pass http://127.0.0.1:__API_PORT__/api/v1/oidc/openid-configuration;
+    }
+    location = /.well-known/oauth-authorization-server {
+        js_header_filter portal__SITE__.response;
+        proxy_pass http://127.0.0.1:__API_PORT__/api/v1/oidc/oauth-authorization-server;
+    }
+    location ^~ /api/v1/ {
+        js_header_filter portal__SITE__.response;
+        proxy_pass http://127.0.0.1:__API_PORT__;
+    }
+    # Only a missing immutable file may fall back to an earlier verified build.
+    # 仅在当前构建缺少哈希资源时读取已核验的历史文件。
+    location ~ "^/_nuxt/(?!.*(?:manifest|metadata))(?:[\\w.-]+\\.)?[\\w-]{8}\\.(?:js|css)$" {
+        js_header_filter portal__SITE__.response;
+        proxy_intercept_errors on;
+        error_page 404 = @previous_asset;
+        proxy_pass http://127.0.0.1:__PORTAL_PORT__;
+    }
+    location @previous_asset {
+        internal;
+        if ($request_method !~ ^(GET|HEAD)$) { return 404; }
+        root /var/lib/xca-portal-assets/__PROJECT__;
+        disable_symlinks on;
+        types { text/css css; application/javascript js; }
+        try_files $uri =404;
+    }
+    location / {
+        js_header_filter portal__SITE__.response;
+        proxy_pass http://127.0.0.1:__PORTAL_PORT__;
+    }
+}

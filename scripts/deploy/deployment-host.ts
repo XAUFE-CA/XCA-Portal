@@ -41,6 +41,7 @@ class Host {
   output: string[] = [];
   changes: string[] = [];
   calls: string[] = [];
+  services: Partial<NonNullable<Parameters<typeof runDeployment>[3]>> = {};
   current = OLD;
   absent = false;
   initial = 17;
@@ -217,6 +218,7 @@ class Host {
     this.calls.push(args.join(" "));
     const mediaResult = this.mediaCommand(args);
     if (mediaResult !== undefined) return mediaResult;
+    if (args.includes("label=com.docker.compose.service=portal")) return "";
     if (args[0] === "ps") return this.absent ? "" : id;
     if (args.includes("version")) return "v2";
     if (args[0] === "container") return this.inspect();
@@ -340,6 +342,7 @@ class Host {
           return { path, sha256, bytes: 9 };
         },
       },
+      ...this.services,
       release: {
         checkRegistry: () => {
           if (this.failure === "network") throw new Error("Registry unreachable");
@@ -359,6 +362,7 @@ class Host {
           if (this.failure === "pull") throw new Error("Pull failed");
           return identity(artifact.digest);
         },
+        ...this.services.release,
       },
     });
   }

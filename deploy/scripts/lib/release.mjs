@@ -1,24 +1,21 @@
 import { createHash } from "node:crypto";
 import { assertReleaseIndex } from "../../../scripts/ci/package-retention.mjs";
+import { downloadManifest, matches, official, REPOSITORY, validateManifest } from "./manifest.mjs";
 import { parseImageReference } from "./validate.mjs";
 
-const REPOSITORY = "XAUFE-CA/XCA-Portal";
 const SOURCE = `https://github.com/${REPOSITORY}`;
 const MAIN = "refs/heads/main";
 const WORKFLOW = ".github/workflows/quality.yml";
 const IDENTITY = `${SOURCE}/${WORKFLOW}@${MAIN}`;
 const ISSUER = "https://token.actions.githubusercontent.com";
 const SLSA = "https://slsa.dev/provenance/v1";
-const IMAGE_PATH = "xaufe-ca/xca-portal-backend";
-const OFFICIAL = `ghcr.io/${IMAGE_PATH}`;
+const OFFICIAL = official("backend");
 const VERSIONS = "orgs/XAUFE-CA/packages/container/xca-portal-backend/versions";
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const RELEASE = /^sha-[0-9a-f]{12}$/;
 const GIT_SHA = /^[0-9a-f]{40}$/;
 
-function matches(pattern, value) {
-  return typeof value === "string" && pattern.test(value);
-}
+const resolved = new WeakSet();
 
 function parseResponse(output, label) {
   try {
@@ -28,30 +25,32 @@ function parseResponse(output, label) {
   }
 }
 
-function imageRepository(ctx) {
+function imageRepository(ctx, role = "backend") {
   const prefix = ctx.env.DEPLOY_GHCR_MIRROR;
-  if (prefix === undefined || prefix === "") return OFFICIAL;
+  const origin = official(role);
+  if (prefix === undefined || prefix === "") return origin;
+  const pathName = origin.slice("ghcr.io/".length);
   const [host, ...path] = typeof prefix === "string" ? prefix.split("/") : [];
   if (
     !host?.includes(".") ||
     host.split(".").some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) ||
     path.some((part) => !/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/.test(part)) ||
-    prefix.length + 1 + IMAGE_PATH.length > 255
+    prefix.length + 1 + pathName.length > 255
   ) {
     throw new Error(
       "DEPLOY_GHCR_MIRROR must be a lowercase registry host with optional path prefix",
     );
   }
-  return `${prefix}/${IMAGE_PATH}`;
+  return `${prefix}/${pathName}`;
 }
 
-export function verifyImageName(ctx, image) {
-  const repository = imageRepository(ctx);
-  if (typeof image !== "string") throw new Error("Expected a pinned backend image");
+export function verifyImageName(ctx, image, role = "backend") {
+  const repository = imageRepository(ctx, role);
+  if (typeof image !== "string") throw new Error(`Expected a pinned ${role} image`);
   const { digest } = parseImageReference(image);
-  if (!digest || (image !== `${OFFICIAL}@${digest}` && image !== `${repository}@${digest}`)) {
+  if (!digest || (image !== `${official(role)}@${digest}` && image !== `${repository}@${digest}`)) {
     throw new Error(
-      "Expected the official backend image or its configured mirror pinned by digest",
+      `Expected the official ${role} image or its configured mirror pinned by digest`,
     );
   }
   return digest;
@@ -103,7 +102,7 @@ function platform(ctx) {
 
 // Hash the exact OCI document rather than a platform manifest or reformatted JSON.
 // 对 OCI 索引原文计算摘要，不用平台清单或重新格式化的 JSON。
-function remoteDigest(ctx, ref, expected) {
+function remoteDigest(ctx, ref, expected, platforms) {
   const raw = ctx.run("docker", ["buildx", "imagetools", "inspect", "--raw", ref], { raw: true });
   const bytes = Buffer.from(raw);
   const digest = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
@@ -111,7 +110,13 @@ function remoteDigest(ctx, ref, expected) {
     throw new Error("Registry manifest differs from the requested digest");
   }
   try {
-    assertReleaseIndex(bytes, digest);
+    const children = assertReleaseIndex(bytes, digest);
+    if (platforms) {
+      for (const [name, child] of Object.entries(platforms)) {
+        if (children.get(name.slice(6)) !== child)
+          throw new Error(`${name} platform digest mismatch`);
+      }
+    }
   } catch (error) {
     if (error instanceof SyntaxError) throw new Error("Invalid registry manifest JSON");
     throw error;
@@ -160,7 +165,7 @@ export function listReleases(ctx) {
 
 // Cosign may also return verified provenance bundles, which are not image signatures.
 // Cosign 还可能返回已经验证的来源证明，不能用它代替镜像签名。
-function verifySignature(ctx, digest) {
+function verifySignature(ctx, digest, origin) {
   const output = ctx.run(
     "cosign",
     [
@@ -171,7 +176,7 @@ function verifySignature(ctx, digest) {
       ISSUER,
       "--output",
       "json",
-      `${OFFICIAL}@${digest}`,
+      `${origin}@${digest}`,
     ],
     { timeout: 120_000 },
   );
@@ -191,7 +196,7 @@ function verifySignature(ctx, digest) {
 
 // Only the verified certificate identifies the commit; compare the signed statement to it.
 // 只从验证通过的证书确定提交，再与签名声明逐项比对。
-function attestedRevision(result, digest) {
+function attestedRevision(result, digest, subject) {
   const certificate = result?.signature?.certificate;
   const revision = certificate?.sourceRepositoryDigest;
   const statement = result?.statement;
@@ -209,7 +214,7 @@ function attestedRevision(result, digest) {
     statement?.predicateType !== SLSA ||
     !Array.isArray(subjects) ||
     subjects.length !== 1 ||
-    subjects[0]?.name !== OFFICIAL ||
+    subjects[0]?.name !== subject ||
     subjects[0].digest?.sha256 !== digest.slice(7) ||
     build?.buildType !== "https://actions.github.io/buildtypes/workflow/v1" ||
     workflow?.repository !== SOURCE ||
@@ -225,11 +230,11 @@ function attestedRevision(result, digest) {
   return revision;
 }
 
-function verifyProvenance(ctx, digest) {
+function verifyProvenance(ctx, digest, subject, file) {
   const output = ctx.run("gh", [
     "attestation",
     "verify",
-    `oci://${OFFICIAL}@${digest}`,
+    file ?? `oci://${subject}@${digest}`,
     "--hostname",
     "github.com",
     "--repo",
@@ -249,7 +254,7 @@ function verifyProvenance(ctx, digest) {
   const proofs = parseResponse(output, "GitHub SLSA");
   if (!Array.isArray(proofs) || !proofs.length) throw new Error("Missing GitHub SLSA attestation");
   const revisions = new Set(
-    proofs.map((proof) => attestedRevision(proof?.verificationResult, digest)),
+    proofs.map((proof) => attestedRevision(proof?.verificationResult, digest, subject)),
   );
   if (revisions.size !== 1) throw new Error("Ambiguous GitHub SLSA source revision");
   return revisions.values().next().value;
@@ -298,7 +303,11 @@ function migrationChain(ctx, revision) {
   return { migrations: files.map((file) => file.path), blobs: files.map((file) => file.sha) };
 }
 
-export function verifyRelease(ctx, { digest, release }) {
+export function verifyRelease(ctx, target) {
+  return verifyArtifact(ctx, target, "backend");
+}
+
+function verifyArtifact(ctx, { digest, release, platforms, revision: expected }, role) {
   if (
     (digest === undefined && release === undefined) ||
     (digest !== undefined && !matches(DIGEST, digest)) ||
@@ -306,23 +315,61 @@ export function verifyRelease(ctx, { digest, release }) {
   ) {
     throw new Error("Expected sha256:<64 lowercase hex> or sha-<12 lowercase hex>");
   }
-  const repository = imageRepository(ctx);
-  const pinned = digest ?? remoteDigest(ctx, `${OFFICIAL}:${release}`);
-  verifySignature(ctx, pinned);
-  const revision = verifyProvenance(ctx, pinned);
+  const origin = official(role);
+  const repository = imageRepository(ctx, role);
+  const pinned = digest ?? remoteDigest(ctx, `${origin}:${release}`);
+  verifySignature(ctx, pinned, origin);
+  const revision = verifyProvenance(ctx, pinned, origin);
+  if (expected !== undefined && expected !== revision) throw new Error("Source revision mismatch");
   const tag = `sha-${revision.slice(0, 12)}`;
   if (release !== undefined && release !== tag) {
     throw new Error("Official release tag and source revision disagree");
   }
   if (digest !== undefined)
-    remoteDigest(ctx, release ? `${OFFICIAL}:${tag}` : `${OFFICIAL}@${digest}`, digest);
+    remoteDigest(ctx, release ? `${origin}:${tag}` : `${origin}@${digest}`, digest, platforms);
   return {
     image: `${repository}@${pinned}`,
     digest: pinned,
     release: tag,
     revision,
-    ...migrationChain(ctx, revision),
+    ...(role === "backend" ? migrationChain(ctx, revision) : { role, migrations: [], blobs: [] }),
   };
+}
+
+export function resolveManifest(ctx, selector = {}) {
+  const manifest = downloadManifest(ctx, selector, verifyProvenance);
+  resolved.add(manifest);
+  return manifest;
+}
+
+export function verifyCombination(ctx, manifest, label) {
+  if (!resolved.has(manifest)) throw new Error(`${label}: unverified portal manifest`);
+  return verifyImages(ctx, manifest, label);
+}
+
+// CI verifies both images before the release attachment can itself be attested.
+// CI 在为发布附件生成来源证明之前先验证两份镜像。
+export function verifyCandidateImages(ctx, manifest, label) {
+  validateManifest(manifest, manifest.revision);
+  return verifyImages(ctx, manifest, label);
+}
+
+function verifyImages(ctx, manifest, label) {
+  function verify(role) {
+    try {
+      const { image, revision, platforms } = manifest[role];
+      const digest = verifyImageName(ctx, image, role);
+      const release = `sha-${revision.slice(0, 12)}`;
+      const artifact = verifyArtifact(ctx, { digest, revision, release, platforms }, role);
+      if (role === "backend" && artifact.migrations.length !== manifest.schema) {
+        throw new Error("Manifest schema differs from verified migrations");
+      }
+      return artifact;
+    } catch (error) {
+      throw new Error(`${label} ${role}: ${error.message}`, { cause: error });
+    }
+  }
+  return { frontend: verify("frontend"), backend: verify("backend") };
 }
 
 function inspectPulled(ctx, artifact, target) {
@@ -341,7 +388,7 @@ function inspectPulled(ctx, artifact, target) {
     labels["org.opencontainers.image.version"] !== artifact.release
   ) {
     throw new Error(
-      "Pulled backend digest, platform, user or OCI labels do not match the verified release",
+      `Pulled ${artifact.role ?? "backend"} digest, platform, user or OCI labels do not match the verified release`,
     );
   }
   return local.Id;
@@ -349,11 +396,11 @@ function inspectPulled(ctx, artifact, target) {
 
 export async function pullRelease(ctx, artifact) {
   if (
-    verifyImageName(ctx, artifact.image) !== artifact.digest ||
+    verifyImageName(ctx, artifact.image, artifact.role) !== artifact.digest ||
     !matches(GIT_SHA, artifact.revision) ||
     artifact.release !== `sha-${artifact.revision.slice(0, 12)}`
   ) {
-    throw new Error("Inconsistent backend release identity");
+    throw new Error(`Inconsistent ${artifact.role ?? "backend"} release identity`);
   }
   const target = platform(ctx);
   for (let attempt = 1; attempt <= 3; attempt++) {

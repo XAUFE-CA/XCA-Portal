@@ -1,6 +1,8 @@
-# 后端更新与恢复
+# 门户与后端更新及恢复
 
 Status: adopted
+
+未接入门户时仍按后端摘要选版。接入后必须使用[组合发布](#自托管门户与组合发布)。不得为处理前端故障重放迁移、恢复数据库或覆盖图片卷。
 
 在运行 Docker 的 Linux 主机上，从仓库根目录执行。已有服务的日常命令是 `node deploy/scripts/deploy.mjs update -c "$APP" -m "$MIG"`。先选版本，再核对计划。没有新迁移时只需普通确认；相同摘要且当前服务健康时不更换容器。
 
@@ -73,7 +75,33 @@ xca uploads --gallery false --activity false
 
 容量参数依次对应 `MEDIA_BUDGET_MIB`、`MEDIA_MIN_FREE_MIB`、`MEDIA_MIN_FREE_INODES`，示例值即默认值。第一个限制全站图片总量，后两项保留文件系统余量。接近限制时检查告警、过期清理和删除队列。必要时扩容，禁止删除有效图片。具体计费和拒绝条件见 [封面上传与读取](../../docs/architecture/backend.md#封面上传与读取)。
 
+## 自托管门户与组合发布
+
+先单独升级至干净的 v22，确认 API 健康、私有卷身份与运行权限。使用已审查的部署工具，不下载执行发布附件中的脚本。按[独立预检](first-deployment.md#自托管入口的独立预检)准备回源。由管理员预建 `/var/lib/xca-portal-assets`，属主为部署用户，权限 `0755`。模板中的 `__PROJECT__` 填对应的 `COMPOSE_PROJECT_NAME`。此目录只保留核验过的公开哈希脚本和样式，不放 HTML、凭据和图片卷。保留期至少覆盖旧页面加载与回滚窗口，清理须另行评审。
+
+从已审批的 GitHub Release 获取完整标签 `RELEASE=portal-<40位提交>` 及 `portal-release.json` 的 `MANIFEST=sha256:<64位摘要>`。确认前端与后端的源码提交、平台、兼容测试和最低工具版本。使用独立预览域名和项目，核实端口未占用；`PORT` 为审批过的回环端口。首次接入要求组合内后端与在用摘要相同，不得顺带升级。
+
+```bash
+selection=(--release "$RELEASE" --manifest-digest "$MANIFEST")
+node "$CLI" plan -c "$APP" -m "$MIG" --adopt-portal --portal-port "$PORT" "${selection[@]}"
+node "$CLI" update -c "$APP" -m "$MIG" --adopt-portal --portal-port "$PORT" "${selection[@]}" --yes
+```
+
+首次验收回环 SSR、提交、CSS、索引和原同源 API。运行文件自动写入前端引用、清单、端口及资源配置，勿事先填入部分字段。公网切换须另行审批。切换后用 `check` 核对公网版本、双端签名和业务路径。未切换时公网 SSR 可能仍是原版本，不能据此宣布接入完成。
+
+```bash
+node "$CLI" check -c "$APP" -m "$MIG"
+node "$CLI" plan -c "$APP" -m "$MIG" "${selection[@]}"
+node "$CLI" update -c "$APP" -m "$MIG" "${selection[@]}" --yes
+```
+
+交互式 `update` 默认核验最新组合；无人值守时必须固定标签和清单摘要。回滚用 `history --json` 的 `previousPortalRelease` 和 `previousManifestDigest` 设置上述选择参数，改用 `rollback`，先加 `--dry-run`。首次接入前没有可回滚的组合，退回原入口需单独审批。
+
+仅前端变化时不停止 API、不归档、不迁移。仅后端变化时保留门户容器；两端变化先探测临时门户，再按下文停写和备份，先启动 API 再启动门户。维护窗口内须允许受控探测。迁移审批仍绑定后端摘要。仅清单变化时复核后写回，不重建服务。`uploads` 只重建原摘要的 API。中断时检查两个容器及清单与快照的对应关系，人工恢复一致后再核销。候选探测会保留公开资源，取消后不要删除仍被引用的文件。
+
 ## 日常更新与自动化
+
+以下单镜像选版示例仅用于尚未接入自托管门户的环境。
 
 `APP` 和 `MIG` 分别指向已有运行文件和迁移文件。Linux 要求当前用户持有普通文件，权限为 `0600`，直接父目录为 `0700`。迁移文件只含 `MIGRATE_DATABASE_URL`；旧版合并配置可省略 `-m`，但快照也会包含迁移凭据。每套环境只使用一个固定配置目录和项目名。
 

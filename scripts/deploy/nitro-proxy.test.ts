@@ -430,14 +430,19 @@ describe("Activity and Pulse proxy boundaries", () => {
       "x-xca-pulse-display": "display-secret-token",
       origin: "https://portal.xcac.net",
     };
-    const displayHeaders = buildForwardHeaders({
-      pathname: "/api/v1/activities/demo-slug/pulse/display",
-      getHeader: (name) => incoming[name],
-      trustEdgeOneIp: false,
-    });
-    expect(displayHeaders["x-xca-pulse-display"]).toBe("display-secret-token");
+    const displayHeaders = (method: string) =>
+      buildForwardHeaders({
+        method,
+        pathname: "/api/v1/activities/demo-slug/pulse/display",
+        getHeader: (name) => incoming[name],
+        trustEdgeOneIp: false,
+      });
+    expect(displayHeaders("GET")["x-xca-pulse-display"]).toBe("display-secret-token");
+    expect(displayHeaders("POST")["x-xca-pulse-display"]).toBeUndefined();
+    expect(displayHeaders("HEAD")["x-xca-pulse-display"]).toBeUndefined();
 
     const otherHeaders = buildForwardHeaders({
+      method: "GET",
       pathname: "/api/v1/admin/activities",
       getHeader: (name) => incoming[name],
       trustEdgeOneIp: false,

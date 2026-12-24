@@ -119,6 +119,10 @@ export function showPlan(ui, record) {
   ui.log(
     `结构  v${previousSchema} → v${targetSchema}  ${plan.pending.join(", ") || "无待执行迁移"}`,
   );
+  if (record.portalRelease) {
+    ui.log(`门户  ${record.previousPortalDigest ?? "首次接入"} → ${record.targetPortalDigest}`);
+    ui.log(`停写  ${plan.maintenance ? "是" : "否"}  配置盘预留 ${record.minBytes} 字节`);
+  }
   ui.log(`操作  ${plan.actions.join(" → ")}`);
   if (plan.backupPath) ui.log(`备份  ${plan.backupPath}`);
   ui.log(`风险  ${plan.risk}`);
@@ -130,7 +134,10 @@ export function report(result, options) {
   if (result.history) {
     for (const entry of result.history) {
       console.log(
-        `${entry.id}  ${entry.command}  ${entry.status}  ${entry.previousDigest ?? "—"} → ${entry.targetDigest ?? "—"}  ${entry.rollbackStatus}`,
+        `${entry.id}  ${entry.command}  ${entry.status}  ${entry.previousDigest ?? "—"} → ${entry.targetDigest ?? "—"}  ${entry.rollbackStatus}` +
+          (entry.portalRelease
+            ? `  ${entry.portalRelease}  ${entry.manifestDigest}  ${entry.previousPortalDigest ?? "—"} → ${entry.targetPortalDigest}`
+            : ""),
       );
     }
     if (!result.history.length) console.log("无部署记录");

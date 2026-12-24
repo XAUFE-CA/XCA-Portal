@@ -24,8 +24,8 @@ on:
       - "docs/*.md"
       - "*.md"
       - "LICENSE*"
-  # Manual runs ignore path filters but only build a container when explicitly requested.
-  # 手动运行不受路径过滤限制，但仅在明确请求时构建容器镜像。
+  # Manual runs ignore path filters; backend image builds require explicit selection.
+  # 手动运行不受路径过滤限制，后端镜像仅在明确请求时构建。
   workflow_dispatch:
     inputs:
       verify_backend_image:
@@ -33,7 +33,7 @@ on:
         type: boolean
         default: false
       publish_backend_image:
-        description: "Publish multi-arch backend image to GHCR (requires refs/heads/main at latest HEAD)"
+        description: "Publish both images and portal release (requires latest main)"
         type: boolean
         default: false
 
@@ -130,10 +130,14 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: read
+      attestations: read
     outputs:
       verify: ${{ steps.detect.outputs.verify }}
       publish: ${{ steps.detect.outputs.publish }}
+      roles: ${{ steps.detect.outputs.roles }}
+      baseline: ${{ steps.detect.outputs.baseline }}
+      frontend_image: ${{ steps.detect.outputs.frontend_image }}
+      frontend_revision: ${{ steps.detect.outputs.frontend_revision }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -142,19 +146,19 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
-      - name: Detect backend container scope
+      - name: Compare both image inputs with the last attested release
         id: detect
         env:
-          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+          GH_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           BEFORE_SHA: ${{ github.event.before }}
           VERIFY_IMAGE: ${{ inputs.verify_backend_image }}
           PUBLISH_IMAGE: ${{ inputs.publish_backend_image }}
-        run: node scripts/ci/backend-scope.ts
+        run: node scripts/ci/portal-release.mjs scope
 
   # Builds ONE multi-arch OCI image layout (amd64 + arm64 + embedded SBOM/provenance), loads both
   # architectures from that exact layout to run container checks and Trivy scans, and hands the
-  # verified OCI layout artifact to backend-image-publish on main without rebuilding.
+  # verified OCI layout artifact to image-publish on main without rebuilding.
   # 仅构建一次双架构 OCI 镜像布局（含内置 SBOM 与来源证明），直接从该布局加载双架构执行验证与 Trivy 扫描；
   # main 分支将已验收的 OCI 布局产物原样移交发布作业，杜绝二次构建导致的摘要漂移。
   backend-container-verify:
@@ -293,7 +297,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: needs.backend-scope.outputs.publish == 'true'
         with:
-          name: backend-oci-layout-${{ steps.meta.outputs.short_sha }}
+          name: backend-oci-layout-${{ github.sha }}
           path: ${{ runner.temp }}/backend-oci-layout.tar
           if-no-files-found: error
           retention-days: 1
@@ -315,9 +319,35 @@ jobs:
   # Promotes the exact verified OCI layout artifact to GHCR without rebuilding, proves byte-for-byte
   # digest identity against the verified candidate, then attaches SLSA provenance and Cosign signature.
   # 不重新构建镜像，直接推送已通过测试与扫描的 OCI 布局至 GHCR，并强制校验远端摘要与已验收摘要完全一致后再证明与签名。
-  backend-image-publish:
-    needs: [backend-scope, backend, integration, auth-browser, backend-container-verify]
-    if: github.ref == 'refs/heads/main' && needs.backend-scope.outputs.publish == 'true'
+  image-publish:
+    needs:
+      [
+        backend-scope,
+        backend,
+        integration,
+        auth-browser,
+        browser,
+        backend-container-verify,
+        portal-oci,
+        portal-container-verify,
+      ]
+    if: >-
+      !cancelled() && github.repository == 'XAUFE-CA/XCA-Portal' && github.ref == 'refs/heads/main' &&
+      needs.backend-scope.result == 'success' && needs.backend-scope.outputs.publish == 'true' &&
+      needs.backend.result == 'success' && needs.integration.result == 'success' &&
+      needs.auth-browser.result == 'success' && needs.browser.result == 'success' &&
+      needs.portal-oci.result == 'success' && needs.portal-container-verify.result == 'success' &&
+      (needs.backend-container-verify.result == 'success' ||
+       (needs.backend-container-verify.result == 'skipped' && needs.backend-scope.outputs.verify == 'false' &&
+        !contains(fromJSON(needs.backend-scope.outputs.roles), 'backend')))
+    strategy:
+      matrix:
+        role: ${{ fromJSON(needs.backend-scope.outputs.roles) }}
+    env:
+      ROLE: ${{ matrix.role }}
+      REPOSITORY: ghcr.io/xaufe-ca/xca-portal-${{ matrix.role }}
+      VERIFIED_INDEX_DIGEST: ${{ matrix.role == 'frontend' && needs.portal-oci.outputs.index_digest || needs.backend-container-verify.outputs.index_digest }}
+      EXPECTED_LAYOUT_SHA256: ${{ matrix.role == 'frontend' && needs.portal-oci.outputs.layout_sha256 || needs.backend-container-verify.outputs.layout_sha256 }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -349,22 +379,21 @@ jobs:
           fi
       - uses: actions/download-artifact@v8
         with:
-          name: backend-oci-layout-${{ needs.backend-container-verify.outputs.short_sha }}
+          name: ${{ matrix.role }}-oci-layout-${{ github.sha }}
           path: ${{ runner.temp }}
       - name: Verify downloaded OCI layout integrity and expected index digest
-        env:
-          EXPECTED_LAYOUT_SHA256: ${{ needs.backend-container-verify.outputs.layout_sha256 }}
-          VERIFIED_INDEX_DIGEST: ${{ needs.backend-container-verify.outputs.index_digest }}
         run: |
-          actual_sha256="$(sha256sum "$RUNNER_TEMP/backend-oci-layout.tar" | awk '{print $1}')"
+          set -euo pipefail
+          test -n "$VERIFIED_INDEX_DIGEST"
+          actual_sha256="$(sha256sum "$RUNNER_TEMP/$ROLE-oci-layout.tar" | awk '{print $1}')"
           if [ "$actual_sha256" != "$EXPECTED_LAYOUT_SHA256" ]; then
             echo "OCI layout archive checksum mismatch: ${actual_sha256} != ${EXPECTED_LAYOUT_SHA256}" >&2
             exit 1
           fi
-          mkdir -p "$RUNNER_TEMP/backend-oci-layout"
-          tar -xf "$RUNNER_TEMP/backend-oci-layout.tar" -C "$RUNNER_TEMP/backend-oci-layout"
+          mkdir "$RUNNER_TEMP/layout"
+          tar -xf "$RUNNER_TEMP/$ROLE-oci-layout.tar" -C "$RUNNER_TEMP/layout"
           node scripts/ci/oci-layout.mjs verify \
-            --dir "$RUNNER_TEMP/backend-oci-layout" \
+            --dir "$RUNNER_TEMP/layout" \
             --expected-index-digest "$VERIFIED_INDEX_DIGEST"
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -372,21 +401,19 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Promote verified multi-arch OCI layout to GHCR (no rebuild, no latest tag)
-        env:
-          TAG: ${{ needs.backend-container-verify.outputs.tag }}
-          VERIFIED_INDEX_DIGEST: ${{ needs.backend-container-verify.outputs.index_digest }}
         run: |
+          set -euo pipefail
           skopeo copy \
             --all \
             --preserve-digests \
             --dest-authfile "$HOME/.docker/config.json" \
             --digestfile published-digest.txt \
-            "oci:$RUNNER_TEMP/backend-oci-layout" \
-            "docker://ghcr.io/xaufe-ca/xca-portal-backend:${TAG}"
+            "oci:$RUNNER_TEMP/layout" \
+            "docker://$REPOSITORY:sha-${GITHUB_SHA:0:12}"
           skopeo inspect \
             --raw \
             --authfile "$HOME/.docker/config.json" \
-            "docker://ghcr.io/xaufe-ca/xca-portal-backend@${VERIFIED_INDEX_DIGEST}" \
+            "docker://$REPOSITORY@${VERIFIED_INDEX_DIGEST}" \
             > remote-index.json
           node scripts/ci/oci-layout.mjs verify-published \
             --expected-digest "$VERIFIED_INDEX_DIGEST" \
@@ -395,13 +422,13 @@ jobs:
       - name: Attest SLSA build provenance for verified digest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-name: ghcr.io/xaufe-ca/xca-portal-backend
-          subject-digest: ${{ needs.backend-container-verify.outputs.index_digest }}
+          subject-name: ${{ env.REPOSITORY }}
+          subject-digest: ${{ env.VERIFIED_INDEX_DIGEST }}
           push-to-registry: true
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Keyless sign and verify promoted multi-arch image digest
         env:
-          IMAGE_REF: ghcr.io/xaufe-ca/xca-portal-backend@${{ needs.backend-container-verify.outputs.index_digest }}
+          IMAGE_REF: ${{ env.REPOSITORY }}@${{ env.VERIFIED_INDEX_DIGEST }}
         run: |
           cosign sign --yes "$IMAGE_REF"
           cosign verify \
@@ -409,44 +436,65 @@ jobs:
             --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
             "$IMAGE_REF" > cosign-verify.json
       - name: Record immutable release digest evidence
-        env:
-          DIGEST: ${{ needs.backend-container-verify.outputs.index_digest }}
-          AMD64_DIGEST: ${{ needs.backend-container-verify.outputs.amd64_digest }}
-          ARM64_DIGEST: ${{ needs.backend-container-verify.outputs.arm64_digest }}
-          TAG: ${{ needs.backend-container-verify.outputs.tag }}
         run: |
-          cat <<EOF > ghcr-release.json
-          {
-            "repository": "ghcr.io/xaufe-ca/xca-portal-backend",
-            "tag": "${TAG}",
-            "digest": "${DIGEST}",
-            "verified_index_digest": "${DIGEST}",
-            "published_index_digest": "${DIGEST}",
-            "immutable_ref": "ghcr.io/xaufe-ca/xca-portal-backend@${DIGEST}",
-            "platforms": {
-              "linux/amd64": "${AMD64_DIGEST}",
-              "linux/arm64": "${ARM64_DIGEST}"
-            },
-            "commit": "${GITHUB_SHA}"
-          }
-          EOF
-          {
-            echo "### GHCR Backend Image Published (Zero-Rebuild OCI Promotion)"
-            echo "- Immutable reference: \`ghcr.io/xaufe-ca/xca-portal-backend@${DIGEST}\`"
-            echo "- Traceable tag: \`ghcr.io/xaufe-ca/xca-portal-backend:${TAG}\`"
-            echo "- Verified & published index digest: \`${DIGEST}\`"
-            echo "- Platform digests: \`linux/amd64=${AMD64_DIGEST}\`, \`linux/arm64=${ARM64_DIGEST}\`"
-            echo "- Attestations: OCI SBOM, BuildKit + SLSA build provenance, keyless Sigstore Cosign signature"
-          } >> "$GITHUB_STEP_SUMMARY"
+          jq --arg repo "$REPOSITORY" --arg commit "$GITHUB_SHA" --arg digest "$VERIFIED_INDEX_DIGEST" \
+            '{repository:$repo, tag:("sha-"+$commit[:12]), digest:$digest, commit:$commit,
+              verified_index_digest:$digest, published_index_digest:$digest,
+              immutable_ref:($repo+"@"+$digest), platforms:([.manifests[] |
+              select(.platform.os=="linux") | {key:("linux/"+.platform.architecture),value:.digest}] | from_entries)}' \
+            remote-index.json > ghcr-release.json
+          echo "$REPOSITORY@$VERIFIED_INDEX_DIGEST" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
-          name: backend-ghcr-release-${{ needs.backend-container-verify.outputs.short_sha }}
+          name: ${{ matrix.role }}-ghcr-release-${{ github.sha }}
           path: |
             ghcr-release.json
             cosign-verify.json
             published-digest.txt
           if-no-files-found: error
           retention-days: 30
+
+  portal-release:
+    needs: [backend-scope, backend-container-verify, portal-oci, image-publish]
+    if: >-
+      !cancelled() && github.repository == 'XAUFE-CA/XCA-Portal' &&
+      github.ref == 'refs/heads/main' && needs.image-publish.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      packages: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Verify signatures, platforms, provenance and schema for the complete pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROLES: ${{ needs.backend-scope.outputs.roles }}
+          BASELINE: ${{ needs.backend-scope.outputs.baseline }}
+          FRONTEND: ${{ toJSON(needs.portal-oci.outputs) }}
+          BACKEND: ${{ toJSON(needs.backend-container-verify.outputs) }}
+        run: node scripts/ci/portal-release.mjs prepare
+      - name: Attest the exact release attachment
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: portal-release.json
+      - name: Publish the attested attachment only at current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/portal-release.mjs publish
 
   # Frontend gates include type checks and isolated unit/module tests without building Nitro.
   # 前端门禁包含类型检查与隔离的单元及模块测试，不构建 Nitro。
@@ -518,6 +566,164 @@ jobs:
       - name: Check standalone Nitro runtime
         shell: bash
         run: node scripts/build/smoke-nitro.mjs "$RUNNER_TEMP/.output"
+
+  portal-oci:
+    needs: [portal-smoke, backend-scope]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: read
+    env:
+      REUSE: ${{ needs.backend-scope.outputs.frontend_image }}
+    outputs:
+      index_digest: ${{ steps.oci.outputs.index_digest }}
+      amd64_digest: ${{ steps.oci.outputs.amd64_digest }}
+      arm64_digest: ${{ steps.oci.outputs.arm64_digest }}
+      layout_sha256: ${{ steps.pack.outputs.layout_sha256 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@v8
+        if: env.REUSE == ''
+        with:
+          name: portal-candidate-Linux
+          path: ${{ runner.temp }}
+      - name: Isolate the Linux candidate and reject native dependencies
+        if: env.REUSE == ''
+        id: context
+        run: |
+          set -euo pipefail
+          tar -xzf "$RUNNER_TEMP/portal.tar.gz" -C "$RUNNER_TEMP"
+          find "$RUNNER_TEMP/.output" -type f -exec file -b {} + > "$RUNNER_TEMP/portal-types"
+          if grep -Eq '^(ELF|PE32|Mach-O)' "$RUNNER_TEMP/portal-types"; then
+            echo "Native dependencies require separate platform builds"
+            exit 1
+          fi
+          node deploy/scripts/portal-context.mjs "$RUNNER_TEMP/.output" "$RUNNER_TEMP/portal-context"
+          echo "version=sha-${GITHUB_SHA:0:12}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        if: env.REUSE == ''
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: env.REUSE == ''
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        if: env.REUSE == ''
+        with:
+          context: ${{ runner.temp }}/portal-context
+          platforms: linux/amd64,linux/arm64
+          network: none
+          provenance: mode=max
+          sbom: true
+          outputs: type=oci,tar=false,dest=${{ runner.temp }}/frontend-oci-layout
+          build-args: |
+            XCA_PORTAL_REVISION=${{ github.sha }}
+            IMAGE_VERSION=${{ steps.context.outputs.version }}
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: env.REUSE != ''
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Load the unchanged frontend by attested digest instead of rebuilding
+        if: env.REUSE != ''
+        run: |
+          if ! command -v skopeo >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y skopeo
+          fi
+          skopeo copy --all --preserve-digests --src-authfile "$HOME/.docker/config.json" \
+            "docker://$REUSE" "oci:$RUNNER_TEMP/frontend-oci-layout"
+      - name: Check both platforms, attestations and the pinned index
+        id: oci
+        run: |
+          node scripts/ci/oci-layout.mjs verify --dir "$RUNNER_TEMP/frontend-oci-layout" \
+            --github-output "$GITHUB_OUTPUT" --expected-index-digest "${REUSE##*@}"
+      - name: Archive the single OCI layout for native checks and promotion
+        id: pack
+        run: |
+          set -euo pipefail
+          tar -cf "$RUNNER_TEMP/frontend-oci-layout.tar" -C "$RUNNER_TEMP/frontend-oci-layout" .
+          echo "layout_sha256=$(sha256sum "$RUNNER_TEMP/frontend-oci-layout.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: frontend-oci-layout-${{ github.sha }}
+          path: ${{ runner.temp }}/frontend-oci-layout.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  portal-container-verify:
+    needs: [portal-oci, backend-scope]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      REVISION: ${{ needs.backend-scope.outputs.frontend_revision }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@v8
+        with:
+          name: frontend-oci-layout-${{ github.sha }}
+          path: ${{ runner.temp }}
+      - name: Load the native platform from the verified layout
+        env:
+          ARCH: ${{ matrix.arch }}
+          EXPECTED: ${{ needs.portal-oci.outputs.layout_sha256 }}
+          DIGEST: ${{ needs.portal-oci.outputs.index_digest }}
+        run: |
+          set -euo pipefail
+          if ! command -v skopeo >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y skopeo
+          fi
+          echo "$EXPECTED  $RUNNER_TEMP/frontend-oci-layout.tar" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/layout"
+          tar -xf "$RUNNER_TEMP/frontend-oci-layout.tar" -C "$RUNNER_TEMP/layout"
+          node scripts/ci/oci-layout.mjs verify --dir "$RUNNER_TEMP/layout" --expected-index-digest "$DIGEST"
+          skopeo --override-os linux --override-arch "$ARCH" copy \
+            "oci:$RUNNER_TEMP/layout" "docker-daemon:xca-portal-frontend:verify"
+          node scripts/ci/oci-layout.mjs verify-loaded --dir "$RUNNER_TEMP/layout" \
+            --platform "linux/$ARCH" --image xca-portal-frontend:verify
+          docker image inspect xca-portal-frontend:verify | jq -e --arg arch "$ARCH" --arg rev "$REVISION" '
+            .[0] | .Os=="linux" and .Architecture==$arch and .Config.User=="65532:65532" and
+            (.Config.Labels | .["org.opencontainers.image.source"]=="https://github.com/XAUFE-CA/XCA-Portal" and
+            .["org.opencontainers.image.revision"]==$rev and .["org.opencontainers.image.version"]==("sha-"+$rev[:12]))'
+      - name: Check isolated SSR and proxy denial
+        run: |
+          set -euo pipefail
+          id=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --memory 512m --cpus 1 --pids-limit 128 -e NUXT_SITE_NOINDEX=true \
+            -p 127.0.0.1::3000 xca-portal-frontend:verify)
+          trap 'docker rm -f "$id"' EXIT
+          port=$(docker port "$id" 3000/tcp)
+          curl --fail --show-error --silent --retry 10 --retry-all-errors --retry-delay 1 \
+            --max-time 5 "http://$port/robots.txt"
+          node scripts/deploy/verify-portal.mjs "${port##*:}" "$REVISION" noindex
+      - name: Scan frontend runtime
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: xca-portal-frontend:verify
+          severity: CRITICAL,HIGH
+          trivyignores: .trivyignore.yaml
+          exit-code: "1"
 
   auth-browser:
     needs: [portal-smoke, backend-build]

@@ -179,8 +179,8 @@ test("quality.yml gates GHCR publish on main with pinned supply-chain actions an
   const trivyIgnore = readFileSync(resolve(".trivyignore.yaml"), "utf8");
 
   expect(workflow).toContain("backend-container-verify:");
-  expect(workflow).toContain("backend-image-publish:");
-  expect(workflow).toContain("ghcr.io/xaufe-ca/xca-portal-backend");
+  expect(workflow).toContain("image-publish:");
+  expect(workflow).toMatch(/ghcr\.io\/xaufe-ca\/xca-portal-\$\{\{ matrix\.role \}\}/);
   expect(workflow).toContain("platforms: linux/amd64,linux/arm64");
   expect(workflow).toContain("provenance: mode=max");
   expect(workflow).toContain("sbom: true");
@@ -205,7 +205,7 @@ test("quality.yml gates GHCR publish on main with pinned supply-chain actions an
   }
 
   // Verify zero-rebuild OCI promotion: build once in verify, promote by preserved digest in publish.
-  const publishStart = workflow.indexOf("  backend-image-publish:");
+  const publishStart = workflow.indexOf("  image-publish:");
   const verifySection = workflow.slice(
     workflow.indexOf("  backend-container-verify:"),
     publishStart,

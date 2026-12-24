@@ -1,10 +1,14 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import {
   checkRegistry,
   listReleases,
   pullRelease,
   type ReleaseContext,
+  resolveManifest,
+  verifyCandidateImages,
+  verifyCombination,
   verifyImageName,
   verifyRelease,
 } from "../../deploy/scripts/lib/release.mjs";
@@ -62,17 +66,17 @@ const artifact = {
   blobs: ["a".repeat(40), "b".repeat(40)],
 };
 
-function provenance() {
+function provenance(name = official, pin = digest, revisionId = revision) {
   const certificate = {
-    sourceRepositoryDigest: revision,
+    sourceRepositoryDigest: revisionId,
     sourceRepositoryURI: source,
     sourceRepositoryRef: branch,
     subjectAlternativeName: identity,
-    buildSignerDigest: revision,
+    buildSignerDigest: revisionId,
     issuer,
   };
-  const subject = { name: official, digest: { sha256: digest.slice(7) } };
-  const dependency = { uri: `git+${source}@${branch}`, digest: { gitCommit: revision } };
+  const subject = { name, digest: { sha256: pin.slice(7) } };
+  const dependency = { uri: `git+${source}@${branch}`, digest: { gitCommit: revisionId } };
   const buildDefinition = {
     buildType: "https://actions.github.io/buildtypes/workflow/v1",
     externalParameters: { workflow: { repository: source, ref: branch, path: workflow } },
@@ -553,4 +557,137 @@ test("Cosign verification alone receives the two minute process timeout", () => 
     return run(file, args, opts);
   };
   expect(() => verifyRelease(ctx, { digest })).toThrow("ETIMEDOUT");
+});
+
+const frontend = "ghcr.io/xaufe-ca/xca-portal-frontend";
+const portalTag = `portal-${revision}`;
+const filename = "portal-release.json";
+
+function portal() {
+  const { ctx, data } = fixture({ DEPLOY_GHCR_MIRROR: mirror });
+  const run = ctx.run;
+  const platforms = {
+    "linux/amd64": `sha256:${"0".repeat(64)}`,
+    "linux/arm64": `sha256:${"1".repeat(64)}`,
+  };
+  const document = {
+    version: 1,
+    minCli: 1,
+    schema: 22,
+    revision,
+    compatibility: `${source}/actions/runs/123`,
+    frontend: { image: `${frontend}@${digest}`, revision: root, platforms: { ...platforms } },
+    backend: { image, revision, platforms },
+  };
+  for (let i = 3; i <= 22; i++) {
+    data.tree.tree.push(blob(`${String(i).padStart(6, "0")}_extra.up.sql`, root));
+  }
+  const text = () => `${JSON.stringify(document)}\n`;
+  const pin = () => `sha256:${createHash("sha256").update(text()).digest("hex")}`;
+  const options = { duplicate: false, replace: false, signer: revision, timeout: "" };
+  ctx.run = (file, args, opts) => {
+    const path = args.at(-1);
+    const base = `repos/${repo}/releases`;
+    if (path === `${base}/latest` || path === `${base}/tags/${portalTag}`) {
+      const asset = { name: filename, state: "uploaded", id: 9, digest: pin() };
+      const assets = options.duplicate ? [asset, asset] : [asset];
+      return JSON.stringify({ draft: false, prerelease: false, tag_name: portalTag, assets });
+    }
+    if (path === `${base}/assets/9`) {
+      expect(opts?.raw).toBe(true);
+      return options.replace ? text().trim() : text();
+    }
+    if (args[0] === "attestation" && args[2]?.endsWith(filename)) {
+      expect(readFileSync(args[2], "utf8")).toBe(text());
+      return JSON.stringify([provenance(filename, pin(), options.signer)]);
+    }
+    if (file === "cosign") {
+      expect(opts?.timeout).toBe(120000);
+      if (options.timeout && path?.includes(options.timeout)) throw new Error("ETIMEDOUT");
+      if (path === document.frontend.image) return JSON.stringify([data.signature]);
+    }
+    if (args[2] === `oci://${frontend}@${digest}`) {
+      return JSON.stringify([provenance(frontend, digest, root)]);
+    }
+    return run(file, args, opts);
+  };
+  return { ctx, data, options, document, pin };
+}
+
+test("portal release binds exact attachment bytes, tag and certified source before image verification", () => {
+  const { ctx, options, pin } = portal();
+  const selector = { release: portalTag, manifestDigest: pin() };
+  expect(resolveManifest(ctx, selector)).toMatchObject(selector);
+  expect(() => resolveManifest(ctx, { release })).toThrow("tag");
+  expect(() => resolveManifest(ctx, { manifestDigest: oldDigest })).toThrow("asset");
+  options.duplicate = true;
+  expect(() => resolveManifest(ctx)).toThrow("asset");
+  options.duplicate = false;
+  options.replace = true;
+  expect(() => resolveManifest(ctx)).toThrow("digest");
+  options.replace = false;
+  options.signer = root;
+  expect(() => resolveManifest(ctx)).toThrow("source");
+});
+
+test("signed portal manifests still require compatible metadata and role-specific official pins", () => {
+  for (const { ctx } of changed(portal, [
+    ({ document }) => {
+      document.minCli++;
+    },
+    ({ document }) => {
+      document.schema--;
+    },
+    ({ document }) => {
+      document.compatibility += "/other";
+    },
+    ({ document }) => {
+      document.frontend.image = image;
+    },
+    ({ document }) => {
+      document.backend.image = `${mirrored}@${digest}`;
+    },
+    ({ document }) => {
+      document.revision = root;
+    },
+  ]))
+    expect(() => resolveManifest(ctx)).toThrow("manifest");
+});
+
+test("pre-publication checks cannot authorize deploying an unsigned combination", () => {
+  const { ctx, document } = portal();
+  const candidate = { ...document, version: 1, minCli: 1, schema: 22 } as const;
+  expect(verifyCandidateImages(ctx, candidate, "target").frontend.revision).toBe(root);
+  expect(() =>
+    verifyCombination(ctx, { ...candidate, release: portalTag, manifestDigest: digest }, "target"),
+  ).toThrow("unverified");
+});
+
+test("reused frontend keeps its own certified commit, mirrored pull and labels", async () => {
+  const { ctx, data } = portal();
+  const manifest = resolveManifest(ctx);
+  expect(() => verifyCombination(ctx, { ...manifest }, "target")).toThrow("unverified");
+  const pair = verifyCombination(ctx, manifest, "target");
+  expect(pair.backend.migrations).toHaveLength(22);
+  expect(pair.frontend.revision).toBe(root);
+  expect(pair.frontend.migrations).toEqual([]);
+  expect(pair.frontend.image).toBe(`${mirror}/xaufe-ca/xca-portal-frontend@${digest}`);
+  data.local.RepoDigests = [pair.frontend.image];
+  data.labels["org.opencontainers.image.revision"] = root;
+  data.labels["org.opencontainers.image.version"] = `sha-${root.slice(0, 12)}`;
+  expect(await pullRelease(ctx, pair.frontend)).toBe(imageId);
+});
+
+test("each role rejects platform substitutions and reports current or target signing timeout", () => {
+  for (const role of ["frontend", "backend"] as const) {
+    const { ctx, document, options } = portal();
+    const manifest = resolveManifest(ctx);
+    options.timeout = role;
+    expect(() => verifyCombination(ctx, manifest, "current")).toThrow(`current ${role}: ETIMEDOUT`);
+    options.timeout = "";
+    document[role].platforms["linux/arm64"] = oldDigest;
+    expect(() => verifyCombination(ctx, resolveManifest(ctx), "target")).toThrow(
+      `target ${role}: linux/arm64`,
+    );
+  }
 });

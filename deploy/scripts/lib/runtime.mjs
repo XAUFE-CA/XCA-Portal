@@ -341,6 +341,7 @@ export function startApi(ctx, image) {
 
 export function commitImage(ctx) {
   unchanged(ctx);
-  if (ctx.command === "uploads") writeSecretFile(ctx.options.envFile, ctx.candidate);
+  if (ctx.pairConfig) writeSecretFile(ctx.options.envFile, ctx.pairConfig);
+  else if (ctx.command === "uploads") writeSecretFile(ctx.options.envFile, ctx.candidate);
   else updateImageReference(ctx.options.envFile, ctx.target.image);
 }

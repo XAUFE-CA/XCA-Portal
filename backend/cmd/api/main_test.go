@@ -7,8 +7,27 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"testing/synctest"
 	"time"
 )
+
+func TestSlowBodyAndUpstreamShareDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		handler := requestDeadline(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			time.Sleep(12 * time.Second)
+			select {
+			case <-r.Context().Done():
+				if r.Context().Err() != context.DeadlineExceeded || time.Since(start) != 15*time.Second {
+					t.Fatal("request did not expire at the shared deadline")
+				}
+			case <-time.After(4 * time.Second):
+				t.Fatal("upstream acquired a fresh budget after reading the body")
+			}
+		}), 15*time.Second)
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPut, "/", nil))
+	})
+}
 
 func TestParseHealthcheckArgs(t *testing.T) {
 	cases := []struct {

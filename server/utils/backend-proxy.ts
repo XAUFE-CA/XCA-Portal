@@ -43,10 +43,12 @@ export function oidcMetadataTarget(path: string) {
   return Object.hasOwn(METADATA, name) ? METADATA[name] : undefined;
 }
 
-function requestHeaders(pathname: string) {
+function requestHeaders(pathname: string, method?: string) {
   if (CLIENT_ENDPOINTS.includes(pathname)) return CLIENT_HEADERS;
   if (PUBLIC_ENDPOINTS.includes(pathname)) return PUBLIC_HEADERS;
-  return PULSE_DISPLAY_ROUTE.test(pathname) ? PULSE_DISPLAY_HEADERS : BROWSER_HEADERS;
+  return method === "GET" && PULSE_DISPLAY_ROUTE.test(pathname)
+    ? PULSE_DISPLAY_HEADERS
+    : BROWSER_HEADERS;
 }
 
 // Resolves and validates a same-origin /api/v1/ upstream URL while blocking path traversal.
@@ -84,6 +86,7 @@ export function resolveUpstreamTarget(backendApi: string, eventPath: string): UR
 }
 
 export interface ForwardHeaderInput {
+  method?: string;
   pathname: string;
   getHeader: (name: string) => string | undefined;
   peerAddress?: string;
@@ -95,7 +98,7 @@ export interface ForwardHeaderInput {
 // 构建白名单上游请求头，仅注入服务端私有的代理密钥与受信任边界校验后的客户端 IP。
 export function buildForwardHeaders(input: ForwardHeaderInput): Record<string, string> {
   const headers: Record<string, string> = {};
-  for (const name of requestHeaders(input.pathname)) {
+  for (const name of requestHeaders(input.pathname, input.method)) {
     const value = input.getHeader(name);
     if (value) headers[name] = value;
   }
@@ -146,6 +149,10 @@ export async function sendBackendProxy(
     setResponseStatus(event, 503, "Service Unavailable");
     return { error: { code: "service_unavailable" } };
   };
+  if (process.env.XCA_DISABLE_BACKEND_PROXY === "1") {
+    setResponseStatus(event, 404);
+    return { error: { code: "not_found" } };
+  }
   const target = resolveUpstreamTarget(config.backendApi, path);
   if (!target) return unavailable();
   // Do not silently strip an unsupported content coding before the media service checks the bytes.
@@ -160,13 +167,14 @@ export async function sendBackendProxy(
   }
 
   const headers = buildForwardHeaders({
+    method: event.method,
     pathname: target.pathname,
     getHeader: (name) => event.headers.get(name) ?? undefined,
     peerAddress: event.node.req.socket?.remoteAddress,
     proxySecret: config.backendProxySecret,
     trustEdgeOneIp: String(config.trustEdgeoneIp) === "true",
   });
-  const allowlisted = requestHeaders(target.pathname);
+  const allowlisted = requestHeaders(target.pathname, event.method);
   const browser = allowlisted === BROWSER_HEADERS || allowlisted === PULSE_DISPLAY_HEADERS;
   try {
     const body = getRequestWebStream(event);

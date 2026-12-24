@@ -1,9 +1,9 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 
-// Mirror the build context exclusions in backend/.dockerignore.
-// 构建输入与 backend/.dockerignore 的排除规则保持一致。
-const imageInputs = [
+// Mirror backend/.dockerignore. CI build settings affect both supply chains.
+// 后端输入与 backend/.dockerignore 一致，工作流中的构建设置影响两端。
+const backendInputs = [
+  ".github/workflows/quality.yml",
   "backend/Dockerfile",
   "backend/.dockerignore",
   "backend/Dockerfile.dockerignore",
@@ -15,6 +15,24 @@ const imageInputs = [
   ":(exclude,glob)backend/**/*_test.go",
   ":(exclude)backend/internal/testdb",
 ];
+// Unknown portal inputs rebuild by default. Keep shared Go data and generated types in scope.
+// 未知门户输入默认重建，保留共享的 Go 数据与生成类型。
+const frontendInputs = [
+  ".",
+  ":(exclude)backend/",
+  ":(exclude)deploy/",
+  ":(exclude)docs/",
+  ":(exclude).agents/",
+  ":(exclude)tests/",
+  ":(exclude)scripts/deploy/",
+  ":(exclude).trivyignore.yaml",
+];
+const sharedInputs = [
+  "backend/api/",
+  "backend/internal/account/academics.json",
+  "deploy/Dockerfile.portal",
+  "deploy/scripts/portal-context.mjs",
+];
 const verificationInputs = [
   ".trivyignore.yaml",
   "deploy/compose.yaml",
@@ -23,50 +41,6 @@ const verificationInputs = [
   "scripts/ci/oci-layout.mjs",
   "scripts/ci/verify-backend-container.mjs",
 ];
-
-export type Artifact = {
-  name: string;
-  expired: boolean;
-  workflow_run: {
-    id: number;
-    head_sha: string;
-    head_branch: string;
-    repository_id: number;
-    head_repository_id: number;
-  } | null;
-};
-
-function readActions(path: string): unknown {
-  const endpoint = `repos/${process.env.GITHUB_REPOSITORY}/actions/${path}`;
-  return JSON.parse(execFileSync("gh", ["api", endpoint], { encoding: "utf8" }));
-}
-
-// Only the release artifact follows digest and signature verification, even if other jobs fail.
-// 只有发布产物在摘要和签名验证后上传，其他作业失败不影响这份发布依据。
-function lastRelease(read: typeof readActions): string | undefined {
-  for (let page = 1; ; page++) {
-    const { artifacts } = read(`artifacts?per_page=100&page=${page}`) as { artifacts: Artifact[] };
-    for (const { name, expired, workflow_run: run } of artifacts) {
-      if (
-        expired ||
-        run?.head_branch !== "main" ||
-        run.head_repository_id !== run.repository_id ||
-        !/^[0-9a-f]{40}$/.test(run.head_sha) ||
-        name !== `backend-ghcr-release-${run.head_sha.slice(0, 12)}`
-      ) {
-        continue;
-      }
-      const source = read(`runs/${run.id}`) as { path: string; event: string };
-      if (
-        source.path === ".github/workflows/quality.yml" &&
-        (source.event === "push" || source.event === "workflow_dispatch")
-      ) {
-        return run.head_sha;
-      }
-    }
-    if (artifacts.length < 100) return undefined;
-  }
-}
 
 function changed(cwd: string, range: string, paths: string[]): boolean {
   const result = spawnSync("git", ["diff", "--quiet", "--no-renames", range, "--", ...paths], {
@@ -79,44 +53,49 @@ function changed(cwd: string, range: string, paths: string[]): boolean {
 }
 
 function hasCommit(cwd: string, sha: string | undefined): sha is string {
-  if (!sha || /^0+$/.test(sha)) return false;
+  if (!sha || !/^[0-9a-f]{40}$/.test(sha)) return false;
   const result = spawnSync("git", ["cat-file", "-e", `${sha}^{commit}`], { cwd, stdio: "ignore" });
   if (result.error) throw result.error;
   return result.status === 0;
 }
 
+type Baseline = { frontend: { revision: string }; backend: { revision: string } };
+
 export function backendScope(
   env: Record<string, string | undefined>,
-  cwd = process.cwd(),
-  read = readActions,
+  cwd: string,
+  previous?: Baseline,
 ) {
   const main = env.GITHUB_REF === "refs/heads/main";
   const event = env.GITHUB_EVENT_NAME;
-  if (event === "workflow_dispatch") {
-    const requested = env.PUBLISH_IMAGE === "true";
-    return { verify: requested || env.VERIFY_IMAGE === "true", publish: main && requested };
-  }
   const head = env.GITHUB_SHA;
-  if (event === "pull_request") {
-    const range = `${env.BASE_SHA}...${head}`;
-    const verify = changed(cwd, range, [...imageInputs, ...verificationInputs]);
-    return { verify, publish: false };
+  const manual = event === "workflow_dispatch";
+  const requested = manual && env.PUBLISH_IMAGE === "true";
+  const publish = main && (event === "push" || requested);
+  if (!publish) {
+    const verify =
+      event === "pull_request"
+        ? changed(cwd, `${env.BASE_SHA}...${head}`, [...backendInputs, ...verificationInputs])
+        : manual && (requested || env.VERIFY_IMAGE === "true");
+    return { verify, roles: [] };
   }
-  if (event !== "push" || !main) return { verify: false, publish: false };
 
-  // A skipped or cancelled publish must not advance the image comparison point.
-  // 跳过或取消发布不能改变镜像的比较起点。
-  const published = lastRelease(read);
-  const publish = !hasCommit(cwd, published) || changed(cwd, `${published}..${head}`, imageInputs);
+  // Compare each actual signed source, never the previous push or a partial promotion.
+  // 各自比较实际验签的源码提交，不以上次推送或单端发布为依据。
+  const back = previous?.backend.revision;
+  const front = previous?.frontend.revision;
+  const backend =
+    requested || !hasCommit(cwd, back) || changed(cwd, `${back}..${head}`, backendInputs);
+  const frontend =
+    requested ||
+    !hasCommit(cwd, front) ||
+    changed(cwd, `${front}..${head}`, frontendInputs) ||
+    changed(cwd, `${front}..${head}`, sharedInputs);
   const before = env.BEFORE_SHA;
   const verify =
-    publish || !hasCommit(cwd, before) || changed(cwd, `${before}..${head}`, verificationInputs);
-  return { verify, publish };
-}
-
-if (import.meta.main) {
-  const { verify, publish } = backendScope(process.env);
-  const output = process.env.GITHUB_OUTPUT;
-  if (!output) throw new Error("Missing GITHUB_OUTPUT");
-  appendFileSync(output, `verify=${verify}\npublish=${publish}\n`);
+    backend || !hasCommit(cwd, before) || changed(cwd, `${before}..${head}`, verificationInputs);
+  const roles: string[] = [];
+  if (backend) roles.push("backend");
+  if (frontend) roles.push("frontend");
+  return { verify, roles };
 }

@@ -4,13 +4,13 @@ import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const API = "https://api.github.com/orgs/XAUFE-CA/packages/container/xca-portal-backend/versions";
-const IMAGE = "ghcr.io/xaufe-ca/xca-portal-backend";
+const ROLES = ["frontend", "backend"];
+const API = "https://api.github.com/orgs/XAUFE-CA/packages/container/xca-portal-";
+const IMAGE = "ghcr.io/xaufe-ca/xca-portal-";
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const RELEASE_TAG = /^sha-[0-9a-f]{12}$/;
 const KEEP_COUNT = 10;
 const MIN_AGE = 30 * 24 * 60 * 60 * 1000;
-export const CONFIRMATION = "delete reviewed backend versions";
 
 function parseVersion(raw) {
   const tags = raw?.metadata?.container?.tags;
@@ -19,7 +19,8 @@ function parseVersion(raw) {
   if (
     !Number.isSafeInteger(raw?.id) ||
     raw.id <= 0 ||
-    !DIGEST.test(raw?.name) ||
+    typeof raw.name !== "string" ||
+    !DIGEST.test(raw.name) ||
     !Number.isFinite(created) ||
     !Number.isFinite(updated) ||
     !Array.isArray(tags) ||
@@ -62,30 +63,60 @@ export function parseProtectedDigests(input = "") {
   return new Set(values);
 }
 
+export function protectedPackages(input = "", resolveManifest, legacy = "") {
+  const packages = { frontend: new Set(), backend: parseProtectedDigests(legacy) };
+  const pins = input
+    .trim()
+    .split(/[\s,]+/)
+    .filter(Boolean);
+  if (!pins.length)
+    throw new Error("GHCR_PROTECTED_RELEASES must pin deployed and rollback releases");
+  const seen = new Map();
+  for (const pin of pins) {
+    const match = /^([a-f0-9]{40})@(sha256:[a-f0-9]{64})$/.exec(pin);
+    if (!match) throw new Error("Expected a complete REVISION@sha256:MANIFEST_DIGEST");
+    const [, revision, manifestDigest] = match;
+    if (seen.get(revision) === manifestDigest) continue;
+    if (seen.has(revision)) throw new Error("Conflicting protected release pins");
+    seen.set(revision, manifestDigest);
+    const manifest = resolveManifest({ release: `portal-${revision}`, manifestDigest });
+    for (const role of ROLES) {
+      const { image, platforms } = manifest[role];
+      const digest = image.split("@")[1];
+      if (!DIGEST.test(digest) || image !== `${IMAGE}${role}@${digest}`) {
+        throw new Error(`Invalid protected ${role} image`);
+      }
+      packages[role].add(digest);
+      for (const arch of ["amd64", "arm64"]) {
+        const child = platforms[`linux/${arch}`];
+        if (!DIGEST.test(child)) throw new Error(`Invalid protected ${role} platform`);
+        packages[role].add(child);
+      }
+    }
+  }
+  return packages;
+}
+
 export function parseReviewedVersions(input = "") {
   const entries = input
     .trim()
     .split(/[\s,]+/)
     .filter(Boolean);
   if (entries.length < 1 || entries.length > 10) {
-    throw new Error("Supply 1–10 reviewed VERSION_ID@sha256:DIGEST pairs");
+    throw new Error("Supply 1–10 reviewed ROLE:VERSION_ID@sha256:DIGEST entries");
   }
+  const role = entries[0].split(":")[0];
+  if (!ROLES.includes(role)) throw new Error("Expected frontend or backend review");
   const reviewed = new Map();
   for (const entry of entries) {
-    const [rawId, digest, extra] = entry.split("@");
-    const id = Number(rawId);
-    if (
-      !/^[1-9]\d*$/.test(rawId) ||
-      !Number.isSafeInteger(id) ||
-      !DIGEST.test(digest) ||
-      extra !== undefined ||
-      reviewed.has(id)
-    ) {
-      throw new Error("Malformed or duplicate reviewed version");
+    const match = /^([a-z]+):([1-9]\d*)@(sha256:[0-9a-f]{64})$/.exec(entry);
+    const id = Number(match?.[2]);
+    if (match?.[1] !== role || !Number.isSafeInteger(id) || reviewed.has(id)) {
+      throw new Error("Malformed, mixed-package or duplicate reviewed version");
     }
-    reviewed.set(id, digest);
+    reviewed.set(id, match[3]);
   }
-  return reviewed;
+  return { role, reviewed };
 }
 
 function hash(bytes) {
@@ -146,27 +177,41 @@ export function assertReleaseIndex(bytes, digest) {
   ) {
     throw new Error("Missing verified release platforms or their BuildKit attestations");
   }
+  return platforms;
+}
+
+function assertProtected(plan, protectedDigests) {
+  const active = new Set(plan.versions.map((version) => version.digest));
+  for (const digest of protectedDigests) {
+    if (!active.has(digest)) {
+      throw new Error("A protected deployment digest is missing from the active package list");
+    }
+  }
 }
 
 export async function applyReviewed({
-  plan,
-  protectedDigests,
+  role,
+  plans,
+  packages,
   reviewed,
   confirmation,
   currentVersion,
   inspectIndex,
   deleteVersion,
 }) {
-  if (confirmation !== CONFIRMATION || protectedDigests.size === 0 || reviewed.size === 0) {
+  if (
+    !ROLES.includes(role) ||
+    confirmation !== `delete reviewed ${role} versions` ||
+    ROLES.some((key) => !packages[key].size) ||
+    reviewed.size === 0
+  ) {
     throw new Error(
       "Explicit approval, reviewed versions and protected deployment digests are required",
     );
   }
-  for (const digest of protectedDigests) {
-    if (!plan.versions.some((version) => version.digest === digest)) {
-      throw new Error("A protected deployment digest is missing from the active package list");
-    }
-  }
+  for (const key of ROLES) assertProtected(plans[key], packages[key]);
+  const plan = plans[role];
+  const protectedDigests = packages[role];
   const matches = new Map(plan.candidates.map((candidate) => [candidate.id, candidate]));
   for (const [id, digest] of reviewed) {
     if (matches.get(id)?.digest !== digest || protectedDigests.has(digest)) {
@@ -198,10 +243,10 @@ function writeSummary(body) {
   console.log(body);
 }
 
-async function githubAPI(path, method = "GET") {
+async function githubAPI(role, path, method = "GET") {
   const token = process.env.GH_TOKEN;
   if (!token) throw new Error("Missing workflow package token");
-  const response = await fetch(API + path, {
+  const response = await fetch(`${API}${role}/versions${path}`, {
     method,
     headers: {
       Accept: "application/vnd.github+json",
@@ -218,10 +263,10 @@ async function githubAPI(path, method = "GET") {
   return response.json();
 }
 
-async function listVersions() {
+async function listVersions(role) {
   const versions = [];
   for (let page = 1; page <= 100; page++) {
-    const rows = await githubAPI(`?state=active&per_page=100&page=${page}`);
+    const rows = await githubAPI(role, `?state=active&per_page=100&page=${page}`);
     if (!Array.isArray(rows)) throw new Error("Unexpected package versions list");
     versions.push(...rows);
     if (rows.length < 100) return versions;
@@ -229,47 +274,79 @@ async function listVersions() {
   throw new Error("Package list exceeded the audit pagination limit");
 }
 
-async function main() {
-  const mode = process.argv[2];
-  if (mode !== "audit" && mode !== "apply") throw new Error("Expected audit or apply");
-  const protectedDigests = parseProtectedDigests(process.env.GHCR_PROTECTED_DIGESTS);
-  const plan = planRetention(await listVersions(), protectedDigests);
+function report(role, plan, mode) {
   const lines = [
-    `### GHCR backend retention (${mode})`,
+    `### GHCR ${role} retention (${mode})`,
     "",
     "Keep the newest 10 releases; only consider releases unchanged for at least 30 days.",
     "Untagged and non-release versions are never candidates. Review deployed and rollback digests before approval.",
     "",
     `${plan.candidates.length} provisional candidates from ${plan.versions.length} versions.`,
-    ...plan.candidates.slice(0, 100).map((v) => `- ${v.id}@${v.digest} (${v.tags.join(", ")})`),
+    ...plan.candidates
+      .slice(0, 100)
+      .map((v) => `- ${role}:${v.id}@${v.digest} (${v.tags.join(", ")})`),
   ];
   if (plan.candidates.length > 100) lines.push("- Further candidates omitted from this summary.");
   writeSummary(`${lines.join("\n")}\n`);
+}
+
+async function main() {
+  const mode = process.argv[2];
+  if (mode !== "audit" && mode !== "apply") throw new Error("Expected audit or apply");
+  const { resolveManifest } = await import("../../deploy/scripts/lib/release.mjs");
+  const ctx = {
+    env: {},
+    run(file, args, { timeout = 30000, raw } = {}) {
+      const text = execFileSync(file, args, {
+        encoding: "utf8",
+        timeout,
+        maxBuffer: 8 * 1024 * 1024,
+      });
+      return raw ? text : text.trim();
+    },
+  };
+  const packages = protectedPackages(
+    process.env.GHCR_PROTECTED_RELEASES,
+    (pin) => resolveManifest(ctx, pin),
+    process.env.GHCR_PROTECTED_DIGESTS,
+  );
+  const plans = {};
+  for (const role of ROLES) {
+    plans[role] = planRetention(await listVersions(role), packages[role]);
+    assertProtected(plans[role], packages[role]);
+  }
+  for (const role of ROLES) report(role, plans[role], mode);
   if (mode === "audit") return;
 
+  const { role, reviewed } = parseReviewedVersions(process.env.GHCR_REVIEWED_VERSIONS);
   await applyReviewed({
-    plan,
-    protectedDigests,
-    reviewed: parseReviewedVersions(process.env.GHCR_REVIEWED_VERSIONS),
+    role,
+    plans,
+    packages,
+    reviewed,
     confirmation: process.env.GHCR_RETENTION_CONFIRMATION,
-    currentVersion: (id) => githubAPI(`/${id}`),
+    currentVersion: (id) => githubAPI(role, `/${id}`),
     inspectIndex: (digest) =>
-      execFileSync("docker", ["buildx", "imagetools", "inspect", "--raw", `${IMAGE}@${digest}`], {
-        timeout: 30000,
-        maxBuffer: 2 * 1024 * 1024,
-      }),
+      execFileSync(
+        "docker",
+        ["buildx", "imagetools", "inspect", "--raw", `${IMAGE}${role}@${digest}`],
+        {
+          timeout: 30000,
+          maxBuffer: 2 * 1024 * 1024,
+        },
+      ),
     deleteVersion: async (id) => {
-      await githubAPI(`/${id}`, "DELETE");
-      writeSummary(`- Deleted reviewed backend version ${id}\n`);
+      await githubAPI(role, `/${id}`, "DELETE");
+      writeSummary(`- Deleted reviewed ${role} version ${id}\n`);
     },
   });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
-  try {
-    await main();
-  } catch (error) {
+  // The deployment verifier imports assertReleaseIndex from this module.
+  // 部署校验模块反向引用此处的索引校验，不能在顶层等待它加载。
+  main().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
-  }
+  });
 }

@@ -13,6 +13,8 @@ deploy/
     history/
       production-v11.md      v11 历史手册，不用于现行发布
   compose.yaml               生产与预览共用的 Docker Compose 定义（api、migrate、xcactl、tls-probe）
+  compose.portal.yaml        自托管 Nuxt 服务的独立网络、资源和回环端口
+  Dockerfile.portal          只打包验收过的 Nitro 产物和固定版本的 Node.js 运行环境
   .env.staging.example       预览环境环境变量模板（xca_staging，不含真实凭据）
   .env.production.example    正式环境环境变量模板（portal.xcac.net，预留，不含真实凭据）
   postgres/
@@ -20,14 +22,20 @@ deploy/
     pg_hba.tls.conf.example        收敛至精确子网与角色的 hostssl + scram-sha-256 访问控制模板
     init-db.sql.template           幂等建库、保护 schema_migrations 与最小权限角色 SQL 模板
   nginx/
+    portal.conf.template                   自托管门户的同源路由与回源校验
+    portal.js                              门户入口的 njs 请求与响应过滤
     api.xca.shenshijun.space.conf.template  宝塔 Nginx 过渡期预览 API 上游站点模板
     api.xcac.net.conf.template              宝塔 Nginx 正式统一 API 上游站点模板（预留）
   scripts/
+    portal-context.mjs       从候选 .output 生成独立的前端镜像构建目录
     deploy.mjs               统一跨平台部署入口（剥离宿主机覆盖、防不一致回滚）
     lib/
       deployment.mjs         部署阶段、失败处理与人工核销
       plan.mjs               受管命令预检、发布选择与迁移审批
       release.mjs            GHCR、Cosign、发布证明与迁移链
+      manifest.mjs           下载并核验组合发布清单和官方镜像引用
+      combination.mjs        门户接入、组合选版、按服务变更与恢复
+      portal-runtime.mjs     门户候选探测、容器隔离与哈希资源保留
       journal.mjs            互斥锁、本机记录与归档轮换
       runtime.mjs            Compose 配置、容器与健康检查
       terminal.mjs           终端、命令隔离与诊断脱敏

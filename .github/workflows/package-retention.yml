@@ -1,4 +1,4 @@
-name: GHCR backend retention
+name: GHCR portal retention
 
 on:
   schedule:
@@ -10,18 +10,18 @@ on:
         type: boolean
         default: false
       reviewed_versions:
-        description: Space-separated VERSION_ID@sha256:DIGEST pairs from the audit
+        description: Space-separated ROLE:VERSION_ID@sha256:DIGEST entries for one package
         type: string
         default: ""
       confirmation:
-        description: Type "delete reviewed backend versions" to authorize apply
+        description: Type "delete reviewed frontend versions" or "delete reviewed backend versions"
         type: string
         default: ""
 
 permissions: {}
 
 concurrency:
-  group: xca-backend-package-retention
+  group: xca-portal-package-retention
   cancel-in-progress: false
 
 jobs:
@@ -31,6 +31,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      attestations: read
       packages: read
     steps:
       - uses: actions/checkout@v7
@@ -39,9 +40,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
-      - name: Audit old backend releases without deletion
+      - name: Audit both portal packages without deletion
         env:
           GH_TOKEN: ${{ github.token }}
+          GHCR_PROTECTED_RELEASES: ${{ vars.GHCR_PROTECTED_RELEASES }}
           GHCR_PROTECTED_DIGESTS: ${{ vars.GHCR_PROTECTED_DIGESTS }}
         run: node scripts/ci/package-retention.mjs audit
 
@@ -52,6 +54,7 @@ jobs:
     environment: ghcr-retention
     permissions:
       contents: read
+      attestations: read
       packages: write
     steps:
       - uses: actions/checkout@v7
@@ -65,9 +68,10 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - name: Revalidate and delete the reviewed backend releases
+      - name: Revalidate both packages and delete only reviewed versions
         env:
           GH_TOKEN: ${{ github.token }}
+          GHCR_PROTECTED_RELEASES: ${{ vars.GHCR_PROTECTED_RELEASES }}
           GHCR_PROTECTED_DIGESTS: ${{ vars.GHCR_PROTECTED_DIGESTS }}
           GHCR_REVIEWED_VERSIONS: ${{ inputs.reviewed_versions }}
           GHCR_RETENTION_CONFIRMATION: ${{ inputs.confirmation }}

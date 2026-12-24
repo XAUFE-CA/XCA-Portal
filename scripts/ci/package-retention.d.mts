@@ -14,18 +14,31 @@ type Version = {
 };
 type RetentionPlan = { versions: Version[]; candidates: Version[] };
 
-export declare const CONFIRMATION: string;
+type Role = "frontend" | "backend";
+type Packages = Record<Role, Set<string>>;
+export declare function protectedPackages(
+  input: string,
+  resolveManifest: (pin: {
+    release: string;
+    manifestDigest: string;
+  }) => Record<Role, { image: string; platforms: Record<string, string> }>,
+  legacy?: string,
+): Packages;
 export declare function planRetention(
   rawVersions: VersionResponse[],
   protectedDigests: Set<string>,
   now?: number,
 ): RetentionPlan;
 export declare function parseProtectedDigests(input?: string): Set<string>;
-export declare function parseReviewedVersions(input?: string): Map<number, string>;
-export declare function assertReleaseIndex(bytes: Buffer, digest: string): void;
+export declare function parseReviewedVersions(input?: string): {
+  role: Role;
+  reviewed: Map<number, string>;
+};
+export declare function assertReleaseIndex(bytes: Buffer, digest: string): Map<string, string>;
 export declare function applyReviewed(options: {
-  plan: RetentionPlan;
-  protectedDigests: Set<string>;
+  role: Role;
+  plans: Record<Role, RetentionPlan>;
+  packages: Packages;
   reviewed: Map<number, string>;
   confirmation: string;
   currentVersion: (id: number) => Promise<VersionResponse>;

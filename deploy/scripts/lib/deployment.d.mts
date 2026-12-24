@@ -9,6 +9,11 @@ interface Deployment {
   exitCode: number;
   error?: string;
   activeDigest?: string;
+  activePortalDigest?: string;
+  manifestDigest?: string;
+  portalRelease?: string;
+  portalChanged?: boolean;
+  apiChanged?: boolean;
   previousDigest: string | null;
   targetDigest: string | null;
   previousSchema: number | null;
@@ -40,7 +45,8 @@ interface Services {
     typeof database,
     "MAX_SCHEMA" | "readSchema" | "checkDatabase" | "checkMigration" | "backup"
   >;
-  release?: typeof release;
+  release?: Partial<typeof release>;
+  portal?: Omit<typeof import("./portal-runtime.mjs"), "probePortal">;
 }
 export declare function runDeployment(
   command: string,

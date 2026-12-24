@@ -1,9 +1,11 @@
 import { setTimeout as pause } from "node:timers/promises";
+import { confirmPrevious, portalPreflight, restorePortal, verifyPair } from "./combination.mjs";
 import * as database from "./database.mjs";
 import { acquire, newRecord, rotate, saveRecord } from "./journal.mjs";
 import { checkMedia, createMedia } from "./media.mjs";
 import { archiveMedia } from "./media-archive.mjs";
 import { confirmPlan, inspectHistory, loadSettings, preflight, resolveArtifacts } from "./plan.mjs";
+import * as portalRuntime from "./portal-runtime.mjs";
 import { restoreDatabase } from "./postgres.mjs";
 import * as releases from "./release.mjs";
 import {
@@ -64,6 +66,7 @@ async function prepare(ctx) {
   ctx.recording = !ctx.preview && ctx.command !== "recover";
   persist(ctx);
   await preflight(ctx);
+  await portalPreflight(ctx);
 }
 
 function beforeBackup(ctx) {
@@ -137,20 +140,36 @@ async function archive(ctx) {
   assertSchema(ctx, record.previousSchema);
 }
 
-function rollout(ctx) {
+async function rollout(ctx) {
   assertSchema(ctx, ctx.record.targetSchema);
   ctx.record.requiresRecovery = true;
   persist(ctx);
   ctx.switching = true;
-  startApi(ctx, ctx.target.image);
+  if (!ctx.portalOnly) startApi(ctx, ctx.target.image);
+  if (ctx.record.portalChanged) {
+    if (!ctx.portalOnly)
+      await verifyRuntime(ctx, ctx.targetModel, ctx.imageId, ctx.record.targetSchema);
+    await confirmPrevious(ctx);
+    ctx.portalSwitching = true;
+    ctx.record.portalSwitching = true;
+    persist(ctx);
+    await ctx.portal.startPortal(ctx, ctx.pair.frontend, ctx.portalSettings);
+  }
 }
 
 async function verify(ctx) {
   const { record } = ctx;
-  const active = await verifyRuntime(ctx, ctx.targetModel, ctx.imageId, record.targetSchema);
+  const active = await verifyRuntime(
+    ctx,
+    ctx.portalOnly ? ctx.previousModel : ctx.targetModel,
+    ctx.portalOnly ? record.container.imageId : ctx.imageId,
+    record.targetSchema,
+  );
+  await verifyPair(ctx);
   commitImage(ctx);
   ctx.switching = false;
   record.activeDigest = active.digest;
+  if (ctx.pair) record.activePortalDigest = ctx.pair.frontend.digest;
   record.requiresRecovery = false;
   if (ctx.command === "rollback") record.rollbackStatus = "PASS";
 }
@@ -171,8 +190,11 @@ async function rollbackFailure(ctx) {
     verifyLocalImage(ctx, old.image, old.imageId);
     record.rollbackStatus = "RUNNING";
     persist(ctx);
-    startApi(ctx, old.image);
-    await verifyRuntime(ctx, ctx.previousModel, old.imageId, record.previousSchema);
+    if (!ctx.portalOnly) {
+      startApi(ctx, old.image);
+      await verifyRuntime(ctx, ctx.previousModel, old.imageId, record.previousSchema);
+    }
+    await restorePortal(ctx);
     record.activeDigest = old.digest;
     record.rollbackStatus = "PASS";
     record.requiresRecovery = false;
@@ -194,6 +216,8 @@ async function reconcile(ctx) {
     throw new Error("Recovery not confirmed");
   unchanged(ctx);
   await verifyRuntime(ctx, ctx.previousModel, record.container.imageId, record.previousSchema);
+  await confirmPrevious(ctx);
+  if (ctx.pair) record.activePortalDigest = ctx.pair.frontend.digest;
   if (interrupted.status === "RUNNING") {
     const running = interrupted.stages.find((item) => item.status === "RUNNING");
     if (running) {
@@ -213,6 +237,8 @@ async function reconcile(ctx) {
     operator: record.operator,
     verifiedAt: new Date().toISOString(),
     digest: record.previousDigest,
+    portalDigest: record.activePortalDigest,
+    manifestDigest: record.manifestDigest,
     schema: record.previousSchema,
   };
   saveRecord(ctx.root, interrupted);
@@ -271,23 +297,30 @@ async function execute(ctx) {
     }
     return;
   }
+  await executeRelease(ctx);
+}
+
+async function executeRelease(ctx) {
+  const { command, record } = ctx;
   await stage(ctx, "artifact", resolveArtifacts);
   if (command === "check") return;
   if (command === "recover") return stage(ctx, "verification", reconcile);
   await stage(ctx, "plan", confirmPlan);
-  if (record.previousDigest === record.targetDigest && !ctx.candidate) {
+  if (record.previousDigest === record.targetDigest && !ctx.candidate && !ctx.pairConfig) {
+    if (ctx.pair) record.activePortalDigest = ctx.pair.frontend.digest;
     record.status = "SKIPPED";
     record.activeDigest = record.previousDigest;
     return;
   }
   if (ctx.preview) return;
-  if (command === "uploads") {
+  if (ctx.pair) await confirmPrevious(ctx);
+  if (command === "uploads" || ctx.portalOnly) {
     if (live(ctx, ctx.previousModel, record.container.imageId).id !== record.container.id)
       throw new Error("API changed after preflight");
     snapshot(ctx);
-    checkMedia(ctx, { apiId: record.container.id, write: true });
+    if (!ctx.portalOnly) checkMedia(ctx, { apiId: record.container.id, write: true });
   } else await stage(ctx, "backup", archive);
-  if (command === "update") {
+  if (command === "update" && !ctx.portalOnly) {
     record.requiresRecovery = true;
     await stage(ctx, "migration", migrate);
   }
@@ -341,7 +374,8 @@ export async function runDeployment(command, { envFiles, options }, composeBaseA
     run: io.run ?? commandRunner(env),
     fetch: io.fetch ?? fetch,
     pause: io.pause ?? pause,
-    release: io.release ?? releases,
+    release: { ...releases, ...io.release },
+    portal: io.portal ?? portalRuntime,
     db: io.db ?? database,
     runArchive: io.runArchive,
   };
