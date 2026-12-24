@@ -7,7 +7,6 @@ import {
   UiField,
   UiInput,
   UiNotice,
-  UiSkeleton,
   UiSurface,
 } from "@neoverse-ui/vue";
 import { computed, nextTick, reactive, ref, useId, useTemplateRef } from "vue";
@@ -214,24 +213,10 @@ async function submit(event: SubmitEvent) {
 </script>
 
 <template>
-  <div class="page-container vibe-submission">
-    <header class="vibe-submission__header">
-      <UiAction
-        :as="NuxtLink"
-        :to="SITE.routes.vibe"
-        variant="ghost"
-        size="sm"
-        class="vibe-submission__back"
-      >
-        {{ t("vibe.returnToHall") }}
-      </UiAction>
-      <h1>{{ t("vibe.submit") }}</h1>
-    </header>
-
+  <div>
     <section v-if="!localReview" class="vibe-submission__section" aria-live="polite">
       <UiNotice v-if="saved" variant="success">{{ t("vibe.received") }}</UiNotice>
-      <UiSkeleton v-if="account.state === 'loading'" variant="title" width="12rem" />
-      <UiNotice v-else-if="account.state === 'guest'">
+      <UiNotice v-if="account.state === 'guest'">
         {{ t("vibe.loginHint") }}
         <UiAction :as="NuxtLink" :to="SITE.routes.home" variant="ghost" size="sm">
           {{ t("nav.home") }}

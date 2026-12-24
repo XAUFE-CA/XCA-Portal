@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { UiCard, UiProse, UiSkeleton, UiSurface } from "@neoverse-ui/vue";
+import { UiCard, UiSkeleton, UiSurface } from "@neoverse-ui/vue";
 import AboutChapterNumeral from "./AboutChapterNumeral.vue";
+import AboutHeroSkeleton from "./AboutHeroSkeleton.vue";
 
-const introLines = [88, 64, 92, 78, 89, 68, 90, 62] as const;
 const valuesLines = [82, 60] as const;
 const topicColumns = [
   [90, 66],
@@ -28,33 +28,7 @@ const stepPlaceholders = [0, 1, 2] as const;
           data-neoverse-glass-edge-pass="css"
           data-about-depth="stage"
         >
-          <UiProse as="div" measure="none" class="about-hero__content">
-            <div class="about-hero__skeleton-title">
-              <UiSkeleton
-                variant="rect"
-                width="38%"
-                height="0.65lh"
-                radius="var(--neoverse-radius-xs)"
-              />
-            </div>
-            <p class="about-hero__skeleton-copy">
-              <UiSkeleton
-                v-for="(width, index) in introLines"
-                :key="index"
-                variant="text"
-                :style="{ width: `${width}%` }"
-              />
-            </p>
-            <div class="about-chip-row">
-              <UiSkeleton
-                v-for="(width, index) in chipWidths"
-                :key="index"
-                variant="rect"
-                :width="`${width}rem`"
-                height="1.25rem"
-              />
-            </div>
-          </UiProse>
+          <AboutHeroSkeleton />
         </UiCard>
       </div>
     </section>
@@ -214,16 +188,3 @@ const stepPlaceholders = [0, 1, 2] as const;
     </section>
   </div>
 </template>
-
-<style scoped>
-.about-hero__skeleton-title,
-.about-hero__skeleton-copy {
-  display: grid;
-  grid-auto-rows: 1lh;
-  align-items: center;
-}
-.about-hero__skeleton-copy {
-  block-size: calc(var(--about-hero-skeleton-lines, 2) * 1lh);
-  overflow: clip;
-}
-</style>

@@ -98,6 +98,10 @@
   overflow: clip;
 }
 
+.vibe-hall__artwork {
+  block-size: 100%;
+}
+
 .vibe-hall__cover-media {
   display: block;
   inline-size: 100%;

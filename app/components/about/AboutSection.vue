@@ -23,6 +23,7 @@ import {
 import type { AboutDocument } from "#shared/types/portal-documents";
 import "~/assets/css/about.css";
 import "~/assets/css/about-responsive.css";
+import SkeletonReveal from "~/components/site/SkeletonReveal.vue";
 import SiteActionLink from "~/features/about/components/SiteActionLink.vue";
 import { ContextMenuHost, type RegionRef, useAboutMenu } from "~/features/context-menu";
 import AboutBackdrop from "./AboutBackdrop.vue";
@@ -32,19 +33,15 @@ import { useAboutScrollStage } from "./useAboutScrollStage";
 
 // Wrap MDC components with an explicit render hook so they mount synchronously.
 // 为 MDC 组件提供显式 render 包装，使章节与按钮同步挂载。
-function asSyncContentComponent(component: Component) {
+function asSyncContentComponent(component: Component, loading?: () => boolean) {
   return defineComponent({
     inheritAttrs: false,
     render() {
-      return h(component, this.$attrs, this.$slots);
+      const attrs = loading ? { ...this.$attrs, loading: loading() } : this.$attrs;
+      return h(component, attrs, this.$slots);
     },
   });
 }
-
-const contentComponents = {
-  "about-chapter": asSyncContentComponent(AboutChapter),
-  "site-action-link": asSyncContentComponent(SiteActionLink),
-};
 
 const chapterOrder = [
   { id: "about-hero", key: "about.rail.hero" },
@@ -65,8 +62,17 @@ const loading = computed(() => props.pending || !props.page);
 const enteredWithSkeleton = loading.value;
 const contentReady = ref(!enteredWithSkeleton);
 const busy = computed(() => loading.value || !contentReady.value);
-function handleContentResolve() {
-  if (!loading.value) contentReady.value = true;
+const contentComponents = {
+  "about-chapter": asSyncContentComponent(AboutChapter, () => busy.value),
+  "site-action-link": asSyncContentComponent(SiteActionLink),
+};
+
+async function handleContentResolve() {
+  if (loading.value) return;
+  // Let the chapter transitions mount before revealing the copy and the outline together.
+  // 等章节过渡组件挂载后，再同步显示文案与目录。
+  await nextTick();
+  contentReady.value = true;
 }
 const pageRoot = ref<HTMLElement>();
 const rail = ref<HTMLElement>();
@@ -81,6 +87,7 @@ const bindAboutRoot: RegionRef = (element) => {
   menu.regionRef(element);
 };
 const banner = ref<HTMLElement>();
+const bannerThemes = ["light", "dark"] as const;
 const contentLayer = ref<HTMLElement>();
 const loadedBanners = reactive(new Set<string>());
 const settledBanners = reactive(new Set<string>());
@@ -261,7 +268,6 @@ watch(
     class="about-page page-container"
     :data-about-locale="page?.locale"
     :data-about-enter="clientEntry || undefined"
-    :data-about-from-skeleton="enteredWithSkeleton || undefined"
   >
     <AboutBackdrop />
     <ContextMenuHost :menu="menu" />
@@ -274,22 +280,25 @@ watch(
         :aria-hidden="busy || undefined"
         :inert="busy || undefined"
       >
-        <UiTableOfContents
-          class="about-rail__contents"
-          v-if="page && !busy"
-          :items="tocItems"
-          :active-id="activeChapterId"
-          :ariaLabel="t('about.rail.label')"
-          appearance="rail"
-        />
-        <div v-else class="about-rail__skeleton">
-          <UiSkeleton
-            v-for="item in chapterOrder"
-            :key="item.id"
-            variant="text"
-            class="about-rail__skeleton-item"
+        <SkeletonReveal :loading="busy">
+          <template #skeleton>
+            <div class="about-rail__skeleton">
+              <UiSkeleton
+                v-for="item in chapterOrder"
+                :key="item.id"
+                variant="text"
+                class="about-rail__skeleton-item"
+              />
+            </div>
+          </template>
+          <UiTableOfContents
+            class="about-rail__contents"
+            :items="tocItems"
+            :active-id="activeChapterId"
+            :ariaLabel="t('about.rail.label')"
+            appearance="rail"
           />
-        </div>
+        </SkeletonReveal>
       </UiCard>
     </aside>
     <article class="about-card" :aria-label="page?.title ?? t('about.loading')" :aria-busy="busy">
@@ -312,24 +321,18 @@ watch(
                   @click="openBannerPreview"
                 >
                   <img
-                    class="about-card__banner-light"
-                    :data-ready="loadedBanners.has(page.banner.light) || undefined"
-                    :data-instant="settledBanners.has(page.banner.light) || undefined"
-                    :src="page.banner.light"
-                    :alt="page.banner.alt"
-                    :width="page.banner.width"
-                    :height="page.banner.height"
-                    loading="lazy"
-                    decoding="async"
-                    @load="handleBannerLoad"
-                    @error="handleBannerError"
-                    @animationend="handleBannerAnimationEnd"
-                  >
-                  <img
-                    class="about-card__banner-dark"
-                    :data-ready="loadedBanners.has(page.banner.dark) || undefined"
-                    :data-instant="settledBanners.has(page.banner.dark) || undefined"
-                    :src="page.banner.dark"
+                    v-for="theme in bannerThemes"
+                    :key="theme"
+                    :class="[
+                      'about-card__banner-' + theme,
+                      {
+                        'skeleton-swap-enter-active':
+                          loadedBanners.has(page.banner[theme]) &&
+                          !settledBanners.has(page.banner[theme]),
+                      },
+                    ]"
+                    :data-ready="loadedBanners.has(page.banner[theme]) || undefined"
+                    :src="page.banner[theme]"
                     :alt="page.banner.alt"
                     :width="page.banner.width"
                     :height="page.banner.height"
@@ -340,18 +343,18 @@ watch(
                     @animationend="handleBannerAnimationEnd"
                   >
                 </button>
-                <UiSkeleton
-                  v-if="!settledBanners.has(page.banner.light)"
-                  variant="rect"
-                  class="about-card__banner-skeleton about-card__banner-skeleton--light"
-                  radius="calc(var(--neoverse-radius-panel) - var(--neoverse-space-2))"
-                />
-                <UiSkeleton
-                  v-if="!settledBanners.has(page.banner.dark)"
-                  variant="rect"
-                  class="about-card__banner-skeleton about-card__banner-skeleton--dark"
-                  radius="calc(var(--neoverse-radius-panel) - var(--neoverse-space-2))"
-                />
+                <template v-for="theme in bannerThemes" :key="theme">
+                  <UiSkeleton
+                    v-if="!settledBanners.has(page.banner[theme])"
+                    variant="rect"
+                    class="about-card__banner-skeleton"
+                    :class="[
+                      'about-card__banner-skeleton--' + theme,
+                      { 'skeleton-swap-leave-active': loadedBanners.has(page.banner[theme]) },
+                    ]"
+                    radius="calc(var(--neoverse-radius-panel) - var(--neoverse-space-2))"
+                  />
+                </template>
               </div>
               <UiSkeleton
                 v-else

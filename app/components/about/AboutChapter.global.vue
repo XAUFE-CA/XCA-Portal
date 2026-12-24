@@ -2,8 +2,10 @@
 import { type StepFlowItem, UiCard, UiProse, UiStepFlow, UiSurface, UiTag } from "@neoverse-ui/vue";
 import { computed, ref, watch } from "vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
+import SkeletonReveal from "~/components/site/SkeletonReveal.vue";
 import { SITE } from "~/config/site";
 import AboutChapterNumeral from "./AboutChapterNumeral.vue";
+import AboutHeroSkeleton from "./AboutHeroSkeleton.vue";
 
 const { t } = useSiteLocale();
 const mark = `url("${SITE.brand.mark}")`;
@@ -83,6 +85,7 @@ watch(
 // Keep Aurora Glass rims on their own scroll planes so they move and stack with their surfaces.
 // 极光玻璃边缘留在各自的滚动层，随卡片一起移动并参与正常层叠。
 defineProps<{
+  loading?: boolean;
   variant: "hero" | "values" | "topics" | "participate";
 }>();
 </script>
@@ -103,14 +106,17 @@ defineProps<{
         data-neoverse-glass-edge-pass="css"
         data-about-depth="stage"
       >
-        <UiProse as="div" measure="none" class="about-hero__content about-intro">
-          <slot />
-          <ul class="about-chip-row" :aria-label="t('about.hero.pillarsLabel')">
-            <li v-for="key in heroPillars" :key="key">
-              <UiTag size="sm">{{ t(key) }}</UiTag>
-            </li>
-          </ul>
-        </UiProse>
+        <SkeletonReveal :loading="!!loading">
+          <template #skeleton><AboutHeroSkeleton /></template>
+          <UiProse as="div" measure="none" class="about-hero__content about-intro">
+            <slot />
+            <ul class="about-chip-row" :aria-label="t('about.hero.pillarsLabel')">
+              <li v-for="key in heroPillars" :key="key">
+                <UiTag size="sm">{{ t(key) }}</UiTag>
+              </li>
+            </ul>
+          </UiProse>
+        </SkeletonReveal>
       </UiCard>
     </div>
   </section>

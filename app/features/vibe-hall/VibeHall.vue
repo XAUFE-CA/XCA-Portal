@@ -1,15 +1,8 @@
 <script setup lang="ts">
-import { presenceAppearClassName } from "@neoverse-ui/motion";
-import {
-  presence,
-  UiButton,
-  UiEmptyState,
-  UiNotice,
-  UiSearchBox,
-  UiSelect,
-} from "@neoverse-ui/vue";
+import { UiButton, UiEmptyState, UiNotice, UiSearchBox, UiSelect } from "@neoverse-ui/vue";
 import { computed, nextTick, onMounted, onScopeDispose, ref, shallowRef, useId } from "vue";
 import type { VibeCatalogue, VibeHallDocument } from "#shared/types/portal-documents";
+import SkeletonReveal from "~/components/site/SkeletonReveal.vue";
 import { galleryProjects } from "./gallery";
 import { listLocalProjects } from "./local-projects";
 import ProjectCard from "./ProjectCard.vue";
@@ -42,6 +35,7 @@ const detailsOpen = ref(false);
 const imageUrls: string[] = [];
 let disposed = false;
 
+const loading = computed(() => !props.page || status.value === "pending");
 const categories = computed(() => categoryOptions(props.catalogue?.categories ?? [], locale.value));
 const labels = computed(() => new Map(categories.value.map(({ value, label }) => [value, label])));
 const options = computed(() => [{ value: "", label: t("vibe.all") }, ...categories.value]);
@@ -110,67 +104,66 @@ function clearFilters() {
     :class="{ 'vibe-hall-skeleton': !page }"
     :inert="!page"
     :aria-hidden="!page || undefined"
-    :aria-busy="!page || status === 'pending'"
+    :aria-busy="loading"
   >
     <VibeHallHero :title="page?.title" :description="page?.description" />
 
-    <VibeHallSkeleton v-if="!page || status === 'pending'" />
-    <section
-      v-else
-      class="vibe-hall__catalogue"
-      :class="presenceAppearClassName"
-      v-bind="presence('fade')"
-      data-neoverse-glass-occlusion="surfaces"
-      :aria-labelledby="projectsHeadingId"
-    >
-      <div class="vibe-hall__toolbar">
-        <div class="vibe-hall__browse">
-          <h2 :id="projectsHeadingId">{{ t("vibe.projects") }}</h2>
-          <div v-if="entries.length" class="vibe-hall__category">
-            <UiSelect
-              :model-value="category"
-              :options="options"
-              :aria-label="t('vibe.categories')"
-              @update:model-value="category = String($event)"
+    <SkeletonReveal :loading="loading">
+      <template #skeleton><VibeHallSkeleton /></template>
+      <section
+        class="vibe-hall__catalogue"
+        data-neoverse-glass-occlusion="surfaces"
+        :aria-labelledby="projectsHeadingId"
+      >
+        <div class="vibe-hall__toolbar">
+          <div class="vibe-hall__browse">
+            <h2 :id="projectsHeadingId">{{ t("vibe.projects") }}</h2>
+            <div v-if="entries.length" class="vibe-hall__category">
+              <UiSelect
+                :model-value="category"
+                :options="options"
+                :aria-label="t('vibe.categories')"
+                @update:model-value="category = String($event)"
+              />
+            </div>
+          </div>
+          <div v-if="entries.length" class="vibe-hall__search">
+            <UiSearchBox
+              :id="searchId"
+              v-model="search"
+              autocomplete="off"
+              :aria-label="t('vibe.search')"
+              :placeholder="t('vibe.search')"
+              :clear-label="t('vibe.clearSearch')"
             />
           </div>
         </div>
-        <div v-if="entries.length" class="vibe-hall__search">
-          <UiSearchBox
-            :id="searchId"
-            v-model="search"
-            autocomplete="off"
-            :aria-label="t('vibe.search')"
-            :placeholder="t('vibe.search')"
-            :clear-label="t('vibe.clearSearch')"
+
+        <UiNotice v-if="status === 'error'" variant="warning">
+          {{ t(localReview ? "vibe.localLoadFailed" : "vibe.publicLoadFailed") }}
+          <UiButton size="sm" variant="ghost" @click="loadProjects">{{ t("vibe.retry") }}</UiButton>
+        </UiNotice>
+        <VibeEmptyGuide v-else-if="!entries.length" />
+        <div v-else-if="results.length" class="vibe-hall__grid">
+          <ProjectCard
+            v-for="project in results"
+            :key="project.id"
+            :project="project"
+            :category-label="labels.get(project.category)"
+            :filter-term="searchTerm"
+            @filter="applySearch"
+            @details="openProject(project.id)"
           />
         </div>
-      </div>
-
-      <UiNotice v-if="status === 'error'" variant="warning">
-        {{ t(localReview ? "vibe.localLoadFailed" : "vibe.publicLoadFailed") }}
-        <UiButton size="sm" variant="ghost" @click="loadProjects">{{ t("vibe.retry") }}</UiButton>
-      </UiNotice>
-      <VibeEmptyGuide v-else-if="!entries.length" />
-      <div v-else-if="results.length" class="vibe-hall__grid">
-        <ProjectCard
-          v-for="project in results"
-          :key="project.id"
-          :project="project"
-          :category-label="labels.get(project.category)"
-          :filter-term="searchTerm"
-          @filter="applySearch"
-          @details="openProject(project.id)"
-        />
-      </div>
-      <UiEmptyState v-else variant="compact" :title="t('vibe.empty')">
-        <template #action>
-          <UiButton size="sm" variant="secondary" @click="clearFilters">
-            {{ t("vibe.clear") }}
-          </UiButton>
-        </template>
-      </UiEmptyState>
-    </section>
+        <UiEmptyState v-else variant="compact" :title="t('vibe.empty')">
+          <template #action>
+            <UiButton size="sm" variant="secondary" @click="clearFilters">
+              {{ t("vibe.clear") }}
+            </UiButton>
+          </template>
+        </UiEmptyState>
+      </section>
+    </SkeletonReveal>
 
     <ProjectDetails
       v-if="selectedProject"

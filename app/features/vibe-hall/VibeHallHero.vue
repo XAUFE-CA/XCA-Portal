@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { UiAction, UiCard, UiSkeleton, UiStagger, UiSurface } from "@neoverse-ui/vue";
 import { NuxtLink } from "#components";
+import SkeletonReveal from "~/components/site/SkeletonReveal.vue";
 import { SITE } from "~/config/site";
 
 defineProps<{
@@ -15,28 +16,31 @@ const { t } = useSiteLocale();
     <!-- Frosted keeps the placard's edge behind the overlapping artwork.
          磨砂材质让标题卡片的边缘留在重叠插画下方。 -->
     <UiCard as="div" class="vibe-hall__placard" surface="frosted">
-      <div class="vibe-hall__heading">
-        <h1 v-if="title" class="vibe-hall__title">{{ title }}</h1>
-        <div v-else class="vibe-hall__title">
-          <UiSkeleton variant="rect" width="4em" height="1lh" effect="none" />
-        </div>
-        <p v-if="description" class="vibe-hall__description">{{ description }}</p>
-        <div v-else class="vibe-hall__description">
-          <UiSkeleton variant="rect" width="12em" height="1lh" effect="none" />
-        </div>
-      </div>
-      <div class="vibe-hall__submit" data-neoverse-material="solid">
-        <UiAction v-if="title" :as="NuxtLink" :to="SITE.routes.vibeSubmit" variant="primary">
+      <SkeletonReveal class="vibe-hall__heading" :loading="!title">
+        <template #skeleton>
+          <div class="vibe-hall__title">
+            <UiSkeleton variant="rect" width="4em" height="1lh" effect="none" />
+          </div>
+          <div class="vibe-hall__description">
+            <UiSkeleton variant="rect" width="12em" height="1lh" effect="none" />
+          </div>
+        </template>
+        <h1 class="vibe-hall__title">{{ title }}</h1>
+        <p class="vibe-hall__description">{{ description }}</p>
+      </SkeletonReveal>
+      <SkeletonReveal class="vibe-hall__submit" data-neoverse-material="solid" :loading="!title">
+        <template #skeleton>
+          <UiSkeleton
+            variant="rect"
+            height="var(--neoverse-action-height-md)"
+            radius="var(--neoverse-radius-control-compact)"
+            effect="none"
+          />
+        </template>
+        <UiAction :as="NuxtLink" :to="SITE.routes.vibeSubmit" variant="primary">
           {{ t("vibe.submit") }}
         </UiAction>
-        <UiSkeleton
-          v-else
-          variant="rect"
-          height="var(--neoverse-action-height-md)"
-          radius="var(--neoverse-radius-control-compact)"
-          effect="none"
-        />
-      </div>
+      </SkeletonReveal>
     </UiCard>
 
     <UiStagger
@@ -54,7 +58,10 @@ const { t } = useSiteLocale();
         class="vibe-hall__cover"
       >
         <UiSurface surface="subtle" content-overflow="clip" class="vibe-hall__cover-frame">
-          <template v-if="title">
+          <SkeletonReveal class="vibe-hall__artwork" :loading="!title">
+            <template #skeleton>
+              <UiSkeleton variant="rect" height="100%" effect="none" />
+            </template>
             <img
               :src="artwork.light"
               alt=""
@@ -65,8 +72,7 @@ const { t } = useSiteLocale();
               alt=""
               class="vibe-hall__cover-media vibe-hall__cover-media--dark"
             >
-          </template>
-          <UiSkeleton v-else variant="rect" height="100%" effect="none" />
+          </SkeletonReveal>
         </UiSurface>
       </UiCard>
     </UiStagger>

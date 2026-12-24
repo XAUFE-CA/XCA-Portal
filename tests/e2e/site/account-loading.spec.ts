@@ -9,7 +9,7 @@ function sampleCrossfade(host: Element) {
     if (host.getAttribute("aria-busy") !== "false") return;
     observer.disconnect();
     const layers = ["skeleton", "content"].map((key) =>
-      host.querySelector(`:scope > .account-reveal__${key}`),
+      host.querySelector(`:scope > .skeleton-reveal__${key}`),
     );
     const animations = layers.flatMap((layer) => layer?.getAnimations() ?? []);
     for (const fraction of [0.25, 0.75]) {
@@ -38,7 +38,7 @@ test("the account skeleton holds the workspace in place and fades while the over
   await page.goto("/account");
   await started.promise;
   const region = center(page).locator(".workspace-main .account-reveal").first();
-  const skeleton = region.locator(":scope > .account-reveal__skeleton");
+  const skeleton = region.locator(":scope > .skeleton-reveal__skeleton");
   const main = center(page).locator(".workspace-main");
   const before = await main.boundingBox();
   try {
@@ -83,7 +83,7 @@ test("authorized apps keep the toolbar and replace a slow read with an empty sta
   });
   await page.goto("/account?section=applications");
   const panel = page.getByTestId("account-applications");
-  const skeleton = panel.locator(".account-reveal__skeleton");
+  const skeleton = panel.locator(".skeleton-reveal__skeleton");
   const empty = page.getByTestId("oidc-applications-empty");
   try {
     await expect(skeleton).toBeVisible();

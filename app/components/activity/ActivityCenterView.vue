@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { presenceAppearClassName } from "@neoverse-ui/motion";
 import {
-  presence,
   UiAction,
   UiButton,
   UiCard,
@@ -15,6 +13,7 @@ import {
 } from "@neoverse-ui/vue";
 import { computed, ref, watch } from "vue";
 import { NuxtLink } from "#components";
+import SkeletonReveal from "~/components/site/SkeletonReveal.vue";
 import { listPublicActivities } from "~/features/activity/api";
 import { useActivityCategories } from "~/features/activity/categories";
 import { type ActivitySummary, formatDateRange } from "~/features/activity/types";
@@ -161,13 +160,8 @@ useActivityViewer(() => {
       }}</UiNotice>
     </UiCard>
 
-    <div
-      class="activity-stack"
-      :aria-busy="loading"
-      :aria-label="loading ? t('activity.loading') : undefined"
-      :role="loading ? 'status' : undefined"
-    >
-      <div v-if="loading" class="activity-stack" aria-hidden="true" inert>
+    <SkeletonReveal class="activity-stack" :loading="loading" :label="t('activity.loading')">
+      <template #skeleton>
         <UiCard v-for="row in 3" :key="row" class="activity-row" surface="auto">
           <UiSkeleton variant="rect" class="activity-date" height="auto" effect="none" />
           <div class="activity-heading">
@@ -184,8 +178,8 @@ useActivityViewer(() => {
             />
           </div>
         </UiCard>
-      </div>
-      <div v-else class="activity-stack" :class="presenceAppearClassName" v-bind="presence('fade')">
+      </template>
+      <template #default>
         <UiCard v-if="unavailable" class="activity-panel" surface="auto">
           <UiNotice variant="warning" role="status">{{ t("activity.unavailable") }}</UiNotice>
           <div>
@@ -279,7 +273,7 @@ useActivityViewer(() => {
             </div>
           </UiCard>
         </section>
-      </div>
-    </div>
+      </template>
+    </SkeletonReveal>
   </div>
 </template>

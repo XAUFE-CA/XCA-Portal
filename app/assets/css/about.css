@@ -475,9 +475,6 @@ html[data-xca-about-page] body {
   :root[data-xca-about-page]:has(.about-chapter--hero:not([data-about-phase])) {
     overflow-anchor: none;
   }
-  .about-card__banner img[data-ready]:not([data-instant]) {
-    animation: about-fade-in 260ms var(--neoverse-motion-easing-standard) backwards;
-  }
   @supports (animation-timeline: view()) {
     .about-chapter:not(.about-chapter--hero, [data-about-phase]) {
       view-timeline-name: --about-chapter-entry;
@@ -504,8 +501,6 @@ html[data-xca-about-page] body {
       --about-entry-end: 50dvh;
     }
   }
-  [data-about-from-skeleton] .about-hero__content > :not([inert] *),
-  [data-about-from-skeleton] .about-rail__contents,
   [data-about-enter] .about-chapter__numeral--hero {
     animation: about-fade-in var(--neoverse-motion-enter-duration)
       var(--neoverse-motion-enter-easing) backwards;

@@ -394,7 +394,7 @@ test("permissions follow the HttpOnly cookie when it changes without an owner no
       channel.close();
     });
     await expect(status).toHaveAttribute("aria-busy", "true");
-    await expect(status.locator(".account-reveal__skeleton")).toBeVisible();
+    await expect(status.locator(".skeleton-reveal__skeleton")).toBeVisible();
     await expect(panel).not.toContainText("Content administrator");
   } finally {
     resume.resolve();
