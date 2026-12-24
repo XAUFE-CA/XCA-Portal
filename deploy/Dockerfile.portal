@@ -1,8 +1,28 @@
-FROM docker.io/library/node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+ARG NODE_IMAGE=docker.io/library/node:24.24.0-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+
+# The arm64 build omits the Node.js license shipped in the same index for amd64.
+# 同一索引中的 arm64 镜像缺少 amd64 镜像随附的 Node.js 许可证。
+FROM --platform=linux/amd64 ${NODE_IMAGE} AS license-amd64
+
+FROM ${NODE_IMAGE} AS runtime
+
+# Keep the installed CA bundle and let apk record the remaining runtime packages for scanners.
+# 保留已安装的 CA 证书包，由 apk 记录剩余运行包供扫描器核对。
+RUN apk add --no-network ca-certificates-bundle \
+    && apk del --no-network alpine-baselayout apk-tools busybox musl-utils
+
+FROM scratch
+COPY --from=runtime /lib/ /lib/
+COPY --from=runtime /usr/lib/ /usr/lib/
+COPY --from=runtime /etc/alpine-release /etc/os-release /etc/
+COPY --from=runtime /etc/ssl/ /etc/ssl/
+COPY --from=license-amd64 /usr/local/LICENSE /usr/local/LICENSE
+COPY --from=runtime /usr/local/bin/node /usr/local/bin/node
+ENV PATH=/usr/local/bin
 
 ARG XCA_PORTAL_REVISION
 ARG IMAGE_VERSION
-RUN node -e "const sha=process.env.XCA_PORTAL_REVISION; if (!/^[0-9a-f]{40}$/.test(sha) || process.env.IMAGE_VERSION!=='sha-'+sha.slice(0,12)) process.exit(1)"
+RUN ["node", "-e", "const sha=process.env.XCA_PORTAL_REVISION; if (!/^[0-9a-f]{40}$/.test(sha) || process.env.IMAGE_VERSION!=='sha-'+sha.slice(0,12)) process.exit(1)"]
 LABEL org.opencontainers.image.title="XCA Portal Frontend" \
   org.opencontainers.image.source="https://github.com/XAUFE-CA/XCA-Portal" \
   org.opencontainers.image.licenses="MIT" \
