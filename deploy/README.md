@@ -12,6 +12,10 @@
 
 **正式环境必须先按手册核对版本、停写和备份。** 下列预览示例不替代正式环境操作。`up` 会执行全部待用迁移，不能用于探测升级条件。
 
+从 v21 起只给 `api` 挂载按项目隔离的 [封面私有卷](runbooks/updates.md#私有卷与上传开关)。`GALLERY_UPLOADS_ENABLED` 和 `ACTIVITY_UPLOADS_ENABLED` 默认关闭。`backup` 和 `restore` 只处理数据库，已有图片须按 [配对恢复步骤](runbooks/updates.md#私有卷备份与恢复) 单独保全文件。
+
+部署当前 API 前先 [迁移至 v22](runbooks/production.md#迁移至-v22)。新上传的作品和活动封面保存为 WebP，v21 的 JPEG、PNG 文件和回执不转换。
+
 ## 服务器受控目录规范
 
 仓库内的 `deploy/` 仅存放无敏感信息的模板与工具，运行期密钥与证书存放在服务器仓库外目录：
@@ -112,7 +116,9 @@ node deploy/scripts/deploy.mjs pull --config-file /etc/xca/api-staging.env --mig
 
 # 逻辑备份与恢复演练
 node deploy/scripts/deploy.mjs backup --config-file /etc/xca/api-staging.env --migrate-file /etc/xca/api-staging.migrate.env --out /etc/xca/backups/xca_staging.dump
-node deploy/scripts/deploy.mjs restore --config-file /etc/xca/api-staging.env --migrate-file /etc/xca/api-staging.migrate.env --in /etc/xca/backups/xca_staging.dump --confirm
+# Restore only into an isolated empty database on a separate host.
+# 仅在独立恢复主机上使用隔离空库的配置，禁止覆盖来源库。
+node deploy/scripts/deploy.mjs restore --config-file /etc/xca/restore/api.env --migrate-file /etc/xca/restore/migrate.env --in /etc/xca/backups/xca_staging.dump --confirm
 
 # 启动（先执行 migrate up，失败则阻断 api；成功后等待 /readyz 变为 healthy）
 node deploy/scripts/deploy.mjs up --config-file /etc/xca/api-staging.env --migrate-file /etc/xca/api-staging.migrate.env

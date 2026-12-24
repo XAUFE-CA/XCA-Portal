@@ -85,7 +85,7 @@ func gallerySnapshot(t *testing.T, conn *pgx.Conn) string {
 	t.Helper()
 	var rows string
 	err := conn.QueryRow(t.Context(), `SELECT jsonb_build_array(
-		(SELECT jsonb_agg(p ORDER BY id) FROM gallery.projects p),
+		(SELECT jsonb_agg(to_jsonb(p) - 'thumbnail_image_id' ORDER BY id) FROM gallery.projects p),
 		(SELECT jsonb_agg(r ORDER BY project_id, decision) FROM gallery.reviews r))::text`).Scan(&rows)
 	if err != nil {
 		t.Fatal(err)
@@ -262,7 +262,23 @@ func TestSquashedAccountMigrationRejectsIncompatibleRecordedSchemas(t *testing.T
 		{"mislabelled 000020", "UPDATE schema_migrations SET version = 20", "without the expected gallery tables", 19, 20, true},
 		{"incomplete gallery project", "ALTER TABLE gallery.projects DROP COLUMN content", "without the expected gallery tables", 20, 20, true},
 		{"missing gallery review grant", "DELETE FROM role_permissions WHERE permission_id='gallery.review'", "without the expected gallery RBAC schema", 20, 20, true},
-		{"future 000021", "UPDATE schema_migrations SET version = 21", "no migration found for version 21", 20, 21, true},
+		{"premature media schema", "CREATE SCHEMA media", "without the expected gallery RBAC schema", 20, 20, true},
+		{"mislabelled 000021", "UPDATE schema_migrations SET version = 21", "without the expected media schema", 20, 21, true},
+		{"missing cover FK", "ALTER TABLE activities DROP CONSTRAINT activities_cover_image_id_fkey", "without the expected media schema", 21, 21, true},
+		{"reusable thumbnail", "ALTER TABLE gallery.projects DROP CONSTRAINT projects_thumbnail_image_id_key", "without the expected media schema", 21, 21, true},
+		{"ambiguous thumbnail", "ALTER TABLE gallery.projects DROP CONSTRAINT projects_thumbnail_source", "without the expected media schema", 21, 21, true},
+		{"missing upload identity", "ALTER TABLE media.images DROP CONSTRAINT images_owner_id_upload_id_key", "without the expected media schema", 21, 21, true},
+		{"missing quota", "DROP TABLE media.quotas", "without the expected media schema", 21, 21, true},
+		{"missing expiry index", "DROP INDEX media.images_expiry", "without the expected media schema", 21, 21, true},
+		{"missing retry time", "ALTER TABLE media.deletions DROP COLUMN next_attempt_at", "without the expected media schema", 21, 21, true},
+		{"weak legacy image types", "ALTER TABLE media.images DROP CONSTRAINT images_content_type_check, ADD CONSTRAINT images_content_type_check CHECK (true)", "without the expected media schema", 21, 21, true},
+		{"mislabelled 000022", "UPDATE schema_migrations SET version = 22", "without the expected media WebP schema", 21, 22, true},
+		{"downgraded media version only", "UPDATE schema_migrations SET version = 21", "without the expected media schema", 22, 21, true},
+		{"extra image type", "ALTER TABLE media.images DROP CONSTRAINT images_content_type_check, ADD CONSTRAINT images_content_type_check CHECK (content_type IN ('image/jpeg','image/png','image/webp','image/gif'))", "without the expected media WebP schema", 22, 22, true},
+		{"unvalidated image types", "ALTER TABLE media.images DROP CONSTRAINT images_content_type_check, ADD CONSTRAINT images_content_type_check CHECK (content_type IN ('image/jpeg','image/png','image/webp')) NOT VALID", "without the expected media WebP schema", 22, 22, true},
+		{"stale legacy image constraint", "ALTER TABLE media.images ADD CHECK (content_type IN ('image/jpeg','image/png'))", "without the expected media WebP schema", 22, 22, true},
+		{"weakened image output", "ALTER TABLE media.images DROP CONSTRAINT images_output_check, ADD CONSTRAINT images_output_check CHECK (state <> 'bound' OR content_type IS NOT NULL)", "without the expected media WebP schema", 22, 22, true},
+		{"future 000023", "UPDATE schema_migrations SET version = 23", "no migration found for version 23", 22, 23, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

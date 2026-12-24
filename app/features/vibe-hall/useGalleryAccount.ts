@@ -8,12 +8,14 @@ export type GalleryAccount =
 
 export function useGalleryAccount(localReview: boolean) {
   const account = shallowRef<GalleryAccount>({ state: "loading" });
+  const refreshing = shallowRef(false);
   let revision = 0;
   let unsubscribe: (() => void) | undefined;
   let stop: (() => void) | undefined;
 
   function clear(state: "loading" | "guest" | "error") {
     ++revision;
+    refreshing.value = false;
     account.value.session?.dispose();
     account.value = { state };
   }
@@ -32,6 +34,7 @@ export function useGalleryAccount(localReview: boolean) {
       return;
     }
     const attempt = ++revision;
+    refreshing.value = !!account.value.mine;
     if (!account.value.mine) account.value = { state: "loading", session };
     try {
       const mine = await session.mine();
@@ -43,6 +46,8 @@ export function useGalleryAccount(localReview: boolean) {
       } else {
         account.value = { state: "error", session };
       }
+    } finally {
+      if (attempt === revision) refreshing.value = false;
     }
   }
 
@@ -52,7 +57,12 @@ export function useGalleryAccount(localReview: boolean) {
     if (snapshot.status !== "authenticated" || !snapshot.identity) return clear("loading");
     if (snapshot.needsReconciliation) return clear("error");
     const id = snapshot.identity.user_id;
-    if (account.value.session?.userId === id) return;
+    if (account.value.session?.userId === id) {
+      // A returning member can have lost submission or review access in another tab.
+      // 返回页面时，同一账户的投稿或审核权限也可能已经失效。
+      if (account.value.state === "ready") void refresh();
+      return;
+    }
     clear("loading");
     account.value = { state: "loading", session: new GallerySession(id) };
     void refresh();
@@ -70,5 +80,5 @@ export function useGalleryAccount(localReview: boolean) {
     stop?.();
     clear("loading");
   });
-  return { account, refresh };
+  return { account, refreshing, refresh };
 }

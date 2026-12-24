@@ -84,7 +84,7 @@ function beforeBackup(ctx) {
     record.requiresRecovery = true;
     persist(ctx);
     compose(ctx, record.container.image, ["stop", "api"]);
-    ctx.db.checkMigration(ctx, record.previousSchema, true);
+    ctx.db.checkMigration(ctx, record.previousSchema, true, record.targetSchema);
   }
 }
 

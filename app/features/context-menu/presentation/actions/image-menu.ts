@@ -13,6 +13,11 @@ export function imageWithin(target: Element | null): HTMLImageElement | null {
   return target?.closest<HTMLImageElement>("img") ?? null;
 }
 
+function imageLink(image: HTMLImageElement) {
+  const source = image.currentSrc || image.src;
+  return source.startsWith("blob:") ? undefined : source;
+}
+
 /**
  * Rows appended to any menu whose pressed element is an image, after the region's own rows.
  * A new image needs no code change: the menu state derives these from the pressed element.
@@ -23,21 +28,21 @@ export function imageMenuEntries(
   t: Translator,
 ): ContextMenuEntry[] {
   if (!image) return [];
-  return [
-    { id: "copy-image", label: t("contextMenu.copyImage") },
-    { id: "copy-image-link", label: t("contextMenu.copyImageLink") },
-  ];
+  const rows: ContextMenuEntry[] = [{ id: "copy-image", label: t("contextMenu.copyImage") }];
+  if (imageLink(image)) rows.push({ id: "copy-image-link", label: t("contextMenu.copyImageLink") });
+  return rows;
 }
 
 /**
- * Copy an image element, falling back to its address when the browser cannot write image
- * data to the clipboard, so the row always leaves something usable behind.
- * 复制图片元素；浏览器无法写入图片数据时回退到图片地址，使该行总能留下可用内容。
+ * Local preview addresses expire and cannot serve as clipboard fallbacks.
+ * 本地预览地址会失效，复制图片失败时不能改为复制这类地址。
  */
 async function copyImageResult(image: HTMLImageElement, t: Translator): Promise<string> {
   const imageWrite = copyImage(image);
   if (imageWrite && (await imageWrite)) return t("contextMenu.imageCopied");
-  const copied = await copyLinkResult(image.currentSrc || image.src, t);
+  const source = imageLink(image);
+  if (!source) return t("contextMenu.copyFailed");
+  const copied = await copyLinkResult(source, t);
   return copied === t("contextMenu.copied") ? t("contextMenu.imageCopyFailed") : copied;
 }
 
@@ -52,6 +57,9 @@ export function runImageRow(
   t: Translator,
 ): Promise<string> | undefined {
   if (id === "copy-image" && image) return copyImageResult(image, t);
-  if (id === "copy-image-link" && image) return copyLinkResult(image.currentSrc || image.src, t);
+  if (id === "copy-image-link" && image) {
+    const source = imageLink(image);
+    if (source) return copyLinkResult(source, t);
+  }
   return undefined;
 }

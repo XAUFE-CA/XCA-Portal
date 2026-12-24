@@ -413,10 +413,11 @@ test("phone filters and calendar controls fit without scrolling sideways", async
   await expect(past).toBeChecked();
 });
 
-test("a projected QR is decoded locally, verified and only then explicitly submitted", async ({
-  page,
-  baseURL,
-}) => {
+test("a projected QR stays local before confirmation", async ({ page, baseURL }) => {
+  const uploads: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().includes("/media/uploads/")) uploads.push(req.url());
+  });
   const token = "x".repeat(43);
   const now = new Date().toISOString();
   const expires = new Date(Date.now() + 60_000).toISOString();
@@ -459,9 +460,8 @@ test("a projected QR is decoded locally, verified and only then explicitly submi
     page.getByRole("button", { name: "搜索", exact: true }),
   );
   await page.getByTestId("activity-scan").click();
-  await page
-    .getByTestId("pulse-image")
-    .setInputFiles({ name: "qr.png", mimeType: "image/png", buffer: qr });
+  const image = { name: "qr.png", mimeType: "image/png", buffer: qr };
+  await page.getByTestId("pulse-image").setInputFiles(image);
   await expect(page.getByTestId("pulse-confirm-btn")).toBeVisible();
   await expect(page.getByRole("tab", { name: "活动中心", selected: true })).toBeVisible();
   expect(new URL(page.url()).hash).toBe("");
@@ -471,6 +471,7 @@ test("a projected QR is decoded locally, verified and only then explicitly submi
   await expect(page.getByTestId("activity-pass-card")).toContainText("已完成活动参与要求");
   await expect(page.getByTestId("activity-pass-checkpoint")).toContainText("动态二维码");
   expect(submitted).toEqual({ activity_id: id, checkpoint_id: checkpoint.id, qr_token: token });
+  expect(uploads).toEqual([]);
   await capturePass(page.getByTestId("activity-pass-card"));
 });
 

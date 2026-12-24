@@ -250,6 +250,10 @@ for (const field of ["bio", "avatar"] as const) {
     context,
   }) => {
     const fixture = await installAccountFixture(context);
+    const uploads: string[] = [];
+    context.on("request", (req) => {
+      if (req.url().includes("/media/uploads/")) uploads.push(req.url());
+    });
     const peer = await openTwoEditors(context, page);
     if (field === "bio") {
       await bio(page).fill("Updated biography across tabs");
@@ -267,6 +271,10 @@ for (const field of ["bio", "avatar"] as const) {
       await expect(
         peer.getByTestId("account-profile").locator("[data-avatar-style]"),
       ).toHaveAttribute("data-avatar-style", "forest");
+      await expect(page.getByTestId("account-profile").locator('input[type="file"]')).toHaveCount(
+        0,
+      );
+      expect(uploads).toEqual([]);
     }
     expect(fixture.writes).toHaveLength(1);
     expect(fixture.writes[0]?.version).toBe(1);

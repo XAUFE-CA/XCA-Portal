@@ -116,6 +116,40 @@ export function activityDraft(edit?: ActivityDetail): ActivityDraft {
   };
 }
 
+export function mergeActivityDraft(
+  form: ActivityDraft,
+  before: ActivityDetail,
+  latest: ActivityDetail,
+) {
+  const original = activityDraft(before);
+  const merged = activityDraft(latest);
+  function retain<K extends keyof ActivityDraft>(key: K) {
+    if (key === "slug" && latest.status !== "draft") return;
+    const value = form[key];
+    const changed = Array.isArray(value)
+      ? JSON.stringify(value) !== JSON.stringify(original[key])
+      : value !== original[key];
+    if (changed) merged[key] = value;
+  }
+  for (const key of Object.keys(original) as (keyof ActivityDraft)[]) retain(key);
+  return merged;
+}
+
+export interface ActivityEditor {
+  form: ActivityDraft;
+  file?: File;
+  blocked: boolean;
+  pending?: ActivityInput;
+  error?: MessageKey;
+}
+
+export function activityEditor(edit?: ActivityDetail): ActivityEditor {
+  return {
+    form: activityDraft(edit),
+    blocked: false,
+  };
+}
+
 export function activityContentDraft(detail: ActivityDetail): ActivityContentDraft {
   return {
     speakers: detail.speakers?.map((item) => ({ ...item })) ?? [],
@@ -241,7 +275,7 @@ function prepareResources(
 export function activityContentPayload(
   draft: ActivityContentDraft,
   detail: ActivityDetail,
-): { input: ActivityUpdateInput } | { error: MessageKey } {
+): { input: ActivityUpdateInput & ActivityContentDraft } | { error: MessageKey } {
   if (!validMultiline(draft.recap_md, 32000)) return { error: "activity.editor.invalidRecap" };
   const speakers = prepareSpeakers(draft.speakers);
   if ("error" in speakers) return speakers;
@@ -291,6 +325,15 @@ export function activityPayload(
   }
   const title = form.title.trim();
   if (!title) return { error: "activity.editor.missingTitle" };
+  if (
+    !validSingleLine(title, 1, 160) ||
+    !validMultiline(form.summary, 400) ||
+    !validSingleLine(form.organizer_label.trim(), 0, 120) ||
+    (form.format !== "online" && !validSingleLine(form.location.trim(), 0, 240)) ||
+    !validMultiline(form.description_md, 32000)
+  ) {
+    return { error: "activity.error.invalid_request" };
+  }
   const { categories } = form;
   if (
     !categories.length ||

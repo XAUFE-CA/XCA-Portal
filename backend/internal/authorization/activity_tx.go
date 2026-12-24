@@ -212,6 +212,14 @@ func runActivityWork[H any](lease *activityLease, handle H, work func(H) error) 
 }
 
 func checkActivityAuthority(ctx context.Context, tx pgx.Tx, userID, activityID string, perm Permission, allowOrganizer bool) (ActivityPrincipal, error) {
+	principal, err := activityViewer(ctx, tx, userID, activityID, perm, allowOrganizer)
+	if err == nil && !principal.IsGlobalAdmin && !principal.IsOrganizer {
+		return principal, ErrForbidden
+	}
+	return principal, err
+}
+
+func activityViewer(ctx context.Context, tx pgx.Tx, userID, activityID string, perm Permission, allowOrganizer bool) (ActivityPrincipal, error) {
 	var principal ActivityPrincipal
 	principal.UserID = userID
 	if !supported(perm) {
@@ -242,9 +250,6 @@ func checkActivityAuthority(ctx context.Context, tx pgx.Tx, userID, activityID s
 			return principal, ErrUnavailable
 		}
 		principal.IsOrganizer = isOrg
-	}
-	if !principal.IsGlobalAdmin && !principal.IsOrganizer {
-		return principal, ErrForbidden
 	}
 	return principal, nil
 }

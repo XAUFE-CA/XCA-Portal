@@ -33,6 +33,7 @@ app/                    门户应用（Nuxt 4 srcDir）
     authorization/      当前账号权限读取、状态与展示控制
     context-menu/       上下文菜单
     intro/              首页入场
+    media/              作品与活动封面的本机预览、裁切、编码和上传
     oidc/               身份提供方的授权与退出交互
     tagline-flame/      页脚标语火焰
     terminal/           浏览器终端

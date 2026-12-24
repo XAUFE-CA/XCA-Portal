@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import openapiTS, { astToString, COMMENT_HEADER } from "openapi-typescript";
+import ts from "typescript";
 
 const mode = process.argv[2];
 if (mode !== "generate" && mode !== "check") {
@@ -7,13 +9,14 @@ if (mode !== "generate" && mode !== "check") {
 }
 
 const outputPath = "api/openapi.generated.ts";
-const generated = execFileSync(
-  process.execPath,
-  ["x", "--no-install", "openapi-typescript", "api/openapi.yaml"],
-  {
-    encoding: "utf8",
+const schema = await openapiTS(new URL("../api/openapi.yaml", import.meta.url), {
+  transform(node) {
+    if (node.type === "string" && node.format === "binary") {
+      return ts.factory.createTypeReferenceNode("Blob");
+    }
   },
-);
+});
+const generated = COMMENT_HEADER + astToString(schema);
 const formatted = execFileSync(
   process.execPath,
   ["x", "--no-install", "biome", "format", `--stdin-file-path=${outputPath}`],

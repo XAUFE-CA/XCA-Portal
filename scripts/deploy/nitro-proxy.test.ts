@@ -134,6 +134,44 @@ describe("Nitro backend proxy security boundaries", () => {
   });
 });
 
+test("cover relay preserves binary bytes and refuses a content coding before forwarding", async () => {
+  const path =
+    "https://portal.xcac.net/api/v1/media/uploads/gallery-thumbnail/503ccc61-de41-4c02-bd60-cade9ddfb715";
+  const body = new Uint8Array(768 * 1024);
+  for (let n = 0; n < body.length; n++) body[n] = n % 256;
+  let calls = 0;
+  const upstream = createServer(async (req, res) => {
+    calls++;
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk);
+    if (
+      req.method !== "PUT" ||
+      req.headers["content-type"] !== "image/png" ||
+      req.headers["x-xca-expected-user"] !== "account" ||
+      !Buffer.concat(chunks).equals(body)
+    ) {
+      res.writeHead(400).end();
+      return;
+    }
+    res
+      .writeHead(201, { "Content-Type": "application/json", "X-Content-Type-Options": "nosniff" })
+      .end('{"state":"ready"}');
+  });
+  const headers = { "content-type": "image/png", "x-xca-expected-user": "account" };
+  const upload = await relay(upstream, new Request(path, { method: "PUT", body, headers }));
+  expect(upload.status).toBe(201);
+  expect(upload.headers.get("x-content-type-options")).toBe("nosniff");
+  expectPrivate(upload);
+  const bad = await relay(
+    upstream,
+    new Request(path, { method: "PUT", body, headers: { ...headers, "content-encoding": "gzip" } }),
+  );
+  expect(bad.status).toBe(415);
+  expectPrivate(bad);
+  expect(await bad.json()).toEqual({ error: { code: "invalid_request" } });
+  expect(calls).toBe(1);
+});
+
 describe("OIDC protocol relay", () => {
   test("H3 preserves redirect status and cookies without following or copying private headers", async () => {
     const visits: string[] = [];

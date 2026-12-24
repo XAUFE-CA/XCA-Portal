@@ -60,6 +60,7 @@ Scope 为仓库相对路径，可含 `*` 通配符。Args 记录该范围固定�
 | app/features/intro/presentation/*.test.ts | unit | bun-test | — | — |
 | app/features/intro/rendering/environment/*.test.ts | unit | bun-test | — | — |
 | app/features/intro/rendering/scene/*.test.ts | unit | bun-test | — | — |
+| app/features/media/*.test.ts | unit | bun-test | — | — |
 | app/features/tagline-flame/core/*.test.ts | unit | bun-test | — | — |
 | app/features/tagline-flame/rendering/*.test.ts | unit | bun-test | — | — |
 | app/features/terminal/branding/*.test.ts | unit | bun-test | — | — |

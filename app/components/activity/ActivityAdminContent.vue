@@ -1,26 +1,20 @@
 <script setup lang="ts">
-import {
-  UiAvatar,
-  UiBadge,
-  UiButton,
-  UiCard,
-  UiField,
-  UiNotice,
-  UiTextarea,
-} from "@neoverse-ui/vue";
-import { computed, ref, watch } from "vue";
-import { updateAdminActivity } from "~/features/activity/api";
+import { UiBadge, UiButton, UiCard, UiField, UiNotice, UiTextarea } from "@neoverse-ui/vue";
+import { computed, onScopeDispose, ref, watch } from "vue";
+import { getAdminActivity } from "~/features/activity/api";
 import {
   activityContentDraft,
   activityContentEqual,
   activityContentPayload,
 } from "~/features/activity/editor";
+import { unknownSave, writeActivity } from "~/features/activity/save";
 import { type ActivityDetail, activityErrorKey } from "~/features/activity/types";
 import type { MessageKey } from "~/i18n";
 import ActivityAgendaFields from "./ActivityAgendaFields.vue";
 import ActivityMarkdown from "./ActivityMarkdown.vue";
 import ActivityResourceList from "./ActivityResourceList.vue";
 import ActivityResourcesFields from "./ActivityResourcesFields.vue";
+import ActivitySpeakerList from "./ActivitySpeakerList.vue";
 import ActivitySpeakersFields from "./ActivitySpeakersFields.vue";
 
 const props = defineProps<{
@@ -38,6 +32,8 @@ const error = ref<MessageKey>();
 const savedNotice = ref(false);
 const dirty = computed(() => !activityContentEqual(draft.value, props.detail));
 const locked = computed(() => saving.value || props.disabled);
+const lifetime = new AbortController();
+onScopeDispose(() => lifetime.abort());
 
 watch(
   () => props.detail,
@@ -69,7 +65,26 @@ async function save() {
   }
   saving.value = true;
   clearFeedback();
-  const res = await updateAdminActivity(props.detail.id, payload.input, props.actorId);
+  const { detail, actorId } = props;
+  const { signal } = lifetime;
+  let res = await writeActivity(payload.input, detail, actorId, signal);
+  if (signal.aborted) return;
+  if (!res.ok && unknownSave(res)) {
+    const check = await getAdminActivity(detail.id, actorId, signal);
+    if (signal.aborted) return;
+    if (
+      check.ok &&
+      check.data.version > detail.version &&
+      activityContentEqual(payload.input, check.data)
+    ) {
+      res = check;
+    } else {
+      error.value = "activity.editor.uncertain";
+      saving.value = false;
+      emit("refresh");
+      return;
+    }
+  }
   saving.value = false;
   if (res.ok) {
     draft.value = activityContentDraft(res.data);
@@ -78,7 +93,7 @@ async function save() {
     return;
   }
   error.value = activityErrorKey(res.code, "edit");
-  if (res.code === "version_conflict" || res.code === "activity_conflict") emit("refresh");
+  if (res.status === 401 || res.status === 403 || res.status === 409) emit("refresh");
 }
 </script>
 
@@ -196,18 +211,7 @@ async function save() {
 
     <section class="activity-section">
       <h3>{{ t("activity.speakers") }}</h3>
-      <div v-if="detail.speakers.length" class="activity-speaker-grid">
-        <div v-for="(sp, idx) in detail.speakers" :key="idx" class="activity-speaker-card">
-          <UiAvatar :name="sp.name" size="md" />
-          <div class="activity-heading">
-            <div class="activity-inline-actions">
-              <strong>{{ sp.name }}</strong>
-              <UiBadge v-if="sp.role" size="sm" variant="neutral">{{ sp.role }}</UiBadge>
-            </div>
-            <p v-if="sp.bio" class="activity-muted">{{ sp.bio }}</p>
-          </div>
-        </div>
-      </div>
+      <ActivitySpeakerList v-if="detail.speakers.length" :speakers="detail.speakers" />
       <p v-else class="activity-muted">
         {{ t("activity.admin.noSpeakers") }}
       </p>

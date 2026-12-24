@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/activity/domain"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/media"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -39,31 +40,45 @@ func SaveCategory(ctx context.Context, tx pgx.Tx, code string, in domain.Activit
 	return out, nil
 }
 
+func bindCover(ctx context.Context, tx pgx.Tx, actorID, activityID string, change *domain.CoverChange) (*string, error) {
+	if change == nil || change.Action == "remove" {
+		return nil, nil
+	}
+	if err := media.Bind(ctx, tx, actorID, change.ImageID, "activity-cover", activityID); err != nil {
+		return nil, activityWriteError(err)
+	}
+	return &change.ImageID, nil
+}
+
 func CreateActivity(ctx context.Context, tx pgx.Tx, viewer domain.Viewer, actorID string, in domain.ActivityInput) (domain.ActivityDetail, error) {
 	var detail domain.ActivityDetail
+	coverID, err := bindCover(ctx, tx, actorID, "", in.CoverChange)
+	if err != nil {
+		return detail, err
+	}
 	speakersJSON := marshalArray(in.Speakers)
 	agendaJSON := marshalArray(in.Agenda)
 	resourcesJSON := marshalArray(in.Resources)
 
 	var id string
-	err := tx.QueryRow(ctx, `INSERT INTO activities (
+	err = tx.QueryRow(ctx, `INSERT INTO activities (
 		slug, title, summary, description_md, cover_url, categories, department_slug,
 		organizer_label, speakers, format, location, online_url, online_access_policy,
 		starts_at, ends_at, registration_opens_at, registration_closes_at,
 		visibility, eligibility, featured, capacity, waitlist_enabled,
-		agenda, resources, recap_md, status, created_by, updated_by
+		agenda, resources, recap_md, status, created_by, updated_by, cover_image_id
 	) VALUES (
 		$1, $2, $3, $4, $5, $6, $7,
 		$8, $9::jsonb, $10, $11, $12, $13,
 		$14, $15, $16, $17,
 		$18, $19, $20, $21, $22,
-		$23::jsonb, $24::jsonb, $25, 'draft', $26, $26
+		$23::jsonb, $24::jsonb, $25, 'draft', $26, $26, $27
 	) RETURNING id::text`,
 		in.Slug, in.Title, in.Summary, in.DescriptionMD, in.CoverURL, in.Categories, in.DepartmentSlug,
 		in.OrganizerLabel, string(speakersJSON), in.Format, in.Location, in.OnlineURL, in.OnlineAccessPolicy,
 		in.StartsAt, in.EndsAt, in.RegistrationOpensAt, in.RegistrationClosesAt,
 		in.Visibility, in.Eligibility, in.Featured, in.Capacity, in.WaitlistEnabled,
-		string(agendaJSON), string(resourcesJSON), in.RecapMD, actorID,
+		string(agendaJSON), string(resourcesJSON), in.RecapMD, actorID, coverID,
 	).Scan(&id)
 	if err != nil {
 		return detail, activityWriteError(err)
@@ -83,8 +98,9 @@ func UpdateActivity(ctx context.Context, tx pgx.Tx, viewer domain.Viewer, actorI
 	var detail domain.ActivityDetail
 	var currentVersion int64
 	var currentStatus, currentSlug, currentVisibility string
-	if err := tx.QueryRow(ctx, `SELECT version, status, slug, visibility FROM activities WHERE id = $1`, activityID).Scan(
-		&currentVersion, &currentStatus, &currentSlug, &currentVisibility,
+	var currentURL, currentCoverID *string
+	if err := tx.QueryRow(ctx, `SELECT version, status, slug, visibility, cover_url, cover_image_id::text FROM activities WHERE id = $1`, activityID).Scan(
+		&currentVersion, &currentStatus, &currentSlug, &currentVisibility, &currentURL, &currentCoverID,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return detail, domain.ErrNotFound
@@ -113,6 +129,19 @@ func UpdateActivity(ctx context.Context, tx pgx.Tx, viewer domain.Viewer, actorI
 		return detail, domain.ErrConflict
 	}
 
+	coverID := currentCoverID
+	if in.CoverChange != nil {
+		var err error
+		coverID, err = bindCover(ctx, tx, actorID, activityID, in.CoverChange)
+		if err != nil {
+			return detail, err
+		}
+	} else if in.CoverURL == nil {
+		in.CoverURL = currentURL
+	} else if currentCoverID != nil || (!domain.ValidCoverURL(in.CoverURL) && (currentURL == nil || *currentURL != *in.CoverURL)) {
+		return detail, domain.ErrInvalid
+	}
+
 	speakersJSON := marshalArray(in.Speakers)
 	agendaJSON := marshalArray(in.Agenda)
 	resourcesJSON := marshalArray(in.Resources)
@@ -123,19 +152,25 @@ func UpdateActivity(ctx context.Context, tx pgx.Tx, viewer domain.Viewer, actorI
 		format = $11, location = $12, online_url = $13, online_access_policy = $14,
 		starts_at = $15, ends_at = $16, registration_opens_at = $17, registration_closes_at = $18,
 		visibility = $19, eligibility = $20, featured = $21, capacity = $22, waitlist_enabled = $23,
-		agenda = $24::jsonb, resources = $25::jsonb, recap_md = $26, updated_by = $27
+		agenda = $24::jsonb, resources = $25::jsonb, recap_md = $26, updated_by = $27, cover_image_id = $29
 	WHERE id = $1 AND version = $28`,
 		activityID, slug, in.Title, in.Summary, in.DescriptionMD, in.CoverURL,
 		in.Categories, in.DepartmentSlug, in.OrganizerLabel, string(speakersJSON),
 		in.Format, in.Location, in.OnlineURL, in.OnlineAccessPolicy,
 		in.StartsAt, in.EndsAt, in.RegistrationOpensAt, in.RegistrationClosesAt,
 		in.Visibility, in.Eligibility, in.Featured, in.Capacity, in.WaitlistEnabled,
-		string(agendaJSON), string(resourcesJSON), in.RecapMD, actorID, expectedVersion)
+		string(agendaJSON), string(resourcesJSON), in.RecapMD, actorID, expectedVersion, coverID)
 	if err != nil {
 		return detail, activityWriteError(err)
 	}
 	if tag.RowsAffected() != 1 {
 		return detail, domain.ErrVersionConflict
+	}
+
+	if in.CoverChange != nil && currentCoverID != nil {
+		if err := media.Detach(ctx, tx, *currentCoverID); err != nil {
+			return detail, activityWriteError(err)
+		}
 	}
 
 	if domain.VisibilityRank(in.Visibility) > domain.VisibilityRank(currentVisibility) {

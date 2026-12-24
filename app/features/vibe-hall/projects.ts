@@ -1,5 +1,6 @@
 import type { VibeCatalogue } from "#shared/types/portal-documents";
 import type { SiteLocale } from "~/i18n";
+import type { GalleryProject } from "./gallery";
 
 export const previewSources = ["club", "author", "other"] as const;
 export type PreviewSource = (typeof previewSources)[number];
@@ -12,6 +13,7 @@ export interface ExhibitionProject {
   author: string;
   category: string;
   thumbnail?: string;
+  thumbnailImage?: GalleryProject["thumbnailImage"];
   description: string;
   repository?: string;
   tags: readonly string[];

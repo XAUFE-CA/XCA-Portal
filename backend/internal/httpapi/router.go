@@ -15,6 +15,7 @@ import (
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/authhttp"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/galleryhttp"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/internal/transport"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/mediahttp"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/oidchttp"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/passkeyhttp"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/rbachttp"
@@ -25,6 +26,7 @@ type router struct {
 	accounts   http.Handler
 	activities http.Handler
 	gallery    http.Handler
+	media      http.Handler
 	provider   http.Handler
 	auth       http.Handler
 	passkeys   http.Handler
@@ -41,10 +43,15 @@ func NewAuthHandler(pool *pgxpool.Pool, service *emailcode.Service, cfg config.C
 	sessions := session.NewSessions(pool, cfg.SessionTTL)
 	authz := authorization.NewWithProof(pool, passkeys.ConsumeBoundStepUp)
 	activities := activity.New(authz, cfg.OTPHMACKey, cfg.PublicOrigin)
+	images, err := mediahttp.New(pool, authz, cookies, &cfg)
+	if err != nil {
+		return nil, err
+	}
 	return &router{
 		provider:   oidchttp.New(pool, cookies, &cfg, service, passkeys),
 		activities: activityhttp.New(activities, passkeys, cookies, &cfg),
 		gallery:    galleryhttp.New(authz, cookies, cfg),
+		media:      images,
 		rbac:       rbachttp.New(authz, passkeys, cookies, &cfg),
 		accounts:   accounthttp.New(account.NewWithProfileCodes(pool, service), cookies, &cfg),
 		auth:       authhttp.New(service, sessions, passkeys.ManagementEnabled(), &cfg, cookies),
@@ -56,6 +63,10 @@ func NewAuthHandler(pool *pgxpool.Pool, service *emailcode.Service, cfg config.C
 func (h *router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if h.provider != nil && oidchttp.Matches(r.URL.Path) {
 		h.provider.ServeHTTP(w, r)
+		return
+	}
+	if h.media != nil && mediahttp.Matches(r.URL.Path) {
+		h.media.ServeHTTP(w, r)
 		return
 	}
 	if h.activities != nil && activityhttp.Matches(r.URL.Path) {

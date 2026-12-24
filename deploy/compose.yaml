@@ -10,7 +10,8 @@ x-security: &security
 
 x-ca-mount: &ca-mount
   volumes:
-    - type: bind
+    - &ca-certificate
+      type: bind
       source: ${POSTGRES_CA_CERT_PATH:?Set POSTGRES_CA_CERT_PATH to the PostgreSQL CA certificate file}
       target: /etc/xca/certs/postgres-ca.crt
       read_only: true
@@ -80,7 +81,7 @@ services:
       - postgres_net
 
   api:
-    <<: [*security, *ca-mount, *logging]
+    <<: [*security, *logging]
     image: ${XCA_BACKEND_IMAGE:?Set XCA_BACKEND_IMAGE}
     command: ["/usr/local/bin/api"]
     restart: unless-stopped
@@ -95,9 +96,17 @@ services:
         condition: service_completed_successfully
     ports:
       - "127.0.0.1:${API_HOST_PORT:?Set API_HOST_PORT}:8080"
+    volumes:
+      - *ca-certificate
+      - type: volume
+        source: media
+        target: /var/lib/xca
     environment:
       <<: *runtime-env
       DATABASE_URL: "${API_DATABASE_URL:?Set API_DATABASE_URL}"
+      MEDIA_ROOT: /var/lib/xca/images
+      GALLERY_UPLOADS_ENABLED: "${GALLERY_UPLOADS_ENABLED:-false}"
+      ACTIVITY_UPLOADS_ENABLED: "${ACTIVITY_UPLOADS_ENABLED:-false}"
     healthcheck:
       test: ["CMD", "/usr/local/bin/api", "--healthcheck=readyz"]
       interval: 15s
@@ -145,6 +154,9 @@ services:
       TZ: "${TZ:-Asia/Shanghai}"
     networks:
       - postgres_net
+
+volumes:
+  media:
 
 networks:
   postgres_net:

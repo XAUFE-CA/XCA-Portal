@@ -36,8 +36,8 @@ func (h *handler) serveAdmin(w http.ResponseWriter, r *http.Request, token strin
 				Activities []activity.ActivitySummary `json:"activities"`
 			}{items}, err)
 		case http.MethodPost:
-			var in activity.ActivityInput
-			if !decodeJSON(w, r, h.maxBody, &in) {
+			in, _, ok := decodeActivityInput(w, r, h.maxBody)
+			if !ok {
 				return
 			}
 			data, err := h.service.Create(r.Context(), token, in)
@@ -85,14 +85,11 @@ func (h *handler) serveAdmin(w http.ResponseWriter, r *http.Request, token strin
 			data, err := h.service.GetAdminByID(r.Context(), token, activityID)
 			respond(w, http.StatusOK, data, err)
 		case http.MethodPut:
-			var req struct {
-				Version int64 `json:"version"`
-				activity.ActivityInput
-			}
-			if !decodeJSON(w, r, h.maxBody, &req) {
+			in, version, ok := decodeActivityInput(w, r, h.maxBody)
+			if !ok {
 				return
 			}
-			data, err := h.service.Update(r.Context(), token, activityID, req.Version, req.ActivityInput)
+			data, err := h.service.Update(r.Context(), token, activityID, version, in)
 			respond(w, http.StatusOK, data, err)
 		default:
 			w.Header().Set("Allow", "GET, PUT")

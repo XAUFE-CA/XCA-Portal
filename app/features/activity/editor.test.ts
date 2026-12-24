@@ -10,6 +10,8 @@ import {
   nextAgendaSlot,
   parseAgendaClock,
 } from "./editor";
+import { activityCoverSource, speakerFallback } from "./presentation";
+import { matchesActivitySave } from "./save";
 import {
   type ActivityDetail,
   MAX_ACTIVITY_AGENDA,
@@ -70,6 +72,86 @@ function sampleDetail(overrides: Partial<ActivityDetail> = {}): ActivityDetail {
     ...overrides,
   };
 }
+
+const image = {
+  image_id: "1d797d86-108d-4da8-899d-bf672c161090",
+  url: "/api/v1/media/images/1d797d86-108d-4da8-899d-bf672c161090",
+  width: 1600,
+  height: 900,
+  content_type: "image/jpeg",
+} as const;
+
+test("only bound image paths and safe legacy activity assets are displayed", () => {
+  const detail = sampleDetail({ cover_image: image });
+  expect(activityCoverSource(detail)).toBe(image.url);
+  for (const url of [
+    "https://example.org/cover.png",
+    "//example.org/cover.png",
+    `${image.url}?token=external`,
+    `/api/v1/media/images/${detail.id}`,
+    "/activities/%2e%2e/export",
+    "/brand/../other.png",
+    "/brand/a\\\\other.png",
+    "/brand//other.png",
+    "/activities/cover.jpg#remote",
+  ]) {
+    expect(activityCoverSource({ cover_url: url })).toBeUndefined();
+    expect(activityCoverSource({ ...detail, cover_image: { ...image, url } })).toBeUndefined();
+  }
+  for (const cover_url of ["/brand/mark.png", "/activities/workshops/cover-2.webp"]) {
+    expect(activityCoverSource({ cover_url })).toBe(cover_url);
+  }
+  expect(activityCoverSource({ cover_url: image.url })).toBeUndefined();
+});
+
+test("both editors preserve legacy URLs without turning bound image reads into writes", () => {
+  for (const cover of [
+    { cover_url: "/activities/workshop.jpg" },
+    { cover_url: "https://example.org/cover.jpg" },
+    { cover_url: null, cover_image: image },
+  ]) {
+    const detail = sampleDetail(cover);
+    for (const result of [
+      activityPayload(activityDraft(detail), detail),
+      activityContentPayload(activityContentDraft(detail), detail),
+    ]) {
+      if ("error" in result) throw new Error(result.error);
+      expect(result.input.cover_url).toBe(cover.cover_url);
+      expect(result.input).not.toHaveProperty("cover_image");
+      expect(result.input).not.toHaveProperty("cover_change");
+    }
+  }
+});
+
+test("save reconciliation requires the intended target, version and cover", () => {
+  const edit = sampleDetail({ cover_url: "/brand/old.png" });
+  const result = activityPayload(activityDraft(edit), edit);
+  if ("error" in result) throw new Error(result.error);
+  const input = result.input;
+  input.cover_url = null;
+  input.cover_change = { action: "set", image_id: image.image_id };
+  const bound = sampleDetail({ version: edit.version + 1, cover_image: image });
+  expect(matchesActivitySave(input, bound, edit)).toBe(true);
+  expect(matchesActivitySave(input, { ...bound, id: image.image_id }, edit)).toBe(false);
+  expect(matchesActivitySave(input, { ...bound, version: edit.version }, edit)).toBe(false);
+  expect(matchesActivitySave(input, sampleDetail({ version: bound.version }), edit)).toBe(false);
+  input.cover_change = { action: "remove" };
+  expect(matchesActivitySave(input, bound, edit)).toBe(false);
+  const removed = sampleDetail({ version: bound.version });
+  expect(matchesActivitySave(input, removed, edit)).toBe(true);
+  expect(matchesActivitySave(input, { ...removed, title: "Another edit" }, edit)).toBe(false);
+});
+
+test("speaker avatars keep short Chinese names and leave other initials to UiAvatar", () => {
+  expect(speakerFallback(" 张晓明 ")).toBe("晓明");
+  expect(speakerFallback("欧阳小雨")).toBe("小雨");
+  expect(speakerFallback("王静")).toBe("王静");
+  expect(speakerFallback("周")).toBe("周");
+  expect(speakerFallback("王𠮷安")).toBe("𠮷安");
+  for (const name of ["Ada Lovelace", "Alice", "王 Lin", "阿不都热合"]) {
+    expect(speakerFallback(name)).toBeUndefined();
+  }
+});
 
 test("activityContentDraft deep-clones lists and tracks dirty equality without mutating detail", () => {
   const detail = sampleDetail();

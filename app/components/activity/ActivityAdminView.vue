@@ -2,8 +2,10 @@
 import { UiBadge, UiButton, UiCard, UiEmptyState, UiNotice, UiTable } from "@neoverse-ui/vue";
 import { computed, onMounted, ref, watch } from "vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
+import AccountSkeletonBlocks from "~/components/account/AccountSkeletonBlocks.vue";
 import { getAdminActivity, listAdminActivities } from "~/features/activity/api";
 import { useActivityCategories } from "~/features/activity/categories";
+import { activityCoverSource } from "~/features/activity/presentation";
 import {
   type ActivityDetail,
   type ActivitySummary,
@@ -15,6 +17,7 @@ import { useAdmin } from "~/features/admin/context";
 import type { MessageKey } from "~/i18n";
 import ActivityFormDialog from "./ActivityFormDialog.vue";
 import ActivityManagePanel from "./ActivityManagePanel.vue";
+import ActivityManageSkeleton from "./ActivityManageSkeleton.vue";
 import "./activity.css";
 
 const { locale, t } = useSiteLocale();
@@ -24,6 +27,7 @@ const loading = ref(true);
 const error = ref<MessageKey>();
 const items = ref<ActivitySummary[]>([]);
 const selected = ref<ActivityDetail>();
+const opening = ref<ActivitySummary>();
 const editing = ref(false);
 const creation = useActivityCreation();
 const creating = computed(
@@ -35,6 +39,7 @@ async function loadList() {
   const current = ++sequence;
   loading.value = true;
   selected.value = undefined;
+  opening.value = undefined;
   error.value = undefined;
   const res = await listAdminActivities(admin.actor.value);
   if (current !== sequence) return;
@@ -47,10 +52,13 @@ async function selectActivity(id: string) {
   const current = ++sequence;
   loading.value = true;
   error.value = undefined;
+  opening.value = items.value.find((item) => item.id === id);
   const res = await getAdminActivity(id, admin.actor.value);
   if (current !== sequence) return;
   loading.value = false;
+  opening.value = undefined;
   if (res.ok) selected.value = res.data;
+  else if (res.status === 401 || res.status === 403 || res.status === 404) accessLost(res.status);
   else error.value = activityErrorKey(res.code);
 }
 
@@ -63,9 +71,27 @@ function closeEditor() {
   editing.value = false;
 }
 
+function accessLost(status: number) {
+  closeEditor();
+  const key =
+    status === 401
+      ? "activity.error.authentication_required"
+      : status === 404
+        ? "activity.notFound"
+        : "activity.error.permission_denied";
+  admin.notify(admin.actor.value, key);
+  items.value = [];
+  void loadList();
+  if (status !== 404) void admin.refresh();
+}
+
 function saved(detail: ActivityDetail) {
+  ++sequence;
+  loading.value = false;
+  error.value = undefined;
   editing.value = false;
   selected.value = detail;
+  admin.notify(admin.actor.value, "activity.editor.saved");
 }
 
 watch(admin.actor, () => {
@@ -105,6 +131,12 @@ onMounted(loadList);
       </div>
     </header>
     <AccountReveal :loading="loading && !selected" :label="t('activity.loading')">
+      <template #skeleton>
+        <ActivityManageSkeleton v-if="opening" :cover="!!activityCoverSource(opening)" />
+        <UiCard v-else class="admin-panel" surface="auto">
+          <AccountSkeletonBlocks variant="table" />
+        </UiCard>
+      </template>
       <UiNotice v-if="error" role="alert" variant="warning">{{ t(error) }}</UiNotice>
       <ActivityManagePanel
         v-if="selected"
@@ -164,6 +196,8 @@ onMounted(loadList);
       :editing="selected"
       :actor-id="admin.actor.value"
       @close="closeEditor"
+      @denied="accessLost"
+      @refreshed="selected = $event"
       @saved="saved"
     />
   </section>

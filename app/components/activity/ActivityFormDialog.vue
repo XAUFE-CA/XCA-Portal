@@ -9,10 +9,12 @@ import {
   UiSelect,
   UiTextarea,
 } from "@neoverse-ui/vue";
-import { computed, reactive, ref, toRefs } from "vue";
+import { computed, onScopeDispose, reactive, ref, shallowRef, toRef } from "vue";
 import AuditRange from "~/components/admin/AuditRange.vue";
-import { createAdminActivity, updateAdminActivity } from "~/features/activity/api";
-import { activityDraft, activityPayload } from "~/features/activity/editor";
+import { getAdminActivity } from "~/features/activity/api";
+import { activityEditor, activityPayload, mergeActivityDraft } from "~/features/activity/editor";
+import { activityCoverSource } from "~/features/activity/presentation";
+import { readActivitySave, unknownSave, writeActivity } from "~/features/activity/save";
 import {
   ACTIVITY_ELIGIBILITIES,
   ACTIVITY_FORMATS,
@@ -21,22 +23,47 @@ import {
   type ActivityDetail,
   activityErrorKey,
 } from "~/features/activity/types";
-import type { MessageKey } from "~/i18n";
+import { ContextMenuHost, useCoverMenu } from "~/features/context-menu";
+import CoverPicker from "~/features/media/CoverPicker.vue";
+import CoverPickerSkeleton from "~/features/media/CoverPickerSkeleton.vue";
+import {
+  CoverUploadError,
+  coverUploadMessage,
+  useCoverUpload,
+} from "~/features/media/useCoverUpload";
 import ActivityCategoryField from "./ActivityCategoryField.vue";
 
 const props = defineProps<{ editing?: ActivityDetail; actorId: string }>();
-const emit = defineEmits<{ close: []; saved: [detail: ActivityDetail] }>();
+const emit = defineEmits<{
+  close: [];
+  saved: [detail: ActivityDetail];
+  denied: [status: number];
+  refreshed: [detail: ActivityDetail];
+}>();
 const { t } = useSiteLocale();
+const menu = useCoverMenu("activity");
 const creation = useActivityCreation();
+const owner = props.actorId;
+const base = shallowRef(props.editing);
 const editor =
-  !props.editing && creation.value?.owner === props.actorId
+  !base.value && creation.value?.owner === owner
     ? creation.value
-    : reactive({
-        form: activityDraft(props.editing),
-        busy: false,
-        error: undefined as MessageKey | undefined,
-      });
-const { form, busy, error } = toRefs(editor);
+    : reactive(activityEditor(base.value));
+const form = toRef(editor, "form");
+const error = toRef(editor, "error");
+const file = toRef(editor, "file");
+const media = useCoverUpload("activity-cover", file);
+const { enabled, checkingUpload, uploading } = media;
+const removed = ref(false);
+const current = computed(() => (removed.value ? undefined : activityCoverSource(base.value)));
+const hasCover = computed(() => !!(base.value?.cover_image || base.value?.cover_url));
+const unavailable = computed(() => !enabled.value && !!(file.value || editor.blocked));
+const busy = ref(false);
+const checking = ref(false);
+const stale = ref(false);
+const lifetime = new AbortController();
+const { signal } = lifetime;
+onScopeDispose(() => lifetime.abort());
 const invalidClock = ref(false);
 const formats = computed(() =>
   ACTIVITY_FORMATS.map((value) => ({ value, label: t(`activity.format.${value}`) })),
@@ -51,33 +78,137 @@ const policies = computed(() =>
   ACTIVITY_ONLINE_POLICIES.map((value) => ({ value, label: t(`activity.policy.${value}`) })),
 );
 
+function active() {
+  return (
+    !signal.aborted &&
+    props.actorId === owner &&
+    (base.value ? props.editing?.id === base.value.id : creation.value === editor)
+  );
+}
+
+function cancel() {
+  if (busy.value && !uploading.value) return;
+  lifetime.abort();
+  media.reset();
+  emit("close");
+}
+
+function removeCover() {
+  file.value = undefined;
+  editor.blocked = false;
+  removed.value = hasCover.value;
+  error.value = undefined;
+}
+
+function saved(detail: ActivityDetail) {
+  media.committed();
+  if (!base.value) creation.value = undefined;
+  emit("saved", detail);
+}
+
+function accessLost(status: number) {
+  if (status !== 401 && status !== 403 && status !== 404) return false;
+  media.reset();
+  file.value = undefined;
+  emit("denied", status);
+  return true;
+}
+
+async function checkSave() {
+  const pending = editor.pending;
+  if (!pending) return;
+  checking.value = true;
+  let bound: string | undefined;
+  if (pending.cover_change?.action === "set") {
+    try {
+      bound = await media.boundResource(owner);
+    } catch (cause) {
+      if (!(cause instanceof CoverUploadError && cause.status === 404)) throw cause;
+    }
+  }
+  if (!active()) return;
+  const result = await readActivitySave(pending, base.value, owner, signal, bound);
+  if (!active()) return;
+  if (result?.ok) saved(result.data);
+  else if (!result || !accessLost(result.status)) {
+    if (!result) editor.pending = undefined;
+    error.value = "activity.editor.uncertain";
+  }
+}
+
+async function loadLatest() {
+  const previous = base.value;
+  if (!previous || busy.value) return;
+  busy.value = true;
+  const result = await getAdminActivity(previous.id, owner, signal);
+  if (!active()) return;
+  busy.value = false;
+  if (!result.ok) {
+    if (!accessLost(result.status)) error.value = activityErrorKey(result.code);
+    return;
+  }
+  emit("refreshed", result.data);
+  if (result.data.status === "archived") {
+    emit("close");
+    return;
+  }
+  form.value = mergeActivityDraft(form.value, previous, result.data);
+  base.value = result.data;
+  stale.value = false;
+  error.value = "activity.editor.review";
+}
+
 async function save() {
-  if (busy.value) return;
-  const edit = props.editing;
-  if (invalidClock.value) {
-    error.value = "adminAudit.invalidClock";
-    return;
-  }
-  const payload = activityPayload(form.value, edit);
-  if ("error" in payload) {
-    error.value = payload.error;
-    return;
-  }
+  if (busy.value || stale.value || !active()) return;
   busy.value = true;
   error.value = undefined;
-  const res = edit
-    ? await updateAdminActivity(edit.id, { ...payload.input, version: edit.version }, props.actorId)
-    : await createAdminActivity(payload.input, props.actorId);
-  busy.value = false;
-  if (res.ok) {
-    if (!edit && creation.value !== editor) return;
-    if (!edit) creation.value = undefined;
-    emit("saved", res.data);
-  } else
-    error.value = activityErrorKey(
-      res.code,
-      !edit || form.value.slug.trim() !== edit.slug ? "create" : "edit",
-    );
+  try {
+    if (editor.pending) return await checkSave();
+    if (editor.blocked || unavailable.value) return;
+    if (invalidClock.value) {
+      error.value = "adminAudit.invalidClock";
+      return;
+    }
+    const edit = base.value;
+    const payload = activityPayload(form.value, edit);
+    if ("error" in payload) {
+      error.value = payload.error;
+      return;
+    }
+    const { input } = payload;
+    if (file.value) {
+      const imageId = await media.upload(owner, edit?.id);
+      if (!active() || !imageId) return;
+      input.cover_url = null;
+      input.cover_change = { action: "set", image_id: imageId };
+    } else if (removed.value) {
+      input.cover_url = null;
+      input.cover_change = { action: "remove" };
+    }
+    editor.pending = input;
+    const res = await writeActivity(input, edit, owner, signal);
+    if (!active()) return;
+    if (!res.ok && unknownSave(res)) return await checkSave();
+    editor.pending = undefined;
+    if (res.ok) saved(res.data);
+    else if (!accessLost(res.status)) {
+      stale.value = res.code === "version_conflict";
+      error.value =
+        file.value && res.code === "activity_conflict"
+          ? "activity.cover.conflict"
+          : activityErrorKey(res.code, !edit || input.slug !== edit.slug ? "create" : "edit");
+    }
+  } catch (cause) {
+    if (!active()) return;
+    if (cause instanceof CoverUploadError && (cause.status === 401 || cause.status === 403)) {
+      accessLost(cause.status);
+    } else {
+      error.value = editor.pending ? "activity.editor.uncertain" : coverUploadMessage(cause);
+    }
+  } finally {
+    busy.value = false;
+    checking.value = false;
+  }
 }
 </script>
 
@@ -86,11 +217,14 @@ async function save() {
     open
     size="lg"
     :title="editing ? t('activity.admin.edit') : t('activity.admin.create')"
-    @update:open="!$event && !busy && emit('close')"
+    @update:open="!$event && cancel()"
   >
+    <ContextMenuHost :menu="menu" />
     <form
+      :ref="menu.regionRef"
       id="activity-editor-form"
       class="activity-stack"
+      :inert="busy || !!editor.pending"
       @submit.prevent="save"
       @input="error = undefined"
     >
@@ -151,6 +285,48 @@ async function save() {
           </UiField>
         </div>
         <UiCheckbox v-model="form.featured">{{ t("activity.admin.featured") }}</UiCheckbox>
+        <CoverPickerSkeleton v-if="checkingUpload" :preview="!!(file || current)" />
+        <CoverPicker
+          v-else-if="enabled"
+          v-model="file"
+          v-model:blocked="editor.blocked"
+          purpose="activity-cover"
+          :current="current"
+          :disabled="busy || !!editor.pending"
+          @remove="removeCover"
+          @update:model-value="error = undefined"
+        />
+        <div v-if="!checkingUpload && unavailable" class="activity-inline-actions">
+          <UiNotice role="alert" variant="warning">{{ t("activity.cover.disabled") }}</UiNotice>
+          <UiButton type="button" variant="secondary" @click="removeCover">{{
+            t("media.remove")
+          }}</UiButton>
+        </div>
+        <div
+          v-else-if="
+            !checkingUpload &&
+            hasCover &&
+            !file &&
+            !editor.blocked &&
+            (removed || !current || !enabled)
+          "
+          class="activity-inline-actions"
+        >
+          <template v-if="removed">
+            <span class="activity-muted">{{ t("activity.cover.removing") }}</span>
+            <UiButton type="button" variant="secondary" @click="removed = false">{{
+              t("activity.cover.undo")
+            }}</UiButton>
+          </template>
+          <template v-else>
+            <span class="activity-muted">{{
+              t(current ? "activity.cover.kept" : "activity.cover.external")
+            }}</span>
+            <UiButton type="button" variant="secondary" @click="removeCover">{{
+              t("media.remove")
+            }}</UiButton>
+          </template>
+        </div>
       </section>
 
       <section class="activity-section">
@@ -275,13 +451,35 @@ async function save() {
       <UiNotice v-if="error" role="alert" variant="warning">{{
         t(error, { count: editing?.registered_count ?? 0 })
       }}</UiNotice>
-      <UiButton variant="secondary" :disabled="busy" @click="emit('close')">{{
+      <span v-else-if="busy" role="status">
+        {{
+          t(
+            uploading
+              ? "activity.cover.uploading"
+              : checking || stale
+                ? "activity.editor.checking"
+                : "activity.editor.saving",
+          )
+        }}
+      </span>
+      <UiNotice v-else-if="editor.pending" role="alert" variant="warning">{{
+        t("activity.editor.uncertain")
+      }}</UiNotice>
+      <UiButton variant="secondary" :disabled="busy && !uploading" @click="cancel">{{
         t("activity.admin.cancelBtn")
       }}</UiButton>
+      <UiButton v-if="stale" :loading="busy" @click="loadLatest">{{
+        t("activity.editor.reload")
+      }}</UiButton>
+      <UiButton v-else-if="editor.pending && !busy" @click="save">{{
+        t("activity.editor.check")
+      }}</UiButton>
       <UiButton
+        v-else
         type="submit"
         form="activity-editor-form"
         :loading="busy"
+        :disabled="busy || editor.blocked || unavailable"
         data-testid="admin-act-save"
         >{{
           t("activity.admin.save")

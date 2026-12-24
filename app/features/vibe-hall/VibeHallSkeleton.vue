@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { UiCard, UiSkeleton } from "@neoverse-ui/vue";
+import CoverSkeleton from "~/features/media/CoverSkeleton.vue";
 
 const { t } = useSiteLocale();
 const fallbackCardCount = 6;
@@ -30,13 +31,7 @@ const fallbackCardCount = 6;
     </div>
     <div class="vibe-hall__grid">
       <UiCard v-for="slot in fallbackCardCount" :key="slot" class="vibe-project">
-        <UiSkeleton
-          class="vibe-hall-skeleton__thumbnail"
-          variant="rect"
-          height="auto"
-          radius="var(--neoverse-radius-md)"
-          effect="none"
-        />
+        <CoverSkeleton />
         <div class="vibe-project__copy">
           <UiSkeleton class="vibe-project__title" :lines="1" width="48%" effect="none" />
           <UiSkeleton :lines="2" width="92%" effect="none" />
@@ -69,10 +64,3 @@ const fallbackCardCount = 6;
     </div>
   </div>
 </template>
-
-<style scoped>
-.vibe-hall-skeleton__thumbnail {
-  inline-size: 100%;
-  aspect-ratio: var(--vibe-catalogue-thumb-ratio);
-}
-</style>

@@ -34,10 +34,12 @@ import {
 } from "~/features/activity/types";
 import { useAdmin } from "~/features/admin/context";
 import { adminIdentity } from "~/features/admin/identity";
+import { ContextMenuHost, useCoverMenu } from "~/features/context-menu";
 import type { MessageKey } from "~/i18n";
 import ActivityAdminContent from "./ActivityAdminContent.vue";
 import ActivityAttendance from "./ActivityAttendance.vue";
 import ActivityCheckpointForm from "./ActivityCheckpointForm.vue";
+import ActivityCover from "./ActivityCover.vue";
 import ActivityParticipantPicker from "./ActivityParticipantPicker.vue";
 import ActivityRecords from "./ActivityRecords.vue";
 import ActivityStepUpDialog from "./ActivityStepUpDialog.vue";
@@ -46,6 +48,7 @@ import PulseRotationSetting from "./PulseRotationSetting.vue";
 const props = defineProps<{ detail: ActivityDetail; actorId: string; refreshing: boolean }>();
 const emit = defineEmits<{ refresh: []; edit: []; updated: [detail: ActivityDetail] }>();
 const { locale, t } = useSiteLocale();
+const menu = useCoverMenu("activity");
 const { categoryNames } = useActivityCategories();
 const admin = useAdmin();
 const panel = ref("registrations");
@@ -189,7 +192,9 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
 <template>
   <section class="admin-stack" data-testid="admin-activity-detail">
     <UiCard class="activity-panel" surface="auto">
-      <div class="activity-toolbar">
+      <ContextMenuHost :menu="menu" />
+      <div :ref="menu.regionRef" class="activity-toolbar">
+        <ActivityCover :activity="detail" />
         <div class="activity-heading">
           <div class="activity-inline-actions">
             <h2>{{ detail.title }}</h2>

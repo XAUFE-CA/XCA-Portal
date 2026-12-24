@@ -6,10 +6,10 @@ Status: adopted
 
 | 目标 | 执行路径 |
 | --- | --- |
-| 正式 v11 至 v19 升至 v20 | 只读预检 → 停写与备份 → 选定发布镜像 → 必要时离线恢复 → 迁移与上线 → 权限验收 |
+| 正式 v11 至 v21 升至 v22 | 只读预检 → 停写与备份 → 选定发布镜像 → 必要时离线恢复 → 迁移与上线 → 权限验收 |
 | 首次部署 | 先按 [部署入口](../README.md) 配置独立空库、部署变量与代理。只读预检 → 确认空库与备份 → 选定发布镜像 → 迁移与上线 → 首位全局管理员 → 权限验收 |
-| 已在 v20，需要受控恢复 | 只读预检 → 停写与备份 → 核实当前 v20 镜像 → 受控恢复 → 启动同版服务 → 权限验收 |
-| 正常增授角色 | 只读预检，核实同版 v20 和可用备份，按 [日常授权](#日常授权) 另行审批。不执行初始化或恢复 |
+| 已在 v22，需要受控恢复 | 只读预检 → 停写与备份 → 核实当前 v22 镜像 → 受控恢复 → 启动同版服务 → 权限验收 |
+| 正常增授角色 | 只读预检，核实同版 v22 和可用备份，按 [日常授权](#日常授权) 另行审批。不执行初始化或恢复 |
 
 ## 只读预检
 
@@ -72,6 +72,29 @@ check_gallery() {
     AND has_table_privilege('xca_prod_app','gallery.reviews','INSERT')
     AND NOT has_table_privilege('xca_prod_app','gallery.reviews','UPDATE,DELETE,TRUNCATE')") == t ]]
 }
+check_media() {
+  local types="'image/jpeg'::text, 'image/png'::text"
+  case "$1" in
+    21) ;;
+    22) types+=", 'image/webp'::text" ;;
+    *) return 1 ;;
+  esac
+  [[ $(db_read "SELECT pg_get_expr(conbin,conrelid) FROM pg_constraint
+    WHERE conrelid='media.images'::regclass AND conname='images_content_type_check'
+      AND contype='c' AND convalidated AND conenforced") == "(content_type = ANY (ARRAY[$types]))" ]]
+  [[ $(db_read "SELECT has_schema_privilege('xca_prod_app','media','USAGE')
+    AND NOT has_schema_privilege('xca_prod_app','media','CREATE')
+    AND has_table_privilege('xca_prod_app','media.images','SELECT')
+    AND has_table_privilege('xca_prod_app','media.images','INSERT')
+    AND NOT has_table_privilege('xca_prod_app','media.images','UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES')
+    AND NOT has_column_privilege('xca_prod_app','gallery.projects','thumbnail_image_id','UPDATE')
+    AND NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid='media.images'::regclass
+      AND attnum>0 AND NOT attisdropped AND has_column_privilege('xca_prod_app',attrelid,attnum,'UPDATE')
+        <> (attname IN ('state','content_type','width','height','bytes','expires_at')))
+    AND NOT EXISTS (SELECT FROM (VALUES ('media.deletions'),('media.quotas')) t(rel)
+      CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('DELETE')) p(op)
+      WHERE NOT has_table_privilege('xca_prod_app',rel,op))") == t ]]
+}
 docker context show
 prod config
 node --input-type=module - "$APP" "$MIG" <<'JS'
@@ -100,13 +123,14 @@ JS
 prod status
 START=$(schema_version)
 case "$START" in
-  1[1-9]:false|20:false) printf '版本与中断状态：%s\n' "$START" ;;
+  1[1-9]:false|2[0-2]:false) printf '版本与中断状态：%s\n' "$START" ;;
   '')
     [[ $(db_read "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename<>'schema_migrations'") == 0 ]]
     printf '版本表为空，仅限确认为新建的空库\n' ;;
   *) printf '版本异常，停止\n' >&2; exit 1 ;;
 esac
-if [[ $START == 20:false ]]; then check_gallery; fi
+if [[ $START == 2[0-2]:false ]]; then check_gallery; fi
+if [[ $START == 2[12]:false ]]; then check_media "${START%:*}"; fi
 ```
 
 旧版创意大厅 v11 缺少正式邀请预设，旧版创意大厅 v14 缺少正式活动分类。先在隔离副本按 [创意大厅升级说明](../../docs/architecture/backend-deployment.md#创意大厅授权) 核实结构与升级路径。
@@ -117,7 +141,7 @@ v20 保留作品和审核记录，删除 `gallery.access`，不把旧授权转�
 
 ### 只读核对全局管理员
 
-以下函数适用于干净的正式 v11 至 v20。统计所有 `access_admin` 历史、当前未撤销数、启用账户的未撤销数及同时满足三项全局分配和有效账户、成员资格的人数。判断恢复资格看历史与完整人数，不能只看角色目录或单项分配。空库只定义函数，不查询业务表。
+以下函数适用于干净的正式 v11 至 v22。统计所有 `access_admin` 历史、当前未撤销数、启用账户的未撤销数及同时满足三项全局分配和有效账户、成员资格的人数。判断恢复资格看历史与完整人数，不能只看角色目录或单项分配。空库只定义函数，不查询业务表。
 
 ```bash
 FULL_SQL="SELECT u.id FROM public.users u
@@ -176,18 +200,20 @@ if [[ -n $START ]]; then check_admins; fi
 BACKUP_DIR=/etc/xca/backups
 mkdir -p "$BACKUP_DIR"
 [[ ! -L $BACKUP_DIR && -O $BACKUP_DIR && $(stat -c %a "$BACKUP_DIR") == 700 ]]
-DUMP="xca_production-pre-d42-$(date -u +%Y%m%dT%H%M%SZ).dump"
+DUMP="xca_production-$(date -u +%Y%m%dT%H%M%SZ).dump"
 [[ ! -e $BACKUP_DIR/$DUMP && ! -e $BACKUP_DIR/$DUMP.sha256 ]]
 prod backup --container "$PG_CONTAINER" --os-user "$PG_OS_USER" \
   --admin-user "$PG_ADMIN_ROLE" --out "$BACKUP_DIR/$DUMP"
 (cd "$BACKUP_DIR" && sha256sum -c "$DUMP.sha256")
 ```
 
+起点为 v21 或 v22 时，保持停写，按 [私有卷备份与恢复](updates.md#私有卷备份与恢复) 将正式卷与本次 `DUMP` 配对归档。**数据库备份不包含图片文件。** 缺卷时不要执行 `up` 创建空卷替代。
+
 将备份、校验值和版本记录按审批要求隔离保管。归档目录和校验和通过不等于恢复成功。先验证可在独立实例恢复并核对原权限、成员及历史，再授权后续变更。预检人数变化须重新审批。
 
 ## 选定发布镜像
 
-正式升级和首次部署使用核验过的 v20 镜像。已在 v20 做应急恢复时沿用核实过的当前摘要，不切换版本。只更新镜像引用，不运行初始化脚本，不更换密钥、数据库或网络。
+正式升级和首次部署使用核验过的 v22 镜像。已在 v22 做应急恢复时沿用核实过的当前摘要，不切换版本。只更新镜像引用，不运行初始化脚本，不更换密钥、数据库、项目名或网络。
 
 ```bash
 read -r -p '已核验且获批的后端镜像摘要（含 sha256:）：' DIGEST
@@ -198,7 +224,7 @@ import { loadMergedEnv } from './deploy/scripts/deploy.mjs';
 import { updateImageReference } from './deploy/scripts/lib/env.mjs';
 const [app, migration, image, start] = process.argv.slice(2);
 const current = () => loadMergedEnv([app, migration]).XCA_BACKEND_IMAGE;
-if (start !== '20:false' && current() !== image) updateImageReference(app, image);
+if (start !== '22:false' && current() !== image) updateImageReference(app, image);
 if (current() !== image) throw new Error('镜像摘要不符');
 JS
 prod config
@@ -211,12 +237,12 @@ Compose 将 `APP_ENV` 固定为 `production`。`xcactl` 使用 `xca_prod_app`，
 
 ## 受控恢复
 
-仅适用于已有角色管理员历史但有效全局管理员为零的停写库。升级前只允许此处使用本次发布的 CLI 离线恢复，不能启动旧版 Web 补授。v20 应急恢复也使用同一命令。没有历史或已有完整管理员时跳过本节。
+仅适用于已有角色管理员历史但有效全局管理员为零的停写库。升级前只允许此处使用本次发布的 CLI 离线恢复，不能启动旧版 Web 补授。v22 应急恢复也使用同一命令。没有历史或已有完整管理员时跳过本节。
 
 依据独立审批记录核实目标账户 UUID，不能使用邀请 UUID、用户名或角色分配 UUID。目标必须是启用账户，无成员关系或已有有效成员资格。不能借恢复清除 `pending`、`suspended`、`left` 或账户停用。无合格人选时保持停写并升级处理，不能直接写库。`OP` 对应可追溯主机身份，原因填写变更依据，不含私人资料、邮箱或凭据。
 
 ```bash
-[[ $START == 1[1-9]:false || $START == 20:false ]]
+[[ $START == 1[1-9]:false || $START == 2[0-2]:false ]]
 check_start
 check_admins
 (( HISTORY > 0 && FULL == 0 ))
@@ -241,19 +267,31 @@ db_read "SELECT e.correlation_id, e.actor_source, e.operation, e.role_id, e.afte
   ORDER BY e.occurred_at, e.id"
 ```
 
-核实已审批的目标具有三项分配，保留关联 UUID。恢复已经是独立提交的写入，不能用恢复前备份直接覆盖。若为 v20 应急恢复，跳过迁移，转到 [启动与切换](#启动与切换)。
+核实已审批的目标具有三项分配，保留关联 UUID。恢复已经是独立提交的写入，不能用恢复前备份直接覆盖。若为 v22 应急恢复，跳过迁移，转到 [启动与切换](#启动与切换)。
 
-## 迁移至 v20
+## 迁移至 v22
 
-仅限正式 v11 至 v19 或按模板建好的新空库。`migrate up` 会执行全部待用迁移。已有数据库在迁移前再次只读核对完整授权，保留邀请、分配、审计、作品和审核记录基数。旧版有授权历史却仍无完整管理员时不得继续。按 [个人资料升级检查](../../docs/architecture/backend-deployment.md#个人资料升级检查) 排除非正式 v13、v14 结构，核对 [活动分类与签到节点](../../docs/architecture/activities.md#运维与回退交接) 升级和回退条件。
+仅限正式 v11 至 v21 或按模板建好的新空库。`migrate up` 会执行全部待用迁移。已有数据库在迁移前再次只读核对完整授权，保留邀请、分配、审计、作品、审核记录和封面计数。旧版有授权历史却仍无完整管理员时不得继续。
 
-v18 先执行 [用户名迁移](../../backend/migrations/000019_login_case.up.sql)，再与 v19 一样执行 [迁移 000020](../../backend/migrations/000020_gallery_rbac.up.sql)，沿用作品和审核记录的数据库权限。更早版本和新库还会执行 [迁移 000018](../../backend/migrations/000018_gallery.up.sql)，停写并备份后须核对新连接的 `gallery.app_role`。新库由 `pg-init` 设置。已有正式库若未设置，由获批的数据库管理员执行 `ALTER DATABASE xca_production SET gallery.app_role TO 'xca_prod_app'`，再以新连接核对。
+按 [个人资料升级检查](../../docs/architecture/backend-deployment.md#个人资料升级检查) 排除非正式 v13、v14 结构，核对 [活动分类与签到节点](../../docs/architecture/activities.md#运维与回退交接) 升级和回退条件。
+
+v18 先执行 [用户名迁移](../../backend/migrations/000019_login_case.up.sql)，再与 v19 一样执行 [迁移 000020](../../backend/migrations/000020_gallery_rbac.up.sql)。更早版本和新库还会执行 [迁移 000018](../../backend/migrations/000018_gallery.up.sql)。v20 及更早版本和新库继续执行 [封面迁移](../../backend/migrations/000021_media.up.sql)，保留旧封面字段，新增引用初始为空，不改已有活动版本。
+
+v21 只执行 [迁移 000022](../../backend/migrations/000022_media_webp.up.sql)。它仅为 `media.images` 的 `images_content_type_check` 增加 `image/webp`，不改字段、数据或权限。保留原卷和所有 JPEG、PNG 文件、回执及业务引用，不要求图片表为空。
+
+停写并备份后核对新连接的 `gallery.app_role`，包括从 v20 升级。新库由 `pg-init` 设置。已有正式库若未设置，由获批的数据库管理员执行 `ALTER DATABASE xca_production SET gallery.app_role TO 'xca_prod_app'`，再以新连接核对。配置不符时先核查角色和现有授权，不直接覆盖。
 
 ```bash
-[[ $START == 1[1-9]:false || -z $START ]]
+[[ $START == 1[1-9]:false || $START == 2[01]:false || -z $START ]]
 check_start
 gallery_counts() {
   db_read "SELECT (SELECT count(*) FROM gallery.projects), (SELECT count(*) FROM gallery.reviews)"
+}
+media_counts() {
+  db_read "SELECT count(*), count(*) FILTER (WHERE content_type='image/jpeg'),
+    count(*) FILTER (WHERE content_type='image/png'), count(*) FILTER (WHERE content_type='image/webp'),
+    (SELECT count(thumbnail_image_id) FROM gallery.projects),
+    (SELECT count(cover_image_id) FROM public.activities) FROM media.images"
 }
 invitation_counts() {
   db_read "SELECT count(*), count(*) FILTER (WHERE account_type='member'),
@@ -283,14 +321,21 @@ if [[ -n $START ]]; then
   HAS_GALLERY=$(db_read "SELECT to_regclass('gallery.projects') IS NOT NULL")
   if [[ $HAS_GALLERY == t ]]; then BEFORE_GALLERY=$(gallery_counts); fi
 fi
-if [[ $START != 18:false && $START != 19:false ]]; then
-  [[ $(db_read "SELECT current_setting('gallery.app_role', true)") == xca_prod_app ]]
+[[ $(db_read "SELECT current_setting('gallery.app_role', true)") == xca_prod_app ]]
+if [[ $START == 21:false ]]; then
+  check_media 21
+  BEFORE_MEDIA=$(media_counts)
+else
+  [[ $(db_read "SELECT to_regnamespace('media') IS NULL") == t ]]
+  BEFORE_MEDIA='0|0|0|0|0|0'
 fi
-read -r -p '备份恢复及角色预检已通过，输入 migrate-000020：' CONFIRM
-[[ $CONFIRM == migrate-000020 ]]
+read -r -p '备份恢复及角色预检已通过，输入 migrate-000022：' CONFIRM
+[[ $CONFIRM == migrate-000022 ]]
 prod migrate
-[[ $(schema_version) == 20:false ]]
+[[ $(schema_version) == 22:false ]]
 check_gallery
+check_media 22
+[[ $(media_counts) == "$BEFORE_MEDIA" ]]
 [[ $(gallery_counts) == "$BEFORE_GALLERY" ]]
 check_admins
 (( FULL == EXPECT_FULL && OPEN == EXPECT_OPEN ))
@@ -311,16 +356,19 @@ fi
 
 ## 启动与切换
 
-确认 `20:false` 后再启动。旧 API 依赖独立授权表，不得与新版混跑。`prod up` 会再次执行 `migrate up`，没有待执行迁移时不重复应用。首次启用 OIDC 的环境先按 [OIDC 部署交接](../README.md#6-oidc-部署交接) 完成独立准备，不给日常 CLI 注入专用凭据。
+确认 `22:false` 后再启动。v21 API 不识别 WebP 成品，不得与新版混跑。`prod up` 会再次执行 `migrate up`，没有待执行迁移时不重复应用。
+
+核对 [私有卷与上传开关](updates.md#私有卷与上传开关)，首次升级保持两个入口关闭。首次启用 OIDC 的环境先按 [OIDC 部署交接](../README.md#6-oidc-部署交接) 完成独立准备，不给日常 CLI 注入专用凭据。
 
 ```bash
-[[ $(schema_version) == 20:false ]]
+[[ $(schema_version) == 22:false ]]
 check_gallery
+check_media 22
 prod up
 prod status
 curl -fsS http://127.0.0.1:8080/healthz
 curl -fsS http://127.0.0.1:8080/readyz
-[[ $(schema_version) == 20:false ]]
+[[ $(schema_version) == 22:false ]]
 check_admins
 ```
 
@@ -332,10 +380,10 @@ check_admins
 
 ## 首位全局管理员
 
-仅限 `20:false` 且从未建立过角色管理员分配。已完成受控恢复或已有全局管理员时跳过。若已有独立核实的启用账户，跳过邀请创建。否则先签发普通邀请，不发邮件，不包含成员、部门或角色。确认进程参数和容器访问受控后操作。
+仅限 `22:false` 且从未建立过角色管理员分配。已完成受控恢复或已有全局管理员时跳过。若已有独立核实的启用账户，跳过邀请创建。否则先签发普通邀请，不发邮件，不包含成员、部门或角色。确认进程参数和容器访问受控后操作。
 
 ```bash
-[[ $(schema_version) == 20:false ]]
+[[ $(schema_version) == 22:false ]]
 check_admins
 (( HISTORY == 0 ))
 read -r -p '运维操作者标识：' OP
@@ -353,7 +401,7 @@ unset EMAIL LOGIN DISPLAY_NAME REASON
 3. 运维人员独立核实身份和授予全部三项职责的审批。无成员记录时命令在同一事务内创建 `pending`、确认 `active`，再授予角色。已有 `active` 关系直接复用。没有独立的成员初始化步骤。
 
 ```bash
-[[ $(schema_version) == 20:false ]]
+[[ $(schema_version) == 22:false ]]
 check_admins
 (( HISTORY == 0 ))
 read_target
@@ -371,10 +419,10 @@ check_target
 
 需要第二位全局管理员时，先核实其身份、有效成员资格、职责审批与可用认证方式。未激活邀请不计入管理员人数。
 
-以下仅供另行批准的日常 CLI 授权，确认使用当前正式 v20 配置及镜像。`grant-bundle` 不能创建成员或替代恢复。不要在生产环境重复执行以验证幂等性。
+以下仅供另行批准的日常 CLI 授权，确认使用当前正式 v22 配置及镜像。`grant-bundle` 不能创建成员或替代恢复。不要在生产环境重复执行以验证幂等性。
 
 ```bash
-[[ $(schema_version) == 20:false ]]
+[[ $(schema_version) == 22:false ]]
 check_admins
 (( FULL > 0 ))
 read_target
@@ -394,7 +442,8 @@ check_target
 2. 新建成员应为版本 2、加入时间非空且无部门。按关联 UUID 核对 `membership.created`、`membership.status_changed` 和每项实际新增普通角色的 `role.granted`。角色管理员的初始化和恢复分别记 `role.bootstrap`、`role.recover`。日常角色组按新增分配逐条记 `role.granted`。核对操作者、原因与获批目标，已有分配不重记。
 3. 在隔离环境用真实浏览器按 [邀请和激活](../../docs/architecture/admin.md#邀请和激活) 验证全局管理员邀请、Passkey、激活角色与关联审计，确认旧邀请不会产生新角色。生产只核对获批操作，不为验收创建额外授权或尝试撤销最后一位管理员。
 4. 在隔离环境核对 `/api/v1/gallery/mine`。普通在籍成员应为 `member=true`、`canReview=false`，投稿未经审核不得公开。持有有效 `membership_admin` 的成员应为 `canReview=true`，仅持有 `activity_admin` 不可审核。旧授权不应影响结果。
-5. 全部符合审批结果后再恢复流量和计划任务。留存版本、健康状态、计数、备份校验值和审计关联记录，关闭维护会话。
+5. 按 [真实环境验收](first-deployment.md#11-完成真实环境安全认证及功能验收) 在隔离入口核对新封面、旧回执和读取响应。升级前已有图片时，按原可见性抽查作品和活动封面，核对文件内容、类型和业务引用。
+6. 全部符合审批结果后再恢复流量和计划任务。留存版本、健康状态、计数、备份校验值和审计关联记录，关闭维护会话。
 
 ## 故障与恢复
 
@@ -409,4 +458,7 @@ check_target
 - 账户或邀请的用户名含大写字母时，禁止从 v19 回退到 v18，历史邀请也计入。[个人资料回退限制](../../docs/architecture/backend-deployment.md#个人资料升级检查) 还保护成员档案状态、真实姓名和已填写的学院、专业及班级，回退不恢复原邮箱。
 - [v20 退至 v19](../../backend/migrations/000020_gallery_rbac.down.sql) 会移除 `gallery.review` 并重建空的 `gallery.access`，不会还原旧授权。仅在另行审批的隔离实例演练，先核对 `gallery.app_role`，再核对作品、审核记录和空表的只读权限。继续退至 v17 会删除创意大厅三张表，须先保全数据并验证备份。
 - [活动回退限制](../../docs/architecture/activities.md#运维与回退交接) 保护多分类关联、分类变更和节点删除审计。
-- 优先使用兼容 v20 的修复版本。保全变更后的数据库、邀请、审批、角色、成员、审计和配置。`restore --confirm` 会清理目标对象，只在另行批准的隔离实例按 [恢复说明](../README.md#4-镜像发布tlspqc-校验与运维) 校验备份、恢复并核对属主和运行权限。核对新写入、会话与撤销记录，防止重新启用旧凭据或已撤销权限。另行审批数据处置和切换，禁止直接覆盖正式新写入。数据库属主与主机管理员仍须独立管控，应用审计不能防止特权人员篡改。
+- 封面异常时关闭相应用途的新上传，保留现有读取、权限核对、清理与私有卷。优先使用兼容 v22 的修复版本。数据库回退只在另行获批的隔离实例停写演练。
+- `SELECT EXISTS (SELECT FROM media.images WHERE content_type='image/webp')` 返回 `t` 时，禁止 [v22 退至 v21](../../backend/migrations/000022_media_webp.down.sql)。所有状态均计入，包括过期、清理中和已删除的回执。不得删除记录、重编码或改写类型绕过检查。无 WebP 记录且获准回退时，核对 `check_media 21` 及旧文件和引用。
+- 存在任何 `media.images` 记录时均禁止 [v21 退至 v20](../../backend/migrations/000021_media.down.sql)，包括已删除的记录。空库回退后核对创意大厅仍只能更新作品状态。
+- 保全变更后的数据库、图片卷、邀请、审批、角色、成员、审计和配置。`restore --confirm` 会清理目标对象，只在另行批准的隔离实例按 [恢复说明](updates.md#私有卷备份与恢复) 恢复并核对属主和运行权限。核对新写入、会话与撤销记录，防止重新启用旧凭据或已撤销权限。另行审批数据处置和切换，禁止直接覆盖正式新写入。数据库属主与主机管理员仍须独立管控，应用审计不能防止特权人员篡改。

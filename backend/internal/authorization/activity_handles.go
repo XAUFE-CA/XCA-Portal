@@ -297,9 +297,19 @@ func (h activityAdminWrite) SaveCategory(code string, in domain.ActivityCategory
 	return out, err
 }
 
+func validateActivityCover(ctx context.Context, in *domain.ActivityInput, creating bool) error {
+	if in.CoverChange != nil && ctx.Value(expectedSubjectKey{}) == nil {
+		return ErrInvalid
+	}
+	return in.ValidateCover(creating)
+}
+
 func (h activityAdminWrite) CreateActivity(in domain.ActivityInput) (domain.ActivityDetail, error) {
 	var out domain.ActivityDetail
 	err := h.lease.runAdmin(true, true, ActivityManage, "", "", func(ctx context.Context, tx pgx.Tx, p ActivityPrincipal) error {
+		if err := validateActivityCover(ctx, &in, true); err != nil {
+			return err
+		}
 		var err error
 		out, err = activitysql.CreateActivity(ctx, tx, p.viewer(), p.UserID, in)
 		return err
@@ -310,6 +320,9 @@ func (h activityAdminWrite) CreateActivity(in domain.ActivityInput) (domain.Acti
 func (h activityAdminWrite) UpdateActivity(activityID string, expectedVersion int64, in domain.ActivityInput) (domain.ActivityDetail, error) {
 	var out domain.ActivityDetail
 	err := h.lease.runAdmin(true, false, ActivityManage, activityID, "", func(ctx context.Context, tx pgx.Tx, p ActivityPrincipal) error {
+		if err := validateActivityCover(ctx, &in, false); err != nil {
+			return err
+		}
 		var err error
 		out, err = activitysql.UpdateActivity(ctx, tx, p.viewer(), p.UserID, activityID, expectedVersion, in)
 		return err

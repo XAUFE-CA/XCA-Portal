@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { UiBadge, UiButton, UiDialog } from "@neoverse-ui/vue";
+import { ContextMenuHost, useCoverMenu } from "~/features/context-menu";
 import ProjectPublication from "./ProjectPublication.vue";
 import ProjectTags from "./ProjectTags.vue";
+import ProjectThumbnail from "./ProjectThumbnail.vue";
 import type { ExhibitionProject } from "./projects";
 
 defineProps<{ project: ExhibitionProject; categoryLabel?: string }>();
 const open = defineModel<boolean>("open", { required: true });
 const { t } = useSiteLocale();
+const menu = useCoverMenu("gallery");
 </script>
 
 <template>
@@ -16,7 +19,13 @@ const { t } = useSiteLocale();
     :description="`@${project.author}`"
     close-on-backdrop
   >
-    <div class="vibe-project-details">
+    <ContextMenuHost :menu="menu" />
+    <div :ref="menu.regionRef" class="vibe-project-details">
+      <ProjectThumbnail
+        v-if="project.thumbnailImage || project.thumbnail"
+        :project="project"
+        full
+      />
       <p v-if="project.releaseDate || project.version">
         <time v-if="project.releaseDate" :datetime="project.releaseDate">{{
           project.releaseDate

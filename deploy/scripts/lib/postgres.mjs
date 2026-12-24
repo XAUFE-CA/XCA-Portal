@@ -4,7 +4,9 @@ import { dirname, resolve } from "node:path";
 import {
   adminExec,
   assertSafeIdentifier,
+  checkRestoredSchema,
   discover,
+  MAX_SCHEMA,
   postgresAdmin,
   runArchive,
   verifyArchive,
@@ -147,6 +149,14 @@ BEGIN
       GRANT SELECT ON gallery.access TO "${appRole}";
     END IF;
   END IF;
+  IF to_regclass('media.images') IS NOT NULL THEN
+    REVOKE ALL ON SCHEMA media FROM PUBLIC, "${appRole}";
+    REVOKE ALL ON TABLE media.images, media.deletions, media.quotas FROM PUBLIC, "${appRole}";
+    GRANT USAGE ON SCHEMA media TO "${appRole}";
+    GRANT SELECT, INSERT, UPDATE (state, content_type, width, height, bytes, expires_at)
+      ON media.images TO "${appRole}";
+    GRANT SELECT, INSERT, UPDATE, DELETE ON media.deletions, media.quotas TO "${appRole}";
+  END IF;
   IF to_regclass('public.oidc_provider') IS NOT NULL THEN
     REVOKE ALL ON TABLE public.oidc_provider FROM PUBLIC, "${appRole}";
     GRANT SELECT, UPDATE (singleton) ON TABLE public.oidc_provider TO "${appRole}";
@@ -217,6 +227,12 @@ export function buildPostRestorePrivilegeSql(dbName, migratorRole, appRole) {
     `    ALTER TABLE gallery.projects OWNER TO "${migratorRole}";`,
     `    ALTER TABLE IF EXISTS gallery.access OWNER TO "${migratorRole}";`,
     `    ALTER TABLE gallery.reviews OWNER TO "${migratorRole}";`,
+    "  END IF;",
+    "  IF to_regclass('media.images') IS NOT NULL THEN",
+    `    ALTER SCHEMA media OWNER TO "${migratorRole}";`,
+    `    ALTER TABLE media.images OWNER TO "${migratorRole}";`,
+    `    ALTER TABLE media.deletions OWNER TO "${migratorRole}";`,
+    `    ALTER TABLE media.quotas OWNER TO "${migratorRole}";`,
     "  END IF;",
     "  IF to_regclass('public.schema_migrations') IS NOT NULL THEN",
     `    EXECUTE format('ALTER TABLE public.schema_migrations OWNER TO %I', '${migratorRole}');`,
@@ -380,7 +396,18 @@ export function restoreDatabase(envFiles, options) {
     migrator.password,
     app.password,
   ]);
+  const version = checkRestoredSchema({
+    env: merged,
+    options: admin,
+    run: (_, args) => runDockerExec(args).trim(),
+  });
   console.log(
-    `Restored ${inPath} into ${migrator.dbName} on ${admin.container} and reconciled ownership (${migrator.role}) and least-privilege grants (${app.role})`,
+    `Restored ${inPath} (v${version}) into ${migrator.dbName} on ${admin.container} and reconciled ownership (${migrator.role}) and least-privilege grants (${app.role})`,
   );
+  if (version >= 21)
+    console.log("Restore and verify the matching private media volume before starting the API.");
+  if (version < MAX_SCHEMA)
+    console.log(
+      `Follow deploy/runbooks/production.md to upgrade to v${MAX_SCHEMA} before starting the current API.`,
+    );
 }

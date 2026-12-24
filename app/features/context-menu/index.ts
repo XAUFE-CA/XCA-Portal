@@ -16,6 +16,7 @@ export {
 export {
   type ContextMenuState,
   useAboutMenu,
+  useCoverMenu,
   useLinkMenu,
   useNavigationMenu,
   useTitleMenu,

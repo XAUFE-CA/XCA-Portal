@@ -3,6 +3,7 @@ package activityhttp
 import (
 	"bytes"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"io"
 	"mime"
@@ -17,15 +18,23 @@ import (
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/internal/transport"
 )
 
-func decodeJSON(w http.ResponseWriter, r *http.Request, maxBody int64, dst any) bool {
+func readJSON(w http.ResponseWriter, r *http.Request, maxBody int64) ([]byte, bool) {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if len(r.Header.Values("Content-Type")) != 1 || err != nil || media != "application/json" {
 		transport.WriteError(w, http.StatusUnsupportedMediaType, "invalid_request")
-		return false
+		return nil, false
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 	if err != nil {
 		transport.WriteDecodeError(w, err)
+		return nil, false
+	}
+	return raw, true
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, maxBody int64, dst any) bool {
+	raw, ok := readJSON(w, r, maxBody)
+	if !ok {
 		return false
 	}
 	if !utf8.Valid(raw) {
@@ -43,6 +52,42 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, maxBody int64, dst any) 
 		return false
 	}
 	return true
+}
+
+func decodeActivityInput(w http.ResponseWriter, r *http.Request, maxBody int64) (activity.ActivityInput, int64, bool) {
+	raw, ok := readJSON(w, r, maxBody)
+	if !ok {
+		return activity.ActivityInput{}, 0, false
+	}
+	// Reject duplicate and case-folded keys before interpreting an explicit cover action.
+	// 解析显式封面操作前先拒绝重复键及大小写不符的字段。
+	var req struct {
+		activity.ActivityInput
+		Change  json.RawMessage `json:"cover_change"`
+		Version json.RawMessage `json:"version"`
+	}
+	var version int64
+	if jsonv2.Unmarshal(raw, &req, jsonv2.RejectUnknownMembers(true)) != nil ||
+		(r.Method == http.MethodPost && req.Version != nil) ||
+		(r.Method == http.MethodPut && (json.Unmarshal(req.Version, &version) != nil || version < 1)) {
+		writeErr(w, activity.ErrInvalid)
+		return activity.ActivityInput{}, 0, false
+	}
+	if req.Change != nil {
+		var change activity.CoverChange
+		var imageID *string
+		if r.Header.Get("X-XCA-Expected-User") == "" || !transport.ExactObject(req.Change, map[string]any{
+			"action": &change.Action, "image_id": transport.Optional{Target: &imageID},
+		}) || (change.Action == "set") != (imageID != nil) {
+			writeErr(w, activity.ErrInvalid)
+			return activity.ActivityInput{}, 0, false
+		}
+		if imageID != nil {
+			change.ImageID = *imageID
+		}
+		req.CoverChange = &change
+	}
+	return req.ActivityInput, version, true
 }
 
 func decodeCheckpointInput(w http.ResponseWriter, r *http.Request, maxBody int64) (activity.CheckpointInput, bool) {

@@ -161,7 +161,7 @@
 }
 
 .vibe-hall__grid {
-  --vibe-catalogue-thumb-ratio: 8 / 3;
+  --cover-ratio: 8 / 3;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--neoverse-space-4);
@@ -278,7 +278,7 @@
 
 @media (max-width: 34rem) {
   .vibe-hall__grid {
-    --vibe-catalogue-thumb-ratio: 16 / 9;
+    --cover-ratio: 16 / 9;
     grid-template-columns: minmax(0, 1fr);
   }
 }

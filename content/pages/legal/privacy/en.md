@@ -12,7 +12,7 @@ status: effective
 ## TL;DR · At a Glance
 
 - **What we collect:** Public browsing generates necessary network and security logs; invited accounts also involve email addresses, profiles, authentication and membership records; joining activities or submitting to the Showcase adds registration, check-in, submission and review records.
-- **Activities and submissions:** Activity check-in reads QR codes locally on your device only when you open the camera or pick an image, and does not collect location, facial data or device fingerprints. Showcase submissions become public only after content administrator approval and show only the author signature you enter.
+- **Activities and submissions:** Check-in reads QR codes on your device without uploading images or camera footage or collecting location, facial data or device fingerprints. Project and activity cover uploads are separate options, both off by default. Where enabled, previews stay on your device until you submit. Projects and their covers become public only after content administrator approval. Activity covers follow the activity's visibility settings.
 - **How we use it:** For running the Portal, authentication, managing the organization, running activities and security audits. We do not use it for advertising, profiling or personalized recommendations, or sell personal information.
 - **Authentication security:** The Portal does not process account passwords. Where Passkey is enabled, the Portal does not receive fingerprints, facial images or other biometric data.
 - **Applications and third parties:** Where unified identity is enabled, registered apps receive only the information you allow; approved first-party apps (without email access) complete your first sign-in without a confirmation screen. Mail, hosting and external links in activities and submissions may also involve personal information.
@@ -33,7 +33,7 @@ The Portal is operated by XCA (XAUFE Computer Association). XCA is the controlle
 
 ### 1.3 External sites and applications
 
-The Portal links to external sites such as GitHub and Neoverse-UI, and allows accounts to authorize registered applications that XCA has reviewed. Activity content and Showcase submissions may also contain links to external sites or images hosted on external sites. Those sites and applications process information under their own privacy policies, and this Policy does not apply to them.
+The Portal links to external sites such as GitHub and Neoverse-UI, and allows accounts to authorize registered applications that XCA has reviewed. Activity content and Showcase submissions may also contain external links. Those sites and applications process information under their own privacy policies, and this Policy does not apply to them.
 
 ### 1.4 Service boundaries
 
@@ -84,7 +84,7 @@ Invitation and member lists show partially masked email addresses to administrat
 
 ### 2.4 Activity registration, check-in, and personal activity records
 
-The Activity Center displays activities published by activity administrators according to each activity's visibility (public, signed-in accounts only, or active members only) and registration eligibility (signed-in accounts or active members). Activity content includes the title, summary, speakers' names and bios, agenda, location, online meeting link, and external links entered by activity administrators; the meeting link is shown only to viewers who meet the activity's access rules.
+The Activity Center displays activities published by activity administrators according to each activity's visibility (public, signed-in accounts only, or active members only) and registration eligibility (signed-in accounts or active members). Activity administrators and the activity's organizers may edit the title, summary, cover, speakers' names and bios, agenda, location, online meeting link, and external links. The meeting link is shown only to viewers who meet the activity's access rules. See Section 2.10 for cover uploads.
 
 Eligible accounts may register or join the waitlist while registration is open. The Portal processes the following activity records:
 
@@ -108,11 +108,11 @@ The Showcase displays projects approved by content administrators. Accounts with
 
 | Data | Source | Purpose |
 | --- | --- | --- |
-| Submission content | Entered by the user on the submission page | Store the project name, author signature (up to 40 characters), category, description, tags, preview source and link, source repository link, site cover path, release date, version, device requirements, and changelog for review and public display |
+| Submission content | Entered by the user on the submission page | Store the project name, author signature (up to 40 characters), category, description, tags, preview source and link, source repository link, optional image identifier or site cover path, release date, version, device requirements, and changelog for review and public display |
 | Submission records | Recorded by the server when a submission is sent | Associate the submitting account, a request ID that prevents duplicate submissions, submission time, status, and submission content to show your own submissions and support review |
 | Review records | Content administrator approves, returns, or withdraws a project | Store the reviewer account, decision, reason, and time; returning and withdrawing require a reason that is shown to the submitter |
 
-- Unsubmitted input on the submission page is kept only in page memory and is cleared after signing out, switching accounts, or closing the page. Submissions do not upload images or source files; a cover references only an existing static image path on the Portal. The reviewer is determined by the current session and cannot be chosen by the browser or submitter.
+- Before you submit to the Showcase, the draft stays in page memory and is cleared when you sign out, switch accounts, or close the page. Submissions do not upload source files. A cover uploaded during submission is kept temporarily even if the submission fails to save (Sections 2.10 and 5.3). The reviewer is determined by the current session and cannot be chosen by the browser or submitter.
 - A returned project may be revised and resubmitted, and the original submission and review records are retained; a published project that is withdrawn is no longer displayed publicly. Preview, repository, and other external links on public pages and submission lists take you to third-party sites that process network information under their own rules.
 
 ### 2.6 Browser storage
@@ -131,6 +131,7 @@ The Portal does not use third-party advertising or analytics cookies. The storag
 | `xca-passkey-operation-v1` | Local storage, deleted when the operation completes or is cancelled | Temporarily stores a random ID used by Passkey management operations |
 | `xca-auth-invalidate-v1` | Local storage, each notification overwrites the previous one | Notifies other tabs that sign-in state, profile, or permissions may have changed when direct same-origin tab messaging is unavailable; contains no credentials or profile data |
 | `xca.terminal.session.v1` | Session storage, current tab | Store terminal display records, command history, current directory, and background; deleted when the tab closes |
+| `xca-vibe-review` | IndexedDB, local review mode only, until the browser clears site data | Store local review projects and covers in this browser without uploading them or automatically importing them into Showcase submissions |
 
 A legacy `xca-theme` local storage record is migrated to a cookie on first access and then deleted.
 
@@ -159,6 +160,19 @@ The Portal does not return roles, membership, departments, invitations, profile 
 The Portal stores application grants, authorized app sessions, authorization-code and access-token digests, logout delivery jobs, and unified identity audit records. An account can view authorized applications, data scopes, authorization time, and related session counts in the account center and revoke authorization; first-party apps whose first sign-in was completed under preauthorization are also listed. After revocation, the application's grant and authorized app sessions at the Portal become invalid; other applications and the Portal sign-in remain unaffected.
 
 Registered applications process the personal information they receive independently under their own privacy policies. Signing out of the Portal does not guarantee that an application has cleared its local session; if it does not receive the back-channel logout notice or finish local sign-out, its local session may remain valid.
+
+### 2.10 Project and activity covers
+
+Project and activity cover uploads are controlled separately and are off by default. Where enabled, active members submitting projects and people authorized to edit activities may choose to upload a cover. Profile avatars remain limited to Portal presets. Speaker photo uploads are not supported.
+
+Selection, cropping and preview take place on your device. When you submit, the browser sends the processed cover before saving the project or activity. The original file stays on your device. The Portal checks and re-encodes the image, stripping metadata such as location and camera details. It stores only the resulting image on a separate private data volume, not in a cloud image storage service. This does not obscure faces, names or contact details visible in the image.
+
+The Portal records the uploading account, purpose, associated project or activity, upload request identifier, image identifier, file digest, format, dimensions, size, processing status and timestamps to check permissions, prevent duplicate submissions, limit abuse and clean up files. A successful upload does not mean that the project or activity was saved or made public. An image that is not linked to a project or activity cannot be viewed at its image address.
+
+The Portal checks current permissions each time it serves an uploaded cover. Having the image address does not grant access:
+
+- While a project awaits review, only its submitter and content administrators with review permission may view its cover. Approval makes it public. If the project is returned or withdrawn, public access ends and only the submitter may view the cover for the period in Section 5.3.
+- Only people authorized to manage an activity may view its draft cover. For other activities, current visibility settings and management permissions apply. Registration, an Activity Pass or a projection token alone does not grant access.
 
 ## 3. Purposes and bases
 
@@ -193,13 +207,14 @@ The Portal does not make automated decisions that produce legal or similarly sig
 | Recipient or host | Trigger | Information involved | Purpose |
 | --- | --- | --- | --- |
 | Mail provider | Requesting or verifying an email OTP | Recipient email address, verification email, delivery metadata | Deliver the verification code |
-| PostgreSQL hosting environment | Accounts, authentication, membership, activities, and unified identity | Accounts, profiles, invitations, verification-code digests, session digests, rate-limit digests, membership and departments, role assignments, operation audits, activities, registration and attendance records, activity audits, Showcase submission and review records, application grants, and protocol records | Storage and security |
+| PostgreSQL hosting environment | Accounts, authentication, membership, activities, submissions, and unified identity | Accounts, profiles, invitations, verification-code digests, session digests, rate-limit digests, membership and departments, role assignments, operation audits, activities, registration and attendance records, activity audits, Showcase submission and review records, cover upload records, application grants, and protocol records | Storage and security |
+| Separate private data volume on the Portal backend | Uploading, retrieving and removing covers | Re-encoded cover files | Serve images under the permissions in Section 2.10 |
 | Authorized applications | You approve the app on the confirmation page, or a preauthorized first-party app completes your first sign-in | Stable account identifier; username and public display name under `profile`; email address under `email` (excluded for preauthorization); session identifiers in logout notifications | Application sign-in, identity recognition, and logout notification |
-| External sites linked from activities and submissions | Loading an activity cover, opening an online meeting link, or clicking a preview, source, or other link in a submission | Network request information such as IP address, browser identifier, and referrer | Display activity content and external project links |
+| External sites linked from activities and submissions | Opening online meeting links, activity materials, project previews, source links or other links | Network request information such as IP address, browser identifier, and referrer | Access external activity materials and projects |
 | `cdn.jsdelivr.net` | Loading shared UI fonts | IP address, browser identifier, request URL, referrer | Font display |
 | `fonts.googleapis.com` and `fonts.gstatic.com` | Loading footer quotation fonts | IP address, browser identifier, request URL, referrer | Font display |
 | `assets.shenshijun.space` | Opening the About page | IP address, browser identifier, referrer | Banner images |
-| Frontend hosting and backend proxy services | Requesting Portal pages or APIs | IP address, request metadata and request information necessary to provide the service | Hosting, forwarding and security operations |
+| Frontend hosting and backend proxy services | Requesting Portal pages or APIs | IP address, request metadata and content needed for forwarding, including covers uploaded or retrieved | Hosting, forwarding and security operations |
 | GitHub | Clicking project, organization, license, or filing links | Processed by GitHub under its privacy policy | External destinations |
 
 ### 4.2 Sharing limits
@@ -212,7 +227,9 @@ The Portal provides unified identity only to registered applications that XCA ha
 
 ### 4.4 Cross-border transfer and blocking requests
 
-Servers for jsDelivr, Google Fonts, and GitHub may be located outside the People's Republic of China. When those resources load, your browser sends network identifier information to those hosts, which may constitute a cross-border transfer. Activity covers, online entries, and preview and source links in Showcase submissions are entered by activity administrators or submitters and may point to hosts outside the country; opening the relevant page or link causes the browser to send network requests to those hosts. Current pages may automatically request external fonts or images on the first visit. XCA must verify the recipients, processing locations and cross-border transfer conditions under applicable law; processing that requires an assessment, notice or separate consent must meet those requirements before it takes place. You can block third-party font or image requests through browser settings or extensions; this affects display but not the main functions of public pages and account authentication.
+Servers for jsDelivr, Google Fonts, and GitHub may be located outside the People's Republic of China. When those resources load, your browser sends network identifier information to those hosts, which may constitute a cross-border transfer. Online meeting links, activity materials and Showcase preview and source links may also point to hosts outside the country. Opening a link sends a network request to the corresponding host.
+
+Uploaded covers are served from the Portal's own origin. The Portal does not automatically load external cover addresses from older activity records. Other external fonts or images may still load automatically on the first visit. XCA must verify the recipients, processing locations and cross-border transfer conditions under applicable law; processing that requires an assessment, notice or separate consent must meet those requirements before it takes place. You can block third-party font or image requests through browser settings or extensions; this affects display but not the main functions of public pages and account authentication.
 
 ## 5. Retention
 
@@ -249,6 +266,9 @@ Servers for jsDelivr, Google Fonts, and GitHub may be located outside the People
 | Projection tokens and export records | Projection tokens last 8 hours by default and stop working if they expire, are replaced, the activity's visibility is narrowed, the activity ends, is cancelled, or is archived, or the admin who created them loses permission; token digests and export records are retained as required for security audit |
 | Showcase submissions | Retained for the period required for display, review, security audit, dispute handling, or legal obligations; deleted or anonymized when a deletion request is processed, with published content withdrawn at the same time |
 | Showcase review records | Retained for the period required for review, security audit, dispute handling, or legal obligations |
+| Temporary covers | Processing times out after 5 minutes by default. A processed image expires if not linked to a project or activity within 1 hour, including when the upload succeeds but saving fails. Timed-out, failed, abandoned or expired uploads are scheduled for deletion. |
+| Linked covers | Retained with the project or activity. After a project is returned or withdrawn, its cover is kept for the submitter to check for 7 days by default. Access then ends and deletion is scheduled. When an activity cover replacement or removal is saved, access to the old cover ends immediately and deletion is scheduled. |
+| Cover upload records | After file deletion, only records necessary for review, duplicate prevention, disputes or legal obligations are retained, and only for as long as needed. |
 
 ### 5.4 Unified identity records
 
@@ -264,7 +284,9 @@ Servers for jsDelivr, Google Fonts, and GitHub may be located outside the People
 
 ### 5.5 Expiry and deletion
 
-Records past their periods are no longer used for authentication, authorization, activity check-in, or rate-limit decisions, and database cleanup follows operational schedules. Backups are retained on a 30-day rolling rotation; data restored from backups remains subject to this Policy.
+Records past their periods are no longer used for authentication, authorization, activity check-in, or rate-limit decisions, and database cleanup follows operational schedules. Ending access to a cover and deleting the file are separate steps. Failed deletions are retried. Preservation for a dispute or legal obligation lasts only as long as required and does not restore visibility.
+
+Backups rotate as described in Section 5.2. Ending access does not immediately erase backup copies. Before restoring access after a backup recovery, the database and private data volume must be reconciled. Missing, expired, withdrawn and pending-deletion covers must be checked against current permissions and deletion requests.
 
 After account deletion, records required for security audit, dispute handling, or legal obligations may be retained for the necessary period. Activity registration, attendance, review, and audit records are not automatically deleted with the account and are handled under Section 5.3. Account deletion also revokes application grants and authorized app sessions.
 
@@ -291,6 +313,8 @@ Under applicable law, you have the right to access, copy, correct, supplement, d
 ### 7.2 How to make a request
 
 Self-service account deletion is not currently available. Requests to access, copy, correct or delete personal information, withdraw consent or exercise other rights may be sent by email under Section 10. The account center also provides access to view and revoke authorized applications and to view your own activity records. XCA processes requests promptly as required by law after verifying identity and communicates the outcome. To protect accounts and other people's information, XCA may request additional verification. XCA may refuse a request where law requires retention or where the request would harm the lawful rights of others, and will explain the reason.
+
+To request removal or deletion of a cover, email the address in Section 10 with the project or activity name, page address and request. You do not need to send the original image. After verification, XCA stops displaying the cover or schedules deletion as appropriate. Older public static images require separate removal of the source file and clearing of caches. Withdrawing a project does not automatically delete those files. The Portal cannot recall copies that others have downloaded.
 
 ### 7.3 Deletion and backups
 

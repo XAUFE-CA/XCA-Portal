@@ -35,6 +35,9 @@ func (s *Service) GalleryMine(ctx context.Context, token string) (GalleryMine, e
 }
 
 func (s *Service) SubmitGalleryProject(ctx context.Context, token string, input gallery.Submission) (string, error) {
+	if _, ok := ctx.Value(expectedSubjectKey{}).(string); !ok && input.ThumbnailImageID != "" {
+		return "", gallery.ErrInvalid
+	}
 	digest, valid := session.Digest(token)
 	if !valid {
 		return "", ErrUnauthenticated

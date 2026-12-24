@@ -13,7 +13,7 @@ status: effective
 
 - **Service scope:** Public pages require no sign-in. Accounts are invitation-only; accounts, membership and system permissions are separate. The Activity Center provides registration, waitlists and check-in; the Showcase accepts submissions from active members.
 - **Account security:** Safeguard invitation codes, verification codes, sessions and Passkey authenticators. Contact XCA if you notice unauthorized activity.
-- **Activities and submissions:** Registration and check-in follow the activity page, and check-in credentials are for your own use only. Showcase submissions become public only after content administrator approval, and XCA may return or withdraw content that violates these Terms.
+- **Activities and submissions:** Registration and check-in follow the activity page, and check-in credentials are for your own use only. Project and activity cover uploads are separate options, both off by default. Upload only images you have the right to use and display. Projects and their covers become public only after content administrator approval, and XCA may return or withdraw content that violates these Terms.
 - **Acceptable use:** Use the Portal lawfully. Do not impersonate others, bypass security controls, abuse the service, check in for others or infringe others' rights.
 - **Application access:** Where unified identity is enabled, you can review requested data scopes, allow or decline access, and revoke existing access at any time; approved first-party apps (without email access) follow the preauthorization rules, and registered apps operate independently.
 - **Licenses and liability:** Source code and articles have separate licenses, and submitters retain rights in their submissions. Services may change for maintenance or security; statutory rights and liabilities are not excluded.
@@ -48,7 +48,9 @@ The Portal provides the information required for sign-in to a registered applica
 
 ### 2.3 Features not provided
 
-The Portal does not currently provide public registration, password sign-in, password recovery, paid features, comments, or general public submissions or file uploads. Authentication is passwordless: currently a one-time code sent to the bound email address, with Passkey supported where a deployment enables it. The Showcase accepts project submissions only from active members; submissions become public only after content administrator approval, and submissions include text and site cover paths only—no image or source file uploads. The Portal does not accept third-party OIDC account sign-in, and signing in to a registered application through unified identity does not constitute Portal membership or administrative permission. When other authentication or service methods are enabled, the Portal will explain them separately.
+The Portal does not currently provide public registration, password sign-in, password recovery, paid features, comments, open public submissions or general file uploads. Only the covers described in Section 5.7 may be uploaded where enabled for a deployment. The Portal does not accept uploads of source files, profile avatars or speaker photos.
+
+Authentication is passwordless: currently a one-time code sent to the bound email address, with Passkey supported where a deployment enables it. The Portal does not accept third-party OIDC account sign-in, and signing in to a registered application through unified identity does not constitute Portal membership or administrative permission. When other authentication or service methods are enabled, the Portal will explain them separately.
 
 ### 2.4 Accounts and membership
 
@@ -66,7 +68,7 @@ XCA Pulse check-in uses dynamic QR codes, manual codes, or Passkey-enhanced chec
 
 ### 2.7 Showcase
 
-The Showcase accepts submissions from active members, and content administrators review them. A submission starts as pending and becomes public in the Showcase only after approval; XCA may return or withdraw a project and keeps the reason. Public display uses the author signature entered by the submitter, along with the project description, tags, preview and source links, version and changelog. Preview, repository and other links point to third-party sites operated by others, and XCA does not guarantee their availability, security or content.
+The Showcase accepts submissions from active members, and content administrators review them. A submission starts as pending and becomes public in the Showcase only after approval; XCA may return or withdraw a project and keeps the reason. Public display uses the author signature entered by the submitter, along with the project cover (if any), description, tags, preview and source links, version and changelog. Preview, repository and other links point to third-party sites operated by others, and XCA does not guarantee their availability, security or content.
 
 Submitters must ensure that the submission content and the works it links to are owned by them or authorized, and do not infringe others' intellectual property, privacy or other rights. XCA's review does not guarantee a submission's rights status or security.
 
@@ -146,11 +148,24 @@ Submitters retain rights in their submission content and authorize XCA to use it
 
 When you submit issues, pull requests, or feedback through GitHub, the information is processed by GitHub and the rules of the relevant repository. Contributions are handled under the license published by that repository.
 
+### 5.7 Project and activity covers
+
+Project and activity cover uploads are controlled separately and are off by default. Covers remain optional where uploads are enabled. Active members may include a cover when submitting a project. People authorized to create or edit an activity may include a cover when doing so. Selecting and previewing a file does not upload it. Only the processed image is uploaded when you submit.
+
+You must hold the necessary rights or have permission to use the image, including any legally required consent from identifiable people shown in it. Do not upload images containing unauthorized personal information, confidential material or credentials. Uploading does not transfer ownership. You authorize XCA to store, copy, crop, compress and convert the image only for validation, review, display within the limits below, and necessary backup and recovery.
+
+- Project covers are reviewed with the submission and become public upon approval. Replacing an approved cover requires a new submission and review. If a project is returned or withdrawn, its uploaded cover is no longer public.
+- Activity covers follow the activity's current visibility settings and management permissions. People authorized to edit the activity may replace or remove the cover. Changes take effect only after a successful save.
+
+A successful upload is not publication. If saving fails, the image is held temporarily without being linked to a project or activity. The uploader may discard it. Section 5 of the Privacy Policy covers temporary storage, retention after return or withdrawal, file deletion and backup rotation.
+
+Rights holders may request withdrawal, deletion or action on infringement by emailing the address in Section 11 with the relevant project or activity and the reason. XCA handles verified requests under applicable law. Ending display cannot recall copies already downloaded by others.
+
 ## 6. Intellectual property
 
 ### 6.1 Source code and article licenses
 
-The Portal source code is licensed under the MIT License; see `LICENSE` in the repository root. Portal articles are licensed under CC BY-NC-SA 4.0; see the license link in the footer. Rights in Showcase submissions remain with their submitters, and XCA uses them within the scope required for review and display under Section 5.
+The Portal source code is licensed under the MIT License; see `LICENSE` in the repository root. Portal articles are licensed under CC BY-NC-SA 4.0; see the license link in the footer. Neither license applies to Showcase submissions or uploaded covers. Rights remain with their respective holders, and XCA uses the content as authorized under Section 5.
 
 ### 6.2 Marks and third-party assets
 

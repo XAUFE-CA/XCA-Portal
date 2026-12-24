@@ -153,5 +153,22 @@ export function useTitleMenu(title: () => string, subtitle: () => string, replay
   });
 }
 
+// Delegate to one panel per list or dialog. Non-image targets, especially form fields, stay native.
+// 每个列表或弹窗只挂载一份面板。仅接管封面，表单控件等其他元素保留原生菜单。
+export function useCoverMenu(kind: "gallery" | "activity") {
+  const { t, locale, setLocale } = useSiteLocale();
+  const { theme, setTheme } = useSiteTheme();
+  return useContextMenu({
+    label: () => t(kind === "gallery" ? "media.gallery" : "media.activity"),
+    keepNativeMenu: (target) => !target?.matches("img[data-cover]"),
+    entries: () => [],
+    sharedEntries: () => preferenceMenuEntries(t, theme.value, locale.value),
+    select: (id, _target, point) => {
+      applyPreferenceRow(id, { setTheme, setLocale }, point);
+      return undefined;
+    },
+  });
+}
+
 /** Ref callback shape for a region element, matching the shared menu state. */
 export type { ContextMenuState };

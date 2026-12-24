@@ -1088,7 +1088,10 @@ export interface paths {
     /** List activities manageable by the caller (global activity_admin or assigned organizer) */
     get: operations["listAdminActivities"];
     put?: never;
-    /** Create a new draft activity with a default check-in checkpoint */
+    /**
+     * Create a new draft activity with a default check-in checkpoint
+     * @description Setting a cover requires X-XCA-Expected-User and a ready, untargeted activity-cover upload owned by that account.
+     */
     post: operations["createAdminActivity"];
     delete?: never;
     options?: never;
@@ -1122,7 +1125,10 @@ export interface paths {
     };
     /** Read full administrative detail for an activity */
     get: operations["getAdminActivity"];
-    /** Update an activity with optimistic version checking */
+    /**
+     * Update an activity with optimistic version checking
+     * @description Both cover changes require X-XCA-Expected-User. Setting a cover requires a ready activity-cover upload for this activity owned by that account. Omitting cover_change preserves the uploaded cover. A binding conflict returns 409 activity_conflict.
+     */
     put: operations["updateAdminActivity"];
     post?: never;
     delete?: never;
@@ -1462,6 +1468,110 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/media/capabilities": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read which cover uploads are enabled
+     * @description Deployment switches only, not permission to upload. Both default to disabled.
+     */
+    get: operations["getMediaCapabilities"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/media/uploads/{purpose}/{uploadId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Upload a cover for a new gallery project or activity
+     * @description Requires active membership for a project or global activity.manage for a new activity. Disabled purposes return 404. Reusing an upload ID for the same account, purpose, target and bytes returns the existing receipt or processing status, never a second image.
+     */
+    put: operations["uploadCover"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/media/uploads/{purpose}/{activityId}/{uploadId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Upload a replacement cover restricted to one editable activity
+     * @description Requires permission to edit this activity. Disabled uploads return 404. Replays must match the original target and bytes.
+     */
+    put: operations["uploadActivityCover"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/media/uploads/{uploadId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Reconcile the current account's upload or business save without repeating the write
+     * @description An expired upload returns 409. No storage address or image bytes are returned.
+     */
+    get: operations["getMediaUpload"];
+    put?: never;
+    post?: never;
+    /**
+     * Abandon an unbound upload owned by the current account
+     * @description Once bound, a cover can only be removed through its business resource.
+     */
+    delete: operations["abandonMediaUpload"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/media/images/{imageId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read the re-encoded cover if the linked project or activity is visible now
+     * @description No redirect. Missing, unbound, expired, detached and inaccessible images all return 404.
+     */
+    get: operations["getMediaImage"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/gallery/projects": {
     parameters: {
       query?: never;
@@ -1474,7 +1584,7 @@ export interface paths {
     put?: never;
     /**
      * Submit a project for review
-     * @description Requires active portal membership. Projects become public only after approval.
+     * @description Requires active portal membership. Supplying thumbnailImageId also requires X-XCA-Expected-User. Replaying the same requestId and content returns the original project ID; changing the cover or other content returns 409. Only approval makes it public.
      */
     post: operations["submitGalleryProject"];
     delete?: never;
@@ -1515,7 +1625,7 @@ export interface paths {
     put?: never;
     /**
      * Approve, reject or withdraw a project
-     * @description Requires gallery.review.
+     * @description Requires gallery.review. An unreadable uploaded cover prevents approval (409) but not rejection.
      */
     post: operations["reviewGalleryProject"];
     delete?: never;
@@ -1528,6 +1638,53 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    MediaCapabilities: {
+      gallery_thumbnail: boolean;
+      activity_cover: boolean;
+    };
+    /**
+     * @description Stored cover format, not the upload format. Older covers retain their JPEG or PNG type.
+     * @enum {string}
+     */
+    MediaContentType: "image/webp" | "image/jpeg" | "image/png";
+    MediaImage: {
+      /** Format: uuid */
+      image_id: string;
+      url: string;
+      width: number;
+      height: number;
+      content_type: components["schemas"]["MediaContentType"];
+    };
+    MediaReceipt: {
+      /** Format: uuid */
+      image_id: string;
+      /** @enum {string} */
+      state: "ready" | "bound";
+      width: number;
+      height: number;
+      bytes: number;
+      content_type: components["schemas"]["MediaContentType"];
+      /** Format: date-time */
+      expires_at?: string;
+      /**
+       * Format: uuid
+       * @description ID of the saved gallery project or activity.
+       */
+      resource_id?: string;
+    } & (
+      | {
+          /** @enum {string} */
+          state?: "ready";
+        }
+      | {
+          /** @enum {string} */
+          state?: "bound";
+        }
+    );
+    MediaProcessing: {
+      /** @enum {string} */
+      state: "processing";
+    };
     GalleryContent: {
       name: string;
       author: string;
@@ -1554,6 +1711,11 @@ export interface components {
     GallerySubmission: {
       /** Format: uuid */
       requestId: string;
+      /**
+       * Format: uuid
+       * @description Owned ready gallery-thumbnail upload, mutually exclusive with project.thumbnail.
+       */
+      thumbnailImageId?: string;
       project: components["schemas"]["GalleryContent"];
     };
     GalleryReceipt: {
@@ -1567,6 +1729,7 @@ export interface components {
       status: "pending" | "approved" | "rejected" | "withdrawn";
       /** Format: date-time */
       submittedAt: string;
+      thumbnailImage?: components["schemas"]["MediaImage"];
       reason?: string;
     };
     GalleryList: components["schemas"]["GalleryProject"][];
@@ -2653,6 +2816,7 @@ export interface components {
       title: string;
       summary: string;
       cover_url: string | null;
+      cover_image?: components["schemas"]["MediaImage"];
       categories: components["schemas"]["ActivityCategories"];
       department_slug: string | null;
       organizer_label: string;
@@ -2717,13 +2881,27 @@ export interface components {
       my_registration: components["schemas"]["ActivityRegistration"] | null;
       my_checkpoints: components["schemas"]["CheckpointMark"][];
     };
+    /** @description Omit to keep the existing cover. A new activity only accepts set. */
+    ActivityCoverChange:
+      | {
+          /** @enum {string} */
+          action: "set";
+          /** Format: uuid */
+          image_id: string;
+        }
+      | {
+          /** @enum {string} */
+          action: "remove";
+        };
     ActivityInput: components["schemas"]["ActivityInputFields"];
     ActivityInputFields: {
       slug: string;
       title: string;
       summary?: string;
       description_md?: string;
+      /** @description Legacy site path or unchanged existing URL. Omit or leave empty with cover_change. Empty values alone never remove an uploaded cover. */
       cover_url?: string | null;
+      cover_change?: components["schemas"]["ActivityCoverChange"];
       categories: components["schemas"]["ActivityCategories"];
       department_slug?: string | null;
       organizer_label?: string;
@@ -3116,6 +3294,85 @@ export interface components {
     };
   };
   responses: {
+    /** @description A new cover stored as WebP. */
+    MediaCreated: {
+      headers: {
+        "Cache-Control": components["headers"]["NoStore"];
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["MediaReceipt"] & {
+          /** @constant */
+          content_type: "image/webp";
+        };
+      };
+    };
+    /** @description Existing receipt in the stored cover format. Only a ready upload can be bound. */
+    MediaReceipt: {
+      headers: {
+        "Cache-Control": components["headers"]["NoStore"];
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["MediaReceipt"];
+      };
+    };
+    /** @description Processing is incomplete. Wait before checking the upload status. */
+    MediaProcessing: {
+      headers: {
+        "Cache-Control": components["headers"]["NoStore"];
+        "Retry-After": components["headers"]["RetryAfter"];
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["MediaProcessing"];
+      };
+    };
+    /** @description The origin is not allowed or the session lacks permission for this upload. */
+    MediaForbidden: {
+      headers: {
+        "Cache-Control": components["headers"]["NoStore"];
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": {
+          error: {
+            /** @enum {string} */
+            code: "forbidden";
+          };
+        };
+      };
+    };
+    /** @description Uploads are disabled for this purpose, or the resource is absent or not visible. */
+    MediaNotFound: {
+      headers: {
+        "Cache-Control": components["headers"]["NoStore"];
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": {
+          error: {
+            /** @enum {string} */
+            code: "not_found";
+          };
+        };
+      };
+    };
+    /** @description The upload expired, the replay differs, or the current binding prevents the operation. */
+    MediaConflict: {
+      headers: {
+        "Cache-Control": components["headers"]["NoStore"];
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": {
+          error: {
+            /** @enum {string} */
+            code: "conflict";
+          };
+        };
+      };
+    };
     /** @description Session required, access denied or state changed */
     GalleryError: {
       headers: {
@@ -3467,6 +3724,10 @@ export interface components {
   parameters: {
     /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
     ExpectedUser: string;
+    /** @description Supply the expected account once. The session determines identity. A mismatch returns 401; missing, malformed or repeated values return 400. */
+    MediaExpectedUser: string;
+    /** @description Random client UUID per selection or crop, independent of the business request ID. */
+    UploadID: string;
     AdminID: string;
     /** @description Case-insensitive literal substring of username, real name or public display name, or an exact account UUID. Must contain a non-whitespace character and no control characters. */
     DirectorySearch: string;
@@ -3475,12 +3736,20 @@ export interface components {
     AdminPageLimit: number;
     /** @description Fresh random UUID per verification, logout, or Passkey revocation; orders interrupted writes. */
     OperationID: string;
-    /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+    /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
     Origin: string;
     /** @description If supplied, must occur once and exactly match PUBLIC_ORIGIN. */
     OptionalOrigin: string;
   };
-  requestBodies: never;
+  requestBodies: {
+    /** @description Send the raw bytes of one static JPEG or PNG after cropping and compression. Use PNG to retain transparency. The server encodes every new cover as WebP, preserving full and partial transparency. The upload limit is the smaller of 768 KiB and the configured body limit (413). Unsupported media return 415; decoding or dimension failures return 422. Images must be exactly 16:9, from 16 × 9 up to 1280 × 720 for projects or 1600 × 900 for activities. */
+    MediaUpload: {
+      content: {
+        "image/jpeg": Blob;
+        "image/png": Blob;
+      };
+    };
+  };
   headers: {
     /** @description Responses carrying private data, authentication results or health checks must not be cached. */
     NoStore: "no-store";
@@ -3604,7 +3873,7 @@ export interface operations {
       header: {
         /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
         "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path?: never;
@@ -3644,7 +3913,7 @@ export interface operations {
       header: {
         /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
         "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path?: never;
@@ -3684,7 +3953,7 @@ export interface operations {
       header: {
         /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
         "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path: {
@@ -3726,7 +3995,7 @@ export interface operations {
       header: {
         /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
         "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path?: never;
@@ -3757,7 +4026,7 @@ export interface operations {
       header: {
         /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
         "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path?: never;
@@ -3864,7 +4133,7 @@ export interface operations {
       header: {
         /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
         "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path?: never;
@@ -3903,7 +4172,7 @@ export interface operations {
       header: {
         /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
         "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path?: never;
@@ -3977,7 +4246,7 @@ export interface operations {
       header: {
         /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
         "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path: {
@@ -4017,7 +4286,7 @@ export interface operations {
       header: {
         /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
         "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path?: never;
@@ -4048,7 +4317,7 @@ export interface operations {
       header: {
         /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
         "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path?: never;
@@ -4155,7 +4424,7 @@ export interface operations {
       header: {
         /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
         "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path: {
@@ -4188,7 +4457,7 @@ export interface operations {
       header: {
         /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
         "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path: {
@@ -4221,7 +4490,7 @@ export interface operations {
       header: {
         /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
         "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path: {
@@ -4254,7 +4523,7 @@ export interface operations {
       header: {
         /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
         "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path: {
@@ -4463,7 +4732,7 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path?: never;
@@ -4507,7 +4776,7 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path?: never;
@@ -4592,7 +4861,7 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path?: never;
@@ -4628,7 +4897,7 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
         /** @description Fresh random UUID per verification, logout, or Passkey revocation; orders interrupted writes. */
         "X-XCA-Auth-Operation": components["parameters"]["OperationID"];
@@ -4675,7 +4944,7 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path?: never;
@@ -4739,7 +5008,7 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path?: never;
@@ -4776,7 +5045,7 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
         /** @description Fresh random UUID per verification, logout, or Passkey revocation; orders interrupted writes. */
         "X-XCA-Auth-Operation": components["parameters"]["OperationID"];
@@ -4836,7 +5105,7 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path?: never;
@@ -4873,7 +5142,7 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path?: never;
@@ -4917,7 +5186,7 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path?: never;
@@ -4955,7 +5224,7 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
         /** @description Fresh random UUID per verification, logout, or Passkey revocation; orders interrupted writes. */
         "X-XCA-Auth-Operation": components["parameters"]["OperationID"];
@@ -5044,7 +5313,7 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
         /** @description Fresh random UUID per verification, logout, or Passkey revocation; orders interrupted writes. */
         "X-XCA-Auth-Operation": components["parameters"]["OperationID"];
@@ -5130,7 +5399,7 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
         /** @description Fresh random UUID per verification, logout, or Passkey revocation; orders interrupted writes. */
         "X-XCA-Auth-Operation": components["parameters"]["OperationID"];
@@ -5244,7 +5513,7 @@ export interface operations {
       header: {
         /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
         "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path?: never;
@@ -5282,7 +5551,7 @@ export interface operations {
       header: {
         /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
         "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
       };
       path: {
@@ -5679,9 +5948,11 @@ export interface operations {
   createAdminActivity: {
     parameters: {
       query?: never;
-      header?: {
+      header: {
         /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
         "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
+        Origin: components["parameters"]["Origin"];
       };
       path?: never;
       cookie?: never;
@@ -5706,6 +5977,9 @@ export interface operations {
       401: components["responses"]["AccountAuthenticationRequired"];
       403: components["responses"]["AdminForbidden"];
       409: components["responses"]["ActivityError"];
+      413: components["responses"]["TooLarge"];
+      415: components["responses"]["InvalidRequest"];
+      429: components["responses"]["RateLimited"];
       503: components["responses"]["Unavailable"];
     };
   };
@@ -5773,9 +6047,11 @@ export interface operations {
   updateAdminActivity: {
     parameters: {
       query?: never;
-      header?: {
+      header: {
         /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
         "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
+        Origin: components["parameters"]["Origin"];
       };
       path: {
         id: string;
@@ -5803,6 +6079,9 @@ export interface operations {
       403: components["responses"]["AdminForbidden"];
       404: components["responses"]["ActivityNotFound"];
       409: components["responses"]["ActivityError"];
+      413: components["responses"]["TooLarge"];
+      415: components["responses"]["InvalidRequest"];
+      429: components["responses"]["RateLimited"];
       503: components["responses"]["Unavailable"];
     };
   };
@@ -6533,6 +6812,190 @@ export interface operations {
       503: components["responses"]["Unavailable"];
     };
   };
+  getMediaCapabilities: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Availability of new uploads by purpose. */
+      200: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MediaCapabilities"];
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+    };
+  };
+  uploadCover: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
+        Origin: components["parameters"]["Origin"];
+        /** @description Supply the expected account once. The session determines identity. A mismatch returns 401; missing, malformed or repeated values return 400. */
+        "X-XCA-Expected-User": components["parameters"]["MediaExpectedUser"];
+      };
+      path: {
+        purpose: "gallery-thumbnail" | "activity-cover";
+        /** @description Random client UUID per selection or crop, independent of the business request ID. */
+        uploadId: components["parameters"]["UploadID"];
+      };
+      cookie?: never;
+    };
+    requestBody: components["requestBodies"]["MediaUpload"];
+    responses: {
+      200: components["responses"]["MediaReceipt"];
+      201: components["responses"]["MediaCreated"];
+      202: components["responses"]["MediaProcessing"];
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["MediaForbidden"];
+      404: components["responses"]["MediaNotFound"];
+      409: components["responses"]["MediaConflict"];
+      413: components["responses"]["TooLarge"];
+      415: components["responses"]["InvalidRequest"];
+      422: components["responses"]["InvalidRequest"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  uploadActivityCover: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
+        Origin: components["parameters"]["Origin"];
+        /** @description Supply the expected account once. The session determines identity. A mismatch returns 401; missing, malformed or repeated values return 400. */
+        "X-XCA-Expected-User": components["parameters"]["MediaExpectedUser"];
+      };
+      path: {
+        purpose: "activity-cover";
+        activityId: string;
+        /** @description Random client UUID per selection or crop, independent of the business request ID. */
+        uploadId: components["parameters"]["UploadID"];
+      };
+      cookie?: never;
+    };
+    requestBody: components["requestBodies"]["MediaUpload"];
+    responses: {
+      200: components["responses"]["MediaReceipt"];
+      201: components["responses"]["MediaCreated"];
+      202: components["responses"]["MediaProcessing"];
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["MediaForbidden"];
+      404: components["responses"]["MediaNotFound"];
+      409: components["responses"]["MediaConflict"];
+      413: components["responses"]["TooLarge"];
+      415: components["responses"]["InvalidRequest"];
+      422: components["responses"]["InvalidRequest"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  getMediaUpload: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
+        "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
+        /** @description If supplied, must occur once and exactly match PUBLIC_ORIGIN. */
+        Origin?: components["parameters"]["OptionalOrigin"];
+      };
+      path: {
+        /** @description Random client UUID per selection or crop, independent of the business request ID. */
+        uploadId: components["parameters"]["UploadID"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: components["responses"]["MediaReceipt"];
+      202: components["responses"]["MediaProcessing"];
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["MediaForbidden"];
+      404: components["responses"]["MediaNotFound"];
+      409: components["responses"]["MediaConflict"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  abandonMediaUpload: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
+        Origin: components["parameters"]["Origin"];
+        /** @description Supply the expected account once. The session determines identity. A mismatch returns 401; missing, malformed or repeated values return 400. */
+        "X-XCA-Expected-User": components["parameters"]["MediaExpectedUser"];
+      };
+      path: {
+        /** @description Random client UUID per selection or crop, independent of the business request ID. */
+        uploadId: components["parameters"]["UploadID"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The upload can no longer be bound. */
+      204: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["MediaForbidden"];
+      404: components["responses"]["MediaNotFound"];
+      409: components["responses"]["MediaConflict"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  getMediaImage: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description If supplied, must occur once and exactly match PUBLIC_ORIGIN. */
+        Origin?: components["parameters"]["OptionalOrigin"];
+      };
+      path: {
+        imageId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description WebP for new covers, or the original JPEG or PNG bytes for older covers. */
+      200: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          "X-Content-Type-Options": "nosniff";
+          [name: string]: unknown;
+        };
+        content: {
+          "image/webp": Blob;
+          "image/jpeg": Blob;
+          "image/png": Blob;
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      404: components["responses"]["MediaNotFound"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
   listGalleryProjects: {
     parameters: {
       query?: never;
@@ -6559,8 +7022,10 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
+        /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
+        "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
       };
       path?: never;
       cookie?: never;
@@ -6640,8 +7105,10 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
-        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing or mismatched origins are rejected. Together with JSON-only requests this protects the write endpoints against cross-site requests. The browser supplies this header; application JavaScript must not set it. */
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
+        /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
+        "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
       };
       path?: never;
       cookie?: never;

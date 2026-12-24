@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/media"
 )
 
 var (
@@ -37,16 +39,18 @@ type Content struct {
 }
 
 type Submission struct {
-	RequestID string  `json:"requestId"`
-	Project   Content `json:"project"`
+	RequestID        string  `json:"requestId"`
+	Project          Content `json:"project"`
+	ThumbnailImageID string  `json:"thumbnailImageId,omitempty"`
 }
 
 type Project struct {
 	ID string `json:"id"`
 	Content
-	Status      string    `json:"status"`
-	SubmittedAt time.Time `json:"submittedAt"`
-	Reason      string    `json:"reason,omitempty"`
+	Status         string       `json:"status"`
+	SubmittedAt    time.Time    `json:"submittedAt"`
+	Reason         string       `json:"reason,omitempty"`
+	ThumbnailImage *media.Image `json:"thumbnailImage,omitempty"`
 }
 
 type Review struct {

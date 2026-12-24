@@ -45,6 +45,9 @@ export const COMPOSE_MANAGED_KEYS = [
   "WEBAUTHN_RP_ID",
   "WEBAUTHN_RP_NAME",
   "PASSKEY_RECENT_OTP_WINDOW",
+  "MEDIA_ROOT",
+  "GALLERY_UPLOADS_ENABLED",
+  "ACTIVITY_UPLOADS_ENABLED",
   "API_READ_TIMEOUT",
   "API_WRITE_TIMEOUT",
   "API_IDLE_TIMEOUT",
@@ -295,12 +298,15 @@ function validateOrigin(raw, errors) {
   }
 }
 
-function validatePasskeySettings(values, errors) {
+function validateFeatureSettings(values, errors) {
   const flags = ["PASSKEY_MANAGEMENT_ENABLED", "PASSKEY_AUTHENTICATION_ENABLED"];
-  for (const key of flags) {
+  for (const key of [...flags, "GALLERY_UPLOADS_ENABLED", "ACTIVITY_UPLOADS_ENABLED"]) {
     if (values[key] && values[key] !== "false" && values[key] !== "true") {
       errors.push(`${key} must be true or false`);
     }
+  }
+  if (values.MEDIA_ROOT && values.MEDIA_ROOT !== "/var/lib/xca/images") {
+    errors.push("MEDIA_ROOT is fixed to /var/lib/xca/images in Compose");
   }
   if (
     !flags.some((key) => values[key] === "true") &&
@@ -497,7 +503,7 @@ export function validateEnv(values, checkCertFile, options = {}) {
   }
 
   if (values.PUBLIC_ORIGIN) validateOrigin(values.PUBLIC_ORIGIN, errors);
-  validatePasskeySettings(values, errors);
+  validateFeatureSettings(values, errors);
   validateOidcSettings(values, errors);
   if (values.TRUSTED_PROXY_CIDRS && !values.TRUSTED_PROXY_CIDRS.includes("CHANGE_ME")) {
     errors.push(...validateCidrList(values.TRUSTED_PROXY_CIDRS));

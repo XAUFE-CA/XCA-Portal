@@ -47,6 +47,11 @@ class Host {
   tty = false;
   answers: string[] = [];
   api = { APP_ENV: "production", DATABASE_URL: dbUrl("app"), SMTP_PASSWORD: secrets[0] };
+  media = {
+    MEDIA_ROOT: "/var/lib/xca/images",
+    GALLERY_UPLOADS_ENABLED: "false",
+    ACTIVITY_UPLOADS_ENABLED: "false",
+  };
 
   constructor() {
     roots.push(this.dir);
@@ -81,6 +86,7 @@ class Host {
 
   inspect() {
     const changed = this.failure === "runtime" && this.current === NEW;
+    const hasMedia = this.current === NEW || this.initial >= 21;
     return JSON.stringify([
       {
         Id: id,
@@ -90,11 +96,23 @@ class Host {
           User: user,
           Image: REPO + this.current,
           Cmd: ["/usr/local/bin/api"],
-          Env: Object.entries(this.api).map(
+          Env: Object.entries(hasMedia ? { ...this.api, ...this.media } : this.api).map(
             ([key, value]) => `${key}=${changed ? "wrong" : value}`,
           ),
         },
-        Mounts: [{ Source: this.cert, Destination: "/etc/xca/certs/postgres-ca.crt", RW: false }],
+        Mounts: [
+          { Source: this.cert, Destination: "/etc/xca/certs/postgres-ca.crt", RW: false },
+          ...(hasMedia && this.failure !== "missing-media"
+            ? [
+                {
+                  Type: "volume",
+                  Name: this.failure === "foreign-media" ? "other_media" : "isolated_media",
+                  Destination: "/var/lib/xca",
+                  RW: this.failure !== "read-only-media",
+                },
+              ]
+            : []),
+        ],
         NetworkSettings: {
           Networks: { [network]: {} },
           Ports: { "8080/tcp": [{ HostIp: "127.0.0.1", HostPort: "8081" }] },
@@ -105,22 +123,28 @@ class Host {
   }
 
   model(image: string) {
-    const volumes = [{ source: this.cert, target: "/etc/xca/certs/postgres-ca.crt" }];
+    const ca = {
+      type: "bind",
+      source: this.cert,
+      target: "/etc/xca/certs/postgres-ca.crt",
+      read_only: true,
+    };
     return JSON.stringify({
       name: "isolated",
       networks: { postgres_net: { name: network } },
+      volumes: { media: { name: "isolated_media" } },
       services: {
         api: {
           image,
-          volumes,
-          environment: this.api,
+          volumes: [{ type: "volume", source: "media", target: "/var/lib/xca" }, ca],
+          environment: { ...this.api, ...this.media },
           command: ["/usr/local/bin/api"],
           user,
           ports: [{ host_ip: "127.0.0.1", published: "8081" }],
         },
         migrate: {
           image,
-          volumes,
+          volumes: [ca],
           environment: { APP_ENV: "production", DATABASE_URL: dbUrl("mig") },
           command: ["/usr/local/bin/migrate", "up"],
         },
@@ -214,7 +238,9 @@ class Host {
         checkDatabase: () => {
           if (this.failure === "database") throw new Error("DB offline");
         },
-        checkMigration: (_, version, stopped) => {
+        checkMigration: (_, version, stopped, target = version) => {
+          if (target >= 21 && this.failure === "wrong-role")
+            throw new Error("gallery.app_role mismatch");
           if (stopped && !this.changes.includes("stop")) throw new Error("API still writing");
           if (this.schema !== version) throw new Error("schema changed");
         },
@@ -248,20 +274,25 @@ class Host {
   }
 }
 
-test("v18 update stops writers before backup, migrates once to v20, verifies the API and portal, then commits only the image", async () => {
+test("v18 update stops writers before backup, migrates once to v22, verifies the API and portal, then commits only the image", async () => {
   const host = new Host();
   host.initial = host.schema = 18;
-  host.target = 20;
+  host.target = 22;
   const original = readFileSync(host.config, "utf8");
   const result = await host.run("update", ...maintenance);
   expect(result).toMatchObject({
     status: "PASS",
     activeDigest: NEW,
     previousSchema: 18,
-    targetSchema: 20,
+    targetSchema: 22,
     exitCode: 0,
   });
-  expect(result.plan?.pending).toEqual(["000019_schema.up.sql", "000020_schema.up.sql"]);
+  expect(result.plan?.pending).toEqual([
+    "000019_schema.up.sql",
+    "000020_schema.up.sql",
+    "000021_schema.up.sql",
+    "000022_schema.up.sql",
+  ]);
   expect(host.changes).toEqual(["pull", "tls-probe", "stop", "backup", "migrate", "candidate"]);
   expect(host.calls).toContain("https://portal.example.org/api/v1/auth/session");
   expect(host.calls).toContain("http://127.0.0.1:8081/healthz");
@@ -278,6 +309,54 @@ test("v18 update stops writers before backup, migrates once to v20, verifies the
   expect((await host.run("update", ...cmd)).status).toBe("SKIPPED");
   expect(host.changes).toEqual([]);
 });
+
+test("v21 remains healthy while planning only the WebP migration and cannot replace a migrated v22 API", async () => {
+  const host = new Host();
+  host.initial = host.schema = 21;
+  host.target = 22;
+  expect(await host.run("check", "--json")).toMatchObject({
+    exitCode: 0,
+    previousSchema: 21,
+    upgradeTo: 22,
+  });
+  expect(await host.run("plan", "--digest", NEW)).toMatchObject({
+    previousSchema: 21,
+    targetSchema: 22,
+    plan: {
+      maintenance: true,
+      pending: ["000022_schema.up.sql"],
+      risk: expect.stringContaining("私有卷"),
+    },
+  });
+  expect(host.changes).toEqual([]);
+  expect((await host.run("update", ...maintenance)).activeDigest).toBe(NEW);
+  expect(host.changes).toEqual(["pull", "tls-probe", "stop", "backup", "migrate", "candidate"]);
+  host.changes = [];
+  expect((await host.run("check")).upgradeTo).toBeUndefined();
+  expect((await host.run("rollback", "--digest", OLD, "--yes")).error).toContain("Incompatible");
+  expect(host.changes).toEqual([]);
+});
+
+test("v20 upgrade refuses a misdirected media grant before stopping the old API", async () => {
+  const host = new Host();
+  host.initial = host.schema = 20;
+  host.target = 21;
+  host.failure = "wrong-role";
+  expect((await host.run("update", ...maintenance)).error).toContain("gallery.app_role");
+  expect(host.changes).toEqual([]);
+});
+
+for (const version of [21, 22]) {
+  test(`v${version} rejects a missing, foreign or read-only media volume before touching the deployment`, async () => {
+    for (const failure of ["missing-media", "foreign-media", "read-only-media"]) {
+      const host = new Host();
+      host.initial = host.schema = host.target = version;
+      host.failure = failure;
+      expect((await host.run("update", ...cmd)).error).toContain("mounts");
+      expect(host.changes).toEqual([]);
+    }
+  });
+}
 
 test("plan and all dry runs perform only reads including when a maintenance approval is missing", async () => {
   const host = new Host();

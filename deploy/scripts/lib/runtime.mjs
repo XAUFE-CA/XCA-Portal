@@ -27,6 +27,33 @@ export function compose(ctx, image, args, timeout = 30000) {
   });
 }
 
+const mediaPath = "/var/lib/xca";
+const caPath = "/etc/xca/certs/postgres-ca.crt";
+const uploadFlags = ["GALLERY_UPLOADS_ENABLED", "ACTIVITY_UPLOADS_ENABLED"];
+const mediaKeys = ["MEDIA_ROOT", ...uploadFlags];
+
+function validMounts(config, env) {
+  const { api, migrate } = config.services;
+  const ca = (entry) =>
+    entry.type === "bind" &&
+    entry.target === caPath &&
+    entry.source === env.POSTGRES_CA_CERT_PATH &&
+    entry.read_only;
+  const media = api.volumes.find((entry) => entry.target === mediaPath);
+  return (
+    api.volumes.length === 2 &&
+    api.volumes.some(ca) &&
+    migrate.volumes.length === 1 &&
+    migrate.volumes.some(ca) &&
+    media?.type === "volume" &&
+    media.source === "media" &&
+    !media.read_only &&
+    config.volumes?.media?.name === `${env.COMPOSE_PROJECT_NAME}_media` &&
+    api.environment.MEDIA_ROOT === `${mediaPath}/images` &&
+    uploadFlags.every((key) => api.environment[key] === (env[key] || "false"))
+  );
+}
+
 // The parsed Compose model, not the host shell, determines the expected container environment.
 // 以 Compose 解析结果核对容器环境，不采信宿主机变量。
 export function model(ctx, image) {
@@ -45,11 +72,10 @@ export function model(ctx, image) {
     api.ports.length !== 1 ||
     api.ports[0].host_ip !== "127.0.0.1" ||
     String(api.ports[0].published) !== env.API_HOST_PORT ||
-    api.volumes[0].source !== env.POSTGRES_CA_CERT_PATH ||
-    migrate.volumes[0].source !== env.POSTGRES_CA_CERT_PATH ||
+    !validMounts(config, env) ||
     migrate.command.join(" ") !== "/usr/local/bin/migrate up"
   ) {
-    throw new Error("Compose project, network, CA, database, migration or image mismatch");
+    throw new Error("Compose project, network, mounts, database, migration or image mismatch");
   }
   for (const [key, value] of Object.entries(api.environment)) {
     if (env[key] && env[key] !== value) throw new Error(`Compose interpolation mismatch: ${key}`);
@@ -118,13 +144,21 @@ export function live(ctx, api = null, expectedId = null) {
   if (expectedId && expectedId !== Image) throw new Error("Running image ID mismatch");
   if (api) {
     const ports = NetworkSettings.Ports?.["8080/tcp"];
-    const mount = Mounts.find((value) => value.Destination === api.volumes[0].target);
+    const mount = Mounts.find((value) => value.Destination === caPath);
+    const media = Mounts.find((value) => value.Destination === mediaPath);
     const actual = new Map(
       Config.Env.map((pair) => {
         const i = pair.indexOf("=");
         return [pair.slice(0, i), pair.slice(i + 1)];
       }),
     );
+    // A running pre-v21 container predates the private volume and all three API settings.
+    // 正在运行的 v21 以前的容器没有私有数据卷和三项图片配置。
+    const legacy =
+      api === ctx.previousModel &&
+      ctx.record.previousSchema < 21 &&
+      !media &&
+      mediaKeys.every((key) => !actual.has(key));
     if (
       image !== api.image ||
       !State.Running ||
@@ -137,11 +171,17 @@ export function live(ctx, api = null, expectedId = null) {
       ports[0].HostPort !== ctx.env.API_HOST_PORT ||
       !mount ||
       mount.RW ||
-      mount.Source !== api.volumes[0].source ||
-      Object.entries(api.environment).some(([key, value]) => actual.get(key) !== value)
+      mount.Source !== ctx.env.POSTGRES_CA_CERT_PATH ||
+      (!legacy &&
+        (media?.Type !== "volume" ||
+          media.Name !== `${ctx.env.COMPOSE_PROJECT_NAME}_media` ||
+          !media.RW)) ||
+      Object.entries(api.environment).some(
+        ([key, value]) => !(legacy && mediaKeys.includes(key)) && actual.get(key) !== value,
+      )
     ) {
       throw new Error(
-        "API not running with expected image, environment, CA, network or loopback binding",
+        "API not running with expected image, environment, mounts, network or loopback binding",
       );
     }
   }
@@ -216,7 +256,7 @@ export function snapshot(ctx) {
 export function migrate(ctx) {
   const { previousSchema, targetSchema, plan } = ctx.record;
   assertSchema(ctx, previousSchema);
-  ctx.db.checkMigration(ctx, previousSchema, plan.maintenance);
+  ctx.db.checkMigration(ctx, previousSchema, plan.maintenance, targetSchema);
   compose(
     ctx,
     ctx.target.image,

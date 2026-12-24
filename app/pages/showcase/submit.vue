@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { UiAction, UiButton, UiEmptyState, UiSkeleton } from "@neoverse-ui/vue";
+import { UiAction, UiButton, UiEmptyState } from "@neoverse-ui/vue";
 import { NuxtLink } from "#components";
 import SkeletonReveal from "~/components/site/SkeletonReveal.vue";
 import { SITE } from "~/config/site";
 import { useGalleryAccount } from "~/features/vibe-hall/useGalleryAccount";
 import { useVibeContent, useVibeLocalReview } from "~/features/vibe-hall/useVibeContent";
 import VibeSubmission from "~/features/vibe-hall/VibeSubmission.vue";
+import VibeSubmissionSkeleton from "~/features/vibe-hall/VibeSubmissionSkeleton.vue";
 
 const { t } = useSiteLocale();
 const localReview = useVibeLocalReview();
-const { account, refresh: refreshAccount } = useGalleryAccount(localReview);
+const { account, refreshing, refresh: refreshAccount } = useGalleryAccount(localReview);
 const { data, status, refresh } = await useVibeContent();
 const loading = computed(() =>
   data.value
@@ -34,11 +35,12 @@ useSeoMeta({ title: () => t("vibe.submit") });
       <h1>{{ t("vibe.submit") }}</h1>
     </header>
     <SkeletonReveal :loading="loading" :label="t('vibe.loading')">
-      <template #skeleton><UiSkeleton variant="title" width="12rem" /></template>
+      <template #skeleton><VibeSubmissionSkeleton :account="!localReview" /></template>
       <VibeSubmission
         v-if="data"
         :key="account.session?.userId"
         :account="account"
+        :refreshing="refreshing"
         :categories="data.catalogue.categories"
         @refresh="refreshAccount"
       />
@@ -54,6 +56,7 @@ useSeoMeta({ title: () => t("vibe.submit") });
 <style scoped>
 .vibe-submission {
   --neoverse-badge-label-optical-offset: var(--neoverse-space-0);
+  --vibe-disclosure-height: 3.375rem;
   max-inline-size: 72rem;
   padding-block: var(--neoverse-space-8) var(--neoverse-space-10);
 }

@@ -95,6 +95,7 @@ type (
 	Checkpoint                 = domain.Checkpoint
 	CheckpointInput            = domain.CheckpointInput
 	ActivityInput              = domain.ActivityInput
+	CoverChange                = domain.CoverChange
 	Registration               = domain.Registration
 	AdminRegistration          = domain.AdminRegistration
 	AttendanceRecord           = domain.AttendanceRecord

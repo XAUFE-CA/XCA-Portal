@@ -26,7 +26,8 @@ COPY migrations ./migrations
 # Compile static api, migrate, and xcactl binaries with immutable permissions for nonroot execution.
 # 编译静态 api、migrate 与 xcactl 二进制，并设置供非 root 只读执行的权限。
 RUN arch="${TARGETARCH:-$(go env GOARCH)}" \
-  && mkdir -p /out /rootfs/etc/xca/certs \
+  && mkdir -p /out /rootfs/etc/xca/certs /rootfs/var/lib/xca/images \
+  && chmod 0700 /rootfs/var/lib/xca /rootfs/var/lib/xca/images \
   && GOOS="${TARGETOS}" GOARCH="${arch}" go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" -o /out/ ./cmd/api ./cmd/migrate ./cmd/xcactl \
   && chmod 0555 /out/api /out/migrate /out/xcactl /rootfs/etc/xca /rootfs/etc/xca/certs
 
@@ -50,6 +51,7 @@ LABEL org.opencontainers.image.title="XCA Portal Backend" \
 
 COPY --from=builder --chown=0:0 /out/api /out/migrate /out/xcactl /usr/local/bin/
 COPY --from=builder --chown=0:0 /rootfs/etc/xca /etc/xca
+COPY --from=builder --chown=65532:65532 /rootfs/var/lib/xca /var/lib/xca
 
 USER 65532:65532
 WORKDIR /

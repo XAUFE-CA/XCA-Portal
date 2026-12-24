@@ -2430,10 +2430,12 @@ paths:
     post:
       operationId: createAdminActivity
       summary: Create a new draft activity with a default check-in checkpoint
+      description: Setting a cover requires X-XCA-Expected-User and a ready, untargeted activity-cover upload owned by that account.
       security:
         - sessionCookie: []
       parameters:
         - $ref: "#/components/parameters/ExpectedUser"
+        - $ref: "#/components/parameters/Origin"
       requestBody:
         required: true
         content:
@@ -2451,6 +2453,9 @@ paths:
         "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
         "403": { $ref: "#/components/responses/AdminForbidden" }
         "409": { $ref: "#/components/responses/ActivityError" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /api/v1/admin/activities/audit:
     get:
@@ -2507,10 +2512,15 @@ paths:
     put:
       operationId: updateAdminActivity
       summary: Update an activity with optimistic version checking
+      description: >-
+        Both cover changes require X-XCA-Expected-User. Setting a cover requires a ready
+        activity-cover upload for this activity owned by that account. Omitting cover_change
+        preserves the uploaded cover. A binding conflict returns 409 activity_conflict.
       security:
         - sessionCookie: []
       parameters:
         - $ref: "#/components/parameters/ExpectedUser"
+        - $ref: "#/components/parameters/Origin"
         - name: id
           in: path
           required: true
@@ -2533,6 +2543,9 @@ paths:
         "403": { $ref: "#/components/responses/AdminForbidden" }
         "404": { $ref: "#/components/responses/ActivityNotFound" }
         "409": { $ref: "#/components/responses/ActivityError" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /api/v1/admin/activities/{id}/publish:
     post:
@@ -3159,6 +3172,162 @@ paths:
         "403": { $ref: "#/components/responses/AdminForbidden" }
         "404": { $ref: "#/components/responses/ActivityNotFound" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/media/capabilities:
+    get:
+      operationId: getMediaCapabilities
+      summary: Read which cover uploads are enabled
+      description: Deployment switches only, not permission to upload. Both default to disabled.
+      security: []
+      responses:
+        "200":
+          description: Availability of new uploads by purpose.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MediaCapabilities" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+  /api/v1/media/uploads/{purpose}/{uploadId}:
+    put:
+      operationId: uploadCover
+      summary: Upload a cover for a new gallery project or activity
+      description: >-
+        Requires active membership for a project or global activity.manage for a new activity.
+        Disabled purposes return 404. Reusing an upload ID for the same account, purpose,
+        target and bytes returns the existing receipt or processing status, never a second image.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - name: purpose
+          in: path
+          required: true
+          schema: { type: string, enum: [gallery-thumbnail, activity-cover] }
+        - $ref: "#/components/parameters/UploadID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/MediaExpectedUser"
+      requestBody:
+        $ref: "#/components/requestBodies/MediaUpload"
+      responses:
+        "200": { $ref: "#/components/responses/MediaReceipt" }
+        "201": { $ref: "#/components/responses/MediaCreated" }
+        "202": { $ref: "#/components/responses/MediaProcessing" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/MediaForbidden" }
+        "404": { $ref: "#/components/responses/MediaNotFound" }
+        "409": { $ref: "#/components/responses/MediaConflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidRequest" }
+        "422": { $ref: "#/components/responses/InvalidRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/media/uploads/{purpose}/{activityId}/{uploadId}:
+    put:
+      operationId: uploadActivityCover
+      summary: Upload a replacement cover restricted to one editable activity
+      description: Requires permission to edit this activity. Disabled uploads return 404. Replays must match the original target and bytes.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - name: purpose
+          in: path
+          required: true
+          schema: { type: string, enum: [activity-cover] }
+        - name: activityId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/UploadID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/MediaExpectedUser"
+      requestBody:
+        $ref: "#/components/requestBodies/MediaUpload"
+      responses:
+        "200": { $ref: "#/components/responses/MediaReceipt" }
+        "201": { $ref: "#/components/responses/MediaCreated" }
+        "202": { $ref: "#/components/responses/MediaProcessing" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/MediaForbidden" }
+        "404": { $ref: "#/components/responses/MediaNotFound" }
+        "409": { $ref: "#/components/responses/MediaConflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidRequest" }
+        "422": { $ref: "#/components/responses/InvalidRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/media/uploads/{uploadId}:
+    get:
+      operationId: getMediaUpload
+      summary: Reconcile the current account's upload or business save without repeating the write
+      description: An expired upload returns 409. No storage address or image bytes are returned.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/UploadID"
+        - $ref: "#/components/parameters/ExpectedUser"
+        - $ref: "#/components/parameters/OptionalOrigin"
+      responses:
+        "200": { $ref: "#/components/responses/MediaReceipt" }
+        "202": { $ref: "#/components/responses/MediaProcessing" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/MediaForbidden" }
+        "404": { $ref: "#/components/responses/MediaNotFound" }
+        "409": { $ref: "#/components/responses/MediaConflict" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      operationId: abandonMediaUpload
+      summary: Abandon an unbound upload owned by the current account
+      description: Once bound, a cover can only be removed through its business resource.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/UploadID"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/MediaExpectedUser"
+      responses:
+        "204":
+          description: The upload can no longer be bound.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/MediaForbidden" }
+        "404": { $ref: "#/components/responses/MediaNotFound" }
+        "409": { $ref: "#/components/responses/MediaConflict" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/media/images/{imageId}:
+    get:
+      operationId: getMediaImage
+      summary: Read the re-encoded cover if the linked project or activity is visible now
+      description: No redirect. Missing, unbound, expired, detached and inaccessible images all return 404.
+      security:
+        - {}
+        - sessionCookie: []
+      parameters:
+        - name: imageId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/OptionalOrigin"
+      responses:
+        "200":
+          description: WebP for new covers, or the original JPEG or PNG bytes for older covers.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Content-Type-Options:
+              required: true
+              schema: { type: string, enum: [nosniff] }
+          content:
+            image/webp:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "404": { $ref: "#/components/responses/MediaNotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /api/v1/gallery/projects:
     get:
       operationId: listGalleryProjects
@@ -3178,10 +3347,14 @@ paths:
     post:
       operationId: submitGalleryProject
       summary: Submit a project for review
-      description: Requires active portal membership. Projects become public only after approval.
+      description: >-
+        Requires active portal membership. Supplying thumbnailImageId also requires
+        X-XCA-Expected-User. Replaying the same requestId and content returns the original
+        project ID; changing the cover or other content returns 409. Only approval makes it public.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/ExpectedUser"
       requestBody:
         required: true
         content:
@@ -3251,10 +3424,11 @@ paths:
     post:
       operationId: reviewGalleryProject
       summary: Approve, reject or withdraw a project
-      description: Requires gallery.review.
+      description: Requires gallery.review. An unreadable uploaded cover prevents approval (409) but not rejection.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/ExpectedUser"
       requestBody:
         required: true
         content:
@@ -3296,6 +3470,18 @@ components:
       required: false
       description: Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400.
       schema: { type: string, format: uuid }
+    MediaExpectedUser:
+      in: header
+      name: X-XCA-Expected-User
+      required: true
+      description: Supply the expected account once. The session determines identity. A mismatch returns 401; missing, malformed or repeated values return 400.
+      schema: { type: string, format: uuid }
+    UploadID:
+      in: path
+      name: uploadId
+      required: true
+      description: Random client UUID per selection or crop, independent of the business request ID.
+      schema: { type: string, format: uuid }
     AdminID:
       in: path
       name: id
@@ -3329,8 +3515,7 @@ components:
       required: true
       description: >-
         Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN;
-        missing or mismatched origins are rejected. Together with JSON-only
-        requests this protects the write endpoints against cross-site requests.
+        missing, repeated or mismatched origins are rejected.
         The browser supplies this header; application JavaScript must not set it.
       schema:
         type: string
@@ -3342,6 +3527,21 @@ components:
       schema:
         type: string
         format: uri
+  requestBodies:
+    MediaUpload:
+      required: true
+      description: >-
+        Send the raw bytes of one static JPEG or PNG after cropping and compression.
+        Use PNG to retain transparency. The server encodes every new cover as WebP,
+        preserving full and partial transparency. The upload limit is the smaller of
+        768 KiB and the configured body limit (413). Unsupported media return 415;
+        decoding or dimension failures return 422. Images must be exactly 16:9, from
+        16 × 9 up to 1280 × 720 for projects or 1600 × 900 for activities.
+      content:
+        image/jpeg:
+          schema: { type: string, format: binary }
+        image/png:
+          schema: { type: string, format: binary }
   headers:
     NoStore:
       required: true
@@ -3366,6 +3566,63 @@ components:
         type: integer
         minimum: 1
   schemas:
+    MediaCapabilities:
+      type: object
+      additionalProperties: false
+      required: [gallery_thumbnail, activity_cover]
+      properties:
+        gallery_thumbnail: { type: boolean }
+        activity_cover: { type: boolean }
+    MediaContentType:
+      type: string
+      description: Stored cover format, not the upload format. Older covers retain their JPEG or PNG type.
+      enum: [image/webp, image/jpeg, image/png]
+    MediaImage:
+      type: object
+      additionalProperties: false
+      required: [image_id, url, width, height, content_type]
+      properties:
+        image_id: { type: string, format: uuid }
+        url:
+          type: string
+          pattern: "^/api/v1/media/images/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        width: { type: integer, minimum: 16, maximum: 1600, multipleOf: 16 }
+        height: { type: integer, minimum: 9, maximum: 900, multipleOf: 9 }
+        content_type: { $ref: "#/components/schemas/MediaContentType" }
+    MediaReceipt:
+      type: object
+      additionalProperties: false
+      required: [image_id, state, width, height, bytes, content_type]
+      properties:
+        image_id: { type: string, format: uuid }
+        state: { type: string, enum: [ready, bound] }
+        width: { type: integer, minimum: 16, maximum: 1600, multipleOf: 16 }
+        height: { type: integer, minimum: 9, maximum: 900, multipleOf: 9 }
+        bytes: { type: integer, minimum: 1, maximum: 786432 }
+        content_type: { $ref: "#/components/schemas/MediaContentType" }
+        expires_at: { type: string, format: date-time }
+        resource_id:
+          type: string
+          format: uuid
+          description: ID of the saved gallery project or activity.
+      oneOf:
+        - required: [expires_at]
+          properties:
+            state: { type: string, enum: [ready] }
+        - required: [resource_id]
+          properties:
+            state: { type: string, enum: [bound] }
+      not:
+        required: [expires_at, resource_id]
+        properties:
+          expires_at: {}
+          resource_id: {}
+    MediaProcessing:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state: { type: string, enum: [processing] }
     GalleryContent:
       type: object
       required: [name, author, category, description, tags, preview, releaseDate, version]
@@ -3401,10 +3658,24 @@ components:
       type: object
       additionalProperties: false
       required: [requestId, project]
+      not:
+        required: [thumbnailImageId]
+        properties:
+          thumbnailImageId: {}
+          project:
+            required: [thumbnail]
+            properties:
+              thumbnail: {}
       properties:
         requestId: { type: string, format: uuid }
+        thumbnailImageId:
+          type: string
+          format: uuid
+          description: Owned ready gallery-thumbnail upload, mutually exclusive with project.thumbnail.
         project:
-          $ref: "#/components/schemas/GalleryContent"
+          allOf:
+            - $ref: "#/components/schemas/GalleryContent"
+          unevaluatedProperties: false
     GalleryReceipt:
       type: object
       required: [id]
@@ -3419,6 +3690,7 @@ components:
             id: { type: string, format: uuid }
             status: { type: string, enum: [pending, approved, rejected, withdrawn] }
             submittedAt: { type: string, format: date-time }
+            thumbnailImage: { $ref: "#/components/schemas/MediaImage" }
             reason: { type: string, maxLength: 500 }
     GalleryList:
       type: array
@@ -5165,6 +5437,7 @@ components:
         title: { type: string }
         summary: { type: string }
         cover_url: { type: [string, "null"] }
+        cover_image: { $ref: "#/components/schemas/MediaImage" }
         categories: { $ref: "#/components/schemas/ActivityCategories" }
         department_slug: { type: [string, "null"] }
         organizer_label: { type: string }
@@ -5252,19 +5525,47 @@ components:
                 - $ref: "#/components/schemas/ActivityRegistration"
                 - type: "null"
             my_checkpoints: { type: array, items: { $ref: "#/components/schemas/CheckpointMark" } }
+    ActivityCoverChange:
+      description: Omit to keep the existing cover. A new activity only accepts set.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action, image_id]
+          properties:
+            action: { type: string, enum: [set] }
+            image_id: { type: string, format: uuid }
+        - type: object
+          additionalProperties: false
+          required: [action]
+          properties:
+            action: { type: string, enum: [remove] }
     ActivityInput:
       allOf:
         - $ref: "#/components/schemas/ActivityInputFields"
+      not:
+        required: [cover_change]
+        properties:
+          cover_change:
+            properties:
+              action: { type: string, enum: [remove] }
       unevaluatedProperties: false
     ActivityInputFields:
       type: object
       required: [slug, title, categories, format, starts_at, ends_at, visibility, eligibility]
+      not:
+        required: [cover_change, cover_url]
+        properties:
+          cover_change: {}
+          cover_url: { type: string, minLength: 1 }
       properties:
         slug: { type: string }
         title: { type: string }
         summary: { type: string }
         description_md: { type: string }
-        cover_url: { type: [string, "null"] }
+        cover_url:
+          type: [string, "null"]
+          description: Legacy site path or unchanged existing URL. Omit or leave empty with cover_change. Empty values alone never remove an uploaded cover.
+        cover_change: { $ref: "#/components/schemas/ActivityCoverChange" }
         categories: { $ref: "#/components/schemas/ActivityCategories" }
         department_slug: { type: [string, "null"] }
         organizer_label: { type: string }
@@ -5863,6 +6164,85 @@ components:
                   service_unavailable,
                 ]
   responses:
+    MediaCreated:
+      description: A new cover stored as WebP.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/MediaReceipt"
+              - type: object
+                required: [content_type]
+                properties:
+                  content_type: { type: string, const: image/webp }
+    MediaReceipt:
+      description: Existing receipt in the stored cover format. Only a ready upload can be bound.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/MediaReceipt" }
+    MediaProcessing:
+      description: Processing is incomplete. Wait before checking the upload status.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/MediaProcessing" }
+    MediaForbidden:
+      description: The origin is not allowed or the session lacks permission for this upload.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [error]
+            properties:
+              error:
+                type: object
+                additionalProperties: false
+                required: [code]
+                properties:
+                  code: { type: string, enum: [forbidden] }
+    MediaNotFound:
+      description: Uploads are disabled for this purpose, or the resource is absent or not visible.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [error]
+            properties:
+              error:
+                type: object
+                additionalProperties: false
+                required: [code]
+                properties:
+                  code: { type: string, enum: [not_found] }
+    MediaConflict:
+      description: The upload expired, the replay differs, or the current binding prevents the operation.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [error]
+            properties:
+              error:
+                type: object
+                additionalProperties: false
+                required: [code]
+                properties:
+                  code: { type: string, enum: [conflict] }
     GalleryError:
       description: Session required, access denied or state changed
       content:

@@ -1,6 +1,7 @@
 package galleryhttp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/config"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/gallery"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/internal/transport"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/media"
 )
 
 const (
@@ -27,10 +29,11 @@ type handler struct {
 	origin  string
 	limit   int64
 	timeout time.Duration
+	volume  media.Volume
 }
 
 func New(service *az.Service, cookie transport.SessionCookie, cfg config.Config) http.Handler {
-	return &handler{service, cookie, cfg.PublicOrigin, cfg.MaxBodyBytes, cfg.DependencyTimeout}
+	return &handler{service, cookie, cfg.PublicOrigin, cfg.MaxBodyBytes, cfg.DependencyTimeout, media.Volume(cfg.Media.Root)}
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -67,6 +70,14 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
 	defer cancel()
+	if subjects := r.Header.Values("X-XCA-Expected-User"); len(subjects) > 0 {
+		var err error
+		ctx, err = az.WithExpectedSubject(ctx, subjects[0])
+		if len(subjects) != 1 || err != nil {
+			respond(w, nil, gallery.ErrInvalid)
+			return
+		}
+	}
 	if r.URL.Path == Projects && r.Method == http.MethodGet {
 		projects, err := h.service.PublishedGalleryProjects(ctx)
 		respond(w, projects, err)
@@ -84,7 +95,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == Projects {
 		var input gallery.Submission
-		if !decode(w, r, &input) {
+		if !decodeSubmission(w, r, &input) {
 			return
 		}
 		projectID, err := h.service.SubmitGalleryProject(ctx, token, input)
@@ -100,10 +111,55 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &review) {
 		return
 	}
+	if review.Decision == "approved" {
+		object, err := h.service.PendingCover(ctx, token, review.ProjectID)
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		if object.Key != "" {
+			file, err := h.volume.Open(object)
+			if err != nil {
+				respond(w, nil, gallery.ErrConflict)
+				return
+			}
+			_ = file.Close()
+		}
+	}
 	_, err := az.WithAuthorizedWrite(ctx, h.service, token, az.GalleryReview, az.Global(), nil, func(tx az.WriteTx) (struct{}, error) {
 		return struct{}{}, tx.ReviewGalleryProject(review)
 	})
 	respond(w, nil, err)
+}
+
+func decodeSubmission(w http.ResponseWriter, r *http.Request, input *gallery.Submission) bool {
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		transport.WriteDecodeError(w, err)
+		return false
+	}
+	var project json.RawMessage
+	var id *string
+	if !transport.ExactObject(raw, map[string]any{
+		"requestId": &input.RequestID, "project": &project, "thumbnailImageId": transport.Optional{Target: &id},
+	}) {
+		respond(w, nil, gallery.ErrInvalid)
+		return false
+	}
+	if id != nil {
+		if *id == "" {
+			respond(w, nil, gallery.ErrInvalid)
+			return false
+		}
+		input.ThumbnailImageID = *id
+	}
+	dec := json.NewDecoder(bytes.NewReader(project))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&input.Project); err != nil {
+		transport.WriteDecodeError(w, err)
+		return false
+	}
+	return true
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {

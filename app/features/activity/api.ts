@@ -174,33 +174,31 @@ export function getMyActivityPass(activityId: string, expectedUser?: string) {
   );
 }
 
-export async function listAdminActivities(expectedUser?: string, status?: string) {
+export async function listAdminActivities(user: string, status?: string, signal?: AbortSignal) {
   const qs = status ? `?status=${encodeURIComponent(status)}` : "";
   const res = await requestJSON<{ activities: ActivitySummary[] }>(
     `/api/v1/admin/activities${qs}`,
-    {},
-    expectedUser,
+    { signal },
+    user,
   );
   return res.ok ? ({ ok: true, data: res.data.activities } as const) : res;
 }
 
-export function getAdminActivity(id: string, expectedUser?: string) {
-  return requestJSON<ActivityDetail>(`/api/v1/admin/activities/${id}`, {}, expectedUser);
+export function getAdminActivity(id: string, user: string, signal?: AbortSignal) {
+  return requestJSON<ActivityDetail>(`/api/v1/admin/activities/${id}`, { signal }, user);
 }
 
-export function createAdminActivity(input: ActivityInput, expectedUser?: string) {
+export function saveAdminActivity(
+  input: ActivityInput,
+  user: string,
+  signal: AbortSignal,
+  edit?: ActivityDetail,
+) {
+  const body = edit ? ({ ...input, version: edit.version } satisfies ActivityUpdateInput) : input;
   return requestJSON<ActivityDetail>(
-    "/api/v1/admin/activities",
-    { method: "POST", body: JSON.stringify(input) },
-    expectedUser,
-  );
-}
-
-export function updateAdminActivity(id: string, input: ActivityUpdateInput, expectedUser?: string) {
-  return requestJSON<ActivityDetail>(
-    `/api/v1/admin/activities/${id}`,
-    { method: "PUT", body: JSON.stringify(input) },
-    expectedUser,
+    edit ? `/api/v1/admin/activities/${edit.id}` : "/api/v1/admin/activities",
+    { method: edit ? "PUT" : "POST", body: JSON.stringify(body), signal },
+    user,
   );
 }
 

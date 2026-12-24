@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
+import type { components } from "../../../backend/api/openapi.generated";
 import { returnFocus } from "../support/account-center";
 import {
   dbExec,
@@ -56,6 +57,21 @@ async function fillSubmission(page: Page, title: string) {
   return form.getByRole("button", { name: "提交作品" });
 }
 
+function coverPreview(page: Page) {
+  return page
+    .getByRole("complementary", { name: "展示预览" })
+    .getByRole("img", { name: "项目缩略图" });
+}
+
+async function chooseCover(page: Page) {
+  await page
+    .getByRole("form", { name: "作品信息" })
+    .locator('input[type="file"]')
+    .setInputFiles("tests/e2e/support/project-thumbnail.png");
+  await expect(coverPreview(page)).toHaveAttribute("src", /^blob:/);
+  await expect(coverPreview(page)).toHaveJSProperty("naturalWidth", 16);
+}
+
 async function submitAndReopen(page: Page, title: string) {
   await page.goto("/showcase/submit");
   const submit = await fillSubmission(page, title);
@@ -86,10 +102,12 @@ test("@live-passkey a peer logout clears gallery records, reviews and an outstan
     await submitAndReopen(page, title);
     const draft = page.getByRole("textbox", { name: "作品名称" });
     await draft.fill("Private draft");
+    await chooseCover(page);
     const checked = page.waitForResponse("**/api/v1/auth/session");
     await returnFocus(page);
     await checked;
     await expect(draft).toHaveValue("Private draft");
+    await expect(coverPreview(page)).toBeVisible();
 
     const held = Promise.withResolvers<void>();
     await page.route(
@@ -112,6 +130,7 @@ test("@live-passkey a peer logout clears gallery records, reviews and an outstan
 
     await otpLogin(peer, request, author);
     await expect(draft).toHaveValue("");
+    await expect(coverPreview(page)).toHaveCount(0);
     release.resolve();
     await page.unrouteAll({ behavior: "wait" });
     await page.getByText(/^我的投稿/).click();
@@ -172,5 +191,337 @@ test("@live-passkey gallery writes recheck a changed account before any peer not
   } finally {
     await other.close();
     cleanup(title, reviewer.id, author.id);
+  }
+});
+
+async function submitCoverWithLostResponse(page: Page, title: string, authorId: string) {
+  const load = Promise.withResolvers<void>();
+  await page.route(
+    "**/api/v1/gallery/mine",
+    async (route) => {
+      await load.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const preview = page.locator(".vibe-submission__preview");
+  let reserved: number;
+  try {
+    await page.goto("/showcase/submit");
+    await expect(page.locator(".vibe-submission__form .cover-picker-skeleton")).toBeVisible();
+    const slot = preview.locator(".cover-skeleton");
+    await expect(slot).toBeVisible();
+    reserved = await slot.evaluate((el) => el.getBoundingClientRect().top + scrollY);
+    await expect(page.getByRole("form", { name: "作品信息" })).toHaveCount(0);
+  } finally {
+    load.resolve();
+  }
+  await expect(page.locator(".cover-picker")).toBeVisible();
+  const position = await preview
+    .locator(".project-thumbnail")
+    .evaluate((el) => el.getBoundingClientRect().top + scrollY);
+  expect(Math.abs(position - reserved)).toBeLessThan(24);
+  if (viewport) await page.setViewportSize(viewport);
+  const submit = await fillSubmission(page, title);
+  const writes: string[] = [];
+  const lookups: string[] = [];
+  page.on("request", (call) => {
+    if (call.method() === "PUT") writes.push(call.url());
+    if (call.method() === "GET" && call.url().includes("/media/uploads/")) lookups.push(call.url());
+  });
+  await chooseCover(page);
+  expect(writes).toEqual([]);
+  let saves = 0;
+  let committed = false;
+  await page.route("**/api/v1/gallery/projects", async (route) => {
+    saves++;
+    committed = (await route.fetch()).ok();
+    await route.abort("failed");
+  });
+  const upload = page.waitForRequest("**/api/v1/media/uploads/gallery-thumbnail/*");
+  const save = page.waitForRequest("**/api/v1/gallery/projects");
+  await submit.click();
+  await expect(page.getByText("作品已提交，等待审核。")).toBeVisible();
+  expect(committed).toBe(true);
+  expect(saves).toBe(1);
+  expect(writes).toEqual([(await upload).url()]);
+  expect((await upload).headers()["x-xca-expected-user"]).toBe(authorId);
+  expect((await save).headers()["x-xca-expected-user"]).toBe(authorId);
+  const body = (await save).postDataJSON() as components["schemas"]["GallerySubmission"];
+  expect(body.project).not.toHaveProperty("thumbnail");
+  expect(body.thumbnailImageId).toMatch(/^[0-9a-f-]{36}$/);
+  const src = `/api/v1/media/images/${body.thumbnailImageId}`;
+  expect(lookups).toContain(`${origin}/api/v1/media/uploads/${writes[0].split("/").at(-1)}`);
+  await page.unroute("**/api/v1/gallery/projects");
+  return src;
+}
+
+test("@live-passkey a lost gallery response is reconciled, then the same cover follows publication and withdrawal", async ({
+  browser,
+  page,
+  request,
+}) => {
+  const reviewerContext = await browser.newContext({ baseURL: origin });
+  const author = galleryMember(false);
+  const reviewer = galleryMember(true);
+  const title = `Cover ${randomUUID()}`;
+  try {
+    await openSecurity(page);
+    await otpLogin(page, request, author);
+    const src = await submitCoverWithLostResponse(page, title, author.id);
+    const mine = page.getByRole("article").filter({ hasText: title }).getByRole("img");
+    await expect(mine).toHaveAttribute("src", src);
+    await expect(mine).toHaveJSProperty("naturalWidth", 16);
+    await page.context().grantPermissions(["clipboard-write", "clipboard-read"]);
+    await mine.click({ button: "right" });
+    const copyLink = page.getByRole("menuitem", { name: "复制图片链接" });
+    await expect(copyLink).toBeVisible();
+    await copyLink.click();
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    expect(link).toBe(new URL(src, origin).href);
+    expect((await request.get(link)).status()).toBe(404);
+
+    const queue = await reviewerContext.newPage();
+    await openSecurity(queue);
+    await otpLogin(queue, request, reviewer);
+    const read = Promise.withResolvers<void>();
+    await queue.route(
+      link,
+      async (route) => {
+        await read.promise;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    const review = queue.locator(".gallery-review");
+    const approve = review.getByRole("button", { name: "通过并发布" });
+    try {
+      await queue.goto("/showcase/submit");
+      await queue.getByText("作品审核").click();
+      await queue.getByText(title, { exact: true }).click();
+      await expect(review.locator(".cover-skeleton")).toBeVisible();
+      await expect(approve).toBeDisabled();
+    } finally {
+      read.resolve();
+    }
+    const image = review.getByRole("img");
+    await expect(image).toHaveAttribute("src", src);
+    await expect(image).toHaveCSS("object-fit", "contain");
+    await expect(image).toHaveJSProperty("naturalWidth", 16);
+    await expect(review.locator(".cover-skeleton")).toHaveCount(0);
+    await expect(approve).toBeEnabled();
+    await approve.click();
+    await expect(queue.getByRole("button", { name: "通过并发布" })).toHaveCount(0);
+    const published = await request.get(src);
+    expect(published.status()).toBe(200);
+    expect(published.headers()["cache-control"]).toContain("no-store");
+    expect(published.headers()["content-type"]).toBe("image/webp");
+    await page.goto("/showcase");
+    const card = page.getByRole("button", { name: `查看 ${title} 的作品详情` });
+    await expect(card.locator("img")).toHaveAttribute("src", src);
+    await card.press("Enter");
+    await expect(page.getByRole("dialog", { name: title }).getByRole("img")).toHaveAttribute(
+      "src",
+      src,
+    );
+
+    await queue.getByText(title, { exact: true }).click();
+    await queue.getByRole("textbox", { name: "退回或下架原因" }).fill("Remove from public view");
+    await queue.getByRole("button", { name: "下架", exact: true }).click();
+    await expect(queue.getByText(title, { exact: true })).toHaveCount(0);
+    expect((await request.get(src)).status()).toBe(404);
+    expect((await queue.request.get(link)).status()).toBe(404);
+    expect((await page.request.get(link)).status()).toBe(200);
+    await page.context().addCookies(await reviewerContext.cookies(origin));
+    expect((await page.request.get(link)).status()).toBe(404);
+  } finally {
+    await reviewerContext.close();
+    cleanup(title, reviewer.id, author.id);
+  }
+});
+
+test("@live-passkey retry keeps the upload until replacement and missing covers allow only a return", async ({
+  page,
+  request,
+}) => {
+  const reviewer = galleryMember(true);
+  const title = `Retry ${randomUUID()}`;
+  try {
+    await openSecurity(page);
+    await otpLogin(page, request, reviewer);
+    await page.goto("/showcase/submit");
+    const submit = await fillSubmission(page, title);
+    await chooseCover(page);
+    let uploads = 0;
+    const attempts: components["schemas"]["GallerySubmission"][] = [];
+    page.on("request", (call) => {
+      if (call.method() === "PUT" && call.url().includes("/media/uploads/")) uploads++;
+    });
+    await page.route("**/api/v1/gallery/projects", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      attempts.push(route.request().postDataJSON());
+      if (attempts.length <= 2) return route.abort("failed");
+      await route.continue();
+    });
+    for (const count of [1, 2]) {
+      await submit.click();
+      await expect.poll(() => attempts.length).toBe(count);
+      await expect(page.getByText("投稿失败，请检查填写内容后重试。")).toBeVisible();
+      await expect(coverPreview(page)).toBeVisible();
+      await expect(page.getByRole("textbox", { name: "作品名称" })).toHaveValue(title);
+    }
+    expect(uploads).toBe(1);
+    expect(attempts[1]).toEqual(attempts[0]);
+    await page.getByRole("button", { name: "移除封面", exact: true }).click();
+    await expect(coverPreview(page)).toHaveCount(0);
+    await chooseCover(page);
+    await submit.click();
+    await expect(page.getByText("作品已提交，等待审核。")).toBeVisible();
+    expect(uploads).toBe(2);
+    expect(attempts[2].project).toEqual(attempts[0].project);
+    expect(attempts[2].thumbnailImageId).not.toBe(attempts[0].thumbnailImageId);
+    expect(attempts[2].requestId).not.toBe(attempts[0].requestId);
+
+    await page.route("**/api/v1/media/images/*", (route) => route.abort("failed"));
+    await page.reload();
+    await page.getByText("作品审核").click();
+    await page.getByText(title, { exact: true }).click();
+    const review = page.locator(".gallery-review");
+    await expect(review.getByText("封面暂时无法显示")).toBeVisible();
+    await expect(review.getByRole("button", { name: "通过并发布" })).toBeDisabled();
+    await review.getByRole("textbox", { name: "退回或下架原因" }).fill("Cover missing");
+    await review.getByRole("button", { name: "退回", exact: true }).click();
+    await page.getByText(/^我的投稿/).click();
+    await expect(page.getByText("Cover missing", { exact: true })).toBeVisible();
+  } finally {
+    cleanup(title, reviewer.id, reviewer.id);
+  }
+});
+
+test("@live-passkey switching the session after a cover upload stops the gallery write", async ({
+  browser,
+  context,
+  page,
+  request,
+}) => {
+  const other = await browser.newContext({ baseURL: origin });
+  const author = galleryMember(false);
+  const reviewer = galleryMember(true);
+  const title = `Switch ${randomUUID()}`;
+  try {
+    const peer = await other.newPage();
+    await openSecurity(peer);
+    await otpLogin(peer, request, reviewer);
+    await openSecurity(page);
+    await otpLogin(page, request, author);
+    await page.goto("/showcase/submit");
+    const submit = await fillSubmission(page, title);
+    await chooseCover(page);
+    let uploaded = false;
+    let submissions = 0;
+    page.on("request", (call) => {
+      if (call.method() === "POST" && call.url().endsWith("/gallery/projects")) submissions++;
+    });
+    await page.route("**/api/v1/media/uploads/gallery-thumbnail/*", async (route) => {
+      const response = await route.fetch();
+      uploaded = response.ok();
+      await context.addCookies(await other.cookies(origin));
+      await route.fulfill({ response });
+    });
+    await submit.click();
+    await expect(page.getByText("作品审核")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "作品名称" })).toHaveValue("");
+    await expect(coverPreview(page)).toHaveCount(0);
+    expect(uploaded).toBe(true);
+    expect(submissions).toBe(0);
+    expect(
+      dbScalar(`SELECT count(*) FROM gallery.projects WHERE content->>'name'='${title}'`),
+    ).toBe("0");
+  } finally {
+    await other.close();
+    cleanup(title, reviewer.id, author.id);
+  }
+});
+
+test("@live-passkey suspending membership discards a selected cover before access returns", async ({
+  page,
+  request,
+}) => {
+  const author = galleryMember(false);
+  const title = `Access ${randomUUID()}`;
+  try {
+    await openSecurity(page);
+    await otpLogin(page, request, author);
+    await page.goto("/showcase/submit");
+    const submit = await fillSubmission(page, title);
+    await chooseCover(page);
+    const preview = await coverPreview(page).getAttribute("src");
+    dbExec(`UPDATE memberships SET status='suspended' WHERE user_id='${author.id}'`);
+    await returnFocus(page);
+    await expect(page.getByText(/仅学社正式成员可以投稿/)).toBeVisible();
+    await expect(coverPreview(page)).toHaveCount(0);
+    expect(
+      await page.evaluate(async (url) => {
+        if (!url) throw new Error("Missing preview URL");
+        return fetch(url).then(
+          () => true,
+          () => false,
+        );
+      }, preview),
+    ).toBe(false);
+    dbExec(`UPDATE memberships SET status='active' WHERE user_id='${author.id}'`);
+    await returnFocus(page);
+    await expect(submit).toBeEnabled();
+    await expect(coverPreview(page)).toHaveCount(0);
+    const save = page.waitForRequest("**/api/v1/gallery/projects");
+    await submit.click();
+    await expect(page.getByText("作品已提交，等待审核。")).toBeVisible();
+    expect((await save).postDataJSON()).not.toHaveProperty("thumbnailImageId");
+  } finally {
+    cleanup(title, author.id, author.id);
+  }
+});
+
+test("@live-passkey disabled uploads offer no cover path and a manual retry without a cover is idempotent", async ({
+  page,
+  request,
+}) => {
+  const author = galleryMember(false);
+  const title = `Plain ${randomUUID()}`;
+  try {
+    await openSecurity(page);
+    await otpLogin(page, request, author);
+    await page.route("**/api/v1/media/capabilities", (route) =>
+      route.fulfill({ json: { gallery_thumbnail: false, activity_cover: true } }),
+    );
+    await page.goto("/showcase/submit");
+    const submit = await fillSubmission(page, title);
+    await expect(page.locator('input[type="file"]')).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: /封面/ })).toHaveCount(0);
+    const attempts: components["schemas"]["GallerySubmission"][] = [];
+    await page.route("**/api/v1/gallery/projects", async (route) => {
+      attempts.push(route.request().postDataJSON());
+      if (attempts.length > 1) return route.continue();
+      await route.fetch();
+      await route.abort("failed");
+    });
+    await submit.click();
+    await expect(page.getByText("投稿失败，请检查填写内容后重试。")).toBeVisible();
+    expect(attempts).toHaveLength(1);
+    expect(attempts[0]).not.toHaveProperty("thumbnailImageId");
+    expect(attempts[0].project).not.toHaveProperty("thumbnail");
+    expect(
+      dbScalar(`SELECT count(*) FROM gallery.projects WHERE content->>'name'='${title}'`),
+    ).toBe("1");
+    await submit.click();
+    await expect(page.getByText("作品已提交，等待审核。")).toBeVisible();
+    expect(attempts).toEqual([attempts[0], attempts[0]]);
+    expect(
+      dbScalar(`SELECT count(*) FROM gallery.projects WHERE content->>'name'='${title}'`),
+    ).toBe("1");
+  } finally {
+    cleanup(title, author.id, author.id);
   }
 });

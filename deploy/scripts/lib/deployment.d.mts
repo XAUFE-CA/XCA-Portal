@@ -13,7 +13,8 @@ interface Deployment {
   targetDigest: string | null;
   previousSchema: number | null;
   targetSchema: number | null;
-  plan?: { pending: string[]; maintenance: boolean; backupPath: string | null };
+  upgradeTo?: number;
+  plan?: { pending: string[]; maintenance: boolean; backupPath: string | null; risk: string };
   snapshot?: string;
   backup: database.Backup | null;
   rollbackStatus: string;

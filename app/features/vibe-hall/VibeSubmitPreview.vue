@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { UiBadge, UiCard } from "@neoverse-ui/vue";
+import CoverSkeleton from "~/features/media/CoverSkeleton.vue";
 import ProjectPublication from "./ProjectPublication.vue";
 import ProjectTags from "./ProjectTags.vue";
 import ProjectThumbnail from "./ProjectThumbnail.vue";
@@ -8,13 +9,15 @@ import type { ExhibitionProject } from "./projects";
 defineProps<{
   project: Omit<ExhibitionProject, "id">;
   categoryLabel?: string;
+  processing: boolean;
 }>();
 const { t } = useSiteLocale();
 </script>
 
 <template>
   <UiCard as="article" class="vibe-submit-preview">
-    <ProjectThumbnail :src="project.thumbnail" :alt="t('vibe.thumbnail')" />
+    <CoverSkeleton v-if="processing" />
+    <ProjectThumbnail v-else :project="project" preview />
     <div class="vibe-submit-preview__summary">
       <div class="vibe-submit-preview__title">
         <h3>{{ project.name || t("vibe.untitled") }}</h3>

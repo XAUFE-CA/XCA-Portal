@@ -3,6 +3,7 @@ import { UiButton, UiEmptyState, UiNotice, UiSearchBox, UiSelect } from "@neover
 import { computed, nextTick, onMounted, onScopeDispose, ref, shallowRef, useId } from "vue";
 import type { VibeCatalogue, VibeHallDocument } from "#shared/types/portal-documents";
 import SkeletonReveal from "~/components/site/SkeletonReveal.vue";
+import { ContextMenuHost, useCoverMenu } from "~/features/context-menu";
 import { galleryProjects } from "./gallery";
 import { listLocalProjects } from "./local-projects";
 import ProjectCard from "./ProjectCard.vue";
@@ -23,6 +24,7 @@ const props = defineProps<{
   catalogue?: VibeCatalogue;
 }>();
 const { locale, t } = useSiteLocale();
+const menu = useCoverMenu("gallery");
 const localReview = useVibeLocalReview();
 const entries = shallowRef<ExhibitionProject[]>([]);
 const status = ref<"pending" | "ready" | "error">("pending");
@@ -107,10 +109,12 @@ function clearFilters() {
     :aria-busy="loading"
   >
     <VibeHallHero :title="page?.title" :description="page?.description" />
+    <ContextMenuHost :menu="menu" />
 
     <SkeletonReveal :loading="loading">
       <template #skeleton><VibeHallSkeleton /></template>
       <section
+        :ref="menu.regionRef"
         class="vibe-hall__catalogue"
         data-neoverse-glass-occlusion="surfaces"
         :aria-labelledby="projectsHeadingId"

@@ -12,6 +12,8 @@ import shellEn from "./admin/shell.en.json";
 import shellZh from "./admin/shell.zh-CN.json";
 import portalEn from "./locales/en.json";
 import portalZh from "./locales/zh-CN.json";
+import mediaEn from "./media/media.en.json";
+import mediaZh from "./media/media.zh-CN.json";
 
 export const zh = {
   ...portalZh,
@@ -21,6 +23,7 @@ export const zh = {
   ...auditZh,
   ...invitationsZh,
   ...activityZh,
+  ...mediaZh,
 };
 export const en = {
   ...portalEn,
@@ -30,4 +33,5 @@ export const en = {
   ...auditEn,
   ...invitationsEn,
   ...activityEn,
+  ...mediaEn,
 } satisfies Record<keyof typeof zh, string>;

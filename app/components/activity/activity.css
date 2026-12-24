@@ -255,6 +255,44 @@ form.activity-stack:has(> .activity-section) {
   font-size: clamp(1.125rem, 2vw, 1.375rem);
 }
 
+.activity-cover {
+  --cover-radius: var(--neoverse-radius-lg);
+}
+
+.activity-detail-content {
+  gap: inherit;
+}
+
+.activity-skeleton-lines > :is(h1, h2, h3, p, .activity-meta) {
+  display: grid;
+  align-items: center;
+  min-block-size: 1lh;
+}
+
+.activity-toolbar > .activity-cover {
+  max-inline-size: 16rem;
+}
+
+.activity-toolbar > .activity-cover + .activity-heading {
+  flex: 1 1 18rem;
+}
+
+.activity-row:has(> .activity-cover) > .activity-date {
+  display: none;
+}
+
+@media (width > 56rem) {
+  .activity-row:has(> .activity-cover) {
+    grid-template-columns: clamp(11rem, 22vw, 16rem) minmax(0, 1fr) auto;
+  }
+}
+
+@media (40rem < width <= 56rem) {
+  .activity-row:has(> .activity-cover) {
+    grid-template-columns: 10rem minmax(0, 1fr);
+  }
+}
+
 .activity-date {
   display: grid;
   justify-items: center;

@@ -30,8 +30,8 @@ export class GallerySession {
     return $fetch<GalleryProject[]>(`${base}/reviews`, { retry: 0, signal: this.signal });
   }
 
-  submit(requestId: string, project: Schemas["GalleryContent"]) {
-    return this.write("projects", { requestId, project } satisfies Schemas["GallerySubmission"]);
+  submit(submission: Schemas["GallerySubmission"]) {
+    return this.write("projects", submission);
   }
 
   review(projectId: string, decision: Decision, reason: string) {
@@ -56,6 +56,8 @@ export class GallerySession {
         throw new Error("Gallery account changed");
       await $fetch(`${base}/${path}`, {
         method: "POST",
+        headers: { "X-XCA-Expected-User": this.userId },
+        retry: 0,
         body,
         signal: this.signal,
         timeout: 15_000,

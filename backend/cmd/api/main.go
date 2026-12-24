@@ -19,6 +19,7 @@ import (
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/oidchttp"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/mail"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/media"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/oidcstore"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/pgtls"
 	"github.com/XAUFE-CA/XCA-Portal/backend/migrations"
@@ -161,6 +162,9 @@ func run(logger *slog.Logger) error {
 	if err == nil {
 		err = migrations.CheckAccountProfileSchema(startup, pool)
 	}
+	if err == nil {
+		err = migrations.CheckMediaSchema(startup, pool)
+	}
 	cancelStartup()
 	if err != nil {
 		return err
@@ -205,6 +209,9 @@ func run(logger *slog.Logger) error {
 		var workers sync.WaitGroup
 		if cfg.OIDCIssuer != "" {
 			workers.Go(func() { oidchttp.Maintain(maintenanceCtx, pool, &cfg) })
+		}
+		if cfg.Media.Root != "" {
+			workers.Go(func() { media.Volume(cfg.Media.Root).Maintain(maintenanceCtx, pool, cfg.DependencyTimeout) })
 		}
 		maintainAuth(maintenanceCtx, pool, cfg.DependencyTimeout, cfg.EmailLimits(), logger)
 		workers.Wait()

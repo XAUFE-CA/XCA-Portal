@@ -24,10 +24,12 @@ export type Schema = { version: number; dirty: boolean };
 export declare function discover(ctx: DatabaseContext, host: string): string;
 export declare function checkDatabase(ctx: DatabaseContext): void;
 export declare function readSchema(ctx: DatabaseContext): Schema;
+export declare function checkRestoredSchema(ctx: DatabaseContext): number;
 export declare function checkMigration(
   ctx: DatabaseContext,
   version: number,
   stopped: boolean,
+  targetVersion?: number,
 ): void;
 export declare function backup(ctx: DatabaseContext, outPath: string): Backup;
 

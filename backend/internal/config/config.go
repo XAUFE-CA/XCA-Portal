@@ -33,6 +33,7 @@ type Config struct {
 	OIDCIssuer        string
 	OIDCKey           []byte
 	Passkeys          PasskeyConfig
+	Media             MediaConfig
 	TrustedProxies    []netip.Prefix
 	SessionTTL        time.Duration
 	ReadTimeout       time.Duration
@@ -94,6 +95,9 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		return c, err
 	}
 	if err := loadPasskeys(&c, lookup); err != nil {
+		return c, err
+	}
+	if err := loadMedia(&c, lookup); err != nil {
 		return c, err
 	}
 	if c.TrustedProxies, err = proxies(value(lookup, "TRUSTED_PROXY_CIDRS", "")); err != nil {

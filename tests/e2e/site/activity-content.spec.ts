@@ -130,11 +130,206 @@ async function setupMembersRoute(page: Page) {
   });
 }
 
+test("pending activity images keep their slot, skip coverless rows and recover from failed reads", async ({
+  page,
+}) => {
+  await setupAdmin(page);
+  const src = `/api/v1/media/images/${id}`;
+  const item = {
+    ...base,
+    cover_image: { image_id: id, url: src, width: 16, height: 9, content_type: "image/webp" },
+  };
+  const image = Promise.withResolvers<void>();
+  const detail = Promise.withResolvers<void>();
+  await page.route("**/api/v1/activities?*", (route) =>
+    route.fulfill({
+      json: {
+        activities: [item, { ...base, id: memberA.user_id, slug: "text-only", title: "无图活动" }],
+      },
+    }),
+  );
+  await page.route(`**/api/v1/activities/${slug}`, async (route) => {
+    await detail.promise;
+    await route.fulfill({ json: item });
+  });
+  await page.route(
+    `**${src}`,
+    async (route) => {
+      await image.promise;
+      await route.fulfill({ status: 404 });
+    },
+    { times: 1 },
+  );
+  await page.goto("/activities", { waitUntil: "domcontentloaded" });
+  const rows = page.getByTestId("activity-list-row");
+  const first = rows.first();
+  const frame = first.locator(".activity-cover");
+  const second = rows.nth(1);
+  try {
+    await first.scrollIntoViewIfNeeded();
+    await expect(first.locator(".cover-skeleton")).toBeVisible();
+    await expect(first.getByRole("link", { name: title })).toBeVisible();
+    await expect(second.locator(".activity-cover")).toHaveCount(0);
+    await expect(second.locator(".activity-date")).toBeVisible();
+    for (const width of [1440, 768, 375]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect
+        .poll(() => frame.evaluate((el) => el.clientWidth / el.clientHeight))
+        .toBeCloseTo(16 / 9, 1);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      ).toBeLessThanOrEqual(1);
+    }
+    const size = await frame.boundingBox();
+    image.resolve();
+    await expect(frame.getByRole("status")).toHaveText("封面暂时无法显示");
+    await expect(frame.locator(".cover-skeleton")).toHaveCount(0);
+    const webp = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 16;
+      canvas.height = 9;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("A 2D canvas is required to make the cover");
+      ctx.fillStyle = "rgb(48 128 208 / 50%)";
+      ctx.fillRect(0, 0, 16, 9);
+      return canvas.toDataURL("image/webp").split(",")[1];
+    });
+    await page.route(`**${src}`, (route) =>
+      route.fulfill({ contentType: "image/webp", body: Buffer.from(webp, "base64") }),
+    );
+    await frame.getByRole("button", { name: "重试" }).click();
+    await expect(frame.getByRole("img")).toBeVisible();
+    expect((await frame.boundingBox())?.height).toBe(size?.height);
+    await expect(frame.locator(".cover-skeleton")).toHaveCount(0);
+    await first.getByRole("link", { name: title }).click();
+    const screen = page.getByTestId("activity-detail");
+    await expect(screen.locator("[inert] .cover-skeleton")).toBeVisible();
+    await expect(screen.getByRole("heading", { name: title })).toHaveCount(0);
+    detail.resolve();
+    await expect(screen.getByRole("heading", { name: title })).toBeVisible();
+    await expect(screen.getByRole("img", { name: `《${title}》活动封面` })).toBeVisible();
+    await expect(screen.locator(".cover-skeleton")).toHaveCount(0);
+  } finally {
+    detail.resolve();
+    image.resolve();
+  }
+});
+
+test("draft covers stay in memory for their owner, never surviving cancellation or denied access", async ({
+  page,
+}) => {
+  await setupAdmin(page, false);
+  await page.route("**/api/v1/admin/activities", (route) =>
+    route.fulfill({ json: { activities: [] } }),
+  );
+  await page.route("**/api/v1/media/capabilities", (route) =>
+    route.fulfill({ json: { activity_cover: true, gallery_thumbnail: false } }),
+  );
+  const writes: string[] = [];
+  page.on("request", (req) => {
+    if (["PUT", "POST"].includes(req.method())) writes.push(req.url());
+  });
+  await page.goto("/admin/activities");
+  await page.getByRole("link", { name: "概览", exact: true }).click();
+  await expect(page.getByTestId("account-overview")).toBeVisible();
+  await page.getByRole("link", { name: "活动管理", exact: true }).click();
+  const create = page.getByTestId("admin-act-create");
+  const save = page.getByTestId("admin-act-save");
+  const file = page.getByRole("dialog").locator('input[type="file"]');
+  const preview = page.getByRole("dialog").locator('img[src^="blob:"]');
+  await create.click();
+  await file.setInputFiles("tests/e2e/support/project-thumbnail.png");
+  await expect(preview).toHaveJSProperty("naturalWidth", 16);
+  const url = await preview.getAttribute("src");
+  await page.getByTestId("admin-act-title").fill("封面草稿");
+  await page.getByTestId("admin-act-slug").fill("invalid slug");
+  await save.click();
+  await expect(page.getByRole("alert")).toContainText("活动标识");
+  await page.goBack();
+  await expect(page.getByTestId("account-overview")).toBeVisible();
+  await page.goForward();
+  await expect(preview).toHaveJSProperty("naturalWidth", 16);
+  expect(await preview.getAttribute("src")).not.toBe(url);
+  await page.getByRole("button", { name: "取消", exact: true }).click();
+  await create.click();
+  await expect(file).toHaveCount(1);
+  await expect(preview).toHaveCount(0);
+  await file.setInputFiles("tests/e2e/support/project-thumbnail.png");
+  await expect(preview).toHaveJSProperty("naturalWidth", 16);
+  await page.route(
+    "**/api/v1/account/permissions",
+    (route) => route.fulfill({ json: { user_id: member.account.id, roles: [], permissions: [] } }),
+    { times: 1 },
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByRole("main")).toContainText("访问被拒绝");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await create.click();
+  await expect(file).toHaveCount(1);
+  await expect(preview).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
+test("invalid replacement blocks saving instead of reverting to the original cover", async ({
+  page,
+}) => {
+  await setupAdmin(page, false);
+  const detail = { ...base, cover_url: "/activities/existing.png" };
+  await page.route("**/api/v1/admin/activities", (route) =>
+    route.fulfill({ json: { activities: [detail] } }),
+  );
+  const opening = Promise.withResolvers<void>();
+  const capabilities = Promise.withResolvers<void>();
+  await page.route(`**/api/v1/admin/activities/${id}`, async (route) => {
+    await opening.promise;
+    await route.fulfill({ json: detail });
+  });
+  await page.route("**/api/v1/media/capabilities", async (route) => {
+    await capabilities.promise;
+    await route.fulfill({ json: { activity_cover: true, gallery_thumbnail: false } });
+  });
+  await page.route("**/activities/existing.png", (route) =>
+    route.fulfill({ path: "tests/e2e/support/project-thumbnail.png" }),
+  );
+  await page.goto("/admin/activities");
+  const dialog = page.getByRole("dialog");
+  try {
+    await page.getByTestId("admin-act-select").click();
+    await expect(
+      page.getByTestId("admin-activities-screen").locator("[inert] .cover-skeleton"),
+    ).toBeVisible();
+    opening.resolve();
+    await page.getByRole("button", { name: "编辑活动" }).click();
+    await expect(dialog.locator(".cover-picker-skeleton .cover-skeleton")).toBeVisible();
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    await expect(dialog.locator('input[type="file"]')).toHaveCount(0);
+  } finally {
+    opening.resolve();
+    capabilities.resolve();
+  }
+  const original = dialog.locator(`img[src="${detail.cover_url}"]`);
+  await expect(original).toHaveJSProperty("naturalWidth", 16);
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: "not-an-image.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("invalid"),
+  });
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(dialog.getByTestId("admin-act-save")).toBeDisabled();
+  await dialog.getByRole("button", { name: "清除选择" }).click();
+  await expect(original).toHaveJSProperty("naturalWidth", 16);
+  await expect(dialog.getByTestId("admin-act-save")).toBeEnabled();
+});
+
 test("admins search members to add speakers, use clock controls for agenda slots and save inline", async ({
   page,
 }) => {
   await setupAdmin(page, true);
   await setupMembersRoute(page);
+  const uploads: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().includes("/media/uploads/")) uploads.push(req.url());
+  });
   let record = { ...base };
   await page.route("**/api/v1/admin/activities", (route) =>
     route.fulfill({ json: { activities: [record] } }),
@@ -214,6 +409,8 @@ test("admins search members to add speakers, use clock controls for agenda slots
   ]);
   expect(payload.recap_md).toBe("本次活动完成了端到端演练。");
   await expect(content.getByRole("status").filter({ hasText: "已保存" })).toBeVisible();
+  await expect(content.locator('input[type="file"]')).toHaveCount(0);
+  expect(uploads).toEqual([]);
 });
 
 test("inline edits survive tab switches, preserve legacy agenda text and fall back without member read", async ({
@@ -270,10 +467,18 @@ test("basic edit overlay stays lightweight and keeps agenda, resources and recap
   await setupAdmin(page, true);
   const existing = {
     ...base,
+    cover_url: "https://example.org/untrusted.jpg",
     agenda: [{ time: "14:00 – 15:00", title: "开场", speaker: "", description: "" }],
     resources: [{ title: "讲义", url: "https://example.org/slides", kind: "slides" }],
     recap_md: "已有回顾。",
   };
+  const external: string[] = [];
+  page.on("request", (req) => {
+    if (req.url() === existing.cover_url) external.push(req.url());
+  });
+  await page.route("**/api/v1/media/capabilities", (route) =>
+    route.fulfill({ json: { activity_cover: false, gallery_thumbnail: false } }),
+  );
   await page.route("**/api/v1/admin/activities", (route) =>
     route.fulfill({ json: { activities: [existing] } }),
   );
@@ -285,6 +490,8 @@ test("basic edit overlay stays lightweight and keeps agenda, resources and recap
   await page.getByTestId("admin-act-select").click();
   await page.getByRole("button", { name: "编辑活动" }).click();
   const dialog = page.getByRole("dialog");
+  await expect(dialog.locator('input[type="file"]')).toHaveCount(0);
+  await expect(dialog).toContainText("不会自动加载外部图片");
   await expect(dialog.getByTestId("editor-agenda")).toHaveCount(0);
   await expect(dialog.getByTestId("editor-resources")).toHaveCount(0);
   await expect(dialog.getByTestId("editor-speakers")).toHaveCount(0);
@@ -295,6 +502,9 @@ test("basic edit overlay stays lightweight and keeps agenda, resources and recap
   );
   await dialog.getByTestId("admin-act-save").click();
   const saved = (await update).postDataJSON();
+  expect(saved.cover_url).toBe(existing.cover_url);
+  expect(saved).not.toHaveProperty("cover_change");
+  expect(external).toEqual([]);
   expect(saved.agenda).toEqual(existing.agenda);
   expect(saved.resources).toEqual(existing.resources);
   expect(saved.recap_md).toBe(existing.recap_md);
@@ -313,7 +523,11 @@ test("public detail renders speakers, agenda, typed resources and recap without 
     route.fulfill({
       json: {
         ...base,
-        speakers: [{ name: "Lin Ming", role: "Systems Lead", bio: "Builds developer tooling." }],
+        cover_url: "/activities/legacy.png",
+        speakers: [
+          { name: "Lin Ming", role: "Systems Lead", bio: "Builds developer tooling." },
+          { name: "张晓明", role: "Lead", bio: "" },
+        ],
         agenda: [
           {
             time: "14:00 – 15:00",
@@ -331,11 +545,14 @@ test("public detail renders speakers, agenda, typed resources and recap without 
     }),
   );
 
+  await page.route("**/activities/legacy.png", (route) => route.fulfill({ status: 404 }));
   await page.context().addCookies([{ name: "xca-locale", value: "en", url: baseURL }]);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(`/activities/${slug}`);
 
   await expect(page.getByTestId("activity-detail")).toContainText("Lin Ming");
+  await expect(page.getByText("晓明", { exact: true })).toBeVisible();
+  await expect(page.getByText("Cover temporarily unavailable")).toBeVisible();
   await page.getByRole("combobox", { name: "View" }).click();
   await page.getByRole("option", { name: "Agenda" }).click();
   await expect(page.getByTestId("activity-detail")).toContainText("14:00 – 15:00");
@@ -366,6 +583,7 @@ test("archived activities keep agenda and materials readable while disabling inl
   const archived = {
     ...base,
     status: "archived",
+    speakers: [{ name: "欧阳小雨", role: "主讲人", bio: "" }],
     agenda: [{ time: "14:00 – 15:00", title: "结营总结", speaker: "", description: "" }],
     resources: [{ title: "归档资料", url: "https://example.org/archive", kind: "doc" }],
     recap_md: "活动已归档。",
@@ -383,6 +601,8 @@ test("archived activities keep agenda and materials readable while disabling inl
   const content = page.getByTestId("admin-activity-content");
   await expect(content).toContainText("14:00 – 15:00");
   await expect(content).toContainText("结营总结");
+  await expect(content.getByText("小雨", { exact: true })).toBeVisible();
+  await expect(content.getByText("欧阳小雨", { exact: true })).toBeVisible();
   await expect(content).toContainText("归档资料");
   await expect(content).toContainText("文档");
   await expect(content).toContainText("example.org/archive");

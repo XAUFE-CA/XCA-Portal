@@ -148,6 +148,16 @@ export async function sendBackendProxy(
   };
   const target = resolveUpstreamTarget(config.backendApi, path);
   if (!target) return unavailable();
+  // Do not silently strip an unsupported content coding before the media service checks the bytes.
+  // 图片接口只接收未编码的正文，不能在转发时悄悄剥离编码声明。
+  if (
+    event.method === "PUT" &&
+    target.pathname.startsWith("/api/v1/media/uploads/") &&
+    event.headers.has("content-encoding")
+  ) {
+    setResponseStatus(event, 415);
+    return { error: { code: "invalid_request" } };
+  }
 
   const headers = buildForwardHeaders({
     pathname: target.pathname,

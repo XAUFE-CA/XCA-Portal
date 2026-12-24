@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/golang-migrate/migrate/v4/database"
@@ -24,6 +25,8 @@ const (
 	galleryMigration     = 18
 	loginCaseMigration   = 19
 	galleryRBACMigration = 20
+	mediaMigration       = 21
+	mediaWebPMigration   = 22
 )
 
 func (g schemaGuard) Version() (int, bool, error) {
@@ -31,7 +34,7 @@ func (g schemaGuard) Version() (int, bool, error) {
 	if err != nil || dirty {
 		return version, dirty, err
 	}
-	if version >= 3 && version <= galleryRBACMigration {
+	if version >= 3 && version <= mediaWebPMigration {
 		version, err = g.resolveGalleryVersion(version)
 		if err != nil {
 			return version, dirty, err
@@ -39,7 +42,7 @@ func (g schemaGuard) Version() (int, bool, error) {
 	}
 	switch version {
 	case database.NilVersion, 1, 2, 3:
-	case 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, galleryMigration, loginCaseMigration, galleryRBACMigration:
+	case 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, galleryMigration, loginCaseMigration, galleryRBACMigration, mediaMigration, mediaWebPMigration:
 		err = g.checkAccountProfileVersion()
 		if err == nil && version >= 5 {
 			err = g.checkRBACSchema(version)
@@ -122,7 +125,7 @@ func (g schemaGuard) resolveGalleryVersion(version int) (int, error) {
 // Reject incompatible rows before marking the target dirty, while the migration lock is held.
 // 在迁移锁内、目标版本标记为未完成之前拒绝无法保留的记录。
 func (g schemaGuard) SetVersion(version int, dirty bool) error {
-	if dirty && version >= 8 && version < loginCaseMigration {
+	if dirty && version >= 8 && version < mediaWebPMigration {
 		current, _, err := g.Driver.Version()
 		if err != nil {
 			return err
@@ -185,13 +188,20 @@ func (g schemaGuard) checkTransition(current, target int) error {
 		query = `SELECT EXISTS (SELECT FROM %[1]s.users WHERE login_name COLLATE "C" ~ '[A-Z]')
 			OR EXISTS (SELECT FROM %[1]s.invitations WHERE login_name COLLATE "C" ~ '[A-Z]')`
 		reason = "uppercase letters in account or invitation usernames require migration 000019; rollback would change the original spelling"
+	case current == mediaMigration && target == galleryRBACMigration:
+		query = `SELECT EXISTS (SELECT FROM media.images)`
+		reason = "image records require migration 000021; disable new uploads instead of discarding image history"
+	case current == mediaWebPMigration && target == mediaMigration:
+		query = `SELECT EXISTS (SELECT FROM media.images WHERE content_type = 'image/webp')`
+		reason = "WebP image records require migration 000022; rollback would invalidate existing receipts"
 	default:
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var incompatible bool
-	if err := g.db.QueryRowContext(ctx, fmt.Sprintf(query, pgx.Identifier{g.schema}.Sanitize())).Scan(&incompatible); err != nil {
+	query = strings.ReplaceAll(query, "%[1]s", pgx.Identifier{g.schema}.Sanitize())
+	if err := g.db.QueryRowContext(ctx, query).Scan(&incompatible); err != nil {
 		return fmt.Errorf("cannot check existing data for migration %06d: %w", target, err)
 	}
 	if incompatible {
@@ -208,7 +218,11 @@ func (g schemaGuard) checkRBACSchema(version int) error {
 	audit, invitations, oidc, activities := version >= 6, version >= 7, version >= 8, version >= 10
 	presets := version >= 11
 	stage := "D3 RBAC"
-	if version >= galleryRBACMigration {
+	if version >= mediaWebPMigration {
+		stage = "media WebP"
+	} else if version >= mediaMigration {
+		stage = "media"
+	} else if version >= galleryRBACMigration {
 		stage = "gallery RBAC"
 	} else if version >= loginCaseMigration {
 		stage = "username case"
@@ -284,7 +298,10 @@ func (g schemaGuard) checkRBACSchema(version int) error {
 		}
 		return err
 	}
-	return nil
+	if version >= mediaMigration {
+		return verify(mediaStructureFingerprint, version >= mediaWebPMigration)
+	}
+	return verify(mediaAbsentFingerprint)
 }
 
 func (g schemaGuard) checkAccountProfileVersion() error {

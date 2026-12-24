@@ -144,6 +144,15 @@ function database(ctx) {
   ctx.record.previousSchema = schema.version;
   ctx.record.dirty = schema.dirty;
   ctx.ui.log(`PostgreSQL  v${schema.version}  dirty=${schema.dirty}`);
+  if (
+    (ctx.command === "check" || ctx.command === "status") &&
+    !schema.dirty &&
+    schema.version >= 11 &&
+    schema.version < ctx.db.MAX_SCHEMA
+  ) {
+    ctx.record.upgradeTo = ctx.db.MAX_SCHEMA;
+    ctx.ui.log(`部署新版 API 前须按 deploy/runbooks/production.md 升级至 v${ctx.db.MAX_SCHEMA}`);
+  }
   if (schema.dirty && ctx.command !== "status")
     throw new Error(`Database migration dirty at v${schema.version}; do not force or retry`);
 }
@@ -244,6 +253,9 @@ export async function resolveArtifacts(ctx) {
   }
   if (ctx.command === "rollback" && record.targetSchema !== record.previousSchema)
     throw new Error("Rollback cannot change the database schema");
+  if (record.previousSchema < 21 && record.targetSchema >= 21) {
+    ctx.db.checkMigration(ctx, record.previousSchema, false, record.targetSchema);
+  }
   if (ctx.options.approveMigration && ctx.options.approveMigration !== target.digest)
     throw new Error("Migration approval does not match the verified target");
   if (same) {
@@ -276,6 +288,8 @@ export async function confirmPlan(ctx) {
       ? "迁移后禁止自动回滚，须人工恢复"
       : "仅限相同迁移链和干净版本，不回退数据库",
   };
+  if (maintenance && record.previousSchema >= 21)
+    record.plan.risk += "。自动备份不含图片，须另行配对备份数据库和私有卷";
   showPlan(ui, record);
   if (ctx.preview || same) return;
   if (!options.yes && (!ui.interactive || (await ui.ask("确认执行？[y/N] ")).toLowerCase() !== "y"))

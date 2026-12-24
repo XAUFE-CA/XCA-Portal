@@ -28,7 +28,7 @@ Status: adopted
 
 | 项目 | 本地开发 | 预览与正式环境 |
 | --- | --- | --- |
-| 依赖入口 | `backend/compose.yaml` 启动本地 PostgreSQL 与 Mailpit | `deploy/compose.yaml` 接入独立外部网络 `xca_net` 与真实 SMTP |
+| 依赖入口 | `backend/compose.yaml` 启动本地 PostgreSQL 18.4 与 Mailpit | `deploy/compose.yaml` 通过独立外部网络 `xca_net` 访问既有 PostgreSQL 18.4，使用真实 SMTP |
 | 数据库传输 | `sslmode=disable` | 强制 TLS 1.3 + `X25519MLKEM768` + `sslmode=verify-full` + 已验证证书链（`api`、`migrate`、`xcactl` 一致执行） |
 | 邮件 | Mailpit，`SMTP_TLS_MODE=none` | 真实邮件服务商，`implicit` 或 `starttls`，需要凭据 |
 | 来源与暴露 | `http://localhost:4100`；`127.0.0.1:8080` | HTTPS 公网来源；容器内 `0.0.0.0:8080`，宿主机仅映射 `127.0.0.1:8081` 或 `8080` |
@@ -67,17 +67,29 @@ Status: adopted
 - 网络与访问控制：[compose.override.example.yaml](../../deploy/postgres/compose.override.example.yaml) 将既有 PostgreSQL 18.4 持久化接入 `xca_net`、清除 `0.0.0.0:35432` 公网映射并挂载 `/etc/xca/pki/postgres-tls/`；[pg_hba.tls.conf.example](../../deploy/postgres/pg_hba.tls.conf.example) 拒绝一切 TCP 明文连接并将 `hostssl` 收敛到精确 `xca_net` 子网、目标数据库与对应角色，结尾以 `hostssl all all 0.0.0.0/0 reject` 兜底，不再泛信任全部 RFC 1918 私网段。
 - 最小权限与 `schema_migrations` 保护：[init-db.sql.template](../../deploy/postgres/init-db.sql.template) 在设置 `ALTER DEFAULT PRIVILEGES` **之前**预先创建 `public.schema_migrations`（属主为迁移角色）并撤销 `PUBLIC` 与运行角色的全部权限，避免首次迁移触发默认权限向运行角色授予迁移表写权限。
 - 容器管理：初始化、备份与恢复独立配置容器 OS 用户和数据库管理角色；初始化显式连接管理数据库，备份与恢复连接业务目标库。HBA 仅生成新候选文件，现用规则由运维人员合并并审核，详见 [首次部署与上线验收](../../deploy/runbooks/first-deployment.md)。
-- 逻辑备份与恢复：`deploy.mjs backup` 对 `pg_dump -Fc` 执行 `pg_restore --list` 完整性校验、原子写入 `0600` 文件并生成 `.sha256`；`deploy.mjs restore --confirm` 先核对校验和与归档 TOC，恢复后立即执行权限修复 SQL，将所有 `public` 对象属主迁回迁移角色、重授业务表 DML 并再次撤销 `schema_migrations` 写权限。
+- 逻辑备份与恢复：`deploy.mjs backup` 校验 `pg_dump -Fc` 归档目录并完整解码，原子写入 `0600` 文件并生成 `.sha256`。`deploy.mjs restore --confirm` 先校验归档，恢复后修复属主和运行权限，撤销运行角色对 `schema_migrations` 的权限。恢复检查按备份版本核对图片约束，不执行升级。
 
 ### 创意大厅授权
 
 正式成员直接投稿，内容管理员审核作品。运营管理员和全局管理员都包含内容管理员角色。成员资格和角色通过[管理后台](admin.md)维护，不在创意大厅另行分配。上线前按[权限矩阵](authorization.md#权限矩阵)核对现有成员和角色，分别用普通账户、正式成员和内容管理员验证投稿、审核和下架。
 
-生产与预览环境分别停写并备份数据库。新库使用当前环境的配置执行 `deploy.mjs pg-init`。已有正式库按 [升级手册](../../deploy/runbooks/production.md#迁移至-v20) 核对运行角色，再用新连接执行迁移。初始化为数据库设置 `gallery.app_role`，供迁移 `000018` 授权。运行角色可以读取和新增投稿、更新作品状态、读取和追加审核记录。
+生产与预览环境分别停写并备份数据库。新库使用当前环境的配置执行 `deploy.mjs pg-init`。已有正式库按 [升级手册](../../deploy/runbooks/production.md#迁移至-v22) 核对运行角色，再用新连接执行迁移。初始化为数据库设置 `gallery.app_role`，供迁移 `000018` 和 `000021` 授权。运行角色可以读取和新增投稿、更新作品状态、读取和追加审核记录。
 
 迁移 `000020` 保留作品和审核记录，删除独立授权表 `gallery.access`，不将旧授权转换为成员资格或管理角色。回退至 v19 仅重建空授权表，不恢复原授权。继续回退至 v17 会删除作品和审核记录。
 
-旧版创意大厅可能记录为 v3、v6、v11 或 v14。迁移器按结构区分旧版创意大厅 v11 与正式邀请预设 v11，以及旧版创意大厅 v14 与正式活动分类 v14。两种同号的旧版分别从共享的 v10 和 v13 继续，依次执行后续正式迁移至 v20。如遇 v12 的全局管理员检查阻止升级，按 [正式环境操作手册](../../deploy/runbooks/production.md) 处理后重试。不要手动修改迁移版本或先回退。
+旧版创意大厅可能记录为 v3、v6、v11 或 v14。迁移器按结构区分旧版创意大厅 v11 与正式邀请预设 v11，以及旧版创意大厅 v14 与正式活动分类 v14。两种同号的旧版分别从共享的 v10 和 v13 继续，依次执行后续正式迁移至 v22。如遇 v12 的全局管理员检查阻止升级，按 [正式环境操作手册](../../deploy/runbooks/production.md) 处理后重试。不要手动修改迁移版本或先回退。
+
+### 封面私有卷
+
+[迁移 000021](../../backend/migrations/000021_media.up.sql) 保留旧封面路径和活动版本。`gallery.projects.thumbnail_image_id` 和 `public.activities.cover_image_id` 分别唯一、可空，引用 `media.images` 且与对应的旧路径互斥。运行角色可以读取和新增图片记录，只能更新状态、成品类型、宽高、字节数和过期时间。删除队列 `media.deletions` 和固定窗配额 `media.quotas` 允许增删改查。初始化和恢复共用 [运行权限规则](../../deploy/scripts/lib/postgres.mjs)。
+
+[Compose](../../deploy/compose.yaml) 保持根文件系统只读，仅 `api` 以 `65532:65532` 访问本项目的独立本机卷。Go 通过 `MEDIA_ROOT=/var/lib/xca/images` 读写成品，不接云存储，不向浏览器提供卷路径。访客通过门户同源接口读取，权限取决于当前作品或活动。作品和活动的新上传分别由 `GALLERY_UPLOADS_ENABLED` 与 `ACTIVITY_UPLOADS_ENABLED` 控制，默认关闭，不影响既有图片读取和清理。
+
+[迁移 000022](../../backend/migrations/000022_media_webp.up.sql) 仅扩充 `media.images` 的 `images_content_type_check`。v21 允许 `image/jpeg`、`image/png`，v22 增加 `image/webp`，不改字段、数据或权限。部署新版 API 前须先升级数据库。
+
+浏览器提交处理后的静态 JPEG 或 PNG，新上传的作品和活动封面由 Go 编码为 WebP，保留透明和半透明区域。v21 的文件和回执不转换，仍按原类型读取。选图和请求限制见 [封面上传与读取](backend.md#封面上传与读取)。
+
+[数据库和私有卷须配对备份与恢复](../../deploy/runbooks/updates.md#私有卷备份与恢复)。存在 WebP 记录时禁止回退至 v21，存在任何图片记录时禁止回退至 v20，即使文件已删除。故障时关闭对应的新上传入口，保留对原卷和图片记录的访问控制。
 
 ## D2 数据库升级检查
 
@@ -115,7 +127,9 @@ v12 在 `invitations` 增加 `roles text[] NOT NULL DEFAULT '{}'`，全部旧邀
 
 ## 个人资料升级检查
 
-停用旧 API 并备份后应用[迁移 000013](../../backend/migrations/000013_activity_rotation_and_profile.up.sql)。同一事务将[签到换码间隔](activities.md#运维与回退交接)下限降至 8 秒，并增加学籍字段和资料验证码用途标记。旧账户沿用登录邮箱，学院、专业和班级初始为空。继续按版本顺序应用[活动分类与节点删除迁移](activities.md#运维与回退交接)、[成员档案迁移](../../backend/migrations/000016_profile_setup.up.sql)和[签到节点历史迁移](../../backend/migrations/000017_checkpoint_history.up.sql)，再应用创意大厅建表、[用户名大小写迁移](../../backend/migrations/000019_login_case.up.sql)和[创意大厅授权迁移](#创意大厅授权)，确认版本为 20 且 `dirty=false`。核对运行角色能更新登录邮箱、用户名和档案状态、保存资料、处理验证码、维护分类名称和删除已关闭签到的节点，再启动同版 API 并切换门户。旧版 API 会显示已删除的节点，不得混跑。旧标签页需刷新后再编辑。
+停用旧 API 并备份后应用 [迁移 000013](../../backend/migrations/000013_activity_rotation_and_profile.up.sql)。同一事务将 [签到换码间隔](activities.md#运维与回退交接) 下限降至 8 秒，并增加学籍字段和资料验证码用途标记。旧账户沿用登录邮箱，学院、专业和班级初始为空。
+
+继续按版本顺序应用 [活动分类与节点删除迁移](activities.md#运维与回退交接)、[成员档案迁移](../../backend/migrations/000016_profile_setup.up.sql) 和 [签到节点历史迁移](../../backend/migrations/000017_checkpoint_history.up.sql)，再应用创意大厅建表、[用户名大小写迁移](../../backend/migrations/000019_login_case.up.sql)、[创意大厅授权迁移](#创意大厅授权) 和 [封面迁移](#封面私有卷)，确认版本为 22 且 `dirty=false`。核对运行角色能更新登录邮箱、用户名和档案状态、保存资料、处理验证码、维护分类名称和删除已关闭签到的节点，再启动同版 API 并切换门户。旧版 API 会显示已删除的节点，不得混跑。旧标签页需刷新后再编辑。
 
 迁移 `000019` 不改写已有用户名。新建邀请和修改个人资料时保留字母大小写，查重不区分大小写。账户或任一邀请的用户名含大写字母时不能回退至 v18，包括过期、撤销和已使用的邀请。不得改写历史记录绕过检查。
 

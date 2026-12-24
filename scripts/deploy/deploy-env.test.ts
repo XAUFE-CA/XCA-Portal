@@ -98,6 +98,15 @@ test("deployment Passkey opt-in requires RP metadata for the browser host", () =
   );
 });
 
+test("cover switches cannot be set by an ambiguous boolean or point outside the private volume", () => {
+  const values = makeValidValues("/etc/xca/pg.crt");
+  for (const key of ["GALLERY_UPLOADS_ENABLED", "ACTIVITY_UPLOADS_ENABLED"]) {
+    expect(() => validateEnv({ ...values, [key]: "yes" }, false)).toThrow(key);
+    expect(() => validateEnv({ ...values, [key]: "true" }, false)).not.toThrow();
+  }
+  expect(() => validateEnv({ ...values, MEDIA_ROOT: "/public" }, false)).toThrow(/MEDIA_ROOT/);
+});
+
 test("OIDC requires the canonical portal origin and an isolated encryption key", () => {
   const base = makeValidValues("/etc/xca/pg.crt");
   const key = Buffer.from("0123456789abCDef0123456789abCDef").toString("base64");
@@ -300,6 +309,9 @@ test("buildSanitizedDockerEnv strips host overrides for Compose-managed keys", (
     OTP_DAILY_MAIL_BUDGET: "999",
     OTP_MONTHLY_MAIL_BUDGET: "9999",
     OTP_DAILY_REQUEST_BUDGET: "999",
+    MEDIA_ROOT: "/tmp",
+    GALLERY_UPLOADS_ENABLED: "true",
+    ACTIVITY_UPLOADS_ENABLED: "true",
   });
   expect(sanitized).toEqual({ PATH: "/usr/bin" });
 });

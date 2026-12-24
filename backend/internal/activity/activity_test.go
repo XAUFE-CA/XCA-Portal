@@ -72,11 +72,11 @@ func TestValidationAndBindings(t *testing.T) {
 		t.Fatal("unexpected slug validation")
 	}
 	goodCover := "/activities/hero.webp"
-	goodHTTPS := "https://cdn.example.com/cover.png"
+	external := "https://cdn.example.com/cover.png"
 	badJS := "javascript:alert(1)"
 	badHTTP := "http://example.com/cover.png"
 	badTraversal := "/activities/../secret.png"
-	if !ValidCoverURL(&goodCover) || !ValidCoverURL(&goodHTTPS) || ValidCoverURL(&badJS) || ValidCoverURL(&badHTTP) || ValidCoverURL(&badTraversal) {
+	if !ValidCoverURL(&goodCover) || ValidCoverURL(&external) || ValidCoverURL(&badJS) || ValidCoverURL(&badHTTP) || ValidCoverURL(&badTraversal) {
 		t.Fatal("unexpected cover URL validation")
 	}
 

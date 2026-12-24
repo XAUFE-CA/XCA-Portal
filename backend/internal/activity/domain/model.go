@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/audit"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/media"
 )
 
 const (
@@ -127,34 +128,35 @@ type ResourceLink struct {
 }
 
 type ActivitySummary struct {
-	ID                   string     `json:"id"`
-	Slug                 string     `json:"slug"`
-	Title                string     `json:"title"`
-	Summary              string     `json:"summary"`
-	CoverURL             *string    `json:"cover_url"`
-	Categories           []string   `json:"categories"`
-	DepartmentSlug       *string    `json:"department_slug"`
-	OrganizerLabel       string     `json:"organizer_label"`
-	Format               string     `json:"format"`
-	Location             string     `json:"location"`
-	StartsAt             time.Time  `json:"starts_at"`
-	EndsAt               time.Time  `json:"ends_at"`
-	RegistrationOpensAt  *time.Time `json:"registration_opens_at"`
-	RegistrationClosesAt *time.Time `json:"registration_closes_at"`
-	Visibility           string     `json:"visibility"`
-	Eligibility          string     `json:"eligibility"`
-	Featured             bool       `json:"featured"`
-	Capacity             *int       `json:"capacity"`
-	WaitlistEnabled      bool       `json:"waitlist_enabled"`
-	Status               string     `json:"status"`
-	Version              int64      `json:"version"`
-	RegisteredCount      int        `json:"registered_count"`
-	WaitlistedCount      int        `json:"waitlisted_count"`
-	RegistrationOpen     bool       `json:"registration_open"`
-	Ongoing              bool       `json:"ongoing"`
-	PulseOpen            bool       `json:"pulse_open"`
-	MyRegistrationStatus *string    `json:"my_registration_status"`
-	CanManage            bool       `json:"can_manage"`
+	ID                   string       `json:"id"`
+	Slug                 string       `json:"slug"`
+	Title                string       `json:"title"`
+	Summary              string       `json:"summary"`
+	CoverURL             *string      `json:"cover_url"`
+	CoverImage           *media.Image `json:"cover_image,omitempty"`
+	Categories           []string     `json:"categories"`
+	DepartmentSlug       *string      `json:"department_slug"`
+	OrganizerLabel       string       `json:"organizer_label"`
+	Format               string       `json:"format"`
+	Location             string       `json:"location"`
+	StartsAt             time.Time    `json:"starts_at"`
+	EndsAt               time.Time    `json:"ends_at"`
+	RegistrationOpensAt  *time.Time   `json:"registration_opens_at"`
+	RegistrationClosesAt *time.Time   `json:"registration_closes_at"`
+	Visibility           string       `json:"visibility"`
+	Eligibility          string       `json:"eligibility"`
+	Featured             bool         `json:"featured"`
+	Capacity             *int         `json:"capacity"`
+	WaitlistEnabled      bool         `json:"waitlist_enabled"`
+	Status               string       `json:"status"`
+	Version              int64        `json:"version"`
+	RegisteredCount      int          `json:"registered_count"`
+	WaitlistedCount      int          `json:"waitlisted_count"`
+	RegistrationOpen     bool         `json:"registration_open"`
+	Ongoing              bool         `json:"ongoing"`
+	PulseOpen            bool         `json:"pulse_open"`
+	MyRegistrationStatus *string      `json:"my_registration_status"`
+	CanManage            bool         `json:"can_manage"`
 }
 
 type ActivityDetail struct {
@@ -239,12 +241,18 @@ type CheckpointInput struct {
 	LateAfter             *time.Time `json:"late_after"`
 }
 
+type CoverChange struct {
+	Action  string `json:"action"`
+	ImageID string `json:"image_id,omitempty"`
+}
+
 type ActivityInput struct {
 	Slug                 string         `json:"slug"`
 	Title                string         `json:"title"`
 	Summary              string         `json:"summary"`
 	DescriptionMD        string         `json:"description_md"`
 	CoverURL             *string        `json:"cover_url"`
+	CoverChange          *CoverChange   `json:"cover_change,omitempty"`
 	Categories           []string       `json:"categories"`
 	DepartmentSlug       *string        `json:"department_slug"`
 	OrganizerLabel       string         `json:"organizer_label"`
@@ -621,14 +629,47 @@ func ValidCoverURL(raw *string) bool {
 	if raw == nil || *raw == "" {
 		return true
 	}
-	s := *raw
-	if len(s) > 500 || strings.Contains(s, "..") || strings.IndexFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }) >= 0 {
-		return false
+	return len(*raw) <= 500 && !strings.Contains(*raw, "..") && staticCoverRegexp.MatchString(*raw)
+}
+
+// ValidateCover allows a legacy HTTPS value on edit only pending comparison with the locked row.
+// ValidateCover 仅在编辑时暂时接受旧 HTTPS 地址，最终须与锁定的活动记录核对。
+func (in *ActivityInput) ValidateCover(creating bool) error {
+	if in.CoverURL != nil {
+		trimmed := strings.TrimSpace(*in.CoverURL)
+		if trimmed == "" {
+			in.CoverURL = nil
+		} else if trimmed != *in.CoverURL {
+			in.CoverURL = &trimmed
+		}
 	}
-	if staticCoverRegexp.MatchString(s) {
-		return true
+	change := in.CoverChange
+	if change == nil {
+		if ValidCoverURL(in.CoverURL) || (!creating && ValidHTTPSURL(*in.CoverURL)) {
+			return nil
+		}
+		return ErrInvalid
 	}
-	return ValidHTTPSURL(s)
+	if in.CoverURL != nil {
+		return ErrInvalid
+	}
+	switch change.Action {
+	case "set":
+		id, ok := CanonicalUUID(change.ImageID)
+		if !ok {
+			return ErrInvalid
+		}
+		if change.ImageID != id {
+			in.CoverChange = &CoverChange{Action: "set", ImageID: id}
+		}
+	case "remove":
+		if creating || change.ImageID != "" {
+			return ErrInvalid
+		}
+	default:
+		return ErrInvalid
+	}
+	return nil
 }
 
 func ValidCategory(c string) bool {
@@ -696,16 +737,8 @@ func ValidateInput(in *ActivityInput, requireSlug bool) error {
 	if !validSingleLine(in.Title, 1, 160) || !validMultiline(in.Summary, 400) || !validMultiline(in.DescriptionMD, 32000) || !validMultiline(in.RecapMD, 32000) {
 		return ErrInvalid
 	}
-	if in.CoverURL != nil {
-		trimmed := strings.TrimSpace(*in.CoverURL)
-		if trimmed == "" {
-			in.CoverURL = nil
-		} else {
-			in.CoverURL = &trimmed
-		}
-	}
-	if !ValidCoverURL(in.CoverURL) {
-		return ErrInvalid
+	if err := in.ValidateCover(requireSlug); err != nil {
+		return err
 	}
 	if !validCategories(in.Categories) || !ValidFormat(in.Format) || !ValidVisibility(in.Visibility) || !ValidEligibility(in.Eligibility) {
 		return ErrInvalid

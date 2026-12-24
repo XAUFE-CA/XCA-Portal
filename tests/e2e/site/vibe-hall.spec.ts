@@ -254,6 +254,8 @@ test("navigation, keyboard filtering and language share the portal shell", async
 test("a local submission retains its primary category, tags and thumbnail after reload", async ({
   page,
 }) => {
+  const writes: string[] = [];
+  page.on("request", (r) => /\/(gallery|media)\//.test(r.url()) && writes.push(r.url()));
   await page.clock.install({ time: new Date(2026, 11, 3, 12) });
   await page.goto("/showcase");
   await waitForPortal(page);
@@ -339,6 +341,8 @@ test("a local submission retains its primary category, tags and thumbnail after 
   const cover = results.first().getByRole("button", { name: "查看 Review project 的作品详情" });
   await cover.locator("img").click();
   const dialog = page.getByRole("dialog", { name: "Review project" });
+  await expect(dialog.getByRole("img")).toHaveJSProperty("naturalWidth", 16);
+  expect(writes).toEqual([]);
   await expect(dialog.locator("time")).toHaveAttribute("datetime", "2026-12-03");
   await expect(dialog.getByText("Initial review.")).toBeVisible();
   await expect(dialog.getByRole("link", { name: "review.example" })).toHaveAttribute(

@@ -16,7 +16,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { buildSanitizedDockerEnv, parsePostgresURL } from "./env.mjs";
 import { digestFile, privatePath } from "./journal.mjs";
 
-export const MAX_SCHEMA = 20;
+export const MAX_SCHEMA = 22;
 
 export function assertSafeIdentifier(value, label) {
   if (typeof value !== "string" || !/^[a-z][a-z0-9_]{0,62}$/.test(value)) {
@@ -233,7 +233,7 @@ export function readSchema(ctx) {
 // Check release landmarks here; the image's Go migration guard checks full fingerprints under lock.
 // 此处排除旧实验结构，完整指纹由镜像中的 Go 迁移器在锁内核对。
 function checkStructure(ctx, version) {
-  const [compatible, legacyAccess, reviewer] = query(
+  const [compatible, legacyAccess, reviewer, mediaRule] = query(
     ctx,
     `WITH fields AS (
     SELECT c.relname, a.attname FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid
@@ -252,12 +252,21 @@ function checkStructure(ctx, version) {
     AND (EXISTS (SELECT FROM fields WHERE relname='activity_checkpoints' AND attname='deleted_at'))=${version >= 17}
     AND (${version < 18} OR (
       to_regclass('gallery.projects') IS NOT NULL AND to_regclass('gallery.reviews') IS NOT NULL))
+    AND (to_regnamespace('media') IS NOT NULL)=${version >= 21}
+    AND (SELECT count(*) FROM pg_class WHERE relnamespace=to_regnamespace('media')
+      AND relkind='r' AND relname IN ('images','deletions','quotas'))=${version >= 21 ? 3 : 0}
+    AND (EXISTS (SELECT FROM fields WHERE relname='activities' AND attname='cover_image_id'))=${version >= 21}
+    AND (EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass('gallery.projects')
+      AND attname='thumbnail_image_id' AND NOT attisdropped))=${version >= 21}
     AND (SELECT count(*) FROM pg_index WHERE indexrelid IN (
       to_regclass('public.users_login_name_key'), to_regclass('public.invitations_active_login_name'))
       AND indisvalid AND indisunique AND indexprs IS NOT NULL)=${version >= 19 ? 2 : 0},
     to_regclass('gallery.access') IS NOT NULL,
     (SELECT string_agg(rp.role_id, ',') FROM public.role_permissions rp
-      JOIN public.permissions p ON p.id=rp.permission_id WHERE p.id='gallery.review')`,
+      JOIN public.permissions p ON p.id=rp.permission_id WHERE p.id='gallery.review'),
+    (SELECT pg_get_expr(conbin, conrelid) FROM pg_constraint
+      WHERE conrelid=to_regclass('media.images') AND conname='images_content_type_check'
+        AND contype='c' AND convalidated AND conenforced)`,
   ).split("|");
   if (
     compatible !== "t" ||
@@ -265,6 +274,26 @@ function checkStructure(ctx, version) {
     (version >= 20 && (legacyAccess !== "f" || reviewer !== "membership_admin"))
   )
     throw new Error("Unrecognized PostgreSQL schema; see deploy/runbooks/production.md");
+  // PostgreSQL 18 deparses IN as ANY, and v21 must still match before applying v22.
+  // PostgreSQL 18 将 IN 还原为 ANY，应用 v22 前仍须按 v21 核对约束。
+  if (version >= 21) {
+    const types =
+      version >= 22
+        ? "'image/jpeg'::text, 'image/png'::text, 'image/webp'::text"
+        : "'image/jpeg'::text, 'image/png'::text";
+    if (mediaRule !== `(content_type = ANY (ARRAY[${types}]))`)
+      throw new Error(`Unexpected media.images images_content_type_check for v${version}`);
+  }
+}
+
+// Restoring an older archive may precede an approved offline administrator recovery.
+// 恢复旧版归档后可能还需按审批离线恢复管理员，不能要求已有完整管理员。
+export function checkRestoredSchema(ctx) {
+  const { version, dirty } = readSchema(ctx);
+  if (dirty || version > MAX_SCHEMA)
+    throw new Error(`Unsupported or dirty restored schema v${version}; keep the API stopped`);
+  if (version >= 21) checkStructure(ctx, version);
+  return version;
 }
 
 function checkAdmins(ctx, version) {
@@ -293,16 +322,26 @@ function checkAdmins(ctx, version) {
   }
 }
 
-export function checkMigration(ctx, version, stopped) {
+export function checkMigration(ctx, version, stopped, targetVersion = version) {
   if (!Number.isInteger(version) || (version !== 0 && (version < 11 || version > MAX_SCHEMA))) {
     throw new Error("Unsupported migration starting version; see deploy/runbooks/production.md");
   }
+  if (!Number.isInteger(targetVersion) || targetVersion < version || targetVersion > MAX_SCHEMA)
+    throw new Error(
+      "Unsupported migration target; do not downgrade or exceed the reviewed version",
+    );
   const current = readSchema(ctx);
   if (current.dirty || current.version !== version)
     throw new Error("PostgreSQL migration version changed or is dirty");
   if (version !== 0) {
     checkStructure(ctx, version);
     checkAdmins(ctx, version);
+  }
+  if (
+    targetVersion >= 21 &&
+    query(ctx, "SELECT current_setting('gallery.app_role', true)") !== databaseTarget(ctx.env).role
+  ) {
+    throw new Error("Verify gallery.app_role for the API login required since migration 000021");
   }
   if (
     stopped &&

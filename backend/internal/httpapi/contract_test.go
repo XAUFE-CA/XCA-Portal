@@ -12,10 +12,12 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
+	"github.com/getkin/kin-openapi/routers"
 	"github.com/getkin/kin-openapi/routers/legacy"
 )
 
-func TestProbeResponsesMatchOpenAPI(t *testing.T) {
+func contractRoutes(t *testing.T) routers.Router {
+	t.Helper()
 	doc, err := openapi3.NewLoader().LoadFromFile("../../api/openapi.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -27,6 +29,11 @@ func TestProbeResponsesMatchOpenAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return router
+}
+
+func TestProbeResponsesMatchOpenAPI(t *testing.T) {
+	router := contractRoutes(t)
 	for _, tc := range []struct {
 		path  string
 		check DependencyCheck
@@ -63,14 +70,7 @@ func TestProbeResponsesMatchOpenAPI(t *testing.T) {
 }
 
 func TestAuthenticationContractExamples(t *testing.T) {
-	doc, err := openapi3.NewLoader().LoadFromFile("../../api/openapi.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	router, err := legacy.NewRouter(doc)
-	if err != nil {
-		t.Fatal(err)
-	}
+	router := contractRoutes(t)
 	for _, tc := range []struct {
 		name, method, path, body string
 		status                   int

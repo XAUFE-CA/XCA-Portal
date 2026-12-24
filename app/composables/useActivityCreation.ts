@@ -1,15 +1,9 @@
 import { type Ref, watch } from "vue";
-import { type ActivityDraft, activityDraft } from "~/features/activity/editor";
+import { type ActivityEditor, activityEditor } from "~/features/activity/editor";
 import { getAuthClient } from "~/features/auth/session/client";
 import type { PermissionController } from "~/features/authorization/controller";
-import type { MessageKey } from "~/i18n";
 
-type Creation = {
-  owner: string;
-  form: ActivityDraft;
-  busy: boolean;
-  error: MessageKey | undefined;
-};
+type Creation = ActivityEditor & { owner: string };
 
 export function useActivityCreation() {
   return useState<Creation | undefined>("activity-creation");
@@ -19,7 +13,8 @@ export function useActivityCreation() {
 // never an authorized activity detail or a permission grant, in this tab's memory.
 // 路由切换和权限到期会卸载编辑器。标签页内存只暂存输入，不缓存活动详情和权限。
 export function beginActivityCreation(current: Ref<Creation | undefined>, owner: string) {
-  current.value = { owner, form: activityDraft(), busy: false, error: undefined };
+  current.value = { owner, ...activityEditor() };
+  const draft = current.value;
   const unsubscribe = getAuthClient().subscribe(({ status, identity }) => {
     if (status === "guest" || (identity && identity.user_id !== owner)) current.value = undefined;
   });
@@ -27,15 +22,21 @@ export function beginActivityCreation(current: Ref<Creation | undefined>, owner:
     event.preventDefault();
     event.returnValue = true;
   }
-  const stop = watch(current.value.form, () => window.addEventListener("beforeunload", warn), {
-    once: true,
-    flush: "sync",
-  });
+  const stop = watch(
+    [draft.form, () => draft.file],
+    () => window.addEventListener("beforeunload", warn),
+    {
+      once: true,
+      flush: "sync",
+    },
+  );
   watch(
     current,
     () => {
       stop();
       unsubscribe();
+      draft.file = undefined;
+      draft.pending = undefined;
       window.removeEventListener("beforeunload", warn);
     },
     { once: true, flush: "sync" },

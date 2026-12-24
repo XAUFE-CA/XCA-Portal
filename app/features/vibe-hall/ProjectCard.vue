@@ -20,7 +20,7 @@ const { t } = useSiteLocale();
       :aria-label="t('vibe.openDetails', { name: project.name })"
       @click="$emit('details')"
     >
-      <ProjectThumbnail :src="project.thumbnail" lazy />
+      <ProjectThumbnail :project="project" lazy />
     </UiButton>
     <div class="vibe-project__copy">
       <h3 class="vibe-project__title">{{ project.name }}</h3>

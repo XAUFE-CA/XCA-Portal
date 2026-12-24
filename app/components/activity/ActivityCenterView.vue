@@ -16,13 +16,18 @@ import { NuxtLink } from "#components";
 import SkeletonReveal from "~/components/site/SkeletonReveal.vue";
 import { listPublicActivities } from "~/features/activity/api";
 import { useActivityCategories } from "~/features/activity/categories";
+import { activityCoverSource } from "~/features/activity/presentation";
 import { type ActivitySummary, formatDateRange } from "~/features/activity/types";
 import { useActivityViewer } from "~/features/activity/viewer";
+import { ContextMenuHost, useCoverMenu } from "~/features/context-menu";
+import CoverSkeleton from "~/features/media/CoverSkeleton.vue";
 import ActivityCalendar from "./ActivityCalendar.vue";
+import ActivityCover from "./ActivityCover.vue";
 import PulseScanner from "./PulseScanner.vue";
 import "./activity.css";
 
 const { locale, t } = useSiteLocale();
+const menu = useCoverMenu("activity");
 const scope = ref("all");
 const view = ref("timeline");
 const category = ref("");
@@ -87,12 +92,14 @@ function openCheckIn(slug: string, token: string) {
 watch([scope, category, sort, search], load);
 useActivityViewer(() => {
   scanning.value = false;
+  activities.value = [];
   void load();
 });
 </script>
 
 <template>
   <div class="activity-page" data-testid="activity-center">
+    <ContextMenuHost :menu="menu" />
     <header class="activity-hero">
       <div class="activity-toolbar">
         <h1>{{ t("activity.centerTitle") }}</h1>
@@ -162,18 +169,31 @@ useActivityViewer(() => {
 
     <SkeletonReveal class="activity-stack" :loading="loading" :label="t('activity.loading')">
       <template #skeleton>
-        <UiCard v-for="row in 3" :key="row" class="activity-row" surface="auto">
-          <UiSkeleton variant="rect" class="activity-date" height="auto" effect="none" />
-          <div class="activity-heading">
-            <UiSkeleton width="30%" effect="none" />
-            <UiSkeleton variant="title" width="65%" effect="none" />
-            <UiSkeleton :lines="2" width="85%" effect="none" />
+        <UiCard
+          v-for="row in Math.min(activities.length || 3, 3)"
+          :key="row"
+          class="activity-row"
+          surface="auto"
+        >
+          <CoverSkeleton
+            v-if="!activities[row - 1] || activityCoverSource(activities[row - 1])"
+            class="activity-cover"
+          />
+          <UiSkeleton v-else variant="rect" class="activity-date" height="auto" effect="none" />
+          <div class="activity-heading activity-skeleton-lines">
+            <div class="activity-meta"><UiSkeleton width="30%" effect="none" /></div>
+            <h2><UiSkeleton variant="title" width="65%" effect="none" /></h2>
+            <div class="activity-meta"><UiSkeleton width="60%" effect="none" /></div>
+            <p v-if="!activities.length || activities[row - 1]?.summary">
+              <UiSkeleton width="85%" effect="none" />
+            </p>
+            <div class="activity-meta"><UiSkeleton width="45%" effect="none" /></div>
           </div>
           <div class="activity-inline-actions">
             <UiSkeleton
               variant="rect"
               width="6rem"
-              height="var(--neoverse-form-control-min-height)"
+              height="var(--neoverse-button-height-md)"
               effect="none"
             />
           </div>
@@ -192,7 +212,12 @@ useActivityViewer(() => {
           data-testid="activity-empty"
         />
         <ActivityCalendar v-else-if="view === 'calendar'" :activities="activities" />
-        <section v-else class="activity-stack" data-testid="activity-timeline">
+        <section
+          v-else
+          :ref="menu.regionRef"
+          class="activity-stack"
+          data-testid="activity-timeline"
+        >
           <UiCard
             v-for="item in activities"
             :key="item.id"
@@ -201,6 +226,7 @@ useActivityViewer(() => {
             surface="auto"
             data-testid="activity-list-row"
           >
+            <ActivityCover :activity="item" lazy />
             <time class="activity-date" :datetime="item.starts_at" aria-hidden="true">
               <span>{{ month.format(new Date(item.starts_at)) }}</span>
               <strong>{{ new Date(item.starts_at).getDate() }}</strong>

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/activity/domain"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/media"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -18,6 +19,9 @@ func IsPgCode(err error, code string) bool {
 }
 
 func activityWriteError(err error) error {
+	if errors.Is(err, media.ErrConflict) {
+		return domain.ErrConflict
+	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
 		if pgErr.Code == "23505" {
@@ -42,6 +46,8 @@ func ListCategories(ctx context.Context, tx pgx.Tx) ([]domain.ActivityCategoryPr
 	return items, nil
 }
 
+var coverImageSQL = media.ImageSQL("a.cover_image_id")
+
 func ListPublic(ctx context.Context, tx pgx.Tx, viewer domain.Viewer, userID *string, f domain.PublicFilter) ([]domain.ActivitySummary, error) {
 	items := []domain.ActivitySummary{}
 	orderBy := "a.starts_at ASC, a.id ASC"
@@ -49,7 +55,7 @@ func ListPublic(ctx context.Context, tx pgx.Tx, viewer domain.Viewer, userID *st
 		orderBy = "a.starts_at DESC, a.id DESC"
 	}
 	rows, err := tx.Query(ctx, `SELECT
-		a.id::text, a.slug, a.title, a.summary, a.cover_url, a.categories, a.department_slug,
+		a.id::text, a.slug, a.title, a.summary, a.cover_url, `+coverImageSQL+`, a.categories, a.department_slug,
 		a.organizer_label, a.format, a.location, a.starts_at, a.ends_at,
 		a.registration_opens_at, a.registration_closes_at, a.visibility, a.eligibility,
 		a.featured, a.capacity, a.waitlist_enabled, a.status, a.version,
@@ -88,7 +94,7 @@ func ListPublic(ctx context.Context, tx pgx.Tx, viewer domain.Viewer, userID *st
 		var item domain.ActivitySummary
 		var now time.Time
 		if err := rows.Scan(
-			&item.ID, &item.Slug, &item.Title, &item.Summary, &item.CoverURL, &item.Categories, &item.DepartmentSlug,
+			&item.ID, &item.Slug, &item.Title, &item.Summary, &item.CoverURL, &item.CoverImage, &item.Categories, &item.DepartmentSlug,
 			&item.OrganizerLabel, &item.Format, &item.Location, &item.StartsAt, &item.EndsAt,
 			&item.RegistrationOpensAt, &item.RegistrationClosesAt, &item.Visibility, &item.Eligibility,
 			&item.Featured, &item.Capacity, &item.WaitlistEnabled, &item.Status, &item.Version,
@@ -114,7 +120,7 @@ func LoadDetail(ctx context.Context, tx pgx.Tx, whereClause, arg string, viewer 
 	var isOrg bool
 	var now time.Time
 	err := tx.QueryRow(ctx, `SELECT
-		a.id::text, a.slug, a.title, a.summary, a.description_md, a.cover_url, a.categories, a.department_slug,
+		a.id::text, a.slug, a.title, a.summary, a.description_md, a.cover_url, `+coverImageSQL+`, a.categories, a.department_slug,
 		a.organizer_label, a.speakers, a.format, a.location, a.online_url, a.online_access_policy,
 		a.starts_at, a.ends_at, a.registration_opens_at, a.registration_closes_at,
 		a.visibility, a.eligibility, a.featured, a.capacity, a.waitlist_enabled,
@@ -129,7 +135,7 @@ func LoadDetail(ctx context.Context, tx pgx.Tx, whereClause, arg string, viewer 
 		(SELECT p.expires_at FROM activity_projection_tokens p WHERE p.activity_id = a.id AND p.revoked_at IS NULL AND p.expires_at > statement_timestamp() LIMIT 1),
 		statement_timestamp()
 	FROM activities a WHERE `+whereClause, arg, userID, viewer.IsActiveMember).Scan(
-		&out.ID, &out.Slug, &out.Title, &out.Summary, &out.DescriptionMD, &out.CoverURL, &out.Categories, &out.DepartmentSlug,
+		&out.ID, &out.Slug, &out.Title, &out.Summary, &out.DescriptionMD, &out.CoverURL, &out.CoverImage, &out.Categories, &out.DepartmentSlug,
 		&out.OrganizerLabel, &speakersRaw, &out.Format, &out.Location, &onlineURL, &out.OnlineAccessPolicy,
 		&out.StartsAt, &out.EndsAt, &out.RegistrationOpensAt, &out.RegistrationClosesAt,
 		&out.Visibility, &out.Eligibility, &out.Featured, &out.Capacity, &out.WaitlistEnabled,
@@ -252,7 +258,7 @@ func ListManageable(ctx context.Context, tx pgx.Tx, userID string, isGlobalAdmin
 		return nil, domain.ErrForbidden
 	}
 	rows, err := tx.Query(ctx, `SELECT
-		a.id::text, a.slug, a.title, a.summary, a.cover_url, a.categories, a.department_slug,
+		a.id::text, a.slug, a.title, a.summary, a.cover_url, `+coverImageSQL+`, a.categories, a.department_slug,
 		a.organizer_label, a.format, a.location, a.starts_at, a.ends_at,
 		a.registration_opens_at, a.registration_closes_at, a.visibility, a.eligibility,
 		a.featured, a.capacity, a.waitlist_enabled, a.status, a.version,
@@ -278,7 +284,7 @@ func ListManageable(ctx context.Context, tx pgx.Tx, userID string, isGlobalAdmin
 		var item domain.ActivitySummary
 		var now time.Time
 		if err := rows.Scan(
-			&item.ID, &item.Slug, &item.Title, &item.Summary, &item.CoverURL, &item.Categories, &item.DepartmentSlug,
+			&item.ID, &item.Slug, &item.Title, &item.Summary, &item.CoverURL, &item.CoverImage, &item.Categories, &item.DepartmentSlug,
 			&item.OrganizerLabel, &item.Format, &item.Location, &item.StartsAt, &item.EndsAt,
 			&item.RegistrationOpensAt, &item.RegistrationClosesAt, &item.Visibility, &item.Eligibility,
 			&item.Featured, &item.Capacity, &item.WaitlistEnabled, &item.Status, &item.Version,

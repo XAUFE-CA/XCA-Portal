@@ -19,6 +19,7 @@ import {
   backup,
   checkDatabase,
   checkMigration,
+  checkRestoredSchema,
   type DatabaseContext,
   MAX_SCHEMA,
   postgresAdmin,
@@ -77,6 +78,7 @@ function fixture() {
     row: "11|false",
     empty: "f",
     structure: "t|f|",
+    appRole: "portal_app",
     admins: "3|2|1",
     clients: "0",
     missing: "",
@@ -102,6 +104,7 @@ function fixture() {
     if (sql.includes("CASE WHEN to_regclass")) return state.table;
     if (sql.includes("dirty::text")) return state.row;
     if (sql.includes("activity_categories")) return state.structure;
+    if (sql.includes("gallery.app_role")) return state.appRole;
     if (sql.includes("role_assignments")) return state.admins;
     if (sql.includes("pg_stat_activity")) return state.clients;
     throw new Error("Unexpected query");
@@ -283,6 +286,71 @@ test("v18 and v19 require the legacy gallery table; v20 requires only the conten
   checkMigration(ctx, 20, true);
   state.clients = "1";
   expect(() => checkMigration(ctx, 20, true)).toThrow(/clients/);
+});
+
+const jpegPng = "(content_type = ANY (ARRAY['image/jpeg'::text, 'image/png'::text]))";
+const jpegPngWebp =
+  "(content_type = ANY (ARRAY['image/jpeg'::text, 'image/png'::text, 'image/webp'::text]))";
+
+test("upgrading to v21 requires a matching runtime login and a complete media schema afterwards", () => {
+  const { ctx, state } = fixture();
+  state.row = "20|false";
+  state.admins = "1|1|1";
+  state.structure = "t|f|membership_admin";
+  for (const role of ["", "another_app"]) {
+    state.appRole = role;
+    expect(() => checkMigration(ctx, 20, true, 21)).toThrow(/gallery.app_role/);
+  }
+  state.appRole = "portal_app";
+  checkMigration(ctx, 20, true, 21);
+  state.row = "21|false";
+  state.structure = "f|f|membership_admin";
+  expect(() => checkMigration(ctx, 21, true)).toThrow(/Unrecognized/);
+  state.structure = `t|f|membership_admin|${jpegPng}`;
+  checkMigration(ctx, 21, true);
+});
+
+test("a v21 upgrade requires the original JPEG/PNG constraint before migration and WebP only afterwards", () => {
+  const { ctx, state } = fixture();
+  state.admins = "1|1|1";
+  state.row = "21|false";
+  state.structure = `t|f|membership_admin|${jpegPng}`;
+  checkMigration(ctx, 21, true, 22);
+  state.row = "22|false";
+  expect(() => checkMigration(ctx, 22, true)).toThrow(/images_content_type_check/);
+  state.structure = `t|f|membership_admin|${jpegPngWebp}`;
+  checkMigration(ctx, 22, true);
+  expect(() => checkMigration(ctx, 22, true, 21)).toThrow(/downgrade/);
+  state.row = "21|false";
+  expect(() => checkMigration(ctx, 21, false, 22)).toThrow(/images_content_type_check/);
+});
+
+test("restored media archives must match their own version before administrator recovery or upgrade", () => {
+  const { ctx, state } = fixture();
+  state.admins = "1|0|0";
+  state.row = "20|false";
+  expect(checkRestoredSchema(ctx)).toBe(20);
+  for (const [version, rule] of [
+    [21, jpegPng],
+    [22, jpegPngWebp],
+  ] as const) {
+    state.row = `${version}|false`;
+    for (const invalid of [
+      "",
+      "(content_type = 'image/webp'::text)",
+      rule.replace("image/jpeg", "image/gif"),
+    ]) {
+      state.structure = `t|f|membership_admin|${invalid}`;
+      expect(() => checkRestoredSchema(ctx)).toThrow(/images_content_type_check/);
+    }
+    state.structure = `t|f|membership_admin|${rule}`;
+    expect(checkRestoredSchema(ctx)).toBe(version);
+    expect(() => checkMigration(ctx, version, false)).toThrow(/administrator/);
+    state.row = `${version}|true`;
+    expect(() => checkRestoredSchema(ctx)).toThrow(/dirty/);
+  }
+  state.row = `${MAX_SCHEMA + 1}|false`;
+  expect(() => checkRestoredSchema(ctx)).toThrow(/Unsupported/);
 });
 
 test("backup publishes only a fully read archive and its SHA-256 sidecar with private modes", () => {
