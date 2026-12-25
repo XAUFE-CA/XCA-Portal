@@ -474,23 +474,23 @@ test("theme chosen inside the compact menu reveals from its visible segment", as
   const panel = page.locator(".site-menu .ui-popover__content");
   await expect(panel).toBeVisible();
   const option = panel.getByRole("radio", { name: "深色", exact: true });
-  // The popover glides in; measure the segment once its own box is stable so the recorded
-  // center belongs to the control the visitor actually pressed.
-  // 浮层带入场滑入；待分段自身盒稳定后再测量，记录的中心才对应访客实际按下的控件。
-  await option.evaluate(async (element) => {
-    let previous: DOMRect | undefined;
-    for (let frame = 0; frame < 90; frame += 1) {
-      await new Promise(requestAnimationFrame);
-      const box = element.getBoundingClientRect();
-      if (previous && Math.abs(box.x - previous.x) < 0.5 && Math.abs(box.y - previous.y) < 0.5) {
-        return;
-      }
-      previous = box;
-    }
+  // The popover can still move while Playwright waits for the segment to become clickable.
+  // Playwright 等待分段可点击时，浮层仍可能移动。
+  const press = await option.evaluateHandle((element) => {
+    let center: { x: number; y: number } | undefined;
+    element.addEventListener(
+      "pointerdown",
+      () => {
+        const box = element.getBoundingClientRect();
+        center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      },
+      { capture: true, once: true },
+    );
+    return () => center;
   });
-  const box = await option.boundingBox();
-  if (!box) throw new Error("The compact menu theme segment must be laid out");
   await option.click();
+  const center = await press.evaluate((read) => read());
+  if (!center) throw new Error("The compact menu theme segment must receive the press");
   await settled(page, "dark");
   // A kept-open top-layer surface still reveals when the chosen control remains visible.
   // 保持打开的顶层表面在所选控件仍可见时照常播放揭示。
@@ -502,8 +502,8 @@ test("theme chosen inside the compact menu reveals from its visible segment", as
   const [centerX, centerY] = transition.revealCenter
     .split(" ")
     .map((value) => Number.parseFloat(value));
-  expect(centerX ?? 0).toBeCloseTo(box.x + box.width / 2, 0);
-  expect(centerY ?? 0).toBeCloseTo(box.y + box.height / 2, 0);
+  expect(centerX ?? 0).toBeCloseTo(center.x, 0);
+  expect(centerY ?? 0).toBeCloseTo(center.y, 0);
   await expect(panel).toBeVisible();
 });
 
