@@ -179,7 +179,8 @@ BEGIN
      WHERE n.nspname = 'public' AND p.prokind = 'f' AND (p.prosecdef OR p.proname IN (
       'invitation_guard_preset', 'invitation_preserve_approval', 'invitation_require_membership',
       'invitation_guard_roles', 'invitation_require_roles', 'rbac_guard_assignment', 'rbac_guard_last_full',
-      'rbac_end_access', 'rbac_end_account_assignments')) LOOP
+      'rbac_end_access', 'rbac_end_account_assignments',
+      'activity_categories_preserve_identity', 'activities_validate_categories')) LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, %I', obj.fn, '${appRole}');
   END LOOP;
 END $$;`;
@@ -217,7 +218,8 @@ export function buildPostRestorePrivilegeSql(dbName, migratorRole, appRole) {
     "  END LOOP;",
     "  FOR obj IN SELECT p.oid::regprocedure AS fn FROM pg_proc p",
     "    JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f'",
-    "    AND (p.prosecdef OR p.proname IN ('oidc_valid_scopes', 'oidc_valid_uris')) LOOP",
+    "    AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid='pg_proc'::regclass",
+    "      AND d.objid=p.oid AND d.deptype='e') LOOP",
     `    EXECUTE format('ALTER FUNCTION %s OWNER TO %I', obj.fn, '${migratorRole}');`,
     "  END LOOP;",
     "END $$;",

@@ -224,6 +224,14 @@ async function exercise(edge, old) {
   const { request } = await import("node:https");
   const { once } = await import("node:events");
   const visits = [];
+  function contentType(path, url) {
+    if (url.endsWith("?html")) return "text/html";
+    if (path.endsWith(".woff2")) return "font/woff2";
+    if (path.endsWith(".svg")) return "image/svg+xml";
+    if (path.endsWith(".webp")) return "image/webp";
+    if (path.endsWith(".js")) return "application/javascript";
+    return "application/octet-stream";
+  }
   const servers = [3000, 8080, 8081].map((port) =>
     createServer(async (req, res) => {
       if (req.url.endsWith("?partial")) {
@@ -243,13 +251,17 @@ async function exercise(edge, old) {
       const asset = req.url.startsWith("/_nuxt/");
       const redirect = req.url.startsWith("/api/v1/oidc/authorize");
       res.statusCode = redirect ? 303 : req.url.endsWith("?error") ? 403 : 200;
-      res.setHeader("Content-Type", asset ? "application/javascript" : "application/octet-stream");
+      const path = req.url.split("?", 1)[0];
+      res.setHeader("Content-Type", contentType(path, req.url));
       res.setHeader("Cache-Control", "public");
       res.setHeader("X-Secret", "sensitive");
       res.setHeader("X-Accel-Redirect", "/sensitive");
       res.setHeader("Location", "/auth/login#sensitive");
       res.setHeader("Content-Security-Policy", "default-src 'self'");
-      if ((!asset && !req.url.startsWith("/brand/")) || req.url.endsWith("?cookie")) {
+      if (
+        (!asset && !/^\/(?:brand\/|intro\/|intro-gate\.js$)/.test(path)) ||
+        req.url.endsWith("?cookie")
+      ) {
         res.setHeader("Set-Cookie", ["session=sensitive; HttpOnly", "second=1"]);
       }
       res.end(Buffer.from([0, 255, 128]));
@@ -433,7 +445,17 @@ async function exercise(edge, old) {
     await send(`${chunk}?error`, { status: 403 });
     await send("/_nuxt/builds/latest.json");
     await send("/_nuxt/manifest.js");
-    await send("/brand/ca-mark.svg", { cache: "public, max-age=0, must-revalidate" });
+    const font = "/_nuxt/maple-mono-nf-cn-regular.ymBllpvs.woff2";
+    await send(font, { cache: "public, max-age=31536000, immutable" });
+    await send(`${font}?html`);
+    await send(`${font}?cookie`);
+    await send("/_nuxt/regular.woff2");
+    for (const image of ["/brand/ca-mark.svg", "/intro/sky-day.webp"]) {
+      await send(image, { cache: "public, max-age=300, s-maxage=3600, must-revalidate" });
+      await send(`${image}?html`);
+      await send(`${image}?cookie`);
+    }
+    await send("/intro-gate.js", { cache: "public, max-age=0, must-revalidate" });
     // Nginx may close an incomplete request without a response. Verify the 408 in the safe log.
     // 正文不完整时 Nginx 可直接断开连接，通过脱敏日志校验 408。
     const partial = request({

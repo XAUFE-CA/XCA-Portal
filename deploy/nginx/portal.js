@@ -56,18 +56,23 @@ function cache(r) {
     return "no-store";
   const type = r.headersOut["Content-Type"] || "";
   if (
-    /^\/_nuxt\/(?:[\w.-]+\.)?[\w-]{8}\.(js|css)$/.test(r.uri) &&
+    /^\/_nuxt\/(?:[\w.-]+\.)?[\w-]{8}\.(js|css|woff2)$/.test(r.uri) &&
     !/manifest|metadata/i.test(r.uri) &&
-    /^(?:text\/css|(?:text|application)\/javascript)\b/i.test(type)
+    (r.uri.endsWith(".woff2")
+      ? /^font\/woff2(?:;|$)/i.test(type)
+      : /^(?:text\/css|(?:text|application)\/javascript)\b/i.test(type))
   ) {
     return "public, max-age=31536000, immutable";
   }
   if (
-    /^\/(?:favicon\.ico|intro-gate\.js|(?:brand|fonts|intro|vibe-thumbnails)\/[\w./-]+\.(?:svg|woff2?|webp|png))$/.test(
+    /^\/(?:favicon\.ico|(?:brand|intro|vibe-thumbnails)\/[\w./-]+\.(?:svg|webp|png))$/.test(
       r.uri,
     ) &&
-    !/text\/html/i.test(type)
+    /^image\//i.test(type)
   ) {
+    return "public, max-age=300, s-maxage=3600, must-revalidate";
+  }
+  if (/^\/(?:intro-gate\.js|fonts\/[\w./-]+\.woff2?)$/.test(r.uri) && !/text\/html/i.test(type)) {
     return "public, max-age=0, must-revalidate";
   }
   return "no-store";

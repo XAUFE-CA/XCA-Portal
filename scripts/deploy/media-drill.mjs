@@ -220,6 +220,11 @@ async function drill() {
     result.volumeId,
   );
   assert.equal(docker([...helper(dest), `base64 /data/images/${key}`]), webp);
+  const functions = `SELECT p.oid::regprocedure::text, p.proowner::regrole,
+    has_function_privilege('runtime', p.oid, 'EXECUTE')
+    FROM pg_proc p WHERE p.pronamespace='public'::regnamespace AND p.prokind='f'
+    ORDER BY 1`;
+  assert.equal(sql(dest, functions), sql(source, functions));
   db.checkMigration(dest, 22, true);
   assert.throws(() => restore({}), /existing media volume|nonempty|empty database/);
   console.log("PASS v20 → v22, private volume, paired backup and isolated restore");
