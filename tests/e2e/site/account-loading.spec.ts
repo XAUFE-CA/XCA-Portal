@@ -5,6 +5,7 @@ import { center, installAccountFixture, member } from "../support/account-center
 // 在同一批 DOM 更新中采样两层，避免依赖渲染帧率。
 function sampleCrossfade(host: Element) {
   const frames: number[][] = [];
+  const finished: Promise<boolean>[] = [];
   const observer = new MutationObserver(() => {
     if (host.getAttribute("aria-busy") !== "false") return;
     observer.disconnect();
@@ -19,10 +20,21 @@ function sampleCrossfade(host: Element) {
       }
       frames.push(layers.map((layer) => (layer ? Number(getComputedStyle(layer).opacity) : 0)));
     }
-    for (const animation of animations) animation.play();
+    // A slow timeline must outlive the nominal CSS duration without either layer being removed.
+    // 放慢时间线，确保超过 CSS 标称时长后两层仍能播放完毕。
+    for (const animation of animations) {
+      animation.playbackRate = 0.1;
+      animation.play();
+      finished.push(
+        animation.finished.then(
+          () => true,
+          () => false,
+        ),
+      );
+    }
   });
   observer.observe(host, { attributes: true, attributeFilter: ["aria-busy"] });
-  return frames;
+  return { frames, finished };
 }
 
 test("the account skeleton holds the workspace in place and fades while the overview appears", async ({
@@ -52,13 +64,14 @@ test("the account skeleton holds the workspace in place and fades while the over
     release.resolve();
     await sent.promise;
     await expect(page.getByTestId("account-identity")).toContainText(member.profile.real_name);
-    const [early, late] = await sample.jsonValue();
+    const [early, late] = await sample.evaluate(({ frames }) => frames);
     expect(early?.[0]).toBeGreaterThan(0.5);
     expect(early?.[1]).toBeGreaterThan(0);
     expect(early?.[1]).toBeLessThan(0.5);
     expect(late?.[0]).toBeGreaterThan(0);
     expect(late?.[0]).toBeLessThan(0.5);
     expect(late?.[1]).toBeGreaterThan(0.5);
+    expect(await sample.evaluate(({ finished }) => Promise.all(finished))).toEqual([true, true]);
   } finally {
     release.resolve();
   }

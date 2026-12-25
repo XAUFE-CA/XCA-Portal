@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { skeletonSwap } from "./skeleton-swap";
+
 defineProps<{ loading: boolean; label?: string }>();
 </script>
 
@@ -11,7 +13,7 @@ defineProps<{ loading: boolean; label?: string }>();
   >
     <!-- Only a skeleton may linger; remove private content immediately on invalidation.
          只保留正在淡出的骨架，身份或权限失效时立即移除私人内容。 -->
-    <Transition name="skeleton-swap" type="animation" :css="!loading">
+    <Transition v-bind="skeletonSwap(!loading)">
       <div v-if="loading" class="skeleton-reveal__skeleton" aria-hidden="true" inert>
         <slot name="skeleton" />
       </div>

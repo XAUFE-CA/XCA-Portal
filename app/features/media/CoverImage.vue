@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { UiButton, UiSurface } from "@neoverse-ui/vue";
 import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
+import { skeletonSwap } from "~/components/site/skeleton-swap";
 import CoverSkeleton from "./CoverSkeleton.vue";
 
 const props = defineProps<{
@@ -81,7 +82,7 @@ watch(image, (node, _, cleanup) => {
         {{ retryLabel }}
       </UiButton>
     </UiSurface>
-    <Transition name="skeleton-swap" type="animation" :css="ready" @after-leave="slow = false">
+    <Transition v-bind="skeletonSwap(ready)" @after-leave="slow = false">
       <CoverSkeleton v-if="slow && pending" />
     </Transition>
   </span>

@@ -50,13 +50,18 @@ for (const { path, request, placeholder, regions, direct } of cases) {
     await page.route(request, async (route) => {
       await gate.promise;
       if (path === "/activities") await route.fulfill({ status: 503 });
-      else await route.continue();
+      else if (route.request().resourceType() === "image") {
+        await route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="2172" height="724"><rect width="2172" height="724" fill="gray"/></svg>',
+        });
+      } else await route.continue();
     });
     try {
       if (direct) await page.goto(path, { waitUntil: "domcontentloaded" });
-      else {
-        await page.goto("/terms");
-        await expect(page.locator("html")).toHaveAttribute("data-xca-preview-dismissed", "");
+      else await page.goto("/terms");
+      await expect(page.locator("html")).toHaveAttribute("data-xca-preview-dismissed", "");
+      if (!direct) {
         if (path === "/privacy") await page.locator('footer a[href="/privacy"]').click();
         else
           await page

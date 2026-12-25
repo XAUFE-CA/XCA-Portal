@@ -2,6 +2,7 @@
 import { UiCard, UiNotice, UiProse, UiSkeleton } from "@neoverse-ui/vue";
 import type { LegalDocument } from "#shared/types/portal-documents";
 import "~/assets/css/legal.css";
+import { skeletonSwap } from "~/components/site/skeleton-swap";
 
 withDefaults(defineProps<{ page: LegalDocument | null; pending?: boolean; errorText?: string }>(), {
   pending: false,
@@ -19,7 +20,7 @@ const contentComponents = { "ui-card": UiCard };
   </div>
   <article v-else class="legal-page page-container" :aria-busy="pending || undefined">
     <div class="skeleton-reveal">
-      <Transition name="skeleton-swap" type="animation">
+      <Transition v-bind="skeletonSwap()">
         <Suspense>
           <div v-if="page">
             <header class="legal-header">
