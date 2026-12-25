@@ -4,7 +4,7 @@ import { nextTick } from "vue";
 // update and let the actual fade finish or cancel. Reduced motion has no fade to wait for.
 // 合成器启动前 Vue 的时长计时器就可能到期。等两层 DOM 更新后跟随实际动画结束或取消，
 // 减少动态效果时没有动画，直接完成切换。
-async function finishFade(element: Element, done: () => void) {
+export async function finishSkeletonFade(element: Element, done: () => void) {
   await nextTick();
   const fade = element
     .getAnimations()
@@ -16,7 +16,11 @@ async function finishFade(element: Element, done: () => void) {
   done();
 }
 
-const animated = { name: "skeleton-swap", onEnter: finishFade, onLeave: finishFade };
+const animated = {
+  name: "skeleton-swap",
+  onEnter: finishSkeletonFade,
+  onLeave: finishSkeletonFade,
+};
 const instant = { css: false };
 
 export function skeletonSwap(enabled = true) {

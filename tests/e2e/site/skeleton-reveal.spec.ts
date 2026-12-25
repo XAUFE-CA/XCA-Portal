@@ -43,6 +43,38 @@ const cases = [
   },
 ];
 
+// A slow frame can deliver animationstart after Vue has already removed the outgoing layer.
+// 慢帧下，浏览器派发 animationstart 时 Vue 可能已经移除了离场层。
+function observeFades(selectors: string[]) {
+  type Fade = { region: string; start: number | null; duration: number; direction: string };
+  const fades = new Map<CSSAnimation, Promise<Fade>>();
+  const observer = new MutationObserver(() => {
+    for (const run of document.getAnimations()) {
+      if (!(run instanceof CSSAnimation) || run.animationName !== "skeleton-fade" || fades.has(run))
+        continue;
+      if (!(run.effect instanceof KeyframeEffect) || !run.effect.target) continue;
+      const target = run.effect.target;
+      const region = selectors.find((key) => target.closest(key) || target.querySelector(key));
+      if (!region) continue;
+      // Stretch the banner fade beyond its old cleanup timer without changing the CSS duration.
+      // 放慢横幅动画使其超过旧清理时限，保留原始 CSS 时长。
+      if (target.closest(".about-card__banner-media")) run.playbackRate = 0.25;
+      const { duration, direction } = run.effect.getComputedTiming();
+      if (!direction) throw new Error("Missing skeleton animation direction");
+      const timing = { region, duration: Number(duration), direction };
+      fades.set(
+        run,
+        run.finished.then(
+          () => ({ ...timing, start: run.startTime == null ? null : Number(run.startTime) }),
+          () => ({ ...timing, start: null }),
+        ),
+      );
+    }
+  });
+  observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ["class"] });
+  return { observer, fades };
+}
+
 for (const { path, request, placeholder, regions, direct } of cases) {
   test(`skeleton and content start opposite fades together for ${request}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
@@ -73,38 +105,18 @@ for (const { path, request, placeholder, regions, direct } of cases) {
         await expect(page.locator(".vibe-hall__artwork .ui-skeleton").first()).toBeVisible();
       }
       await expect(page.locator("html")).not.toHaveAttribute("data-xca-route-capture");
-      // Read both CSS timelines at the start event, even when the browser drops frames.
-      // 在动画开始事件中读取两层时间线，避免依赖浏览器帧率。
-      const runs = await page.evaluateHandle((selectors) => {
-        const fades: { region: string; start: number; duration: number; direction: string }[] = [];
-        document.addEventListener("animationstart", (event) => {
-          const target = event.target;
-          if (!(target instanceof Element) || event.animationName !== "skeleton-fade") return;
-          const region = selectors.find((key) => target.closest(key) || target.querySelector(key));
-          if (!region) return;
-          const run = target
-            .getAnimations()
-            .find(
-              (item) => item instanceof CSSAnimation && item.animationName === event.animationName,
-            );
-          const timing = run?.effect?.getComputedTiming();
-          if (!timing?.direction || run?.startTime == null) return;
-          fades.push({
-            region,
-            start: Number(run.startTime),
-            duration: Number(timing.duration),
-            direction: timing.direction,
-          });
-        });
-        return fades;
-      }, regions);
+      const runs = await page.evaluateHandle(observeFades, regions);
       gate.resolve();
       await expect(page.locator(placeholder)).toHaveCount(0);
       await expect(
         page.locator(".skeleton-swap-leave-active, .skeleton-swap-enter-active"),
       ).toHaveCount(0);
-      const fades = await runs.jsonValue();
+      const fades = await runs.evaluate(({ observer, fades }) => {
+        observer.disconnect();
+        return Promise.all(fades.values());
+      });
       expect(fades).toHaveLength(regions.length * 2);
+      expect(fades).not.toContainEqual(expect.objectContaining({ start: null }));
       expect(new Set(fades.map((item) => item.start)).size).toBe(1);
       for (const region of regions) {
         const pair = fades.filter((item) => item.region === region);

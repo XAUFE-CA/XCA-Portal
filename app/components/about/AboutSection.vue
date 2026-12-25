@@ -24,6 +24,7 @@ import type { AboutDocument } from "#shared/types/portal-documents";
 import "~/assets/css/about.css";
 import "~/assets/css/about-responsive.css";
 import SkeletonReveal from "~/components/site/SkeletonReveal.vue";
+import { finishSkeletonFade } from "~/components/site/skeleton-swap";
 import SiteActionLink from "~/features/about/components/SiteActionLink.vue";
 import { ContextMenuHost, type RegionRef, useAboutMenu } from "~/features/context-menu";
 import AboutBackdrop from "./AboutBackdrop.vue";
@@ -91,7 +92,6 @@ const bannerThemes = ["light", "dark"] as const;
 const contentLayer = ref<HTMLElement>();
 const loadedBanners = reactive(new Set<string>());
 const settledBanners = reactive(new Set<string>());
-const bannerTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const previewOpen = ref(false);
 const previewOrigin = shallowRef<HTMLImageElement | null>(null);
 const previewSource = ref("");
@@ -159,11 +159,7 @@ watch(
   },
 );
 
-onBeforeUnmount(() => {
-  clearControlMotion();
-  for (const timer of bannerTimers.values()) clearTimeout(timer);
-  bannerTimers.clear();
-});
+onBeforeUnmount(clearControlMotion);
 
 // The visible theme variant supplies the preview source so the dialog never opens the hidden theme.
 // 当前主题的可见图提供预览源，对话框不会展示另一套主题的横幅。
@@ -197,30 +193,20 @@ function prefersReducedMotion() {
   );
 }
 
-function finishBannerSkeleton(source: string) {
-  const timer = bannerTimers.get(source);
-  if (timer !== undefined) {
-    clearTimeout(timer);
-    bannerTimers.delete(source);
-  }
-  settledBanners.add(source);
-}
-
 function markBannerLoaded(image: HTMLImageElement, instant: boolean) {
   const source = image.getAttribute("src");
   if (!source) return;
   loadedBanners.add(source);
+  if (settledBanners.has(source)) return;
   if (instant || prefersReducedMotion()) {
-    finishBannerSkeleton(source);
+    settledBanners.add(source);
     return;
   }
-  if (settledBanners.has(source) || bannerTimers.has(source)) return;
-  // Unmount the underlying skeleton even if a backgrounded tab skips animationend.
-  // 即使标签页切到后台未触发 animationend，兜底定时仍会移除横幅骨架。
-  bannerTimers.set(
-    source,
-    setTimeout(() => finishBannerSkeleton(source), 360),
-  );
+  void finishSkeletonFade(image, () => {
+    if (banner.value?.contains(image) && image.getAttribute("src") === source) {
+      settledBanners.add(source);
+    }
+  });
 }
 
 function handleBannerLoad(event: Event) {
@@ -232,15 +218,7 @@ function handleBannerError(event: Event) {
     event.currentTarget instanceof HTMLImageElement
       ? event.currentTarget.getAttribute("src")
       : null;
-  if (source) finishBannerSkeleton(source);
-}
-
-function handleBannerAnimationEnd(event: Event) {
-  const source =
-    event.currentTarget instanceof HTMLImageElement
-      ? event.currentTarget.getAttribute("src")
-      : null;
-  if (source && loadedBanners.has(source)) finishBannerSkeleton(source);
+  if (source) settledBanners.add(source);
 }
 
 // Cached images may finish before hydration or mount after lazy content resolves.
@@ -340,7 +318,6 @@ watch(
                     decoding="async"
                     @load="handleBannerLoad"
                     @error="handleBannerError"
-                    @animationend="handleBannerAnimationEnd"
                   >
                 </button>
                 <template v-for="theme in bannerThemes" :key="theme">
