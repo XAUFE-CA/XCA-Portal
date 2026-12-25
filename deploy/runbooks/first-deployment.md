@@ -8,7 +8,7 @@ Status: adopted
 
 模板在 Nginx 的 `http` 块引入，需要 SSL、RealIP 和 `ngx_http_js_module`。按环境分别填写站点标识、主机名、证书、日志、回环端口、njs 路径、EO 出口网段、独立回源密钥和索引策略。EO 必须覆盖写入 `X-XCA-Origin-Secret` 和 `EO-Connecting-IP`。核实来源、Host、SNI 与证书后再申请预览接入。旧 API 站点保留独立密钥。无法证明来源或缺少模块时禁止切换。
 
-节点和浏览器遵循源站 `Cache-Control`，缺少该头时节点不缓存。核对带哈希的 JS、CSS、WOFF2 缓存一年，公开图标、品牌图、引导背景和作品缩略图在浏览器缓存 5 分钟、节点缓存 1 小时。同名换图需立即生效时，刷新对应的节点 URL，浏览器仍可能沿用旧图 5 分钟。`intro-gate.js` 每次重新验证，页面和 API 响应禁止缓存。
+节点和浏览器遵循源站 `Cache-Control`，缺少该头时节点不缓存。核对带哈希的 JS、CSS、WOFF2 缓存一年，公开图标、学社标识、引导背景和作品缩略图在浏览器缓存 5 分钟、节点缓存 1 小时。同名换图需立即生效时，刷新对应的节点 URL，浏览器仍可能沿用旧图 5 分钟。`intro-gate.js` 每次重新验证，页面和 API 响应禁止缓存。
 
 本手册以预览环境 `xca.shenshijun.space` 为例。使用最小权限、固定镜像摘要和 PostgreSQL TLS 1.3 + `X25519MLKEM768`，保留宝塔已有数据。命令默认在腾讯云 Ubuntu 26.04 LTS（`x86_64`）以具备 Docker 与 `/etc/xca` 权限的受控运维账户执行。
 
