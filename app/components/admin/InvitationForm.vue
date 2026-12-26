@@ -114,7 +114,7 @@ function review() {
       <UiSegmentedControl
         v-if="!row"
         v-model="mode"
-        class="site-segmented-control"
+        surface="auto"
         :options="modes"
         :aria-label="t('adminInvitations.mode')"
       />

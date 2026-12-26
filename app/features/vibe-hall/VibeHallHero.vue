@@ -28,7 +28,7 @@ const { t } = useSiteLocale();
         <h1 class="vibe-hall__title">{{ title }}</h1>
         <p class="vibe-hall__description">{{ description }}</p>
       </SkeletonReveal>
-      <SkeletonReveal class="vibe-hall__submit" data-neoverse-material="solid" :loading="!title">
+      <SkeletonReveal class="vibe-hall__submit" :loading="!title">
         <template #skeleton>
           <UiSkeleton
             variant="rect"

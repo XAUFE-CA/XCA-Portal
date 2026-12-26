@@ -10,6 +10,7 @@ import "./activity-pass.css";
 defineProps<{ pass: ActivityPass }>();
 const { locale, t } = useSiteLocale();
 const { categoryNames } = useActivityCategories();
+const mark = `url("${SITE.brand.mark}")`;
 </script>
 
 <template>
@@ -18,7 +19,7 @@ const { categoryNames } = useActivityCategories();
       <AccountWave class="pass-wave" />
       <div class="pass-masthead">
         <span class="pass-brand">
-          <img :src="SITE.brand.mark" alt="">
+          <span class="pass-brand-mark" :style="{ maskImage: mark }" aria-hidden="true" />
           {{ t("activity.pass.title") }}
         </span>
         <span>{{ categoryNames(pass.categories) }}</span>

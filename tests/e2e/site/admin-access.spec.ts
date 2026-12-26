@@ -404,7 +404,7 @@ test("account security keeps passkey and role details clear over a changing back
   context,
 }) => {
   await installMemberAdmin(context);
-  await page.emulateMedia({ colorScheme: "light" });
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await page.route("**/api/v1/auth/passkeys/capabilities", (route) =>
     route.fulfill({ json: { authentication: false, management: false } }),
   );
@@ -414,16 +414,22 @@ test("account security keeps passkey and role details clear over a changing back
   await expect(status).toContainText(/本站未启用通行密钥管理|Passkey management is disabled/);
   const role = page.getByTestId("account-permissions").getByRole("listitem");
   await expect(role).toContainText(/成员管理员|Membership administrator/);
+  const panel = page.getByTestId("account-overview").locator("section").filter({ has: status });
+  await expect(panel).toHaveCSS("backdrop-filter", /blur\(/);
   await expect(role).toHaveCSS("backdrop-filter", "none");
   await status.scrollIntoViewIfNeeded();
   const gap = await status.evaluate((el) => {
     const { x, y } = el.getBoundingClientRect();
     return { x: Math.floor(x + 14), y: Math.floor(y) - 6, width: 12, height: 4 };
   });
-  const before = await sampleRegionBrightness(page, gap);
-  await page.addStyleTag({ content: "main { background: black; }" });
-  const after = await sampleRegionBrightness(page, gap);
-  expect(Math.abs(after - before)).toBeLessThan(5);
+  const brightness = () => sampleRegionBrightness(page, gap);
+  const before = await brightness();
+  const backdrop = await page.addStyleTag({
+    content: "main { background: var(--neoverse-color-text-primary); }",
+  });
+  await expect.poll(brightness).toBeLessThan(before - 5);
+  await backdrop.evaluate((style) => document.head.removeChild(style));
+  await expect.poll(async () => Math.abs((await brightness()) - before)).toBeLessThan(5);
 });
 
 test("admin pages share one glass renderer without duplicate blur", async ({ page, context }) => {

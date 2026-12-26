@@ -155,12 +155,14 @@
   gap: var(--neoverse-space-3);
 }
 
-/* Keep the security panel off the backdrop to avoid repaint bands.
-   账号安全面板不采样背景，避免重绘时在文字上方留下横带。 */
 .account-overview > .account-panel--wide {
-  --neoverse-material-filter: none;
-  --neoverse-material-background: var(--neoverse-material-background-fallback);
   grid-column: 1 / -1;
+}
+
+/* Composite changing details separately so Chromium doesn't repaint bands across the glass.
+   动态账号信息单独合成，避免 Chromium 重绘时在玻璃上留下横纹。 */
+.account-panel--wide > .account-facts {
+  will-change: transform;
 }
 
 @media (min-width: 48rem) {

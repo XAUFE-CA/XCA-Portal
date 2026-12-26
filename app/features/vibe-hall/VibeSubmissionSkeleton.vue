@@ -15,7 +15,7 @@ import ProjectFieldSkeleton from "./ProjectFieldSkeleton.vue";
     />
   </div>
   <div class="vibe-submission__layout">
-    <UiSurface as="div" surface="glass-elevated" class="vibe-submission__form">
+    <UiSurface as="div" surface="auto" class="vibe-submission__form">
       <section class="vibe-submission__section">
         <h2><UiSkeleton variant="title" width="7rem" effect="none" /></h2>
         <div class="vibe-submission__row vibe-submission__identity">

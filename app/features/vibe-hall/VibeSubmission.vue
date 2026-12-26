@@ -297,7 +297,7 @@ async function submit(event: SubmitEvent) {
     <div v-if="canSubmit && !saved" class="vibe-submission__layout">
       <UiSurface
         as="form"
-        surface="glass-elevated"
+        surface="auto"
         class="vibe-submission__form"
         :aria-label="t('vibe.projectInformation')"
         novalidate

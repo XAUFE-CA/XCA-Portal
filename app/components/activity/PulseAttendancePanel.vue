@@ -62,7 +62,7 @@ async function onRevokeVerified(payload: { reason: string; stepUpId: string }) {
 </script>
 
 <template>
-  <UiCard class="activity-panel" surface="solid">
+  <UiCard class="activity-panel" surface="auto">
     <div class="activity-toolbar">
       <h2>{{ t("activity.admin.records") }}</h2>
       <div class="activity-inline-actions">

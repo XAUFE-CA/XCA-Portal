@@ -7,7 +7,12 @@ const fallbackCardCount = 6;
 </script>
 
 <template>
-  <div class="vibe-hall__catalogue" data-neoverse-material="solid" inert aria-hidden="true">
+  <div
+    class="vibe-hall__catalogue"
+    data-neoverse-glass-occlusion="surfaces"
+    inert
+    aria-hidden="true"
+  >
     <div class="vibe-hall__toolbar">
       <div class="vibe-hall__browse">
         <h2>{{ t("vibe.projects") }}</h2>

@@ -264,7 +264,7 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
     <div class="activity-tabs">
       <UiSegmentedControl
         v-model="panel"
-        class="site-segmented-control"
+        surface="auto"
         :disabled="pending"
         :options="panels"
         :aria-label="t('activity.admin.heading')"
