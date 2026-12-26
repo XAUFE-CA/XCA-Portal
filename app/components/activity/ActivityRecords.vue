@@ -124,7 +124,7 @@ watch([() => props.detail, () => props.audit], load, { immediate: true });
                   registered: detail.registered_count,
                   capacity: detail.capacity,
                 })
-              : t("activity.capacityUnlimited")
+              : t("activity.capacityUnlimited", { registered: detail.registered_count })
           }}</strong>
           <span>{{ t("activity.waitlistCount", { count: detail.waitlisted_count }) }}</span>
         </div>

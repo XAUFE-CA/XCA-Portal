@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import jsQR from "jsqr";
 import { parseSafeMarkdown, safeMarkdownHref } from "./markdown";
 import { encodeQRCode, type QRMatrix } from "./qr";
+import { activityDay, agendaTiming } from "./schedule";
 import { activityErrorKey, formatDateRange } from "./types";
 
 function rasterizeQR(
@@ -179,4 +180,29 @@ test("activity error keys and date range formatting fall back safely", () => {
   expect(activityErrorKey("unknown_code")).toBe("activity.error.service_unavailable");
   const range = formatDateRange("2026-12-20T06:00:00Z", "2026-12-20T08:00:00Z", "zh-CN");
   expect(range.length).toBeGreaterThan(8);
+});
+
+test("the activity strip follows local dates through year boundaries", () => {
+  const day = new Date(2026, 11, 31, 23, 50).toISOString();
+  expect(activityDay(day)).toBe(new Date(2026, 11, 31).getTime());
+  expect(activityDay(day, 1)).toBe(new Date(2027, 0, 1).getTime());
+});
+
+test("agenda progress respects explicit breaks and never invents clock times", () => {
+  const at = (hour: number, minute = 0) => new Date(2030, 4, 20, hour, minute);
+  const timing = (times: string[], end = at(16)) =>
+    agendaTiming({
+      starts_at: at(14).toISOString(),
+      ends_at: end.toISOString(),
+      agenda: times.map((time) => ({ time, title: "分享", speaker: "", description: "" })),
+    });
+  expect(timing(["14:00 – 14:30", "14:45", "15:30"])?.slots).toEqual([
+    { start: +at(14), end: +at(14, 30) },
+    { start: +at(14, 45), end: +at(15, 30) },
+    { start: +at(15, 30), end: +at(16) },
+  ]);
+  expect(timing(["14:00", "自由交流"])).toBeUndefined();
+  expect(timing(["14:00 – 15:00", "14:40"])).toBeUndefined();
+  expect(timing(["14:00"], at(26))).toBeUndefined();
+  expect(timing([])).toBeUndefined();
 });

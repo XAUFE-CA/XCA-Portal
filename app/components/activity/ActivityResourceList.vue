@@ -73,20 +73,14 @@ function displayHost(raw: string) {
   align-items: center;
   gap: var(--neoverse-space-3);
   padding: var(--neoverse-space-3) var(--neoverse-space-4);
-  border: var(--neoverse-border-width-thin) solid var(--neoverse-color-border-subtle);
+  background: var(--neoverse-color-surface-subtle);
   border-radius: var(--neoverse-radius-lg);
   color: inherit;
   text-decoration: none;
 }
 
-.resource-card:hover {
-  border-color: var(--neoverse-color-accent-primary);
-  background: var(--neoverse-color-accent-soft);
-}
-
 .resource-card:focus-visible {
-  outline: 2px solid var(--neoverse-color-accent-primary);
-  outline-offset: 2px;
+  background: var(--neoverse-color-accent-soft);
 }
 
 .resource-main {
@@ -129,9 +123,13 @@ function displayHost(raw: string) {
   line-height: 1;
 }
 
-.resource-card:hover .resource-title,
-.resource-card:hover .resource-arrow {
-  color: var(--neoverse-color-accent-primary);
+@media (hover: hover) {
+  .resource-card:hover {
+    background: var(--neoverse-color-accent-soft);
+  }
+  .resource-card:hover :is(.resource-title, .resource-arrow) {
+    color: var(--neoverse-prose-link-foreground);
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -139,12 +137,13 @@ function displayHost(raw: string) {
   .resource-title,
   .resource-arrow {
     transition:
-      border-color 0.16s ease,
-      background-color 0.16s ease,
-      color 0.16s ease,
-      transform 0.16s ease;
+      background-color var(--neoverse-motion-duration-fast) var(--neoverse-motion-easing-standard),
+      color var(--neoverse-motion-duration-fast) var(--neoverse-motion-easing-standard),
+      transform var(--neoverse-motion-duration-fast) var(--neoverse-motion-easing-standard);
   }
+}
 
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .resource-card:hover .resource-arrow {
     transform: translate(2px, -2px);
   }

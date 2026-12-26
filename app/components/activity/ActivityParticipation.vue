@@ -2,6 +2,7 @@
 import { UiAction, UiBadge, UiButton, UiCard, UiNotice } from "@neoverse-ui/vue";
 import { computed } from "vue";
 import { NuxtLink } from "#components";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { TERMINAL_LOGIN_LINK } from "~/config/site";
 import { registrationAction } from "~/features/activity/participation";
 import {
@@ -10,6 +11,7 @@ import {
   registrationBadgeVariant,
 } from "~/features/activity/types";
 import type { MessageKey } from "~/i18n";
+import ActivityCapacity from "./ActivityCapacity.vue";
 import ActivityPassButton from "./ActivityPassButton.vue";
 
 const props = defineProps<{
@@ -39,7 +41,7 @@ const paused = computed(() =>
     <UiCard class="activity-panel" surface="auto">
       <section class="activity-section">
         <div class="activity-toolbar">
-          <h2>{{ t("activity.participation") }}</h2>
+          <h2><SiteIcon name="ticket" aria-hidden="true" />{{ t("activity.participation") }}</h2>
           <UiBadge
             v-if="detail.my_registration_status"
             :variant="registrationBadgeVariant(detail.my_registration_status)"
@@ -49,14 +51,7 @@ const paused = computed(() =>
           >
         </div>
         <div class="activity-heading">
-          <strong>{{
-            detail.capacity
-              ? t("activity.capacitySeats", {
-                  registered: detail.registered_count,
-                  capacity: detail.capacity,
-                })
-              : t("activity.capacityUnlimited")
-          }}</strong>
+          <ActivityCapacity :item="detail" block />
           <span v-if="detail.my_registration?.waitlist_position" class="activity-accent">{{
             t("activity.waitlistPosition", { position: detail.my_registration.waitlist_position })
           }}</span>
@@ -119,7 +114,7 @@ const paused = computed(() =>
         >
       </section>
       <section v-if="detail.status === 'published'" class="activity-section">
-        <h3>{{ t("activity.tabCheckpoints") }}</h3>
+        <h3><SiteIcon name="scan" aria-hidden="true" />{{ t("activity.tabCheckpoints") }}</h3>
         <UiAction
           v-if="detail.pulse_open"
           :as="NuxtLink"
@@ -136,9 +131,10 @@ const paused = computed(() =>
             {{ t(paused ? "activity.projection.paused" : "activity.pulse.closed") }}
           </p>
           <div>
-            <UiButton size="sm" variant="secondary" :disabled="busy" @click="emit('refresh')">{{
-              t("activity.refreshStatus")
-            }}</UiButton>
+            <UiButton size="sm" variant="ghost" :disabled="busy" @click="emit('refresh')">
+              <template #leading><SiteIcon name="reload" aria-hidden="true" /></template>
+              {{ t("activity.refreshStatus") }}
+            </UiButton>
           </div>
         </template>
         <template v-if="detail.format !== 'offline'">

@@ -1,38 +1,39 @@
 <script setup lang="ts">
 import {
   UiAction,
+  UiBadge,
   UiButton,
   UiCard,
-  UiDivider,
   UiNotice,
   UiSegmentedControl,
   UiSelect,
 } from "@neoverse-ui/vue";
 import { computed, onBeforeUnmount, ref } from "vue";
 import { NuxtLink } from "#components";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import SkeletonReveal from "~/components/site/SkeletonReveal.vue";
 import {
   cancelActivityRegistration,
   getPublicActivity,
   registerForActivity,
 } from "~/features/activity/api";
-import { useActivityCategories } from "~/features/activity/categories";
-import { type ActivityDetail, activityErrorKey, formatDateRange } from "~/features/activity/types";
+import { type ActivityDetail, activityErrorKey } from "~/features/activity/types";
 import { useActivityViewer } from "~/features/activity/viewer";
 import { ContextMenuHost, useCoverMenu } from "~/features/context-menu";
 import type { MessageKey } from "~/i18n";
 import ActivityCover from "./ActivityCover.vue";
 import ActivityDetailSkeleton from "./ActivityDetailSkeleton.vue";
+import ActivityInfo from "./ActivityInfo.vue";
 import ActivityMarkdown from "./ActivityMarkdown.vue";
 import ActivityParticipation from "./ActivityParticipation.vue";
 import ActivityResourceList from "./ActivityResourceList.vue";
 import ActivitySpeakerList from "./ActivitySpeakerList.vue";
 import "./activity.css";
+import "./activity-detail.css";
 
 const props = defineProps<{ slug: string }>();
-const { locale, t } = useSiteLocale();
+const { t } = useSiteLocale();
 const menu = useCoverMenu("activity");
-const { categoryNames } = useActivityCategories();
 const loading = ref(true);
 const failure = ref<MessageKey>();
 const detail = ref<ActivityDetail>();
@@ -95,13 +96,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="activity-page" data-testid="activity-detail">
+  <div
+    :ref="menu.regionRef"
+    class="activity-page activity-public activity-detail"
+    data-testid="activity-detail"
+  >
     <ContextMenuHost :menu="menu" />
-    <div>
-      <UiAction :as="NuxtLink" to="/activities" variant="ghost" size="sm">{{
-        t("activity.backToCenter")
-      }}</UiAction>
-    </div>
+    <UiAction :as="NuxtLink" class="activity-back" to="/activities" variant="ghost" size="sm">
+      <template #leading><SiteIcon name="arrow" aria-hidden="true" /></template>
+      {{ t("activity.backToCenter") }}
+    </UiAction>
     <SkeletonReveal
       class="activity-detail-content"
       :loading="loading"
@@ -115,24 +119,12 @@ onBeforeUnmount(() => {
         <div><UiButton variant="secondary" @click="load">{{ t("activity.retry") }}</UiButton></div>
       </UiCard>
       <template v-else-if="detail">
-        <header class="activity-hero">
-          <div class="activity-meta">
-            <strong class="activity-accent">{{ categoryNames(detail.categories) }}</strong>
-            <span>{{ t(`activity.format.${detail.format}`) }}</span>
-            <span>{{ t(`activity.visibility.${detail.visibility}`) }}</span>
-            <strong v-if="detail.status !== 'published'">{{
-              t(`activity.status.${detail.status}`)
-            }}</strong>
-            <strong v-else-if="detail.ongoing">{{ t("activity.scope.ongoing") }}</strong>
-          </div>
-          <h1>{{ detail.title }}</h1>
-          <p v-if="detail.summary && detail.description_md">{{ detail.summary }}</p>
-          <div class="activity-meta">
-            <span>{{ formatDateRange(detail.starts_at, detail.ends_at, locale) }}</span>
-            <span v-if="detail.format !== 'online' && detail.location">{{ detail.location }}</span>
-            <span v-if="detail.organizer_label">{{ detail.organizer_label }}</span>
-          </div>
-        </header>
+        <UiCard as="header" class="activity-panel activity-detail-feature" surface="auto">
+          <ActivityCover :activity="detail" />
+          <ActivityInfo :item="detail" variant="detail">
+            <p v-if="detail.summary && detail.description_md">{{ detail.summary }}</p>
+          </ActivityInfo>
+        </UiCard>
         <div class="activity-detail-grid">
           <ActivityParticipation
             :detail="detail"
@@ -142,100 +134,103 @@ onBeforeUnmount(() => {
             @change="changeRegistration"
             @refresh="load"
           />
-          <div :ref="menu.regionRef" class="activity-stack">
-            <ActivityCover :activity="detail" />
+          <UiCard class="activity-panel activity-detail-reading" surface="auto">
             <div class="activity-tabs">
               <UiSegmentedControl
                 v-model="activeTab"
-                class="site-segmented-control"
+                surface="auto"
+                shape="rounded"
                 :options="tabs"
-                :aria-label="t('activity.tabOverview')"
+                :aria-label="t('activity.viewLabel')"
               />
             </div>
             <div class="activity-detail-picker">
               <UiSelect v-model="activeTab" :options="tabs" :aria-label="t('activity.viewLabel')" />
             </div>
-            <UiCard v-if="activeTab === 'overview'" class="activity-panel" surface="auto">
-              <ActivityMarkdown v-if="detail.description_md" :content="detail.description_md" />
-              <p v-else>{{ detail.summary || t("activity.noDescription") }}</p>
-              <template v-if="detail.speakers.length">
-                <UiDivider />
-                <h2>{{ t("activity.speakers") }}</h2>
-                <ActivitySpeakerList :speakers="detail.speakers" />
+            <div :key="activeTab" class="activity-stack activity-arrive">
+              <template v-if="activeTab === 'overview'">
+                <ActivityMarkdown v-if="detail.description_md" :content="detail.description_md" />
+                <p v-else>{{ detail.summary || t("activity.noDescription") }}</p>
+                <section v-if="detail.speakers.length" class="activity-section">
+                  <h2>{{ t("activity.speakers") }}</h2>
+                  <ActivitySpeakerList :speakers="detail.speakers" />
+                </section>
               </template>
-            </UiCard>
-            <UiCard v-else-if="activeTab === 'agenda'" class="activity-panel" surface="auto">
-              <div v-if="detail.agenda.length" class="activity-agenda-list">
-                <div v-for="(item, idx) in detail.agenda" :key="idx" class="activity-agenda-row">
-                  <span class="activity-agenda-time">{{ item.time }}</span>
-                  <div class="activity-heading">
-                    <div class="activity-inline-actions">
-                      <strong>{{ item.title }}</strong>
-                      <UiBadge v-if="item.speaker" size="sm" variant="neutral">{{
-                        item.speaker
-                      }}</UiBadge>
+              <template v-else-if="activeTab === 'agenda'">
+                <div v-if="detail.agenda.length" class="activity-agenda-list">
+                  <div v-for="(item, idx) in detail.agenda" :key="idx" class="activity-agenda-row">
+                    <span class="activity-agenda-time">{{ item.time }}</span>
+                    <div class="activity-heading">
+                      <div class="activity-inline-actions">
+                        <strong>{{ item.title }}</strong>
+                        <UiBadge v-if="item.speaker" size="sm" variant="neutral">{{
+                          item.speaker
+                        }}</UiBadge>
+                      </div>
+                      <p v-if="item.description" class="activity-muted">{{ item.description }}</p>
                     </div>
-                    <p v-if="item.description" class="activity-muted">{{ item.description }}</p>
                   </div>
                 </div>
-              </div>
-              <p v-else>{{ t("activity.noAgenda") }}</p>
-            </UiCard>
-            <UiCard v-else-if="activeTab === 'checkpoints'" class="activity-panel" surface="auto">
-              <div v-for="cp in detail.checkpoints" :key="cp.id" class="activity-section">
-                <div class="activity-toolbar">
-                  <strong>{{ cp.title }}</strong>
-                  <span v-if="checked.has(cp.id)" class="activity-accent">{{
-                    t("activity.mark.valid")
-                  }}</span>
-                  <UiAction
-                    v-else-if="cp.session_status === 'open' && detail.status === 'published'"
-                    :as="NuxtLink"
-                    :to="{
-                      path: `/activities/${detail.slug}/checkin`,
-                      query: { checkpoint: cp.id },
-                    }"
-                    variant="secondary"
-                    size="sm"
-                    >{{
-                      t("activity.enterPulse")
-                    }}</UiAction
-                  >
-                  <span v-else class="activity-muted">{{
-                    t(`activity.console.session.${cp.session_status ?? "closed"}`)
-                  }}</span>
-                </div>
-                <div class="activity-meta">
-                  <span>{{ t(`activity.checkpoint.${cp.kind}`) }}</span>
-                  <span>{{
-                    t(
-                      cp.required_for_completion
-                        ? "activity.checkpoint.required"
-                        : "activity.checkpoint.optional",
-                    )
-                  }}</span>
-                  <span v-if="cp.require_registration">{{
-                    t("activity.checkpoint.registration")
-                  }}</span>
-                  <span v-if="cp.require_passkey">{{ t("activity.checkpoint.passkey") }}</span>
-                </div>
-              </div>
-            </UiCard>
-            <UiCard v-else class="activity-panel" surface="auto">
-              <template v-if="detail.resources.length">
-                <h2>{{ t("activity.resources") }}</h2>
-                <ActivityResourceList :items="detail.resources" />
+                <p v-else class="activity-muted">{{ t("activity.noAgenda") }}</p>
               </template>
-              <template v-if="detail.recap_md">
-                <UiDivider v-if="detail.resources.length" />
-                <h2>{{ t("activity.recap") }}</h2>
-                <ActivityMarkdown :content="detail.recap_md" />
+              <template v-else-if="activeTab === 'checkpoints'">
+                <p v-if="!detail.checkpoints.length" class="activity-muted">
+                  {{ t("activity.noCheckpoints") }}
+                </p>
+                <div v-for="cp in detail.checkpoints" :key="cp.id" class="activity-section">
+                  <div class="activity-toolbar">
+                    <strong>{{ cp.title }}</strong>
+                    <span v-if="checked.has(cp.id)" class="activity-accent">{{
+                      t("activity.mark.valid")
+                    }}</span>
+                    <UiAction
+                      v-else-if="cp.session_status === 'open' && detail.status === 'published'"
+                      :as="NuxtLink"
+                      :to="{
+                        path: `/activities/${detail.slug}/checkin`,
+                        query: { checkpoint: cp.id },
+                      }"
+                      variant="secondary"
+                      size="sm"
+                      >{{
+                        t("activity.enterPulse")
+                      }}</UiAction
+                    >
+                    <span v-else class="activity-muted">{{
+                      t(`activity.console.session.${cp.session_status ?? "closed"}`)
+                    }}</span>
+                  </div>
+                  <div class="activity-meta">
+                    <span>{{ t(`activity.checkpoint.${cp.kind}`) }}</span>
+                    <span>{{
+                      t(
+                        cp.required_for_completion
+                          ? "activity.checkpoint.required"
+                          : "activity.checkpoint.optional",
+                      )
+                    }}</span>
+                    <span v-if="cp.require_registration">{{
+                      t("activity.checkpoint.registration")
+                    }}</span>
+                    <span v-if="cp.require_passkey">{{ t("activity.checkpoint.passkey") }}</span>
+                  </div>
+                </div>
               </template>
-              <p v-if="!detail.resources.length && !detail.recap_md">
-                {{ t("activity.noResources") }}
-              </p>
-            </UiCard>
-          </div>
+              <template v-else>
+                <section v-if="detail.resources.length" class="activity-section">
+                  <h2>{{ t("activity.resources") }}</h2>
+                  <ActivityResourceList :items="detail.resources" />
+                </section>
+                <section v-if="detail.recap_md" class="activity-section">
+                  <h2>{{ t("activity.recap") }}</h2>
+                  <ActivityMarkdown :content="detail.recap_md" />
+                </section>
+                <p v-if="!detail.resources.length && !detail.recap_md" class="activity-muted">
+                  {{ t("activity.noResources") }}
+                </p>
+              </template>
+            </div>
+          </UiCard>
         </div>
       </template>
     </SkeletonReveal>

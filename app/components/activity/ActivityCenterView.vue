@@ -1,57 +1,71 @@
 <script setup lang="ts">
 import {
   UiAction,
+  UiBadge,
   UiButton,
   UiCard,
   UiDialog,
   UiEmptyState,
+  UiField,
+  UiIconButton,
   UiNotice,
   UiSearchBox,
-  UiSegmentedControl,
   UiSelect,
   UiSkeleton,
+  UiTabs,
 } from "@neoverse-ui/vue";
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { NuxtLink } from "#components";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import SkeletonReveal from "~/components/site/SkeletonReveal.vue";
 import { listPublicActivities } from "~/features/activity/api";
 import { useActivityCategories } from "~/features/activity/categories";
-import { activityCoverSource } from "~/features/activity/presentation";
-import { type ActivitySummary, formatDateRange } from "~/features/activity/types";
+import type { ActivitySummary } from "~/features/activity/types";
 import { useActivityViewer } from "~/features/activity/viewer";
 import { ContextMenuHost, useCoverMenu } from "~/features/context-menu";
-import CoverSkeleton from "~/features/media/CoverSkeleton.vue";
-import ActivityCalendar from "./ActivityCalendar.vue";
-import ActivityCover from "./ActivityCover.vue";
+import ActivityTimeline from "./ActivityTimeline.vue";
 import PulseScanner from "./PulseScanner.vue";
 import "./activity.css";
+import "./activity-center.css";
 
-const { locale, t } = useSiteLocale();
+const { t } = useSiteLocale();
 const menu = useCoverMenu("activity");
+const directory = useActivityCategories();
 const scope = ref("all");
-const view = ref("timeline");
-const category = ref("");
-const sort = ref("starts_asc");
+const calendar = ref<Date>();
+const mine = ref(false);
+const defaultFilters = { category: "", sort: "starts_asc" };
+const filters = ref(defaultFilters);
+const editing = ref<typeof filters.value>();
 const draft = ref("");
 const search = ref("");
-const invalidSearch = ref(false);
+const invalidSearch = computed(() => new TextEncoder().encode(draft.value.trim()).length > 64);
 const loading = ref(true);
 const unavailable = ref(false);
-const activities = ref<ActivitySummary[]>([]);
+const activities = shallowRef<ActivitySummary[]>([]);
 const scanning = ref(false);
-let sequence = 0;
+let request: AbortController | undefined;
 
+const actor = useActivityViewer(() => {
+  scanning.value = false;
+  mine.value = false;
+  editing.value = undefined;
+  activities.value = [];
+  void load();
+});
+const registrations = computed(() =>
+  activities.value.filter(
+    (item) =>
+      item.my_registration_status === "registered" || item.my_registration_status === "waitlisted",
+  ),
+);
+const results = computed(() => (mine.value ? registrations.value : activities.value));
 const scopeOptions = computed(() =>
   (["all", "upcoming", "ongoing", "past"] as const).map((value) => ({
     value,
     label: t(`activity.scope.${value}`),
   })),
 );
-const viewOptions = computed(() => [
-  { value: "timeline", label: t("activity.view.timeline") },
-  { value: "calendar", label: t("activity.view.calendar") },
-]);
-const directory = useActivityCategories();
 const categoryOptions = computed(() => [
   { value: "", label: t("activity.category.all") },
   ...directory.options.value,
@@ -60,28 +74,42 @@ const sortOptions = computed(() => [
   { value: "starts_asc", label: t("activity.sortAsc") },
   { value: "starts_desc", label: t("activity.sortDesc") },
 ]);
-const month = computed(() => new Intl.DateTimeFormat(locale.value, { month: "short" }));
+const filtered = computed(() => !!filters.value.category || filters.value.sort !== "starts_asc");
 
 async function load() {
-  const current = ++sequence;
+  request?.abort();
+  request = new AbortController();
+  const { signal } = request;
   loading.value = true;
   unavailable.value = false;
   const res = await listPublicActivities({
+    ...filters.value,
     scope: scope.value,
-    category: category.value,
     q: search.value,
-    sort: sort.value,
+    signal,
   });
-  if (current !== sequence) return;
+  if (signal.aborted) return;
   loading.value = false;
   unavailable.value = !res.ok;
   activities.value = res.ok ? res.data : [];
 }
 
 function applySearch() {
-  const value = draft.value.trim();
-  invalidSearch.value = new TextEncoder().encode(value).length > 64;
-  if (!invalidSearch.value) search.value = value;
+  if (!invalidSearch.value) search.value = draft.value.trim();
+}
+
+function applyFilters() {
+  if (editing.value) filters.value = editing.value;
+  editing.value = undefined;
+}
+
+function resetFilters() {
+  mine.value = false;
+  scope.value = "all";
+  search.value = "";
+  draft.value = "";
+  filters.value = defaultFilters;
+  editing.value = undefined;
 }
 
 function openCheckIn(slug: string, token: string) {
@@ -89,217 +117,164 @@ function openCheckIn(slug: string, token: string) {
   window.location.assign(`/activities/${slug}/checkin#pulse=${token}`);
 }
 
-watch([scope, category, sort, search], load);
-useActivityViewer(() => {
-  scanning.value = false;
-  activities.value = [];
-  void load();
+watch(draft, (value, _, cleanup) => {
+  if (!value.trim()) return applySearch();
+  const timer = window.setTimeout(applySearch, 300);
+  cleanup(() => window.clearTimeout(timer));
 });
+watch([scope, filters, search], load);
+onBeforeUnmount(() => request?.abort());
 </script>
 
 <template>
-  <div class="activity-page" data-testid="activity-center">
+  <div class="activity-page activity-public activity-center" data-testid="activity-center">
     <ContextMenuHost :menu="menu" />
-    <header class="activity-hero">
-      <div class="activity-toolbar">
-        <h1>{{ t("activity.centerTitle") }}</h1>
-        <UiButton data-testid="activity-scan" @click="scanning = true">{{
-          t("activity.scan.title")
-        }}</UiButton>
+    <header class="activity-toolbar activity-center-heading">
+      <h1>{{ t("activity.centerTitle") }}</h1>
+      <div class="activity-inline-actions">
+        <UiAction
+          :as="actor ? 'button' : NuxtLink"
+          :to="actor ? undefined : '/account?section=activities'"
+          :aria-label="t('activity.mine')"
+          :title="t('activity.mine')"
+          :aria-pressed="actor ? mine : undefined"
+          variant="secondary"
+          @click="actor && (mine = !mine)"
+        >
+          <template #leading><SiteIcon name="ticket" /></template>
+          <span class="activity-mine-label">{{ t("activity.mine") }}</span>
+          <UiBadge v-if="actor && registrations.length" size="sm" variant="info">{{
+            registrations.length
+          }}</UiBadge>
+        </UiAction>
+        <UiButton data-testid="activity-scan" @click="scanning = true">
+          <template #leading><SiteIcon name="scan" /></template>
+          {{ t("activity.scan.title") }}
+        </UiButton>
       </div>
-      <p>{{ t("activity.centerSubtitle") }}</p>
     </header>
     <UiDialog
       v-if="scanning"
       open
+      class="activity-scan-dialog"
       :title="t('activity.scan.title')"
       @update:open="scanning = $event"
     >
       <PulseScanner @scanned="openCheckIn" />
+      <template #footer>
+        <UiIconButton variant="ghost" :label="t('activity.scan.close')" @click="scanning = false">
+          <SiteIcon name="close" />
+        </UiIconButton>
+      </template>
     </UiDialog>
-
-    <UiCard class="activity-panel" surface="auto">
-      <div class="activity-toolbar activity-switches">
-        <UiSegmentedControl
-          v-model="scope"
-          class="site-segmented-control"
-          size="sm"
-          :aria-label="t('activity.scopeLabel')"
-          :options="scopeOptions"
+    <div class="activity-center-tools">
+      <UiTabs
+        v-model="scope"
+        variant="pill"
+        :options="scopeOptions"
+        v-bind="{ ariaLabel: t('activity.scopeLabel') }"
+      />
+      <form
+        class="activity-search"
+        :aria-label="t('activity.searchLabel')"
+        @submit.prevent="applySearch"
+      >
+        <UiSearchBox
+          v-model="draft"
+          :placeholder="t('activity.searchPlaceholder')"
+          :aria-label="t('activity.searchLabel')"
+          :title="t('activity.searchLabel')"
+          :clear-label="t('adminMembers.clearSearch')"
+          :validation="invalidSearch ? 'error' : 'none'"
         />
-        <UiSegmentedControl
-          v-model="view"
-          class="site-segmented-control"
-          size="sm"
-          :aria-label="t('activity.viewLabel')"
-          :options="viewOptions"
-        />
-      </div>
-      <form class="activity-search" @submit.prevent="applySearch">
-        <div class="activity-control-row">
-          <UiSearchBox
-            v-model="draft"
-            :placeholder="t('activity.searchPlaceholder')"
-            :aria-label="t('activity.searchLabel')"
-            :title="t('activity.searchLabel')"
-            :clear-label="t('adminMembers.clearSearch')"
-            @update:model-value="invalidSearch = false"
-            @clear="search = ''"
-          />
-          <UiButton type="submit" variant="secondary">{{ t("adminRoles.search") }}</UiButton>
-        </div>
-        <UiSelect
-          v-model="category"
-          :options="categoryOptions"
-          :disabled="directory.loading.value || directory.unavailable.value"
-          :aria-label="t('activity.admin.category')"
-        />
-        <UiSelect v-model="sort" :options="sortOptions" :aria-label="t('activity.sortLabel')" />
+        <UiButton
+          type="button"
+          variant="secondary"
+          :aria-label="t('activity.filters')"
+          aria-haspopup="dialog"
+          :class="{ 'activity-filtered': filtered }"
+          @click="editing = { ...filters }"
+        >
+          <template #leading><SiteIcon name="filter" /></template>
+          {{ t("activity.filters") }}
+        </UiButton>
       </form>
-      <div v-if="directory.unavailable.value" class="activity-inline-actions">
-        <UiNotice variant="warning" role="status">{{
-          t("activity.category.unavailable")
-        }}</UiNotice>
-        <UiButton variant="secondary" @click="directory.reload">{{ t("activity.retry") }}</UiButton>
+    </div>
+    <UiDialog
+      v-if="editing"
+      open
+      size="sm"
+      :title="t('activity.filters')"
+      @update:open="editing = undefined"
+    >
+      <div class="activity-stack">
+        <UiField :label="t('activity.admin.category')">
+          <UiSelect
+            v-model="editing.category"
+            :options="categoryOptions"
+            :disabled="directory.loading.value || directory.unavailable.value"
+            :aria-label="t('activity.admin.category')"
+          />
+        </UiField>
+        <UiField :label="t('activity.sortLabel')">
+          <UiSelect
+            v-model="editing.sort"
+            :options="sortOptions"
+            :aria-label="t('activity.sortLabel')"
+          />
+        </UiField>
       </div>
-      <UiNotice v-if="invalidSearch" role="alert" variant="warning">{{
-        t("activity.searchTooLong")
-      }}</UiNotice>
-    </UiCard>
-
+      <template #footer>
+        <UiButton variant="ghost" @click="editing = undefined">{{
+          t("activity.admin.cancelBtn")
+        }}</UiButton>
+        <UiButton variant="secondary" @click="editing = { ...defaultFilters }">{{
+          t("activity.resetFilters")
+        }}</UiButton>
+        <UiButton @click="applyFilters">{{ t("activity.applyFilters") }}</UiButton>
+      </template>
+    </UiDialog>
+    <div v-if="directory.unavailable.value" class="activity-inline-actions">
+      <UiNotice variant="warning" role="status">{{ t("activity.category.unavailable") }}</UiNotice>
+      <UiButton variant="secondary" @click="directory.reload">{{ t("activity.retry") }}</UiButton>
+    </div>
+    <UiNotice v-if="invalidSearch" role="alert" variant="warning">{{
+      t("activity.searchTooLong")
+    }}</UiNotice>
+    <div v-if="filtered" class="activity-inline-actions activity-muted activity-arrive">
+      <span v-if="filters.category">{{ directory.categoryNames([filters.category]) }}</span>
+      <span v-if="filters.sort === 'starts_desc'">{{ t("activity.sortDesc") }}</span>
+      <UiButton size="sm" variant="ghost" @click="filters = defaultFilters">{{
+        t("activity.resetFilters")
+      }}</UiButton>
+    </div>
     <SkeletonReveal class="activity-stack" :loading="loading" :label="t('activity.loading')">
       <template #skeleton>
-        <UiCard
-          v-for="row in Math.min(activities.length || 3, 3)"
-          :key="row"
-          class="activity-row"
-          surface="auto"
-        >
-          <CoverSkeleton
-            v-if="!activities[row - 1] || activityCoverSource(activities[row - 1])"
-            class="activity-cover"
-          />
-          <UiSkeleton v-else variant="rect" class="activity-date" height="auto" effect="none" />
-          <div class="activity-heading activity-skeleton-lines">
-            <div class="activity-meta"><UiSkeleton width="30%" effect="none" /></div>
-            <h2><UiSkeleton variant="title" width="65%" effect="none" /></h2>
-            <div class="activity-meta"><UiSkeleton width="60%" effect="none" /></div>
-            <p v-if="!activities.length || activities[row - 1]?.summary">
-              <UiSkeleton width="85%" effect="none" />
-            </p>
-            <div class="activity-meta"><UiSkeleton width="45%" effect="none" /></div>
-          </div>
-          <div class="activity-inline-actions">
-            <UiSkeleton
-              variant="rect"
-              width="6rem"
-              height="var(--neoverse-button-height-md)"
-              effect="none"
-            />
-          </div>
-        </UiCard>
-      </template>
-      <template #default>
-        <UiCard v-if="unavailable" class="activity-panel" surface="auto">
-          <UiNotice variant="warning" role="status">{{ t("activity.unavailable") }}</UiNotice>
-          <div>
-            <UiButton variant="secondary" @click="load">{{ t("activity.retry") }}</UiButton>
-          </div>
-        </UiCard>
-        <UiEmptyState
-          v-else-if="!activities.length"
-          :title="t('activity.empty')"
-          data-testid="activity-empty"
-        />
-        <ActivityCalendar v-else-if="view === 'calendar'" :activities="activities" />
-        <section
-          v-else
-          :ref="menu.regionRef"
-          class="activity-stack"
-          data-testid="activity-timeline"
-        >
-          <UiCard
-            v-for="item in activities"
-            :key="item.id"
-            as="article"
-            class="activity-row"
-            surface="auto"
-            data-testid="activity-list-row"
-          >
-            <ActivityCover :activity="item" lazy />
-            <time class="activity-date" :datetime="item.starts_at" aria-hidden="true">
-              <span>{{ month.format(new Date(item.starts_at)) }}</span>
-              <strong>{{ new Date(item.starts_at).getDate() }}</strong>
-            </time>
-            <div class="activity-heading">
-              <div class="activity-meta">
-                <strong
-                  v-if="item.featured"
-                  class="activity-accent"
-                  data-testid="activity-featured-item"
-                  >{{
-                    t("activity.featured")
-                  }}</strong
-                >
-                <span>{{ directory.categoryNames(item.categories) }}</span>
-                <span>{{ t(`activity.format.${item.format}`) }}</span>
-                <strong v-if="item.status !== 'published'">{{
-                  t(`activity.status.${item.status}`)
-                }}</strong>
-                <strong v-else-if="item.ongoing">{{ t("activity.scope.ongoing") }}</strong>
-              </div>
-              <h2><NuxtLink :to="`/activities/${item.slug}`">{{ item.title }}</NuxtLink></h2>
-              <div class="activity-meta">
-                <span>{{ formatDateRange(item.starts_at, item.ends_at, locale) }}</span>
-                <span v-if="item.format !== 'online' && item.location">{{ item.location }}</span>
-                <span v-if="item.organizer_label">{{ item.organizer_label }}</span>
-              </div>
-              <p v-if="item.summary">{{ item.summary }}</p>
-              <div class="activity-meta">
-                <strong v-if="item.my_registration_status">{{
-                  t(`activity.reg.${item.my_registration_status}`)
-                }}</strong>
-                <span v-else-if="item.registration_open">{{
-                  t(
-                    `activity.eligibility.${item.visibility === "member" ? "active_member" : item.eligibility}`,
-                  )
-                }}</span>
-                <span>{{
-                  item.capacity
-                    ? t("activity.capacitySeats", {
-                        registered: item.registered_count,
-                        capacity: item.capacity,
-                      })
-                    : t("activity.capacityUnlimited")
-                }}</span>
-                <span v-if="item.waitlisted_count">{{
-                  t("activity.waitlistCount", { count: item.waitlisted_count })
-                }}</span>
-              </div>
-            </div>
-            <div class="activity-inline-actions">
-              <UiAction
-                v-if="item.pulse_open && item.status === 'published'"
-                :as="NuxtLink"
-                :to="`/activities/${item.slug}/checkin`"
-                variant="primary"
-                >{{
-                  t("activity.enterPulse")
-                }}</UiAction
-              >
-              <UiAction
-                v-else
-                :as="NuxtLink"
-                :to="`/activities/${item.slug}`"
-                variant="secondary"
-                >{{
-                  t("activity.tabOverview")
-                }}</UiAction
-              >
-            </div>
+        <UiSkeleton variant="rect" height="5.5rem" effect="none" />
+        <div v-for="row in 3" :key="row" class="activity-row">
+          <UiSkeleton class="activity-date" width="3rem" effect="none" />
+          <UiCard class="activity-panel" surface="auto">
+            <UiSkeleton width="30%" effect="none" />
+            <UiSkeleton variant="title" width="65%" effect="none" />
+            <UiSkeleton width="50%" effect="none" />
           </UiCard>
-        </section>
+        </div>
       </template>
+      <UiCard v-if="unavailable" class="activity-panel" surface="auto">
+        <UiNotice variant="warning" role="status">{{ t("activity.unavailable") }}</UiNotice>
+        <div><UiButton variant="secondary" @click="load">{{ t("activity.retry") }}</UiButton></div>
+      </UiCard>
+      <section v-else :ref="menu.regionRef">
+        <ActivityTimeline :key="String(mine)" v-model:calendar="calendar" :activities="results">
+          <UiEmptyState :title="t('activity.empty')" data-testid="activity-empty">
+            <template v-if="filtered || mine || search || scope !== 'all'" #action>
+              <UiButton variant="secondary" @click="resetFilters">{{
+                t("activity.resetFilters")
+              }}</UiButton>
+            </template>
+          </UiEmptyState>
+        </ActivityTimeline>
+      </section>
     </SkeletonReveal>
   </div>
 </template>

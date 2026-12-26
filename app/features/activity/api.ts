@@ -83,6 +83,7 @@ export async function listPublicActivities(params: {
   q?: string;
   featured?: boolean;
   sort?: string;
+  signal?: AbortSignal;
 }) {
   const qs = new URLSearchParams();
   if (params.scope && params.scope !== "all") qs.set("scope", params.scope);
@@ -93,12 +94,13 @@ export async function listPublicActivities(params: {
   const query = qs.toString();
   const res = await requestJSON<{ activities: ActivitySummary[] }>(
     `/api/v1/activities${query ? `?${query}` : ""}`,
+    { signal: params.signal },
   );
   return res.ok ? ({ ok: true, data: res.data.activities } as const) : res;
 }
 
-export function getPublicActivity(slug: string) {
-  return requestJSON<ActivityDetail>(`/api/v1/activities/${encodeURIComponent(slug)}`);
+export function getPublicActivity(slug: string, signal?: AbortSignal) {
+  return requestJSON<ActivityDetail>(`/api/v1/activities/${encodeURIComponent(slug)}`, { signal });
 }
 
 export function registerForActivity(activityId: string, expectedUser?: string) {

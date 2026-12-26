@@ -28,6 +28,9 @@ const accountSidebar = useState("xca-account-sidebar", () => true);
     :class="{
       'site-shell--home': route.path === SITE.routes.home,
       'site-shell--about': route.path === SITE.routes.about,
+      'site-shell--activities':
+        route.path === SITE.routes.activities ||
+        route.path === `${SITE.routes.activities}/${route.params.slug ?? ''}`,
       'site-shell--account': isAccountShell,
       'site-shell--workspace-sidebar': isAccountShell && accountSidebar,
     }"

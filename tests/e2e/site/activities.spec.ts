@@ -398,11 +398,11 @@ test("phone filters and calendar controls fit without scrolling sideways", async
   await expect(skeleton).toHaveCount(0);
   await expect(page.getByTestId("activity-list-row")).toBeVisible();
   await expect(page.locator(".xca-document-scrollbar")).toBeHidden();
-  const past = page.getByRole("radio", { name: "历史活动" });
+  const past = page.getByRole("tab", { name: "历史活动" });
   await expect(past).toBeInViewport({ ratio: 1 });
   await past.click();
-  await expect(past).toBeChecked();
-  await page.getByRole("radio", { name: "日历" }).click();
+  await expect(past).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "日历", exact: true }).click();
   const calendar = page.getByTestId("activity-calendar");
   await calendar.scrollIntoViewIfNeeded();
   await expect(calendar.getByRole("button", { name: "下个月" })).toBeInViewport({ ratio: 1 });
@@ -410,7 +410,7 @@ test("phone filters and calendar controls fit without scrolling sideways", async
 
   await page.setViewportSize({ width: 768, height: 900 });
   await expect(page.locator(".xca-document-scrollbar")).toHaveCSS("visibility", "visible");
-  await expect(past).toBeChecked();
+  await expect(past).toHaveAttribute("aria-selected", "true");
 });
 
 test("a projected QR stays local before confirmation", async ({ page, baseURL }) => {
@@ -455,10 +455,10 @@ test("a projected QR stays local before confirmation", async ({ page, baseURL })
   });
   await page.goto("/activities");
   await expect(page.getByRole("link", { name: title })).toHaveCount(1);
-  await aligned(
-    page.getByPlaceholder(/搜索活动/),
-    page.getByRole("button", { name: "搜索", exact: true }),
-  );
+  const filter = page.getByRole("button", { name: "筛选", exact: true });
+  await aligned(page.getByPlaceholder(/搜索活动/), filter);
+  await page.getByTestId("activity-scan").click();
+  await page.getByRole("button", { name: "关闭", exact: true }).click();
   await page.getByTestId("activity-scan").click();
   const image = { name: "qr.png", mimeType: "image/png", buffer: qr };
   await page.getByTestId("pulse-image").setInputFiles(image);
@@ -694,7 +694,7 @@ test("activity detail explains closed registration and prevents an impossible ca
   await expect(page.getByRole("link", { name: title })).toBeVisible();
   await aligned(
     page.getByPlaceholder(/搜索活动/),
-    page.getByRole("button", { name: "搜索", exact: true }),
+    page.getByRole("button", { name: "筛选", exact: true }),
   );
   await fits(page);
 });

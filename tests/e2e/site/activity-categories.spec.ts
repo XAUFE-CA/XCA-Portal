@@ -190,8 +190,10 @@ test("the public filter sends a secondary category code and localized names surv
   await page.goto("/activities");
   const rows = page.getByTestId("activity-list-row");
   await expect(rows).toHaveCount(2);
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("combobox", { name: "Category", exact: true }).click();
   await page.getByRole("option", { name: "Open Source" }).click();
+  await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Lecture · Open Source");
   await rows.getByRole("link", { name: title }).click();

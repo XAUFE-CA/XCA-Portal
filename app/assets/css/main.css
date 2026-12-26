@@ -58,6 +58,25 @@ body {
   background: var(--neoverse-color-surface-canvas);
   color: var(--neoverse-color-text-primary);
 }
+.site-shell--activities {
+  background: transparent;
+}
+@media (prefers-reduced-transparency: no-preference) {
+  .site-shell--activities {
+    background-image:
+      radial-gradient(
+        ellipse closest-corner at 26% 44%,
+        var(--neoverse-color-ambient-ice),
+        transparent
+      ),
+      radial-gradient(
+        ellipse closest-corner at 82% 62%,
+        var(--neoverse-color-ambient-violet),
+        transparent
+      );
+    background-attachment: fixed;
+  }
+}
 .page-container {
   width: min(
     calc(100% - 2 * var(--neoverse-layout-gutter-inline)),

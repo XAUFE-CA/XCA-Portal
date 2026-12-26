@@ -190,6 +190,47 @@ test("pending activity images keep their slot, skip coverless rows and recover f
   }
 });
 
+test("an open agenda follows the selected day and stays usable on a phone", async ({ page }) => {
+  await setupAdmin(page);
+  const next = {
+    ...base,
+    id: memberA.user_id,
+    slug: "next",
+    title: "答疑",
+    capacity: null,
+    registered_count: 18,
+    starts_at: "2030-09-24T06:00:00Z",
+    ends_at: "2030-09-24T09:00:00Z",
+  };
+  await page.route("**/api/v1/activities?*", (route) =>
+    route.fulfill({ json: { activities: [base, next] } }),
+  );
+  await page.route(`**/api/v1/activities/${slug}`, (route) =>
+    route.fulfill({
+      json: { ...base, agenda: [{ time: "上午", title: "编译实践" }] },
+    }),
+  );
+  await page.route("**/api/v1/activities/next", (route) => route.fulfill({ json: next }));
+  await page.goto("/activities");
+  await page.getByRole("button", { name: `展开快览 · ${title}` }).click();
+  const preview = page.getByTestId("activity-preview");
+  await expect(page.getByRole("complementary", { name: "活动快览" })).toContainText("编译实践");
+  await page.getByRole("button", { name: "下一个活动日" }).click();
+  await expect(preview).toContainText("暂未配置议程安排");
+  await expect(preview).not.toContainText("编译实践");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByRole("button", { name: "日历", exact: true }).click();
+  await page.getByRole("button", { name: "下个月" }).press("Escape");
+  await expect(page.getByRole("button", { name: "日历", exact: true })).toBeFocused();
+  const row = page.getByTestId("activity-list-row");
+  await expect(row.getByTestId("activity-preview")).toBeVisible();
+  await expect(preview).toContainText("已报名 18 人 · 不限人数");
+  await row.getByRole("button", { name: "收起快览", exact: true }).click();
+  await expect(preview).toHaveCount(0);
+  await page.getByRole("button", { name: "查看全部日期" }).click();
+  await expect(row).toHaveCount(2);
+});
+
 test("draft covers stay in memory for their owner, never surviving cancellation or denied access", async ({
   page,
 }) => {

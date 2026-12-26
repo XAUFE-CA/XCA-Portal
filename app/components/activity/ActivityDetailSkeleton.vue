@@ -8,14 +8,17 @@ defineProps<{ detail?: ActivityDetail }>();
 </script>
 
 <template>
-  <div class="activity-hero activity-skeleton-lines">
-    <div class="activity-meta"><UiSkeleton width="28%" effect="none" /></div>
-    <h1><UiSkeleton variant="rect" height="0.9em" width="62%" effect="none" /></h1>
-    <p v-if="!detail || (detail.summary && detail.description_md)">
-      <UiSkeleton width="72%" effect="none" />
-    </p>
-    <div class="activity-meta"><UiSkeleton width="44%" effect="none" /></div>
-  </div>
+  <UiCard as="header" class="activity-panel activity-detail-feature" surface="auto">
+    <CoverSkeleton v-if="!detail || activityCoverSource(detail)" class="activity-cover" />
+    <div class="activity-heading activity-skeleton-lines">
+      <div class="activity-meta"><UiSkeleton width="28%" effect="none" /></div>
+      <h1><UiSkeleton variant="rect" height="0.9em" width="62%" effect="none" /></h1>
+      <p v-if="!detail || (detail.summary && detail.description_md)">
+        <UiSkeleton width="72%" effect="none" />
+      </p>
+      <div class="activity-meta"><UiSkeleton width="44%" effect="none" /></div>
+    </div>
+  </UiCard>
   <div class="activity-detail-grid">
     <aside class="activity-stack">
       <UiCard class="activity-panel" surface="auto">
@@ -42,13 +45,10 @@ defineProps<{ detail?: ActivityDetail }>();
         </div>
       </UiCard>
     </aside>
-    <div class="activity-stack">
-      <CoverSkeleton v-if="!detail || activityCoverSource(detail)" class="activity-cover" />
+    <UiCard class="activity-panel activity-detail-reading" surface="auto">
       <UiSkeleton variant="rect" height="var(--neoverse-form-control-min-height)" effect="none" />
-      <UiCard class="activity-panel" surface="auto">
-        <UiSkeleton variant="title" width="42%" effect="none" />
-        <UiSkeleton :lines="4" width="92%" effect="none" />
-      </UiCard>
-    </div>
+      <UiSkeleton variant="title" width="42%" effect="none" />
+      <UiSkeleton :lines="4" width="92%" effect="none" />
+    </UiCard>
   </div>
 </template>

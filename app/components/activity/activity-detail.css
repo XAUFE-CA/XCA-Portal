@@ -1,0 +1,138 @@
+.activity-detail .activity-back {
+  justify-self: start;
+  color: var(--neoverse-color-text-secondary);
+}
+.activity-back [data-icon] {
+  rotate: 180deg;
+}
+.activity-detail-content {
+  gap: inherit;
+}
+.activity-detail-feature {
+  align-items: center;
+  gap: clamp(var(--neoverse-space-4), 3vw, var(--neoverse-space-10));
+}
+.activity-detail-feature .activity-heading {
+  gap: var(--neoverse-space-3);
+}
+.activity-detail-feature h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 2.65vw, 2.375rem);
+  line-height: var(--neoverse-line-height-snug);
+  font-weight: var(--neoverse-font-weight-semibold);
+  text-wrap: balance;
+}
+.activity-detail-feature p {
+  max-inline-size: 64ch;
+  line-height: var(--neoverse-line-height-relaxed);
+  color: var(--neoverse-color-text-secondary);
+}
+.activity-detail-feature .activity-facts {
+  gap: var(--neoverse-space-2) var(--neoverse-space-5);
+}
+.activity-detail-feature .activity-facts span:first-child {
+  flex-basis: 100%;
+  font-weight: var(--neoverse-font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--neoverse-color-text-primary);
+}
+.activity-detail-grid {
+  display: grid;
+  gap: var(--neoverse-space-5);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.activity-detail-grid aside :is(h2, h3) {
+  display: flex;
+  align-items: center;
+  gap: var(--neoverse-space-2);
+}
+.activity-detail-grid aside [data-icon] {
+  flex: none;
+  inline-size: 1.1em;
+  block-size: 1.1em;
+}
+.activity-detail-grid aside :is(h2, h3) [data-icon],
+.activity-detail-feature .activity-facts [data-icon] {
+  color: var(--neoverse-prose-link-foreground);
+}
+.activity-detail-grid aside [role="status"] {
+  color: var(--neoverse-color-text-secondary);
+  font-size: var(--neoverse-font-size-sm);
+}
+.activity-detail-reading {
+  gap: var(--neoverse-space-5);
+}
+.activity-detail-reading .activity-agenda-row {
+  padding: var(--neoverse-space-2) 0;
+  background: none;
+  gap: var(--neoverse-space-4);
+}
+.activity-detail-reading .activity-agenda-time {
+  color: var(--neoverse-effect-status-info-text);
+  white-space: normal;
+}
+.activity-detail-reading :is(.activity-speaker-card, .resource-card:not(:hover, :focus-visible)) {
+  background: var(--neoverse-color-surface-glass);
+}
+.activity-detail-reading .activity-tabs {
+  --neoverse-control-segmented-rounded-corner-radius: var(--neoverse-radius-card);
+  --neoverse-control-segmented-rounded-option-radius: calc(
+    var(--neoverse-radius-card) -
+    var(--neoverse-radius-control-inner-offset)
+  );
+}
+.activity-detail-picker {
+  --neoverse-form-control-radius: var(--neoverse-radius-card);
+  display: none;
+}
+.activity-skeleton-lines > :is(h1, h2, h3, p, .activity-meta) {
+  display: grid;
+  align-items: center;
+  min-block-size: 1lh;
+}
+@media (width > 46rem) {
+  .activity-detail-feature:has(> .activity-cover) {
+    grid-template-columns: minmax(0, 38%) minmax(0, 1fr);
+  }
+}
+@media (width > 56rem) {
+  .activity-detail-grid {
+    grid-template-columns: minmax(0, 1fr) clamp(18rem, 28vw, 22rem);
+  }
+  .activity-detail-grid > aside {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+@media (width > 56rem) and (height > 44rem) {
+  .activity-detail-grid > aside {
+    position: sticky;
+    inset-block-start: var(--activity-top);
+  }
+}
+@media (max-width: 40rem) {
+  .activity-page.activity-detail {
+    gap: var(--neoverse-space-3);
+    padding-block-start: var(--neoverse-space-2);
+  }
+  .activity-detail-feature .activity-heading {
+    gap: var(--neoverse-space-2);
+  }
+  .activity-detail-reading .activity-tabs {
+    display: none;
+  }
+  .activity-detail-picker {
+    display: block;
+  }
+  .activity-detail-grid,
+  .activity-detail-reading {
+    gap: var(--neoverse-space-4);
+  }
+  .activity-detail-reading .activity-agenda-row {
+    gap: var(--neoverse-space-2);
+  }
+  .activity-detail-feature p {
+    font-size: var(--neoverse-font-size-sm);
+  }
+}
