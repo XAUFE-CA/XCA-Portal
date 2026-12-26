@@ -7,6 +7,7 @@
   "admin.activities": "Activities",
   "adminOverview.activeInvitations": "Active invitations",
   "admin.audit": "Audit log",
+  "admin.galleryAudit": "Content audit",
   "admin.nav": "Administration navigation",
   "admin.denied": "Access denied. This account does not have permission to view this module.",
   "admin.unavailable": "Session or permissions could not be verified. Management data is hidden.",

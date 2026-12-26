@@ -2,6 +2,7 @@
 import { UiButton, UiCard, UiNotice } from "@neoverse-ui/vue";
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
+import AccountTotp from "~/components/account/AccountTotp.vue";
 import AuthSessionStatus from "~/components/auth/AuthSessionStatus.vue";
 import PasskeyCredentialList from "~/components/auth/PasskeyCredentialList.vue";
 import { usePasskeyInventory } from "~/composables/usePasskeyInventory";
@@ -233,6 +234,14 @@ onBeforeUnmount(() => {
         :writes-ready="writesReady"
         @refresh="getAuthClient().getSession()"
         @logout="logout()"
+      />
+
+      <AccountTotp
+        v-if="snapshot.status === 'authenticated'"
+        :disabled="writesReady !== true || (running !== '' && running !== 'totp')"
+        @busy="running = $event ? 'totp' : ''"
+        @read-only="writesReady = false"
+        @recover="logout(true)"
       />
 
       <AccountReveal

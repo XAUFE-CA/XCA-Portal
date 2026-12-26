@@ -10,17 +10,8 @@ import {
 } from "../support/account-center";
 import { sampleRegionBrightness } from "../support/paint";
 import { setThemePreference } from "../support/preferences";
+import { fullRoles, roleSnapshot } from "../support/role-snapshot";
 
-const grants = [
-  "membership.read",
-  "membership.status.manage",
-  "department.assignment.manage",
-  "invitation.read",
-  "invitation.create",
-  "invitation.revoke",
-  "audit.membership.read",
-  "gallery.review",
-];
 const pendingIdentity = "Private Pending Applicant · Private-Pending";
 
 test("administration deep links stay private on SSR, distinguish guests and deny ordinary accounts", async ({
@@ -28,8 +19,8 @@ test("administration deep links stay private on SSR, distinguish guests and deny
   context,
 }) => {
   const fixture = await installAccountFixture(context);
-  for (const path of ["/admin/members", "/admin/invitations", "/admin/audit", "/admin/roles"]) {
-    const ssr = await page.request.get(path);
+  for (const section of ["members", "invitations", "audit", "gallery-audit", "roles"]) {
+    const ssr = await page.request.get(`/admin/${section}`);
     expect(ssr.status()).toBe(200);
     expect(ssr.headers()["cache-control"]).toContain("no-store");
     expect(ssr.headers()["x-robots-tag"]).toContain("noindex");
@@ -58,13 +49,7 @@ test("administration deep links stay private on SSR, distinguish guests and deny
 async function installMemberAdmin(context: BrowserContext) {
   await installAccountFixture(context);
   await context.route("**/api/v1/account/permissions", (route) =>
-    route.fulfill({
-      json: {
-        user_id: member.account.id,
-        roles: [{ role: "membership_admin", scope: { type: "global" } }],
-        permissions: grants,
-      },
-    }),
+    route.fulfill({ json: roleSnapshot("membership_admin") }),
   );
 }
 
@@ -73,28 +58,7 @@ async function invitationEditor(page: Page, url: string, full = false) {
   await installMemberAdmin(context);
   if (full) {
     await page.route("**/api/v1/account/permissions", (route) =>
-      route.fulfill({
-        json: {
-          user_id: member.account.id,
-          roles: ["membership_admin", "activity_admin", "access_admin"].map((role) => ({
-            role,
-            scope: { type: "global" },
-          })),
-          permissions: [
-            ...grants,
-            "rbac.catalog.read",
-            "rbac.assignment.read",
-            "rbac.assignment.grant",
-            "rbac.assignment.revoke",
-            "audit.rbac.read",
-            "activity.manage",
-            "activity.publish",
-            "activity.registration.manage",
-            "activity.attendance.manage",
-            "activity.audit.read",
-          ],
-        },
-      }),
+      route.fulfill({ json: roleSnapshot(...fullRoles) }),
     );
   }
   await context.addCookies([{ url, name: "xca-locale", value: "en" }]);
@@ -178,7 +142,13 @@ test("a full administrator reviews roles per recipient", async ({ page, baseURL 
   await invitationEditor(page, baseURL, true);
   const preset = page.getByTestId("invitation-preset");
   const rows = page.getByTestId("invitation-editable-row");
-  await expect(preset.getByRole("radio")).toHaveCount(6);
+  await expect(preset.getByRole("radio")).toHaveCount(7);
+  for (const name of [
+    "Membership administrator",
+    "Activity administrator",
+    "Content administrator",
+  ])
+    await expect(preset.getByRole("radio", { name, exact: true })).toBeVisible();
   await expect(preset.getByRole("radio", { name: "Role administrator" })).toHaveCount(0);
   await preset.getByRole("radio", { name: "Global administrator" }).press("Space");
   await preset.getByRole("checkbox", { name: "Events" }).press("Space");
@@ -192,23 +162,34 @@ test("a full administrator reviews roles per recipient", async ({ page, baseURL 
   await page.getByTestId("invitation-reason").fill("Approve volunteers");
   await page.getByTestId("invitation-review").click();
   const preview = page.getByTestId("invitation-preview").locator("tbody tr");
-  const ops = "Activity administrator, Content administrator";
+  const ops = "Activity administrator, Content administrator, Membership administrator";
   await expect(preview.first()).toContainText(`Events · Operations administrator (${ops})`);
   await expect(preview.last()).toContainText(`Global administrator (Role administrator, ${ops})`);
   const scope = page.getByTestId("invitation-full-scope");
   await expect(scope).toContainText("review Showcase submissions");
   await expect(scope).toContainText("grant global administrator access");
   await expect(page.getByTestId("invitation-otp")).toHaveCount(0);
+  await page.getByRole("button", { name: "Use email OTP + TOTP" }).click();
+  await expect(page.getByText(/at least 24 hours ago/)).toBeVisible();
+  await page.getByLabel("6-digit authenticator code").fill("012345");
+  await expect(page.getByRole("button", { name: "Confirm with TOTP" })).toBeEnabled();
   await page.getByTestId("invitation-edit").click();
+  await preset.getByRole("radio", { name: "Content administrator" }).press("Space");
   await rows.last().getByRole("radio", { name: "Portal account" }).press("Space");
   await page.getByTestId("invitation-review").click();
+  await expect(preview.first()).toContainText("Events · Content administrator");
+  await expect(preview.first()).not.toContainText(
+    /Membership administrator|Activity administrator/,
+  );
   await expect(preview.last()).toContainText("Portal account");
   await expect(preview.last()).not.toContainText("administrator");
   await expect(page.getByTestId("invitation-full-scope")).toHaveCount(0);
   await expect(page.getByTestId("invitation-otp")).toBeVisible();
+  await page.getByRole("button", { name: "Use TOTP" }).click();
+  await expect(page.getByLabel("6-digit authenticator code")).toHaveValue("");
 });
 
-test("a stored global invitation is readable but only revocable by a full administrator using Passkey", async ({
+test("global invitation revocation requires full access and Passkey or dual verification", async ({
   page,
   baseURL,
 }) => {
@@ -221,7 +202,7 @@ test("a stored global invitation is readable but only revocable by a full admini
     masked_email: "v…@example.invalid",
     account_type: "member",
     department_slugs: ["ai"],
-    roles: ["access_admin", "activity_admin", "membership_admin"],
+    roles: [...fullRoles],
     status: "active",
     created_at: "2026-01-01T00:00:00Z",
     expires_at: "2027-01-01T00:00:00Z",
@@ -234,8 +215,30 @@ test("a stored global invitation is readable but only revocable by a full admini
     operator: null,
   };
   await page.route(`**/api/v1/admin/invitations/${id}`, (route) => route.fulfill({ json }));
-  await page.goto(`/admin/invitations?id=${id}`);
   const detail = page.getByTestId("invitation-detail-preset");
+  for (const access of [false, true]) {
+    json.roles = fullRoles.filter(
+      (role) => role !== "content_admin" && (access || role !== "access_admin"),
+    );
+    await page.goto(`/admin/invitations?id=${id}`);
+    await expect(detail).toContainText("Membership administrator");
+    await expect(detail).toContainText("Activity administrator");
+    await expect(detail).not.toContainText(
+      /Content administrator|Operations administrator|Global administrator/,
+    );
+    await page.getByTestId("invitation-revoke").click();
+    await page.getByTestId("invitation-reason").fill("Replace historical grant");
+    await page.getByTestId("invitation-review").click();
+    const preview = page.getByTestId("invitation-preview-preset");
+    await expect(preview).toContainText("Membership administrator");
+    await expect(preview).not.toContainText("Content administrator");
+    if (access) {
+      await expect(preview).toContainText("Role administrator");
+      await expect(page.getByTestId("invitation-otp")).toHaveCount(0);
+    }
+  }
+  json.roles = [...fullRoles];
+  await page.goto(`/admin/invitations?id=${id}`);
   await expect(detail).toContainText("Global administrator");
   await expect(page.getByTestId("invitation-summary")).toContainText("CurrentCreator");
   await page.getByTestId("invitation-revoke").click();
@@ -244,6 +247,7 @@ test("a stored global invitation is readable but only revocable by a full admini
   await expect(page.getByTestId("invitation-preview-preset")).toContainText("Role administrator");
   await expect(page.getByTestId("invitation-otp")).toHaveCount(0);
   await expect(page.getByTestId("invitation-confirm")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use email OTP + TOTP" })).toBeVisible();
   await page.unroute("**/api/v1/account/permissions");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(detail).toContainText("Global administrator");
@@ -409,7 +413,7 @@ test("account security keeps passkey and role details clear over a changing back
   const status = page.getByTestId("account-passkey-status");
   await expect(status).toContainText(/本站未启用通行密钥管理|Passkey management is disabled/);
   const role = page.getByTestId("account-permissions").getByRole("listitem");
-  await expect(role).toContainText(/内容管理员|Content administrator/);
+  await expect(role).toContainText(/成员管理员|Membership administrator/);
   await expect(role).toHaveCSS("backdrop-filter", "none");
   await status.scrollIntoViewIfNeeded();
   const gap = await status.evaluate((el) => {
@@ -630,10 +634,8 @@ test("mobile admin navigation follows effective permissions and ignores a late r
   await context.route("**/api/v1/account/permissions", (route) =>
     route.fulfill({
       json: {
+        ...(f.account === member ? roleSnapshot("membership_admin") : roleSnapshot()),
         user_id: f.account?.account.id,
-        roles:
-          f.account === member ? [{ role: "membership_admin", scope: { type: "global" } }] : [],
-        permissions: f.account === member ? grants : [],
       },
     }),
   );
@@ -663,6 +665,7 @@ test("mobile admin navigation follows effective permissions and ignores a late r
     await expect(nav.getByRole("link", { name: "Members" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Invitations" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Roles" })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "Review projects" })).toHaveCount(0);
     await expect(page.getByRole("dialog").getByRole("radiogroup")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(button).toBeFocused();

@@ -1,4 +1,7 @@
-import { createPasskeyBrowser } from "../auth/passkey/browser";
+import {
+  createPasskeyBrowser,
+  type PasskeyAuthenticationOptionsJSON,
+} from "../auth/passkey/browser";
 import type {
   ActivityAuditEvent,
   ActivityCategoryInput,
@@ -10,8 +13,7 @@ import type {
   ActivityOrganizer,
   ActivityPass,
   ActivityRegistration,
-  ActivityStepUpPurpose,
-  ActivityStepUpTarget,
+  ActivityStepUpRequest,
   ActivitySummary,
   ActivityUpdateInput,
   AdminActivityRegistration,
@@ -446,32 +448,36 @@ export async function listActivityAudit(activityId?: string, expectedUser?: stri
 }
 
 export async function runActivityStepUp(
-  purpose: ActivityStepUpPurpose,
-  method: "passkey" | "email_otp",
-  target: ActivityStepUpTarget,
+  request: ActivityStepUpRequest,
   expectedUser?: string,
 ): Promise<ApiResult<string>> {
-  const browser = createPasskeyBrowser();
-  if (method === "passkey" && !browser.supported()) {
-    return { ok: false, status: 400, code: "invalid_or_expired_step_up" };
+  const { purpose, method, target } = request;
+  if (purpose === "activity_checkin" && method === "email_otp") {
+    return { ok: false, status: 400, code: "passkey_required" };
+  }
+  const browser = method === "passkey" ? createPasskeyBrowser() : undefined;
+  if (browser && !browser.supported()) {
+    return { ok: false, status: 400, code: "passkey_unsupported" };
   }
   const opts = await requestJSON<{
     step_up_id?: string;
     flow_id?: string;
-    publicKey?: Record<string, unknown>;
+    publicKey?: PasskeyAuthenticationOptionsJSON;
   }>(
     "/api/v1/activities/step-up/options",
-    { method: "POST", body: JSON.stringify({ purpose, method, target }) },
+    { method: "POST", body: JSON.stringify(request) },
     expectedUser,
   );
   if (!opts.ok) return opts;
-  if (method === "email_otp" && opts.data.step_up_id) {
-    return { ok: true, data: opts.data.step_up_id };
+  if (!browser) {
+    return opts.data.step_up_id
+      ? { ok: true, data: opts.data.step_up_id }
+      : { ok: false, status: 503, code: "service_unavailable" };
   }
   if (!opts.data.flow_id || !opts.data.publicKey) {
     return { ok: false, status: 503, code: "service_unavailable" };
   }
-  const assertion = await browser.get(opts.data.publicKey as never, new AbortController().signal);
+  const assertion = await browser.get(opts.data.publicKey, new AbortController().signal);
   if (!assertion.ok) {
     return { ok: false, status: 400, code: "invalid_or_expired_step_up" };
   }

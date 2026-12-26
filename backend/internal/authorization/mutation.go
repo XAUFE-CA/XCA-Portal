@@ -6,11 +6,12 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/session"
 	"github.com/jackc/pgx/v5"
 )
 
-type ProofConsumer func(context.Context, pgx.Tx, []byte, string, string, string) (time.Time, error)
+type ProofConsumer func(context.Context, pgx.Tx, []byte, string, string, string) (auth.BoundProof, error)
 
 // lockDirectory serializes controlled role transitions before acquiring user and session locks.
 // lockDirectory 在获取账户和会话锁前串行处理受控角色变更。
@@ -97,7 +98,7 @@ func (s *Service) validateIntent(ctx context.Context, tx pgx.Tx, actor *session.
 			return "", ErrForbidden
 		}
 		var eligible bool
-		err := tx.QueryRow(ctx, `SELECT u.status='active' AND COALESCE(m.status='active',false)
+		err := tx.QueryRow(ctx, `SELECT u.status='active' AND COALESCE(m.status='active',false) AND `+eligibleGrantTargetSQL+`
 			FROM users u LEFT JOIN memberships m ON m.user_id=u.id WHERE u.id=$1`, target).Scan(&eligible)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", ErrNotFound
@@ -186,7 +187,7 @@ func (s *Service) webChange(ctx context.Context, token string, intent Intent, pr
 		if lockedTarget != target {
 			return ErrConflict
 		}
-		expires, err := consume(ctx, tx, digest, proof, intent.StepUpPurpose(), binding)
+		verified, err := consume(ctx, tx, digest, proof, intent.StepUpPurpose(), binding)
 		if err != nil {
 			return err
 		}
@@ -196,7 +197,7 @@ func (s *Service) webChange(ctx context.Context, token string, intent Intent, pr
 		if err := require(ctx, tx, actor, intent.permission(), Global()); err != nil {
 			return err
 		}
-		return recheckWrite(ctx, tx, digest, expires)
+		return recheckWrite(ctx, tx, digest, verified.ExpiresAt)
 	})
 }
 

@@ -26,25 +26,37 @@ func TestD3UpgradeGrantsOnlyCatalogPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertMigrationVersion(t, c, latestMigration)
-	var access, member, activity string
+	var access, member, activity, content string
 	var exact bool
 	err := c.QueryRow(ctx, `SELECT
 		string_agg(permission_id, ',' ORDER BY permission_id COLLATE "C") FILTER (WHERE role_id='access_admin'),
 		string_agg(permission_id, ',' ORDER BY permission_id COLLATE "C") FILTER (WHERE role_id='membership_admin'),
 		string_agg(permission_id, ',' ORDER BY permission_id COLLATE "C") FILTER (WHERE role_id='activity_admin'),
-		count(*)=18 AND (SELECT count(*) FROM permissions)=18 AND (SELECT count(*) FROM roles)=3
+		string_agg(permission_id, ',' ORDER BY permission_id COLLATE "C") FILTER (WHERE role_id='content_admin'),
+		count(*)=20 AND (SELECT count(*) FROM permissions)=20 AND (SELECT count(*) FROM roles)=4
 		AND NOT EXISTS (SELECT FROM role_assignments) AND NOT EXISTS (SELECT FROM audit_events)
-		FROM role_permissions`).Scan(&access, &member, &activity, &exact)
+		FROM role_permissions`).Scan(&access, &member, &activity, &content, &exact)
 	if err != nil || !exact || access != "audit.rbac.read,rbac.assignment.grant,rbac.assignment.read,rbac.assignment.revoke,rbac.catalog.read" ||
-		member != "audit.membership.read,department.assignment.manage,gallery.review,invitation.create,invitation.read,invitation.revoke,membership.read,membership.status.manage" ||
+		member != "audit.membership.read,department.assignment.manage,invitation.create,invitation.read,invitation.revoke,membership.read,membership.status.manage" ||
+		content != "gallery.audit.read,gallery.purge,gallery.review" ||
 		activity != "activity.attendance.manage,activity.audit.read,activity.manage,activity.publish,activity.registration.manage" {
-		t.Fatalf("unexpected role matrix or synthetic history: %q %q %q %v: %v", access, member, activity, exact, err)
+		t.Fatalf("unexpected role matrix or synthetic history: %q %q %q %q %v: %v", access, member, activity, content, exact, err)
 	}
-	for _, permission := range strings.Split(access+","+member, ",") {
+	for _, permission := range strings.Split(access+","+member+","+content, ",") {
 		assertPostgresCode(t, c, "23514", `UPDATE role_permissions SET role_id=CASE role_id
 			WHEN 'access_admin' THEN 'membership_admin' ELSE 'access_admin' END WHERE permission_id=$1`, permission)
 	}
+	assertPostgresCode(t, c, "23514", `INSERT INTO role_permissions VALUES ('membership_admin','gallery.review')`)
+	assertPostgresCode(t, c, "23514", `INSERT INTO role_permissions VALUES ('membership_admin','gallery.purge')`)
+	assertPostgresCode(t, c, "23514", `INSERT INTO role_permissions VALUES ('content_admin','membership.read')`)
+	for _, role := range []string{"membership_admin", "activity_admin", "access_admin"} {
+		assertPostgresCode(t, c, "23514", `INSERT INTO role_permissions VALUES ($1,'gallery.audit.read')`, role)
+	}
+	for _, permission := range []string{"audit.membership.read", "audit.rbac.read", "activity.audit.read"} {
+		assertPostgresCode(t, c, "23514", `INSERT INTO role_permissions VALUES ('content_admin',$1)`, permission)
+	}
 	assertPostgresCode(t, c, "23514", `INSERT INTO role_permissions VALUES ('activity_admin','gallery.review')`)
+	assertPostgresCode(t, c, "23514", `INSERT INTO role_permissions VALUES ('activity_admin','gallery.purge')`)
 	assertPostgresCode(t, c, "23514", `INSERT INTO permissions VALUES ('invitation.delete')`)
 	for version := latestMigration - 1; version >= 5; version-- {
 		if err := migrations.Down(dsn); err != nil {

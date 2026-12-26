@@ -24,7 +24,7 @@ func TestLastFullAdministratorCannotLoseAnyPrerequisite(t *testing.T) {
 	_, err := f.op("bootstrap", admin, "", "")
 	check(t, err, nil)
 	_, manager, _ := f.memberAdmin(t, "membership-manager")
-	for _, role := range []az.Role{az.MembershipAdmin, az.ActivityAdmin, az.AccessAdmin} {
+	for _, role := range []az.Role{az.MembershipAdmin, az.ActivityAdmin, az.ContentAdmin, az.AccessAdmin} {
 		id := f.activeAssignment(t, admin, role)
 		result, err := f.op("revoke", "", id, "")
 		check(t, err, az.ErrLastAdmin)
@@ -44,21 +44,21 @@ func TestLastFullAdministratorCannotLoseAnyPrerequisite(t *testing.T) {
 	var pristine bool
 	check(t, f.db.QueryRow(f.ctx, `SELECT status='active' AND version=2
 		AND (SELECT count(*)=2 FROM membership_status_history WHERE user_id=$1)
-		AND (SELECT count(*)=5 FROM audit_events WHERE target_user_id=$1)
+		AND (SELECT count(*)=6 FROM audit_events WHERE target_user_id=$1)
 		FROM memberships WHERE user_id=$1`, admin).Scan(&pristine), nil)
 	state, err := f.service.MyPermissions(f.ctx, token)
 	check(t, err, nil)
-	if !pristine || len(state.Roles) != 3 || !slices.Contains(state.Permissions, az.AssignmentGrant) {
+	if !pristine || len(state.Roles) != 4 || !slices.Contains(state.Permissions, az.AssignmentGrant) {
 		t.Fatalf("denied administrator changes affected state or audit: %+v", state)
 	}
 }
 
-func TestRevokingEitherOrdinaryRolePermanentlyEndsAccess(t *testing.T) {
+func TestRevokingAnyOrdinaryRolePermanentlyEndsAccess(t *testing.T) {
 	f := setup(t)
 	admin, _ := f.user(t, "global-admin", false)
 	_, err := f.op("bootstrap", admin, "", "")
 	check(t, err, nil)
-	for _, role := range []az.Role{az.MembershipAdmin, az.ActivityAdmin} {
+	for _, role := range []az.Role{az.MembershipAdmin, az.ActivityAdmin, az.ContentAdmin} {
 		t.Run(string(role), func(t *testing.T) {
 			user, token := f.user(t, "holder-"+string(role), true)
 			_, err := f.bundle(user, "full_admin")
@@ -69,7 +69,9 @@ func TestRevokingEitherOrdinaryRolePermanentlyEndsAccess(t *testing.T) {
 			check(t, err, nil)
 			state, err := f.service.MyPermissions(f.ctx, token)
 			check(t, err, nil)
-			if len(state.Roles) != 1 || state.Roles[0].Role == role || state.Roles[0].Role == az.AccessAdmin {
+			if len(state.Roles) != 2 || slices.ContainsFunc(state.Roles, func(r az.EffectiveRole) bool {
+				return r.Role == role || r.Role == az.AccessAdmin
+			}) {
 				t.Fatalf("revocation retained access or removed an unrelated role: %+v", state)
 			}
 			var audited bool
@@ -84,7 +86,7 @@ func TestRevokingEitherOrdinaryRolePermanentlyEndsAccess(t *testing.T) {
 			check(t, err, nil)
 			state, err = f.service.MyPermissions(f.ctx, token)
 			check(t, err, nil)
-			if len(state.Roles) != 2 || slices.Contains(state.Permissions, az.AssignmentGrant) {
+			if len(state.Roles) != 3 || slices.Contains(state.Permissions, az.AssignmentGrant) {
 				t.Fatalf("ordinary regrant restored management authority: %+v", state)
 			}
 			_, err = f.service.Catalog(f.ctx, token)
@@ -118,7 +120,7 @@ func TestAccessRevocationAuditFailureRollsBackOrdinaryRevocation(t *testing.T) {
 	check(t, f.db.QueryRow(f.ctx, `SELECT count(*) FROM audit_events WHERE operation='role.revoked'`).Scan(&revoked), nil)
 	state, err := f.service.MyPermissions(f.ctx, token)
 	check(t, err, nil)
-	if revoked != 0 || len(state.Roles) != 3 || !slices.Contains(state.Permissions, az.AssignmentGrant) {
+	if revoked != 0 || len(state.Roles) != 4 || !slices.Contains(state.Permissions, az.AssignmentGrant) {
 		t.Fatalf("failed audit committed partial revocation: events=%d, state=%+v", revoked, state)
 	}
 }
@@ -136,12 +138,12 @@ func TestFullAdministratorMembershipLossAndRestoration(t *testing.T) {
 			return changeStatus(tx, user, 2, next)
 		}), nil)
 		var ended bool
-		check(t, f.db.QueryRow(f.ctx, `SELECT count(DISTINCT c.role_id)=3 AND count(DISTINCT c.correlation_id)=1
+		check(t, f.db.QueryRow(f.ctx, `SELECT count(DISTINCT c.role_id)=4 AND count(DISTINCT c.correlation_id)=1
 			FROM audit_events p JOIN audit_events c ON c.upstream_event_id=p.id AND c.correlation_id=p.correlation_id
 			WHERE p.operation='membership.status_changed' AND p.target_user_id=$1 AND p.actor_id=$2 AND p.after_state=$3
 			AND c.operation='role.revoked'`, user, admin, next).Scan(&ended), nil)
 		if !ended {
-			t.Fatalf("membership %s did not end and audit all three roles", next)
+			t.Fatalf("membership %s did not end and audit all four roles", next)
 		}
 		accounts := account.New(f.db)
 		if next == "left" {

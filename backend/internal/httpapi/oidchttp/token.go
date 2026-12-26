@@ -99,7 +99,7 @@ func (p *provider) CodeExchange(ctx context.Context, r *op.ClientRequest[oidc.Ac
 		claims["nonce"] = nonce
 	}
 	switch amr {
-	case "email_otp":
+	case "email_otp", "totp":
 		claims["amr"] = []string{"otp"}
 	case "passkey":
 		claims["amr"] = []string{"passkey"}

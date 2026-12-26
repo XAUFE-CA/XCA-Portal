@@ -12,12 +12,14 @@ export function useAdminQuery<T>(
   const admin = useAdmin();
   const data = shallowRef<T>();
   const state = ref<ReadState>("idle");
+  const errorStatus = ref<number>();
   let active: { path: string; controller: AbortController; task: Promise<void> } | undefined;
   let disposed = false;
   function clear() {
     active?.controller.abort();
     active = undefined;
     data.value = undefined;
+    errorStatus.value = undefined;
     state.value = "idle";
   }
   async function load(url: string, controller: AbortController, current: () => boolean) {
@@ -25,6 +27,7 @@ export function useAdminQuery<T>(
       const reply = await admin.request(url, { signal: controller.signal });
       if (!current()) return;
       if (!reply.ok) {
+        errorStatus.value = reply.status;
         state.value = reply.status === 401 || reply.status === 403 ? "denied" : "error";
         return;
       }
@@ -75,5 +78,5 @@ export function useAdminQuery<T>(
     disposed = true;
     clear();
   });
-  return { data, state, refresh };
+  return { data, state, errorStatus, refresh };
 }

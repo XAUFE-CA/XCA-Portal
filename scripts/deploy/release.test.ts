@@ -573,15 +573,17 @@ function portal() {
   const document = {
     version: 1,
     minCli: 1,
-    schema: 22,
+    schema: 24,
     revision,
     compatibility: `${source}/actions/runs/123`,
     frontend: { image: `${frontend}@${digest}`, revision: root, platforms: { ...platforms } },
     backend: { image, revision, platforms },
   };
+  const files = data.tree.tree;
   for (let i = 3; i <= 22; i++) {
-    data.tree.tree.push(blob(`${String(i).padStart(6, "0")}_extra.up.sql`, root));
+    files.push(blob(`${String(i).padStart(6, "0")}_extra.up.sql`, root));
   }
+  files.push(blob("000023_totp.up.sql", root), blob("000024_gallery_lifecycle.up.sql", root));
   const text = () => `${JSON.stringify(document)}\n`;
   const pin = () => `sha256:${createHash("sha256").update(text()).digest("hex")}`;
   const options = { duplicate: false, replace: false, signer: revision, timeout: "" };
@@ -630,33 +632,36 @@ test("portal release binds exact attachment bytes, tag and certified source befo
   expect(() => resolveManifest(ctx)).toThrow("source");
 });
 
+test("a signed release with a conflicting migration at the same version is rejected", () => {
+  const { ctx, data } = portal();
+  data.tree.tree.splice(-2, 1, blob("000023_gallery_revisions.up.sql", root));
+  expect(() => verifyCombination(ctx, resolveManifest(ctx), "target")).toThrow("migration chain");
+});
+
+test("pinned releases remain verifiable as baselines for a gallery lifecycle upgrade", () => {
+  for (const schema of [22, 23] as const) {
+    const { ctx, document, pin } = portal();
+    document.schema = schema;
+    expect(resolveManifest(ctx, { release: portalTag, manifestDigest: pin() }).schema).toBe(schema);
+  }
+});
+
 test("signed portal manifests still require compatible metadata and role-specific official pins", () => {
   for (const { ctx } of changed(portal, [
-    ({ document }) => {
-      document.minCli++;
-    },
-    ({ document }) => {
-      document.schema--;
-    },
-    ({ document }) => {
-      document.compatibility += "/other";
-    },
-    ({ document }) => {
-      document.frontend.image = image;
-    },
-    ({ document }) => {
-      document.backend.image = `${mirrored}@${digest}`;
-    },
-    ({ document }) => {
-      document.revision = root;
-    },
+    ({ document }) => Object.assign(document, { minCli: 2 }),
+    ({ document }) => Object.assign(document, { schema: 21 }),
+    ({ document }) => Object.assign(document, { schema: 25 }),
+    ({ document }) => Object.assign(document, { compatibility: `${document.compatibility}/other` }),
+    ({ document }) => Object.assign(document.frontend, { image }),
+    ({ document }) => Object.assign(document.backend, { image: `${mirrored}@${digest}` }),
+    ({ document }) => Object.assign(document, { revision: root }),
   ]))
     expect(() => resolveManifest(ctx)).toThrow("manifest");
 });
 
 test("pre-publication checks cannot authorize deploying an unsigned combination", () => {
   const { ctx, document } = portal();
-  const candidate = { ...document, version: 1, minCli: 1, schema: 22 } as const;
+  const candidate = { ...document, version: 1, minCli: 1, schema: 24 } as const;
   expect(verifyCandidateImages(ctx, candidate, "target").frontend.revision).toBe(root);
   expect(() =>
     verifyCombination(ctx, { ...candidate, release: portalTag, manifestDigest: digest }, "target"),
@@ -668,7 +673,7 @@ test("reused frontend keeps its own certified commit, mirrored pull and labels",
   const manifest = resolveManifest(ctx);
   expect(() => verifyCombination(ctx, { ...manifest }, "target")).toThrow("unverified");
   const pair = verifyCombination(ctx, manifest, "target");
-  expect(pair.backend.migrations).toHaveLength(22);
+  expect(pair.backend.migrations).toHaveLength(24);
   expect(pair.frontend.revision).toBe(root);
   expect(pair.frontend.migrations).toEqual([]);
   expect(pair.frontend.image).toBe(`${mirror}/xaufe-ca/xca-portal-frontend@${digest}`);

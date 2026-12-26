@@ -1,14 +1,19 @@
 <script setup lang="ts">
 import { UiButton, UiNotice } from "@neoverse-ui/vue";
 import { onMounted, useTemplateRef } from "vue";
+import ReviewProof from "~/components/admin/ReviewProof.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { useAdmin } from "~/features/admin/context";
 import type { MemberIntent } from "~/features/admin/member-intent";
 import type { Department } from "~/features/admin/member-records";
-import type { StepUpMethod } from "~/features/admin/member-step-up";
+import type { StepUpMethod } from "~/features/authorization/step-up";
 
-defineProps<{ intent: MemberIntent; busy: boolean }>();
-const emit = defineEmits<{ confirm: [method?: StepUpMethod]; cancel: [] }>();
+defineProps<{
+  intent: MemberIntent;
+  busy: boolean;
+  confirm: (method?: StepUpMethod, code?: string) => void;
+}>();
+const emit = defineEmits<{ cancel: [] }>();
 const { t } = useSiteLocale();
 const { actorName } = useAdmin();
 const heading = useTemplateRef<HTMLHeadingElement>("heading");
@@ -75,43 +80,27 @@ function names(values: readonly Department[]) {
       }}</template>
       <template v-else>{{ t("adminMembers.statusRisk") }}</template>
     </UiNotice>
-    <p v-if="intent.kind === 'status'">{{ t("adminMembers.methodHint") }}</p>
-    <p v-if="busy" role="status">{{ t("adminMembers.submitting") }}</p>
-    <div class="admin-actions">
-      <UiButton
-        v-if="intent.kind === 'status'"
-        type="button"
-        :disabled="busy"
-        data-testid="member-confirm-passkey"
-        @click="emit('confirm', 'passkey')"
-        >{{
-          t("adminMembers.confirmPasskey")
-        }}</UiButton
-      >
-      <UiButton
-        v-if="intent.kind === 'status'"
-        type="button"
-        variant="secondary"
-        :disabled="busy"
-        data-testid="member-confirm-otp"
-        @click="emit('confirm', 'email_otp')"
-        >{{
-          t("adminMembers.confirmOtp")
-        }}</UiButton
-      >
-      <UiButton
-        v-else
-        type="button"
-        :disabled="busy"
-        data-testid="member-confirm-departments"
-        @click="emit('confirm')"
-        >{{
-          t("adminMembers.confirmDepartments")
-        }}</UiButton
-      >
+    <ReviewProof v-if="intent.kind === 'status'" kind="member" :busy="busy" :confirm="confirm">
       <UiButton type="button" variant="ghost" @click="emit('cancel')">{{
         t("adminMembers.cancel")
       }}</UiButton>
-    </div>
+    </ReviewProof>
+    <template v-else>
+      <p v-if="busy" role="status">{{ t("adminMembers.submitting") }}</p>
+      <div class="admin-actions">
+        <UiButton
+          type="button"
+          :disabled="busy"
+          data-testid="member-confirm-departments"
+          @click="confirm()"
+          >{{
+            t("adminMembers.confirmDepartments")
+          }}</UiButton
+        >
+        <UiButton type="button" variant="ghost" @click="emit('cancel')">{{
+          t("adminMembers.cancel")
+        }}</UiButton>
+      </div>
+    </template>
   </section>
 </template>

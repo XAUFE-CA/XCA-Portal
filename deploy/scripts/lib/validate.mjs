@@ -48,6 +48,7 @@ export const COMPOSE_MANAGED_KEYS = [
   "SESSION_TTL",
   "OIDC_ISSUER",
   "OIDC_KEY_ENCRYPTION_KEY",
+  "TOTP_ENCRYPTION_KEY",
   "PASSKEY_MANAGEMENT_ENABLED",
   "PASSKEY_AUTHENTICATION_ENABLED",
   "WEBAUTHN_RP_ID",
@@ -364,15 +365,20 @@ function validateOidcSettings(values, errors) {
   if (!issuer || issuer !== values.PUBLIC_ORIGIN || URL.parse(issuer)?.origin !== issuer) {
     errors.push("OIDC_ISSUER must exactly match the canonical PUBLIC_ORIGIN");
   }
+  validateEncryptionKey(values, errors, "OIDC_KEY_ENCRYPTION_KEY");
+}
+
+function validateEncryptionKey(values, errors, name) {
+  const raw = values[name];
   const key = decodeBase64Secret(raw);
   if (key?.length !== 32 || key.toString("base64") !== raw) {
-    errors.push("OIDC_KEY_ENCRYPTION_KEY must be standard Base64 encoding 32 non-constant bytes");
+    errors.push(`${name} must be standard Base64 encoding 32 non-constant bytes`);
     return;
   }
   const previous = (values.OTP_PREVIOUS_HMAC_KEYS || "").split(",").map((v) => v.split(":")[1]);
   const hmacKeys = [values.OTP_HMAC_KEY, values.RATE_LIMIT_HMAC_KEY, ...previous];
   if (hmacKeys.some((value) => value && Buffer.from(value, "base64").equals(key))) {
-    errors.push("OIDC_KEY_ENCRYPTION_KEY must differ from all HMAC keys");
+    errors.push(`${name} must differ from all HMAC keys`);
   }
 }
 
@@ -524,6 +530,12 @@ export function validateEnv(values, checkCertFile, options = {}) {
   if (values.PUBLIC_ORIGIN) validateOrigin(values.PUBLIC_ORIGIN, errors);
   validateFeatureSettings(values, errors);
   validateOidcSettings(values, errors);
+  if (values.TOTP_ENCRYPTION_KEY) {
+    validateEncryptionKey(values, errors, "TOTP_ENCRYPTION_KEY");
+    if (values.TOTP_ENCRYPTION_KEY === values.OIDC_KEY_ENCRYPTION_KEY) {
+      errors.push("TOTP_ENCRYPTION_KEY must differ from OIDC_KEY_ENCRYPTION_KEY");
+    }
+  }
   if (values.TRUSTED_PROXY_CIDRS && !values.TRUSTED_PROXY_CIDRS.includes("CHANGE_ME")) {
     errors.push(...validateCidrList(values.TRUSTED_PROXY_CIDRS));
   }

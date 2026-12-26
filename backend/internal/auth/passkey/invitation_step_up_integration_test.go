@@ -164,7 +164,7 @@ func TestGlobalInvitationBatchRequiresBoundPasskey(t *testing.T) {
 	batch.Recipients[1].DepartmentSlugs[0] = "ai"
 	created := create(options.FlowID, nil)
 	if len(created) != 2 || len(created[0].Invitation.Roles) != 0 ||
-		!slices.Equal(created[1].Invitation.Roles, []string{"access_admin", "activity_admin", "membership_admin"}) {
+		!slices.Equal(created[1].Invitation.Roles, []string{"access_admin", "activity_admin", "content_admin", "membership_admin"}) {
 		t.Fatal("the mixed global invitation batch did not preserve the confirmed roles")
 	}
 	create(options.FlowID, ErrPasskeyInvalidStepUp)

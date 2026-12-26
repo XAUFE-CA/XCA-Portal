@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/authorization"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/config"
@@ -19,7 +20,7 @@ xcactl rbac bootstrap --user-id UUID --operator OPERATOR --reason REASON [--allo
 xcactl rbac recover --user-id UUID --operator OPERATOR --reason REASON [--allow-production] --confirm recover
 Both establish a global administrator, creating active membership only if absent.
 Bootstrap requires no access_admin history. Recovery requires history and no effective global administrator.
-Use rbac grant --role membership_admin|activity_admin or rbac grant-bundle --bundle operations_admin|full_admin with --user-id UUID.
+Use rbac grant --role membership_admin|content_admin|activity_admin or rbac grant-bundle --bundle operations_admin|full_admin with --user-id UUID.
 Use rbac revoke --assignment-id UUID or rbac disable-account --user-id UUID.
 Every action requires explicit APP_ENV, --operator, --reason and --confirm <action>. Production also requires --allow-production.`
 
@@ -80,7 +81,7 @@ func runRBAC(ctx context.Context, args []string, lookup func(string) (string, bo
 			return err
 		}
 		if op.Action == "bootstrap" || op.Action == "recover" {
-			_, err = fmt.Fprintf(out, "membership: active\nroles: membership_admin, activity_admin, access_admin\nassignment: %s\nrole: %s\n", result.ID, result.Role)
+			_, err = fmt.Fprintf(out, "membership: active\nroles: %s\nassignment: %s\nrole: %s\n", strings.Join(result.AdminRoles, ", "), result.ID, result.Role)
 		} else if result.ID != "" {
 			_, err = fmt.Fprintf(out, "assignment: %s\nrole: %s\n", result.ID, result.Role)
 		} else {

@@ -33,8 +33,17 @@ test("the published PostgreSQL catalog is accepted by the portal and names every
   const { RBACPermission, RBACRole, RBACBundle, RBACScope } = components.schemas;
   expect(parseRoleCatalog(global.value)).toEqual(global.value);
   expect(RBACBundle.enum.toSorted()).toEqual(["full_admin", "operations_admin"]);
-  expect(roleBundles.full_admin).toEqual(["access_admin", "activity_admin", "membership_admin"]);
-  expect(roleBundles.operations_admin).toEqual(["activity_admin", "membership_admin"]);
+  expect(roleBundles.full_admin).toEqual([
+    "access_admin",
+    "activity_admin",
+    "content_admin",
+    "membership_admin",
+  ]);
+  expect(roleBundles.operations_admin).toEqual([
+    "activity_admin",
+    "content_admin",
+    "membership_admin",
+  ]);
   for (const messages of [zh, en]) {
     expect(messages["accountPermissions.full_admin"].trim()).not.toBe("");
     expect(messages["accountPermissions.operations_admin"].trim()).not.toBe("");
@@ -54,6 +63,9 @@ test("the published PostgreSQL catalog is accepted by the portal and names every
   for (const { role, scope, permissions, requires_active_member, web_delegable } of roles) {
     expect(requires_active_member).toBe(true);
     expect(web_delegable).toBe(role !== "access_admin");
+    expect(permissions.includes("gallery.review")).toBe(role === "content_admin");
+    expect(permissions.includes("gallery.purge")).toBe(role === "content_admin");
+    expect(permissions.includes("gallery.audit.read")).toBe(role === "content_admin");
     const snapshot = { user_id: full.user_id, roles: [{ role, scope }], permissions };
     if (role === "access_admin") expect(parsePermissions(snapshot)).toBeUndefined();
     else expect(parsePermissions(snapshot)).toEqual(snapshot);
@@ -61,13 +73,16 @@ test("the published PostgreSQL catalog is accepted by the portal and names every
       row.role === role ? { ...row, requires_active_member: false } : row,
     );
     expect(parseRoleCatalog({ roles: stale })).toBeUndefined();
-    const contentPermissions = [
-      "gallery.review",
+    const membershipPermissions = [
+      "membership.read",
+      "membership.status.manage",
+      "department.assignment.manage",
+      "audit.membership.read",
       "invitation.read",
       "invitation.create",
       "invitation.revoke",
     ] as const;
-    for (const permission of contentPermissions) {
+    for (const permission of membershipPermissions) {
       expect(permissions.includes(permission)).toBe(role === "membership_admin");
     }
     const activityPermissions = [
@@ -81,9 +96,7 @@ test("the published PostgreSQL catalog is accepted by the portal and names every
       expect(permissions.includes(permission)).toBe(role === "activity_admin");
     }
     const otherAudit = role === "access_admin" ? "audit.membership.read" : "audit.rbac.read";
-    const wrongDomain = permissions.map((id) =>
-      id.startsWith("audit.") || id === "activity.audit.read" ? otherAudit : id,
-    );
+    const wrongDomain = [...permissions.slice(1), otherAudit];
     expect(parsePermissions({ ...snapshot, permissions: wrongDomain })).toBeUndefined();
     expect(
       parsePermissions({ ...snapshot, roles: [{ role, scope: { type: "department" } }] }),

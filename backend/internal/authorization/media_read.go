@@ -17,7 +17,9 @@ func (s *Service) ImageObject(ctx context.Context, token, id string) (media.Obje
 	var out media.Object
 	err := s.transaction(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		var author, projectState, activityID, visibility, status string
-		err := tx.QueryRow(ctx, `SELECT i.object_key,i.content_type,i.bytes,coalesce(p.author_id::text,''),coalesce(p.status,''),
+		err := tx.QueryRow(ctx, `SELECT i.object_key,i.content_type,i.bytes,coalesce(p.author_id::text,''),
+			CASE WHEN EXISTS (SELECT FROM gallery.projects live WHERE live.cover_source_id=p.id AND live.status='approved')
+				THEN 'approved' ELSE coalesce(p.status,'') END,
 			coalesce(a.id::text,''),coalesce(a.visibility,''),coalesce(a.status,'') FROM media.images i
 			LEFT JOIN gallery.projects p ON i.purpose='gallery-thumbnail' AND p.thumbnail_image_id=i.id
 			LEFT JOIN activities a ON i.purpose='activity-cover' AND a.cover_image_id=i.id
@@ -79,8 +81,9 @@ func (s *Service) PendingCover(ctx context.Context, token, id string) (media.Obj
 			return err
 		}
 		var hasCover bool
-		err := tx.QueryRow(ctx, `SELECT p.thumbnail_image_id IS NOT NULL, coalesce(i.object_key,''),coalesce(i.content_type,''),coalesce(i.bytes,0)
-			FROM gallery.projects p LEFT JOIN media.images i ON p.thumbnail_image_id=i.id AND i.state='bound' AND i.expires_at IS NULL
+		err := tx.QueryRow(ctx, `SELECT source.thumbnail_image_id IS NOT NULL, coalesce(i.object_key,''),coalesce(i.content_type,''),coalesce(i.bytes,0)
+			FROM gallery.projects p JOIN gallery.projects source ON source.id=coalesce(p.cover_source_id,p.id)
+			LEFT JOIN media.images i ON source.thumbnail_image_id=i.id AND i.state='bound' AND i.expires_at IS NULL
 			WHERE p.id=$1 AND p.status='pending'`, id).Scan(&hasCover, &out.Key, &out.Type, &out.Bytes)
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && hasCover && out.Key == "" {
 			return gallery.ErrConflict

@@ -209,6 +209,7 @@ watch(
   },
 );
 onScopeDispose(release);
+defineExpose({ clear });
 </script>
 
 <template>

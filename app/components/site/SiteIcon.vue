@@ -23,6 +23,7 @@ const icons = {
   members: "M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM3 20q0-6 7-6t7 6M17 5q5 3 0 6m2 3q3 2 3 6",
   roles: "M15 9a6 6 0 1 1-6-6 6 6 0 0 1 6 6Zm-2 4 8 8m-2-2 2-2m-6-2 2-2",
   audit: "M5 3h14v18H5ZM9 8h6m-6 4h6m-6 4h4",
+  galleryAudit: "M5 3h14v18H5ZM9 8h6m-6 6 2 2 4-4",
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2",
   sidebar: "M3 4h18v16H3zM9 4v16",
   menu: "M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5",

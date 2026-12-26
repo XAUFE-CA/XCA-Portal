@@ -22,8 +22,9 @@ func Global() Scope { return Scope{Type: "global"} }
 
 const (
 	AccessAdmin                Role       = "access_admin"
-	MembershipAdmin            Role       = "membership_admin"
 	ActivityAdmin              Role       = "activity_admin"
+	ContentAdmin               Role       = "content_admin"
+	MembershipAdmin            Role       = "membership_admin"
 	MembershipRead             Permission = "membership.read"
 	MembershipManage           Permission = "membership.status.manage"
 	DepartmentManage           Permission = "department.assignment.manage"
@@ -31,6 +32,8 @@ const (
 	InvitationCreate           Permission = "invitation.create"
 	InvitationRevoke           Permission = "invitation.revoke"
 	GalleryReview              Permission = "gallery.review"
+	GalleryPurge               Permission = "gallery.purge"
+	GalleryAuditRead           Permission = "gallery.audit.read"
 	CatalogRead                Permission = "rbac.catalog.read"
 	AssignmentRead             Permission = "rbac.assignment.read"
 	AssignmentGrant            Permission = "rbac.assignment.grant"
@@ -47,7 +50,7 @@ const (
 // IsWebDelegable reports whether a global administrator can delegate this role individually.
 // IsWebDelegable 判断全局管理员能否单独委派该角色。
 func IsWebDelegable(role Role) bool {
-	return role == MembershipAdmin || role == ActivityAdmin
+	return role == MembershipAdmin || role == ActivityAdmin || role == ContentAdmin
 }
 
 var (
@@ -96,6 +99,7 @@ type Assignment struct {
 	RevokeSource   *string    `json:"revoke_source"`
 	RevokeReason   *string    `json:"revoke_reason"`
 	RevokedAt      *time.Time `json:"revoked_at"`
+	AdminRoles     []string   `json:"-"`
 }
 
 type Intent struct {
@@ -157,7 +161,7 @@ func reasonText(reason string) (string, bool) {
 func supported(permission Permission) bool {
 	switch permission {
 	case MembershipRead, MembershipManage, DepartmentManage, AuditMembershipRead,
-		InvitationRead, InvitationCreate, InvitationRevoke, GalleryReview,
+		InvitationRead, InvitationCreate, InvitationRevoke, GalleryReview, GalleryPurge, GalleryAuditRead,
 		CatalogRead, AssignmentRead, AssignmentGrant, AssignmentRevoke, AuditRBACRead,
 		ActivityManage, ActivityPublish, ActivityRegistrationManage, ActivityAttendanceManage, ActivityAuditRead:
 		return true

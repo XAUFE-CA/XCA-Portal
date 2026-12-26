@@ -106,6 +106,7 @@ services:
     environment:
       <<: *runtime-env
       DATABASE_URL: "${API_DATABASE_URL:?Set API_DATABASE_URL}"
+      TOTP_ENCRYPTION_KEY: "${TOTP_ENCRYPTION_KEY:-}"
       MEDIA_ROOT: /var/lib/xca/images
       MEDIA_BUDGET_MIB: "${MEDIA_BUDGET_MIB:-10240}"
       MEDIA_MIN_FREE_MIB: "${MEDIA_MIN_FREE_MIB:-1024}"

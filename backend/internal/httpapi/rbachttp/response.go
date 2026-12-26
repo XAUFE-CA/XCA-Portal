@@ -11,6 +11,7 @@ import (
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/passkey"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/ratelimit"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/totp"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/authorization"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/internal/transport"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/invitation"
@@ -59,6 +60,10 @@ func respond(w http.ResponseWriter, status int, data any, err error) {
 		transport.WriteError(w, http.StatusConflict, "assignment_conflict")
 	case errors.Is(err, authorization.ErrStepUp), errors.Is(err, passkey.ErrPasskeyInvalidStepUp):
 		transport.WriteError(w, http.StatusBadRequest, "invalid_or_expired_step_up")
+	case errors.Is(err, totp.ErrInvalidCode):
+		transport.WriteError(w, http.StatusBadRequest, "invalid_or_expired_code")
+	case errors.Is(err, totp.ErrNotReady):
+		transport.WriteError(w, http.StatusForbidden, "totp_not_ready")
 	case errors.Is(err, passkey.ErrPasskeyRequired):
 		transport.WriteError(w, http.StatusForbidden, "passkey_required")
 	case errors.Is(err, passkey.ErrPasskeyRecentOTP):

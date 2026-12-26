@@ -3,6 +3,7 @@ package passkey
 import (
 	"context"
 	"errors"
+	"net/url"
 	"time"
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth"
@@ -33,6 +34,7 @@ type Passkeys struct {
 	authenticationEnabled bool
 	sessionTTL            time.Duration
 	rateLimitKey          []byte
+	totpKey               []byte
 }
 
 type PasskeySummary struct {
@@ -47,7 +49,14 @@ type PasskeySummary struct {
 func NewPasskeys(pool *pgxpool.Pool, cfg config.Config) (*Passkeys, error) {
 	p := cfg.Passkeys
 	if !p.Enabled && !p.AuthenticationEnabled {
-		return nil, nil
+		if len(cfg.TOTPEncryptionKey) == 0 {
+			return nil, nil
+		}
+		origin, err := url.Parse(cfg.PublicOrigin)
+		if err != nil || origin.Hostname() == "" || p.RecentOTP <= 0 || len(cfg.RateLimitHMACKey) < 32 {
+			return nil, errors.New("invalid TOTP configuration")
+		}
+		return &Passkeys{pool: pool, rpID: origin.Hostname(), origin: cfg.PublicOrigin, recentOTP: p.RecentOTP, rateLimitKey: cfg.RateLimitHMACKey, totpKey: cfg.TOTPEncryptionKey}, nil
 	}
 	if p.RPID == "" || p.RPName == "" || cfg.PublicOrigin == "" ||
 		len(cfg.RateLimitHMACKey) < 32 || p.Enabled && p.RecentOTP <= 0 ||
@@ -73,7 +82,7 @@ func NewPasskeys(pool *pgxpool.Pool, cfg config.Config) (*Passkeys, error) {
 	return &Passkeys{
 		pool: pool, webauthn: wa, rpID: p.RPID, origin: cfg.PublicOrigin, recentOTP: p.RecentOTP,
 		managementEnabled: p.Enabled, authenticationEnabled: p.AuthenticationEnabled,
-		sessionTTL: cfg.SessionTTL, rateLimitKey: cfg.RateLimitHMACKey,
+		sessionTTL: cfg.SessionTTL, rateLimitKey: cfg.RateLimitHMACKey, totpKey: cfg.TOTPEncryptionKey,
 	}, nil
 }
 
@@ -220,8 +229,11 @@ func (p *Passkeys) beginFor(ctx context.Context, token, purpose string) (pgx.Tx,
 		return nil, nil, ErrPasskeyUnauthenticated
 	}
 	enabled := p.ManagementEnabled()
-	if purpose == reauthentication {
+	switch purpose {
+	case reauthentication:
 		enabled = p.AuthenticationEnabled()
+	case totpProof:
+		enabled = p != nil && len(p.totpKey) == 32
 	}
 	if !enabled || p.pool == nil {
 		return nil, nil, auth.ErrUnavailable

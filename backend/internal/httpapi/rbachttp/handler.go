@@ -35,7 +35,7 @@ func Matches(path string) bool {
 	if _, route := invitationRoute(path); route != "" {
 		return true
 	}
-	if _, detail := auditDetailID(path); detail || path == AuditPath || path == OverviewPath {
+	if _, detail := auditDetailID(path); detail || path == AuditPath || path == GalleryAuditPath || path == OverviewPath {
 		return true
 	}
 	return path == MinePath || path == CatalogPath || path == OptionsPath || path == VerifyPath ||
@@ -134,7 +134,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func acceptsQuery(path string) bool {
-	return path == MembersPath || path == InvitationsPath || path == AssignmentsPath || path == CandidatesPath || path == AuditPath
+	return path == MembersPath || path == InvitationsPath || path == AssignmentsPath ||
+		path == CandidatesPath || path == AuditPath || path == GalleryAuditPath
 }
 
 func allowed(path string) string {
@@ -161,7 +162,7 @@ func allowed(path string) string {
 		return "POST"
 	}
 	switch path {
-	case MinePath, CatalogPath, CandidatesPath, AuditPath, OverviewPath:
+	case MinePath, CatalogPath, CandidatesPath, AuditPath, GalleryAuditPath, OverviewPath:
 		return "GET"
 	case AssignmentsPath:
 		return "GET, POST"
@@ -180,6 +181,8 @@ func (h *handler) read(w http.ResponseWriter, r *http.Request, token string) {
 		respond(w, http.StatusOK, data, err)
 	case AuditPath:
 		h.auditList(w, r, token)
+	case GalleryAuditPath:
+		h.galleryAudit(w, r, token)
 	case MinePath:
 		data, err := h.service.MyPermissions(ctx, token)
 		respond(w, http.StatusOK, data, err)
@@ -252,6 +255,7 @@ func (h *handler) change(w http.ResponseWriter, ctx context.Context, token strin
 
 func (h *handler) stepUp(w http.ResponseWriter, r *http.Request, token string) {
 	var purpose, method, flow string
+	var code *string
 	var rawIntent, rawCredential json.RawMessage
 	fields := map[string]any{"purpose": &purpose, "target": &rawIntent}
 	verify := r.URL.Path == VerifyPath
@@ -259,6 +263,7 @@ func (h *handler) stepUp(w http.ResponseWriter, r *http.Request, token string) {
 		fields["flow_id"], fields["credential"] = &flow, &rawCredential
 	} else {
 		fields["method"] = &method
+		fields["code"] = transport.Optional{Target: &code}
 	}
 	if !transport.DecodeObject(w, r, h.maxBody, fields) {
 		return
@@ -278,7 +283,7 @@ func (h *handler) stepUp(w http.ResponseWriter, r *http.Request, token string) {
 			respond(w, 0, nil, authorization.ErrInvalid)
 			return
 		}
-	} else if method != "passkey" && method != "email_otp" {
+	} else if !validStepMethod(method, code) {
 		respond(w, 0, nil, authorization.ErrInvalid)
 		return
 	}
@@ -297,16 +302,26 @@ func (h *handler) stepUp(w http.ResponseWriter, r *http.Request, token string) {
 		respond(w, http.StatusNoContent, nil, err)
 		return
 	}
-	h.stepOptions(ctx, w, token, method, purpose, binding)
+	h.stepOptions(ctx, w, token, method, purpose, binding, code)
 }
 
-func (h *handler) stepOptions(ctx context.Context, w http.ResponseWriter, token, method, purpose, binding string) {
+func validStepMethod(method string, code *string) bool {
+	return (method == "totp" && code != nil) || (code == nil && (method == "passkey" || method == "email_otp"))
+}
+
+func (h *handler) stepOptions(ctx context.Context, w http.ResponseWriter, token, method, purpose, binding string, code *string) {
 	switch method {
 	case "passkey":
 		options, err := h.passkeys.BoundStepUpOptions(ctx, token, purpose, binding)
 		respond(w, http.StatusOK, options, err)
-	case "email_otp":
-		proof, err := h.passkeys.BoundOTPProof(ctx, token, purpose, binding)
+	case "email_otp", "totp":
+		var proof string
+		var err error
+		if method == "totp" {
+			proof, err = h.passkeys.BoundTOTPProof(ctx, token, purpose, binding, *code)
+		} else {
+			proof, err = h.passkeys.BoundOTPProof(ctx, token, purpose, binding)
+		}
 		respond(w, http.StatusOK, struct {
 			StepUpID string `json:"step_up_id"`
 		}{proof}, err)

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/passkey"
 	az "github.com/XAUFE-CA/XCA-Portal/backend/internal/authorization"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/config"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/gallery"
@@ -24,22 +25,28 @@ const (
 )
 
 type handler struct {
-	service *az.Service
-	cookie  transport.SessionCookie
-	origin  string
-	limit   int64
-	timeout time.Duration
-	volume  media.Volume
+	service  *az.Service
+	passkeys *passkey.Passkeys
+	cookie   transport.SessionCookie
+	origin   string
+	limit    int64
+	timeout  time.Duration
+	volume   media.Volume
 }
 
-func New(service *az.Service, cookie transport.SessionCookie, cfg config.Config) http.Handler {
-	return &handler{service, cookie, cfg.PublicOrigin, cfg.MaxBodyBytes, cfg.DependencyTimeout, media.Volume(cfg.Media.Root)}
+func New(service *az.Service, passkeys *passkey.Passkeys, cookie transport.SessionCookie, cfg config.Config) http.Handler {
+	return &handler{service, passkeys, cookie, cfg.PublicOrigin, cfg.MaxBodyBytes, cfg.DependencyTimeout, media.Volume(cfg.Media.Root)}
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	transport.SetSecurityHeaders(w)
 	if r.URL.RawQuery != "" {
 		transport.WriteError(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	if (r.URL.Path == PurgeOptions || r.URL.Path == PurgeVerify) && r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		transport.WriteError(w, http.StatusMethodNotAllowed, "invalid_request")
 		return
 	}
 	if r.Method != http.MethodGet && (r.Method != http.MethodPost || r.URL.Path == Mine) {
@@ -88,6 +95,15 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		respond(w, nil, az.ErrUnauthenticated)
 		return
 	}
+	switch r.URL.Path {
+	case Purge, PurgeOptions, PurgeVerify:
+		if len(r.Header.Values("X-XCA-Expected-User")) != 1 {
+			respond(w, nil, gallery.ErrInvalid)
+			return
+		}
+		h.purge(w, r.WithContext(ctx), token)
+		return
+	}
 	if r.URL.Path == Mine {
 		mine, err := h.service.GalleryMine(ctx, token)
 		respond(w, mine, err)
@@ -108,7 +124,16 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var review gallery.Review
-	if !decode(w, r, &review) {
+	if !decodeReview(w, r, &review) {
+		return
+	}
+	switch review.Decision {
+	case "author_withdrawn", "cancel_submission", "trash", "restore", "purge":
+		if review.Reason != "" {
+			respond(w, nil, gallery.ErrInvalid)
+			return
+		}
+		respond(w, nil, h.service.GalleryAuthorAction(ctx, token, review))
 		return
 	}
 	if review.Decision == "approved" {
@@ -139,12 +164,20 @@ func decodeSubmission(w http.ResponseWriter, r *http.Request, input *gallery.Sub
 		return false
 	}
 	var project json.RawMessage
-	var id *string
+	var id, revision *string
 	if !transport.ExactObject(raw, map[string]any{
-		"requestId": &input.RequestID, "project": &project, "thumbnailImageId": transport.Optional{Target: &id},
+		"revisionOf": transport.Optional{Target: &revision},
+		"requestId":  &input.RequestID, "project": &project, "thumbnailImageId": transport.Optional{Target: &id},
 	}) {
 		respond(w, nil, gallery.ErrInvalid)
 		return false
+	}
+	if revision != nil {
+		if *revision == "" {
+			respond(w, nil, gallery.ErrInvalid)
+			return false
+		}
+		input.RevisionOf = *revision
 	}
 	if id != nil {
 		if *id == "" {
@@ -162,16 +195,23 @@ func decodeSubmission(w http.ResponseWriter, r *http.Request, input *gallery.Sub
 	return true
 }
 
-func decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
+func decodeReview(w http.ResponseWriter, r *http.Request, review *gallery.Review) bool {
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
 		transport.WriteDecodeError(w, err)
 		return false
 	}
-	if err := dec.Decode(new(json.RawMessage)); err != io.EOF {
-		transport.WriteDecodeError(w, err)
+	var name *string
+	if !transport.ExactObject(raw, map[string]any{
+		"projectId": &review.ProjectID, "decision": &review.Decision,
+		"reason":           transport.Optional{Target: &review.Reason},
+		"confirmationName": transport.Optional{Target: &name},
+	}) || (review.Decision == "purge") != (name != nil) {
+		respond(w, nil, gallery.ErrInvalid)
 		return false
+	}
+	if name != nil {
+		review.ConfirmationName = *name
 	}
 	return true
 }

@@ -206,6 +206,7 @@ async function checkSSR(edge) {
     assert.match(english, /lang="en"/);
     assert.match(english, /<h1\b[^>]*>\s*About us/);
     await page("/admin", "en");
+    await page("/admin/gallery-audit", "zh-CN");
     await page("/account", "zh-CN");
     assert.equal(
       await page("/_nuxt/Prev1234.js", "en", 200, "public, max-age=31536000, immutable"),
@@ -369,12 +370,29 @@ async function exercise(edge, old) {
     assert.equal(browser.headers["x-xca-expected-user"], token);
     assert.equal(browser.headers["x-forwarded-for"], "192.0.2.5");
     assert.equal(browser.headers.origin, defaults.origin);
+    const auditPath = "/api/v1/gallery/audit?operation=auto_purge&limit=25";
+    const audit = await send(auditPath);
+    assert.equal(audit.port, 8080);
+    assert.equal(audit.path, auditPath);
+    assert.equal(audit.headers.cookie, cookie);
+    assert.equal(audit.headers["x-xca-expected-user"], token);
+    assert.equal(audit.headers.authorization, undefined);
     for (const key of ["authorization", "forwarded", ip, pulse, secretHeader, "x-xca-proxy-secret"])
       assert.equal(browser.headers[key], undefined);
     for (const key of ["location", "set-cookie", "x-secret"])
       assert.equal(browser.response[key], undefined);
-    const login = await send("/api/v1/auth/email/verify", { method: "POST" });
-    assert.equal(login.response["set-cookie"].length, 2);
+    for (const route of ["email/verify", "totp/login"]) {
+      const login = await send(`/api/v1/auth/${route}`, { method: "POST" });
+      assert.equal(login.response["set-cookie"].length, 2);
+    }
+    for (const route of ["status", "setup", "confirm", "disable"]) {
+      const result = await send(`/api/v1/auth/totp/${route}`, {
+        method: route === "status" ? "GET" : "POST",
+      });
+      assert.equal(result.headers.cookie, cookie);
+      assert.equal(result.headers["x-xca-expected-user"], token);
+      assert.equal(result.response["set-cookie"], undefined);
+    }
     const redirect = await send("/api/v1/oidc/authorize", { status: 303 });
     assert.equal(redirect.response.location, "/auth/login#sensitive");
     for (const route of [
@@ -426,6 +444,7 @@ async function exercise(edge, old) {
       "/",
       "/account",
       "/admin",
+      "/admin/gallery-audit",
       "/api/documents/about",
       "/robots.txt",
       "/media/remote",

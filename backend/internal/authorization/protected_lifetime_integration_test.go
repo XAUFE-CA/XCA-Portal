@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/account"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/session"
 	az "github.com/XAUFE-CA/XCA-Portal/backend/internal/authorization"
 	"github.com/jackc/pgx/v5"
@@ -156,8 +157,8 @@ func TestDirectoryLockCoversMembershipButNotDepartmentChanges(t *testing.T) {
 	barrier := f.barrier(t, `SELECT id FROM roles WHERE id='access_admin' FOR UPDATE`)
 	ctx, cancel := context.WithTimeout(f.ctx, 3*time.Second)
 	defer cancel()
-	proof := func(context.Context, pgx.Tx, []byte, string, string, string) (time.Time, error) {
-		return time.Time{}, errors.New("ineligible requests must not consume proof")
+	proof := func(context.Context, pgx.Tx, []byte, string, string, string) (auth.BoundProof, error) {
+		return auth.BoundProof{}, errors.New("ineligible requests must not consume proof")
 	}
 	for _, row := range []struct {
 		token, target string
@@ -199,8 +200,8 @@ func TestWebChangeRechecksAuthorityAfterDirectoryWait(t *testing.T) {
 	f.waitForLockWaiters(t, 1)
 	grant := async(func() error {
 		intent := az.Intent{Purpose: "rbac_grant", Role: az.MembershipAdmin, UserID: target, Scope: az.Global()}
-		_, err := f.service.WebChange(f.ctx, token, intent, proof, "isolated preflight", func(context.Context, pgx.Tx, []byte, string, string, string) (time.Time, error) {
-			return time.Time{}, errors.New("revoked authorization reached proof consumption")
+		_, err := f.service.WebChange(f.ctx, token, intent, proof, "isolated preflight", func(context.Context, pgx.Tx, []byte, string, string, string) (auth.BoundProof, error) {
+			return auth.BoundProof{}, errors.New("revoked authorization reached proof consumption")
 		})
 		return err
 	})

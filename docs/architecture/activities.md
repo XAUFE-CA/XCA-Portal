@@ -52,7 +52,7 @@ Status: adopted
 | 查看活动审计 | 否 | 否 | 否 | 仅所属活动 | 全局 | 全局 |
 | 委派或撤销 `activity_admin` | 否 | 否 | 否 | 否 | 否 | 全局（二次认证） |
 
-`membership_admin` 本身不提供活动管理权限。两种 [角色组](authorization.md#角色组) 的活动管理权限均来自 `activity_admin`，仅全局管理员能委派或撤销该角色。取消、归档、增删负责人、人工补签与签到撤销均要求目标绑定的二次认证证明，优先使用 Passkey。
+`membership_admin` 与 `content_admin` 本身不提供活动管理权限。两种 [角色组](authorization.md#角色组) 的活动管理权限均来自 `activity_admin`，Web 上仅全局管理员能委派或撤销该角色。取消、归档、增删负责人、人工补签与签到撤销均要求目标绑定的二次认证证明，优先使用 Passkey。
 
 ## 报名与签到名单
 
@@ -82,7 +82,7 @@ Status: adopted
 - 删除后不能恢复节点。原有场次和签到记录保留，但不再计入活动统计、个人参与档案、完成进度或导出结果。在“活动审计”中展开“删除签到节点”可查看节点和操作者的 ID。
 - 动态二维码（`#pulse=` 片段，读取后立即 `replaceState` 清除）与 6 位易辨识手动口令在服务端使用常量时间比对校验，支持完整 `ceil(grace_seconds / rotation_seconds)` 回溯窗口（覆盖 `8–120s` 轮换与 `0–30s` 容错的全部组合）；暂停或关闭签到立即使全部旧挑战失效。
 - 统一限流覆盖上下文查询、手动口令校验、Passkey 意图检查与最终签到提交，结合有界内存令牌桶（容量上限 `8192` 并按过期与最久未活跃驱逐）与 PostgreSQL `auth_rate_limits` 持久失败预算（兼容进程重启与多实例），区分无效尝试与校园网共享 NAT 出口下的正常签到吞吐；未登录游客不开放手动口令探测。
-- Passkey 增强签到（`activity_checkin`，拒绝 OTP）在最终 `CheckIn` 单事务内匹配当前挑战并消费与该具体 `challenge_id` 绑定的证明，消除预验证竞争窗口。
+- 增强签到（`activity_checkin`）要求 [高风险验证](backend.md#高风险验证)。最终 `CheckIn` 在同一事务内匹配当前挑战并消费与具体 `challenge_id` 绑定的证明。通过邮箱与验证器确认的扫码、口令签到分别记为 `qr_totp`、`code_totp`。
 - 投影大屏经由 `X-XCA-Pulse-Display`（Nitro 代理仅在 `/api/v1/activities/*/pulse/display` 透传）展示聚合统计，前端按 `projection_expired` / `projection_revoked` / 活动结束清晰提示。
 - 活动中心和签到页均可扫码。用户主动开启相机或选择图片时，浏览器按需加载 `jsqr` 在本地识别，不上传画面或图片。仅接受本站活动签到链接，指定活动时还须匹配活动标识。扫码与口令均先由服务端校验，参与者核对活动、节点和账户后再确认签到。相机不可用时可选择图片，允许口令的节点也可手动输入。
 - 二维码编码器 `app/features/activity/qr.ts` 不依赖解码器。单测使用 `jsqr` 对版本 1–10、Portal `#pulse=` URL、SVG 路径光栅化、投影对比度及 M 级纠错容损执行往返解码验证。

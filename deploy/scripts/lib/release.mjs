@@ -300,6 +300,12 @@ function migrationChain(ctx, revision) {
   if (!files.length || files.some((entry, i) => Number(entry.path.slice(0, 6)) !== i + 1)) {
     throw new Error("Missing or duplicate migration version in verified source");
   }
+  if (
+    (files.length >= 23 && files[22].path !== "000023_totp.up.sql") ||
+    (files.length >= 24 && files[23].path !== "000024_gallery_lifecycle.up.sql")
+  ) {
+    throw new Error("Unrecognized migration chain in verified source");
+  }
   return { migrations: files.map((file) => file.path), blobs: files.map((file) => file.sha) };
 }
 

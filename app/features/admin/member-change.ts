@@ -2,13 +2,17 @@ import type { components } from "../../../backend/api/openapi.generated";
 import { createPasskeyBrowser, type PasskeyBrowser } from "../auth/passkey/browser";
 import { type AuthClient, type AuthSnapshot, getAuthClient } from "../auth/session/client";
 import { type Fetcher, send } from "../auth/session/http";
+import {
+  type StepUpCredentials,
+  type StepUpMethod,
+  stepUpCredentials,
+} from "../authorization/step-up";
 import type { MemberIntent } from "./member-intent";
 import { membersPath } from "./member-records";
 import {
   ensureStatus,
   MemberFailure,
   type MemberResult,
-  type StepUpMethod,
   type StepUpScope,
   stepUpOptions,
   verifyStepUp,
@@ -18,6 +22,7 @@ type Session = Pick<AuthClient, "getSnapshot" | "subscribe" | "getSession" | "co
 type Browser = Pick<PasskeyBrowser, "get" | "supported">;
 type DepartmentWrite = components["schemas"]["MemberDepartmentWrite"];
 type WriteBody =
+  | components["schemas"]["GalleryPurgeRequest"]
   | components["schemas"]["InvitationCreateRequest"]
   | components["schemas"]["InvitationBatchRequest"]
   | components["schemas"]["InvitationRevokeRequest"]
@@ -88,6 +93,7 @@ export abstract class SensitiveChange<I extends { readonly actor: string }, T = 
     method: "PUT" | "POST" | "DELETE",
     path: string,
     body: WriteBody,
+    expectedStatus: 201 | 204,
     onConflict?: (data: unknown) => void,
   ) {
     this.check();
@@ -95,23 +101,23 @@ export abstract class SensitiveChange<I extends { readonly actor: string }, T = 
     this.dispatched = true;
     const reply = await send(dispatch, path, body, this.controller.signal, 12_000);
     if (reply?.response.status === 409) onConflict?.(reply.body);
-    ensureStatus(reply, method === "POST" ? 201 : 204, true);
+    ensureStatus(reply, expectedStatus, true);
     return reply?.body;
   }
 
   protected async withProof<R>(
     scope: StepUpScope,
-    method: StepUpMethod,
+    credentials: StepUpCredentials,
     apply: (proof: string) => Promise<R>,
   ) {
     const signal = this.controller.signal;
     const options = await this.guarded(() => {
-      if (method === "passkey" && !this.browser.supported())
+      if (credentials.method === "passkey" && !this.browser.supported())
         throw new MemberFailure("passkeyUnavailable");
-      return stepUpOptions(this.request, scope, method, signal);
+      return stepUpOptions(this.request, scope, credentials, signal);
     });
     this.check();
-    if (options.method === "email_otp") return this.guarded(() => apply(options.proof));
+    if (options.method !== "passkey") return this.guarded(() => apply(options.proof));
     // Release the session write lock during the browser prompt; recheck the actor when it returns.
     // 认证器等待期间释放会话写锁，返回后重新核对操作者。
     const assertion = await this.browser.get(options.key, signal);
@@ -124,14 +130,16 @@ export abstract class SensitiveChange<I extends { readonly actor: string }, T = 
     });
   }
 
-  protected abstract run(method: StepUpMethod): Promise<T | "saved">;
+  protected abstract run(credentials: StepUpCredentials): Promise<T | "saved">;
 
-  async submit(method: StepUpMethod = "passkey"): Promise<MemberResult | T> {
+  async submit(method: StepUpMethod = "passkey", code?: string): Promise<MemberResult | T> {
     if (this.started) return "alreadySubmitted";
     this.started = true;
     try {
       this.check();
-      const result = await this.run(method);
+      const credentials = stepUpCredentials(method, code);
+      if (!credentials) return "invalidCode";
+      const result = await this.run(credentials);
       if (
         this.controller.signal.aborted ||
         !this.stillSelected() ||
@@ -150,23 +158,20 @@ export abstract class SensitiveChange<I extends { readonly actor: string }, T = 
 }
 
 export class MemberChange extends SensitiveChange<MemberIntent> {
-  protected run(method: StepUpMethod) {
+  protected run(credentials: StepUpCredentials) {
     const { intent } = this;
     const path = `${membersPath}/${intent.id}`;
     const { version, reason } = intent;
     if (intent.kind === "departments") {
       return this.guarded(async () => {
-        await this.write("PUT", `${path}/departments`, {
-          version,
-          departments: intent.departments,
-          reason,
-        });
+        const body = { version, departments: intent.departments, reason };
+        await this.write("PUT", `${path}/departments`, body, 204);
         return "saved" as const;
       });
     }
     const target = { version, status: intent.status, reason };
-    return this.withProof({ path, target }, method, async (step_up_id) => {
-      await this.write("PUT", `${path}/status`, { ...target, step_up_id });
+    return this.withProof({ path, target }, credentials, async (step_up_id) => {
+      await this.write("PUT", `${path}/status`, { ...target, step_up_id }, 204);
       return "saved" as const;
     });
   }

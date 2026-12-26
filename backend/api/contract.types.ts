@@ -8,7 +8,27 @@ type Assert<Value extends true> = Value;
 type CoverBytes = { "image/jpeg": Blob; "image/png": Blob };
 type StoredCoverBytes = { "image/webp": Blob; "image/jpeg": Blob; "image/png": Blob };
 
+type PurgeOperation =
+  | "listGalleryPurgeCandidates"
+  | "purgeGalleryProject"
+  | "getGalleryPurgeStepUpOptions"
+  | "verifyGalleryPurgeStepUp";
+type PurgeTarget = components["schemas"]["GalleryPurgeTarget"];
+type DelegableRole = "activity_admin" | "content_admin" | "membership_admin";
+type CandidateQuery = NonNullable<operations["listRBACCandidates"]["parameters"]["query"]>;
+type Invitation = components["schemas"]["AdminInvitation"];
+
 export type ContractAssertions = [
+  Assert<Equal<components["schemas"]["RBACGrant"]["role"], DelegableRole>>,
+  Assert<Equal<CandidateQuery["role"], DelegableRole | undefined>>,
+  Assert<Equal<Invitation["roles"][number], DelegableRole | "access_admin">>,
+  Assert<Equal<Extract<keyof Invitation, `approval_${string}` | "role_preset">, never>>,
+  Assert<
+    Equal<
+      components["schemas"]["InvitationRolePreset"],
+      "none" | DelegableRole | components["schemas"]["RBACBundle"]
+    >
+  >,
   Assert<
     Equal<components["schemas"]["Session"]["identity"], components["schemas"]["Identity"] | null>
   >,
@@ -71,6 +91,88 @@ export type ContractAssertions = [
     >
   >,
   Assert<Equal<components["schemas"]["GallerySubmission"]["thumbnailImageId"], string | undefined>>,
+  Assert<Equal<components["schemas"]["GallerySubmission"]["revisionOf"], string | undefined>>,
+  Assert<Equal<components["schemas"]["GalleryProject"]["revisionOf"], string | undefined>>,
+  Assert<Equal<components["schemas"]["GalleryProject"]["publicationId"], string | undefined>>,
+  Assert<Equal<components["schemas"]["GalleryProject"]["authorWithdrawn"], boolean | undefined>>,
+  Assert<Equal<components["schemas"]["GalleryProject"]["replaced"], boolean | undefined>>,
+  Assert<Equal<components["schemas"]["GalleryProject"]["purgeAt"], string | undefined>>,
+  Assert<Equal<components["schemas"]["GalleryMine"]["canPurge"], boolean | undefined>>,
+  Assert<
+    Equal<operations["listGalleryAudit"]["parameters"]["header"]["X-XCA-Expected-User"], string>
+  >,
+  Assert<
+    Equal<
+      operations["listGalleryAudit"]["responses"][200]["content"]["application/json"],
+      { events: components["schemas"]["GalleryAuditEvent"][]; next_cursor: string | null }
+    >
+  >,
+  Assert<
+    Equal<
+      components["schemas"]["GalleryAuditEvent"],
+      {
+        id: string;
+        project_id: string;
+        root_id: string;
+        actor_id: string | null;
+        operation: components["schemas"]["GalleryAuditOperation"];
+        reason: string | null;
+        occurred_at: string;
+      }
+    >
+  >,
+  Assert<Equal<operations[PurgeOperation]["parameters"]["header"]["X-XCA-Expected-User"], string>>,
+  Assert<
+    Equal<
+      operations["listGalleryPurgeCandidates"]["responses"][200]["content"]["application/json"],
+      components["schemas"]["GalleryPurgeCandidate"][]
+    >
+  >,
+  Assert<
+    Equal<
+      operations["getGalleryPurgeStepUpOptions"]["requestBody"]["content"]["application/json"],
+      | { target: PurgeTarget; method: "passkey" }
+      | { target: PurgeTarget; method: "totp"; code: string }
+    >
+  >,
+  Assert<
+    Equal<
+      operations["purgeGalleryProject"]["requestBody"]["content"]["application/json"],
+      { target: PurgeTarget; step_up_id: string }
+    >
+  >,
+  Assert<Equal<operations["verifyGalleryPurgeStepUp"]["responses"][204]["content"], undefined>>,
+  Assert<Equal<operations["purgeGalleryProject"]["responses"][204]["content"], undefined>>,
+  Assert<
+    Equal<
+      components["schemas"]["GalleryMine"]["trash"],
+      components["schemas"]["GalleryList"] | undefined
+    >
+  >,
+  Assert<
+    Equal<
+      components["schemas"]["GalleryReview"]["decision"],
+      | "approved"
+      | "rejected"
+      | "withdrawn"
+      | "author_withdrawn"
+      | "cancel_submission"
+      | "trash"
+      | "restore"
+      | "purge"
+    >
+  >,
+  Assert<Equal<components["schemas"]["GalleryReview"]["confirmationName"], string | undefined>>,
+  Assert<Equal<operations["reviewGalleryProject"]["responses"][204]["content"], undefined>>,
+  Assert<
+    Equal<
+      components["schemas"]["GalleryProject"]["previous"],
+      | (components["schemas"]["GalleryContent"] & {
+          thumbnailImage?: components["schemas"]["MediaImage"];
+        })
+      | undefined
+    >
+  >,
   Assert<
     Equal<
       components["schemas"]["ActivityUpdateInput"]["cover_change"],

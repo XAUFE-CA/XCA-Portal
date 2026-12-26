@@ -21,6 +21,9 @@ type ReadTx interface {
 	InvitationBinding(target InvitationTarget) (InvitationIntent, error)
 	MembershipStatus(userID string) (string, error)
 	PendingGalleryProjects() ([]gallery.Project, error)
+	GalleryAudit(GalleryAuditFilter) (GalleryAuditPage, error)
+	GalleryPurgeCandidates() ([]gallery.PurgeCandidate, error)
+	GalleryPurgeBinding(GalleryPurgeTarget) (string, error)
 }
 
 // WriteTx can change only the declared targets under the permission checked for this transaction.
@@ -33,6 +36,7 @@ type WriteTx interface {
 	CreateInvitationBatch(InvitationBatch, string) ([]InvitationCreated, error)
 	RevokeInvitation(InvitationRevocation, string) error
 	ReviewGalleryProject(gallery.Review) error
+	PurgeGalleryProject(GalleryPurgeTarget, string) error
 }
 
 type domainTx struct {

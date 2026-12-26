@@ -87,7 +87,9 @@ func TestRolesMatrixAndMembershipLifecycle(t *testing.T) {
 	admin, adminSession := f.user(t, "access", false)
 	member, memberSession := f.user(t, "member", true)
 	activity, activitySession := f.user(t, "activity", true)
-	both, bothSession := f.user(t, "operations", true)
+	content, contentSession := f.user(t, "content", true)
+	legacy, legacySession := f.user(t, "legacy-operations", true)
+	operations, operationsSession := f.user(t, "operations", true)
 	_, ordinarySession := f.user(t, "ordinary", true)
 	noMember, _ := f.user(t, "non-member", false)
 	_, err := f.op("bootstrap", admin, "", "")
@@ -96,29 +98,38 @@ func TestRolesMatrixAndMembershipLifecycle(t *testing.T) {
 	check(t, err, nil)
 	_, err = f.op("grant", activity, "", authorization.ActivityAdmin)
 	check(t, err, nil)
-	_, err = f.bundle(both, "operations_admin")
+	_, err = f.op("grant", content, "", authorization.ContentAdmin)
 	check(t, err, nil)
-	_, err = f.op("grant", both, "", authorization.AccessAdmin)
+	for _, role := range []authorization.Role{authorization.MembershipAdmin, authorization.ActivityAdmin} {
+		_, err = f.op("grant", legacy, "", role)
+		check(t, err, nil)
+	}
+	_, err = f.bundle(operations, "operations_admin")
+	check(t, err, nil)
+	_, err = f.op("grant", operations, "", authorization.AccessAdmin)
 	check(t, err, authorization.ErrInvalid)
 	_, err = f.op("grant", noMember, "", authorization.MembershipAdmin)
 	check(t, err, authorization.ErrConflict)
 
 	matrix := []struct {
-		token                    string
-		access, member, activity bool
+		token                             string
+		access, member, activity, content bool
 	}{
-		{adminSession, true, true, true}, {memberSession, false, true, false}, {activitySession, false, false, true},
-		{bothSession, false, true, true}, {ordinarySession, false, false, false},
+		{adminSession, true, true, true, true}, {memberSession, false, true, false, false},
+		{activitySession, false, false, true, false}, {contentSession, false, false, false, true},
+		{legacySession, false, true, true, false},
+		{operationsSession, false, true, true, true}, {ordinarySession, false, false, false, false},
 	}
 	for _, row := range matrix {
 		for p, want := range map[authorization.Permission]bool{
 			authorization.MembershipRead: row.member, authorization.MembershipManage: row.member,
 			authorization.DepartmentManage: row.member, authorization.AuditMembershipRead: row.member,
 			authorization.InvitationRead: row.member, authorization.InvitationCreate: row.member,
-			authorization.InvitationRevoke: row.member, authorization.GalleryReview: row.member,
-			authorization.CatalogRead: row.access, authorization.AssignmentRead: row.access,
-			authorization.AssignmentGrant: row.access, authorization.AssignmentRevoke: row.access,
-			authorization.AuditRBACRead: row.access, "unknown": false,
+			authorization.InvitationRevoke: row.member, authorization.GalleryReview: row.content,
+			authorization.GalleryPurge: row.content, authorization.GalleryAuditRead: row.content,
+			authorization.CatalogRead:    row.access,
+			authorization.AssignmentRead: row.access, authorization.AssignmentGrant: row.access,
+			authorization.AssignmentRevoke: row.access, authorization.AuditRBACRead: row.access, "unknown": false,
 			authorization.ActivityManage: row.activity, authorization.ActivityPublish: row.activity,
 			authorization.ActivityRegistrationManage: row.activity, authorization.ActivityAttendanceManage: row.activity,
 			authorization.ActivityAuditRead: row.activity,
@@ -131,7 +142,7 @@ func TestRolesMatrixAndMembershipLifecycle(t *testing.T) {
 			}
 		}
 	}
-	_, err = authorization.WithAuthorizedRead(f.ctx, f.service, bothSession, authorization.MembershipRead, authorization.Scope{Type: "department"}, func(authorization.ReadTx) (bool, error) {
+	_, err = authorization.WithAuthorizedRead(f.ctx, f.service, operationsSession, authorization.MembershipRead, authorization.Scope{Type: "department"}, func(authorization.ReadTx) (bool, error) {
 		t.Fatal("unsupported scope entered protected work")
 		return false, nil
 	})
@@ -197,7 +208,7 @@ func TestConcurrentAdministratorChangesKeepOne(t *testing.T) {
 	var effective int
 	check(t, f.db.QueryRow(f.ctx, `SELECT count(*) FROM (
 		SELECT a.user_id FROM role_assignments a JOIN users u ON u.id=a.user_id JOIN memberships m ON m.user_id=a.user_id
-		WHERE u.status='active' AND m.status='active' AND a.revoked_at IS NULL GROUP BY a.user_id HAVING count(*)=3
+		WHERE u.status='active' AND m.status='active' AND a.revoked_at IS NULL GROUP BY a.user_id HAVING count(*)=4
 	) full_admins`).Scan(&effective), nil)
 	if effective != 1 {
 		t.Fatalf("expected one effective global administrator, got %d", effective)

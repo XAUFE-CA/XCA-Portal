@@ -1,7 +1,7 @@
 import type { components } from "../../../backend/api/openapi.generated";
 import { isUUID } from "../../utils/uuid";
 import { record } from "../authorization/assignment-records";
-import { rolePresetFor, validPreset } from "./invitation-preset";
+import { rolePresetFor, validRecordedPreset } from "./invitation-preset";
 
 type Schema = components["schemas"];
 export type Invitation = Schema["AdminInvitation"];
@@ -47,7 +47,7 @@ function invitation(value: unknown): value is Invitation {
     typeof masked_email === "string" &&
     /^[^@\s]?…@[^@\s]+$/u.test(masked_email) &&
     username(login_name) &&
-    validPreset(account_type, department_slugs, rolePresetFor(value.roles)) &&
+    validRecordedPreset(account_type, department_slugs, value.roles) &&
     department_slugs.every((slug, i) => i === 0 || (department_slugs[i - 1] ?? "") < slug) &&
     invitationStatuses.some((item) => item === status) &&
     timestamp(created_at) &&

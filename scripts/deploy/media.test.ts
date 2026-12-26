@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { MAX_SCHEMA } from "../../deploy/scripts/lib/database.mjs";
 import { parseEnvFile } from "../../deploy/scripts/lib/env.mjs";
 import { cmd, isolatedHost, maintenance, NEW, OLD } from "./deployment-host";
 
@@ -98,13 +99,17 @@ test("same-digest uploads recreate only the API and restore the original setting
 test("initial up provisions the volume before migration and rejects any previous volume", async () => {
   const host = fixture();
   host.schema = 0;
-  host.initial = host.target = 22;
+  host.initial = host.target = MAX_SCHEMA;
   host.absent = true;
   host.failure = "collision";
   expect((await host.run("up")).error).toContain("existing media");
   expect(host.changes).toEqual([]);
   host.failure = "";
-  expect((await host.run("up", "--require-digest")).status).toBe("PASS");
+  expect(await host.run("up", "--require-digest")).toMatchObject({
+    status: "PASS",
+    previousSchema: 0,
+    targetSchema: MAX_SCHEMA,
+  });
   expect(host.changes).toEqual(["migrate", "previous"]);
 });
 

@@ -69,7 +69,7 @@ func (p *Passkeys) stepUpOptions(ctx context.Context, token, purpose string, tar
 		return nil, auth.ErrUnavailable
 	}
 	if !eligible {
-		if purpose == "invitation_full_admin" || purpose == "rbac_full_admin" {
+		if purpose == "invitation_full_admin" || purpose == "rbac_full_admin" || purpose == "gallery_purge" {
 			return nil, ErrPasskeyRequired
 		}
 		return nil, ErrPasskeyRecentOTP
@@ -94,7 +94,7 @@ func (p *Passkeys) stepUpOptions(ctx context.Context, token, purpose string, tar
 		ON CONFLICT (session_id, purpose) DO UPDATE SET flow_id = excluded.flow_id,
 		rp_id = excluded.rp_id, origin = excluded.origin, session_data = excluded.session_data,
 		expires_at = excluded.expires_at, credential_id = NULL, operation_target = excluded.operation_target,
-		verified_by_otp = false`,
+		verified_by_otp = false, totp_id=NULL`,
 		flow[:], actor.userID, actor.sessionID, purpose, p.rpID, p.origin, data, passkeyChallengeTTL.Seconds(), target); err != nil {
 		return nil, auth.ErrUnavailable
 	}
@@ -147,7 +147,7 @@ func (p *Passkeys) verifyStepUp(ctx context.Context, token, purpose, flowID stri
 	var data []byte
 	err = tx.QueryRow(ctx, `SELECT session_data FROM passkey_step_up
 		WHERE flow_id = $1 AND session_id = $2 AND user_id = $3 AND purpose = $4 AND rp_id = $5 AND origin = $6
-		AND operation_target IS NOT DISTINCT FROM $7 AND NOT verified_by_otp
+		AND operation_target IS NOT DISTINCT FROM $7 AND NOT verified_by_otp AND totp_id IS NULL
 		AND credential_id IS NULL AND expires_at > clock_timestamp() FOR UPDATE`,
 		flow, actor.sessionID, actor.userID, purpose, p.rpID, p.origin, target).Scan(&data)
 	if errors.Is(err, pgx.ErrNoRows) {

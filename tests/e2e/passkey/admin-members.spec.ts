@@ -77,7 +77,11 @@ async function admitFromDirectory(page: Page, login: string, target: string) {
   expect((await verified).status()).toBe(204);
   await expect(page.getByTestId("member-current-status")).toHaveText("Pending");
   await reviewStatus(page, "Active member", "Approve membership");
-  await page.getByRole("button", { name: "Confirm with recent OTP" }).click();
+  await page.getByRole("button", { name: "Use TOTP" }).click();
+  await expect(page.getByLabel("6-digit authenticator code")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm with TOTP" })).toBeDisabled();
+  await page.getByRole("button", { name: "Other methods" }).click();
+  await page.getByRole("button", { name: "Confirm with recent email OTP" }).click();
   await expect(page.getByTestId("member-current-status")).toHaveText("Active member");
 }
 
@@ -153,6 +157,16 @@ test("@live-passkey member directory confirms bound status and department change
     await page.goto(`/admin/members/${actor}`);
     await expect(page.getByText(/cannot change your own membership/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Change membership status" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Review projects" })).toHaveCount(0);
+    await page.goto("/showcase/submit#reviews");
+    await expect(page.getByRole("form", { name: "Project information" })).toBeVisible();
+    await expect(page.getByText("Review projects", { exact: true })).toHaveCount(0);
+    for (const resource of ["reviews", "purge"]) {
+      const response = await context.request.get(`/api/v1/gallery/${resource}`, {
+        headers: { "X-XCA-Expected-User": actor },
+      });
+      expect(response.status()).toBe(403);
+    }
   } finally {
     finish();
   }

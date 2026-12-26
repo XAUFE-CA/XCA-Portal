@@ -3,7 +3,12 @@ import { expect, type Page, type Response, test } from "@playwright/test";
 import type { components } from "../../../backend/api/openapi.generated";
 import { sectionsButton } from "../support/account-center";
 import { startAdmin } from "./admin-session";
-import { activateAndAdmit, expectSecretGone, inspectNarrowResults } from "./invitation-activation";
+import {
+  activateAndAdmit,
+  expectSecretGone,
+  inspectNarrowResults,
+  invitationGrants,
+} from "./invitation-activation";
 import { logout, openSecurity } from "./support";
 
 type Schema = components["schemas"];
@@ -74,11 +79,11 @@ async function confirmCreation(page: Page) {
 async function create(
   page: Page,
   actor: string,
-  preset: "portal" | "member" | "full_admin" = "portal",
+  preset: "portal" | "member" | keyof typeof invitationGrants = "portal",
 ): Promise<Delivery> {
-  const full = preset === "full_admin";
+  const grant = preset === "portal" || preset === "member" ? undefined : invitationGrants[preset];
   const member = preset !== "portal";
-  await directory(page, false, full);
+  await directory(page, false, !!grant);
   const { login, email } = await reviewCreation(page, preset === "member");
   const preview = page.getByTestId("invitation-preview-preset");
   await expect(preview).toHaveText("Portal account");
@@ -87,7 +92,7 @@ async function create(
     await page
       .getByTestId("invitation-preset")
       .getByRole("radio", {
-        name: full ? "Global administrator" : "Society member",
+        name: grant?.label ?? "Society member",
         exact: true,
       })
       .press("Space");
@@ -95,16 +100,13 @@ async function create(
       await page.getByRole("checkbox", { name, exact: true }).press("Space");
     await page.getByTestId("invitation-review").press("Enter");
     await expect(preview).toContainText("Society member · AI, Hardware");
-    if (full) {
+    if (grant) await expect(preview).toContainText(grant.label);
+    if (preset === "full_admin") {
       await expect(page.getByTestId("invitation-full-scope")).toBeVisible();
       await expect(page.getByTestId("invitation-otp")).toHaveCount(0);
-      for (const name of [
-        "Global administrator",
-        "Content administrator",
-        "Activity administrator",
-        "Role administrator",
-      ])
-        await expect(preview).toContainText(name);
+      await expect(preview).toContainText(
+        "Role administrator, Activity administrator, Content administrator, Membership administrator",
+      );
     }
   }
   const [created] = await Promise.all([
@@ -118,9 +120,8 @@ async function create(
   expect(invitation.creator_id).toBe(actor);
   expect(invitation.account_type).toBe(member ? "member" : "portal");
   expect(invitation.department_slugs).toEqual(member ? ["ai", "hardware"] : []);
-  expect(invitation.roles).toEqual(
-    full ? ["access_admin", "activity_admin", "membership_admin"] : [],
-  );
+  expect(invitation.roles).toEqual(grant?.roles ?? []);
+  expect(invitation).not.toHaveProperty("approval_content_id");
   if (preset === "member") {
     expect(invitation.login_name).toMatch(/^user-[a-f0-9]{16}$/);
     expect(created.request().postDataJSON().display_name).toBe(invitation.login_name);
@@ -265,52 +266,49 @@ test("@live-passkey a pre-approved invitation activates membership and departmen
   }
 });
 
-test("@live-passkey a global administrator invites another via Passkey and the recipient activates all three grants", async ({
-  browser,
-  page,
-  context,
-  request,
-}) => {
-  const session = await startAdmin(page, context, request, "full_admin");
-  try {
-    const delivery = await create(page, session.actor, "full_admin");
-    const link = await copyAndLeave(page, delivery);
-    await expect(page.getByTestId("invitation-detail-preset")).toContainText(
-      "Global administrator",
-    );
-    await activateAndAdmit(browser, page, request, {
-      login: delivery.login,
-      email: delivery.email,
-      link,
-      preapproved: true,
-      full: true,
-    });
-    const audit = await context.request.get(`/api/v1/admin/audit?invitation_id=${delivery.id}`);
-    const { events }: Schema["AuditPage"] = await audit.json();
-    const used = events.find((event) => event.operation === "invitation.used");
-    expect(used?.target_user_id).toBeTruthy();
-    const group = await context.request.get(
-      `/api/v1/admin/audit?correlation_id=${used?.correlation_id}`,
-    );
-    const { events: related }: Schema["AuditPage"] = await group.json();
-    const grants = related.filter((event) => event.operation === "role.granted");
-    expect(grants.map((event) => event.role_id).sort()).toEqual([
-      "access_admin",
-      "activity_admin",
-      "membership_admin",
-    ]);
-    expect(
-      grants.every(
-        (event) =>
-          event.actor_id === session.actor &&
-          event.target_user_id === used?.target_user_id &&
-          event.reason === reason,
-      ),
-    ).toBe(true);
-  } finally {
-    session.finish();
-  }
-});
+for (const preset of ["content_admin", "operations_admin", "full_admin"] as const) {
+  test(`@live-passkey a global administrator invites via Passkey and activates exactly ${preset}`, async ({
+    browser,
+    page,
+    context,
+    request,
+  }) => {
+    const session = await startAdmin(page, context, request, "full_admin");
+    try {
+      const delivery = await create(page, session.actor, preset);
+      const link = await copyAndLeave(page, delivery);
+      const expected = invitationGrants[preset];
+      await expect(page.getByTestId("invitation-detail-preset")).toContainText(expected.label);
+      await activateAndAdmit(browser, page, request, {
+        login: delivery.login,
+        email: delivery.email,
+        link,
+        preapproved: true,
+        preset,
+      });
+      const audit = await context.request.get(`/api/v1/admin/audit?invitation_id=${delivery.id}`);
+      const { events }: Schema["AuditPage"] = await audit.json();
+      const used = events.find((event) => event.operation === "invitation.used");
+      expect(used?.target_user_id).toBeTruthy();
+      const group = await context.request.get(
+        `/api/v1/admin/audit?correlation_id=${used?.correlation_id}`,
+      );
+      const { events: related }: Schema["AuditPage"] = await group.json();
+      const grants = related.filter((event) => event.operation === "role.granted");
+      expect(grants.map((event) => event.role_id).sort()).toEqual(expected.roles);
+      expect(
+        grants.every(
+          (event) =>
+            event.actor_id === session.actor &&
+            event.target_user_id === used?.target_user_id &&
+            event.reason === reason,
+        ),
+      ).toBe(true);
+    } finally {
+      session.finish();
+    }
+  });
+}
 
 async function loseCreation(page: Page, actor: string) {
   const { login, email } = await reviewCreation(page);

@@ -7,8 +7,8 @@
   },
   "exceptions": {
     "backend/api/openapi.generated.ts": {
-      "ceiling": 7144,
-      "reason": "2026-12-24: The generated contract documents replay-only thumbnails, unchanged legacy URLs and media capacity errors. Its exact length follows the OpenAPI schema and cannot be split by hand."
+      "ceiling": 7873,
+      "reason": "2026-12-26: The generated contract covers four global roles, invitation snapshots, gallery audit and deletion, and bound authentication proofs. Its exact length follows the OpenAPI schema and cannot be split by hand."
     },
     "app/features/intro/rendering/auditorium/intro-auditorium-pass.ts:createAuditoriumPass#1": {
       "ceiling": 106,

@@ -11,6 +11,15 @@ import (
 )
 
 func TestRBACProofAndRoleChangeInOneTransaction(t *testing.T) {
+	for _, role := range []authorization.Role{authorization.MembershipAdmin, authorization.ActivityAdmin, authorization.ContentAdmin} {
+		t.Run(string(role), func(t *testing.T) {
+			checkRoleChange(t, role)
+		})
+	}
+}
+
+func checkRoleChange(t *testing.T, role authorization.Role) {
+	t.Helper()
 	f := setupPasskeyLogin(t)
 	actor, token := f.account(t)
 	target, targetSession := f.account(t)
@@ -22,7 +31,7 @@ func TestRBACProofAndRoleChangeInOneTransaction(t *testing.T) {
 		Reason: "isolated fixture", Operator: "local test operator"})
 	passkeyError(t, err, nil)
 	credential := f.registerLogin(t, token, testpasskey.Options{})
-	grant := authorization.Intent{Purpose: "rbac_grant", UserID: target, Role: authorization.MembershipAdmin, Scope: authorization.Global()}
+	grant := authorization.Intent{Purpose: "rbac_grant", UserID: target, Role: role, Scope: authorization.Global()}
 	otherGrant := grant
 	otherGrant.UserID = other
 	targetBinding, err := grant.Binding()
@@ -54,7 +63,7 @@ func TestRBACProofAndRoleChangeInOneTransaction(t *testing.T) {
 	}
 	state, err := roles.MyPermissions(f.ctx, targetSession)
 	passkeyError(t, err, nil)
-	if len(state.Roles) != 1 {
+	if len(state.Roles) != 1 || state.Roles[0].Role != role {
 		t.Fatal("grant did not become effective")
 	}
 	var recorded bool
@@ -67,7 +76,7 @@ func TestRBACProofAndRoleChangeInOneTransaction(t *testing.T) {
 	passkeyError(t, err, nil)
 	_, err = change(token, grant, duplicate)
 	passkeyError(t, err, authorization.ErrConflict)
-	active, err := roles.Assignments(f.ctx, token, authorization.Filter{UserID: target, Role: authorization.MembershipAdmin, ActiveOnly: true, Limit: 1})
+	active, err := roles.Assignments(f.ctx, token, authorization.Filter{UserID: target, Role: role, ActiveOnly: true, Limit: 1})
 	passkeyError(t, err, nil)
 	if len(active.Assignments) != 1 || active.Assignments[0].ID != entry.ID {
 		t.Fatal("conflicting grant changed the original assignment")
@@ -146,8 +155,8 @@ func TestRBACProofRequiresItsIssuingAccountPurposeAndCurrentAuthority(t *testing
 	passkeyError(t, change(token, grant), authorization.ErrForbidden)
 	actorState, err := roles.MyPermissions(f.ctx, token)
 	passkeyError(t, err, nil)
-	if len(actorState.Roles) != 2 {
-		t.Fatal("loss of role administration must preserve the actor's other two roles")
+	if len(actorState.Roles) != 3 {
+		t.Fatal("loss of role administration must preserve the actor's other three roles")
 	}
 	state, err := roles.MyPermissions(f.ctx, memberToken)
 	passkeyError(t, err, nil)

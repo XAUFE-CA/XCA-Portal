@@ -43,6 +43,7 @@ function client(): AuthClient {
       value: { flow_id: "flow", expires_at: "2030-01-01T00:00:00Z" },
     }),
     verifyCode: async () => ({ ok: true, value: identity }),
+    verifyTotp: async () => ({ ok: true, value: identity }),
     verifyPasskey: async () => ({ ok: false, code: "service_unavailable" }),
     coordinateSensitive: async <T>(task: () => Promise<T>) => ({
       ok: true,
@@ -102,6 +103,64 @@ test("login keeps invitation and OTP out of transcript, history, draft and compl
   expect(session.history).toEqual(["login"]);
   expect(session.draft).toBe("");
   expect(session.complete("log")).not.toContain("login");
+});
+
+test("authenticator login never sends email or saves the address or code", async () => {
+  const api = client();
+  const requests: unknown[] = [];
+  api.requestCode = async () => {
+    requests.push("email");
+    return failure;
+  };
+  api.verifyTotp = async (input) => {
+    requests.push(input);
+    return { ok: true, value: identity };
+  };
+  const session = sessionWith(createTerminalAuth(api));
+  const login = session.execute("login");
+  await tick();
+  const methods = menu(session);
+  expect(methods.items.find((item) => item.id === "totp")?.label).toContain("TOTP");
+  methods.select("totp");
+  await tick();
+  expect(prompt(session).kind).toBe("email");
+  prompt(session).submit(" member@example.test ");
+  await tick();
+  expect(requests).toEqual([]);
+  expect(prompt(session).kind).toBe("otp");
+  prompt(session).submit("012345");
+  await login;
+  expect(requests).toEqual([{ email: "member@example.test", code: "012345" }]);
+  expect(session.identity().user).toBe("member");
+  const visible = JSON.stringify([session.draft, session.entries, session.history]);
+  expect(visible).not.toContain("012345");
+  expect(visible).not.toContain("member@example.test");
+  expect(visible).not.toContain("by email");
+});
+
+test("an invalid authenticator code does not trigger an email or a second login attempt", async () => {
+  const api = client();
+  const requests: string[] = [];
+  api.requestCode = async () => {
+    requests.push("email");
+    return failure;
+  };
+  api.verifyTotp = async () => {
+    requests.push("totp");
+    return { ok: false, code: "invalid_or_expired_code" };
+  };
+  const session = sessionWith(createTerminalAuth(api));
+  const login = session.execute("login");
+  await tick();
+  menu(session).select("totp");
+  await tick();
+  prompt(session).submit("member@example.test");
+  await tick();
+  prompt(session).submit("123456");
+  await login;
+  expect(requests).toEqual(["totp"]);
+  expect(session.identity().user).toBe("guest");
+  expect(JSON.stringify(session.entries)).toContain("The code is invalid or expired.");
 });
 
 test("a link asks for the invited email directly and only sends after confirmation", async () => {

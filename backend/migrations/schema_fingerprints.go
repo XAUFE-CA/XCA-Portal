@@ -8,16 +8,19 @@ const rbacStructureFingerprint = `WITH objects AS (
 ), checks AS (
 	SELECT o.relname, k.conname, pg_catalog.pg_get_constraintdef(k.oid) AS definition
 	FROM objects o JOIN pg_catalog.pg_constraint k ON o.oid = k.conrelid
-	WHERE o.relkind = 'r' AND k.contype = 'c' AND k.convalidated
+	WHERE o.relkind = 'r' AND k.contype = 'c' AND k.convalidated AND k.conenforced
 )
 SELECT (SELECT count(*) = 4 FROM objects WHERE relkind = 'r'
 		AND relname IN ('roles', 'permissions', 'role_permissions', 'role_assignments'))
 	AND EXISTS (SELECT FROM checks WHERE relname = 'roles' AND strpos(definition, 'web_delegable') > 0
 		AND strpos(definition, 'requires_active_member') > 0 AND strpos(definition, '''access_admin''') > 0
 		AND strpos(definition, '''membership_admin''') > 0
+		AND (strpos(definition, '''content_admin''') > 0) = $6
 		AND (strpos(definition, '''activity_admin''') > 0) = $4)
 	AND EXISTS (SELECT FROM checks WHERE relname = 'role_assignments' AND strpos(definition, 'scope') > 0
 		AND strpos(definition, '''global''') > 0)
+	AND (NOT $2 OR EXISTS (SELECT FROM checks WHERE relname='audit_events' AND conname='audit_events_operation_check'
+		AND (strpos(definition, '''content_admin''') > 0) = $6))
 	AND EXISTS (SELECT FROM objects idx JOIN pg_catalog.pg_index i ON i.indexrelid = idx.oid
 		JOIN objects o ON o.oid = i.indrelid WHERE idx.relname = 'role_assignments_current' AND o.relname = 'role_assignments'
 		AND i.indisvalid AND i.indisunique AND i.indpred IS NOT NULL)
@@ -29,10 +32,14 @@ SELECT (SELECT count(*) = 4 FROM objects WHERE relkind = 'r'
 		AND (strpos(definition, '''invitation_create''') > 0) = $3
 		AND (strpos(definition, '''invitation_revoke''') > 0) = $3
 		AND (strpos(definition, '''activity_checkin''') > 0) = $4
+		AND (strpos(definition, '''gallery_purge''') > 0) = $6
+		AND (NOT $6 OR strpos(definition, '''gallery_purge''') < strpos(definition, 'NOT verified_by_otp'))
 		AND (strpos(definition, '''activity_cancel''') > 0) = $4
 		AND (strpos(definition, '''activity_archive''') > 0) = $4
 		AND (strpos(definition, '''activity_organizer''') > 0) = $4
 		AND (strpos(definition, '''activity_attendance_override''') > 0) = $4)
+	AND (NOT $6 OR NOT EXISTS (SELECT FROM checks WHERE relname='passkey_step_up'
+		AND conname NOT IN ('passkey_step_up_intent','passkey_step_up_totp') AND strpos(definition,'purpose')>0))
 	AND (SELECT count(*) = 2 FROM checks WHERE (relname, conname) IN (
 		('permissions', 'permissions_id_check'), ('role_permissions', 'role_permissions_check'))
 		AND (strpos(definition, '''audit.membership.read''') > 0) = $2
@@ -46,12 +53,22 @@ SELECT (SELECT count(*) = 4 FROM objects WHERE relkind = 'r'
 		AND (strpos(definition, '''activity.attendance.manage''') > 0) = $4
 		AND (strpos(definition, '''activity.audit.read''') > 0) = $4
 		AND (strpos(definition, '''gallery.review''') > 0) = $5
+		AND (strpos(definition, '''gallery.purge''') > 0) = $6
+		AND (strpos(definition, '''gallery.audit.read''') > 0) = $6
+		AND (relname='permissions' OR ((strpos(definition, '''content_admin''') > 0) = $6 AND (NOT $6 OR (
+			strpos(definition, '''content_admin''') > strpos(definition, '''activity_admin''')
+			AND strpos(definition, '''gallery.review''') > strpos(definition, '''content_admin''')
+			AND strpos(definition, '''gallery.purge''') > strpos(definition, '''content_admin''')
+			AND strpos(definition, '''gallery.audit.read''') > strpos(definition, '''content_admin''')
+			AND regexp_count(definition, 'gallery[.](review|purge|audit[.]read)') = 3))))
 		AND NOT EXISTS (SELECT FROM unnest(ARRAY['''membership.read''', '''membership.status.manage''',
 			'''department.assignment.manage''', '''rbac.catalog.read''', '''rbac.assignment.read''',
 			'''rbac.assignment.grant''', '''rbac.assignment.revoke''']) token WHERE strpos(definition, token) = 0))
 	AND (SELECT count(*) = 2 FROM objects o JOIN pg_catalog.pg_trigger t ON t.tgrelid = o.oid
 		JOIN pg_catalog.pg_proc f ON f.oid = t.tgfoid AND f.pronamespace = o.relnamespace AND f.proname = t.tgname
-		WHERE NOT t.tgisinternal AND t.tgenabled IN ('O', 'A') AND (o.relname, t.tgname, t.tgtype) IN (
+		WHERE NOT t.tgisinternal AND t.tgenabled IN ('O', 'A')
+		AND (t.tgname <> 'rbac_end_membership_assignments' OR (strpos(f.prosrc, '''content_admin''') > 0) = $6)
+		AND (o.relname, t.tgname, t.tgtype) IN (
 			('role_assignments', 'rbac_preserve_assignment_history', 11), ('memberships', 'rbac_end_membership_assignments', 17)))
 	AND ($2 OR (NOT EXISTS (SELECT FROM objects WHERE relname = 'audit_events')
 		AND NOT EXISTS (SELECT FROM objects o JOIN pg_catalog.pg_attribute a ON o.oid = a.attrelid
@@ -68,11 +85,13 @@ const rbacCatalogFingerprint = `WITH matrix(role_id, permission_id, introduced) 
 	('activity_admin', 'activity.manage', 10), ('activity_admin', 'activity.publish', 10),
 	('activity_admin', 'activity.registration.manage', 10), ('activity_admin', 'activity.attendance.manage', 10),
 	('activity_admin', 'activity.audit.read', 10),
-	('membership_admin', 'gallery.review', 20)
+	(CASE WHEN $1::int >= 24 THEN 'content_admin' ELSE 'membership_admin' END, 'gallery.review', 20),
+	('content_admin', 'gallery.purge', 24), ('content_admin', 'gallery.audit.read', 24)
 ), expected AS (SELECT role_id, permission_id FROM matrix WHERE introduced <= $1::int),
 expected_roles AS (
 	SELECT id, requires_active_member, web_delegable FROM (VALUES
- 		('access_admin', $1::int >= 12, false, 5), ('membership_admin', true, true, 5), ('activity_admin', true, true, 10)
+		('access_admin', $1::int >= 12, false, 5), ('membership_admin', true, true, 5),
+		('activity_admin', true, true, 10), ('content_admin', true, true, 24)
 	) AS r(id, requires_active_member, web_delegable, introduced) WHERE introduced <= $1::int
 )
 SELECT NOT EXISTS (SELECT FROM expected_roles e FULL JOIN %[1]s.roles r

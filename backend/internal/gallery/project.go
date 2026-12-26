@@ -39,24 +39,37 @@ type Content struct {
 }
 
 type Submission struct {
+	RevisionOf       string  `json:"revisionOf,omitempty"`
 	RequestID        string  `json:"requestId"`
 	Project          Content `json:"project"`
 	ThumbnailImageID string  `json:"thumbnailImageId,omitempty"`
 }
 
-type Project struct {
-	ID string `json:"id"`
+type Snapshot struct {
 	Content
-	Status         string       `json:"status"`
-	SubmittedAt    time.Time    `json:"submittedAt"`
-	Reason         string       `json:"reason,omitempty"`
 	ThumbnailImage *media.Image `json:"thumbnailImage,omitempty"`
 }
 
+type Project struct {
+	PurgeAt  *time.Time `json:"purgeAt,omitempty"`
+	Replaced bool       `json:"replaced,omitempty"`
+	ID       string     `json:"id"`
+	Content
+	Status          string       `json:"status"`
+	RevisionOf      string       `json:"revisionOf,omitempty"`
+	PublicationID   string       `json:"publicationId,omitempty"`
+	AuthorWithdrawn bool         `json:"authorWithdrawn,omitempty"`
+	Previous        *Snapshot    `json:"previous,omitempty"`
+	SubmittedAt     time.Time    `json:"submittedAt"`
+	Reason          string       `json:"reason,omitempty"`
+	ThumbnailImage  *media.Image `json:"thumbnailImage,omitempty"`
+}
+
 type Review struct {
-	ProjectID string `json:"projectId"`
-	Decision  string `json:"decision"`
-	Reason    string `json:"reason"`
+	ProjectID        string `json:"projectId"`
+	Decision         string `json:"decision"`
+	Reason           string `json:"reason"`
+	ConfirmationName string `json:"confirmationName,omitempty"`
 }
 
 func validText(value string, max int) bool {

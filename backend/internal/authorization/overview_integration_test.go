@@ -92,7 +92,7 @@ func TestOverviewPermissionMatrixAndCurrentFacts(t *testing.T) {
 				}
 			}
 			if r := view.RBAC; r != nil {
-				if r.Total != 9 || r.Effective != 7 || r.Revoked != 2 || len(r.Recent) != 5 {
+				if r.Total != 11 || r.Effective != 9 || r.Revoked != 2 || len(r.Recent) != 5 {
 					t.Fatalf("wrong assignment counts or recent events: %+v", r)
 				}
 				for i, want := range []struct{ id, operation string }{
@@ -159,7 +159,7 @@ func TestOverviewDoesNotDependOnAnUnreadableSection(t *testing.T) {
 	check(t, err, nil)
 	view, err = f.service.Overview(f.ctx, accessToken)
 	check(t, err, nil)
-	if view.Membership != nil || view.RBAC == nil || view.RBAC.Effective != 4 {
+	if view.Membership != nil || view.RBAC == nil || view.RBAC.Effective != 5 {
 		t.Fatalf("an inaccessible section changed the role overview: %+v", view)
 	}
 }

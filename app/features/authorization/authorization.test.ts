@@ -17,8 +17,12 @@ const member: EffectivePermissions = {
     "invitation.create",
     "invitation.revoke",
     "audit.membership.read",
-    "gallery.review",
   ],
+};
+const content: EffectivePermissions = {
+  user_id: firstId,
+  roles: [{ role: "content_admin", scope: global }],
+  permissions: ["gallery.review", "gallery.purge", "gallery.audit.read"],
 };
 const activity: EffectivePermissions = {
   user_id: firstId,
@@ -45,8 +49,13 @@ const access: EffectivePermissions = {
 
 const admin: EffectivePermissions = {
   user_id: secondId,
-  roles: [...member.roles, ...activity.roles, ...access.roles],
-  permissions: [...member.permissions, ...activity.permissions, ...access.permissions],
+  roles: [...access.roles, ...activity.roles, ...content.roles, ...member.roles],
+  permissions: [
+    ...access.permissions,
+    ...activity.permissions,
+    ...content.permissions,
+    ...member.permissions,
+  ],
 };
 
 function session(id: string | null) {
@@ -61,9 +70,31 @@ describe("permissions responses", () => {
       permissions: [...member.permissions, ...activity.permissions],
     };
     expect(parsePermissions(union)).toEqual(union);
+    expect(parsePermissions(content)).toEqual(content);
+    expect(parsePermissions({ ...content, permissions: ["gallery.review"] })).toBeUndefined();
+    expect(
+      parsePermissions({ ...content, permissions: ["gallery.review", "gallery.purge"] }),
+    ).toBeUndefined();
+    for (const permission of ["audit.membership.read", "audit.rbac.read", "activity.audit.read"]) {
+      expect(
+        parsePermissions({
+          ...content,
+          permissions: ["gallery.review", "gallery.purge", permission],
+        }),
+      ).toBeUndefined();
+    }
+    const operations = {
+      user_id: firstId,
+      roles: [...union.roles, ...content.roles],
+      permissions: [...union.permissions, ...content.permissions],
+    };
+    expect(parsePermissions(operations)).toEqual(operations);
+    expect(
+      parsePermissions({ ...member, permissions: [...member.permissions, "gallery.review"] }),
+    ).toBeUndefined();
     expect(parsePermissions(admin)).toEqual(admin);
     expect(parsePermissions(access)).toBeUndefined();
-    for (const partial of [member, activity]) {
+    for (const partial of [member, activity, content, union]) {
       expect(
         parsePermissions({
           user_id: secondId,

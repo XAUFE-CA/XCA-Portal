@@ -6,54 +6,20 @@ import {
   openAccount,
   securityLink,
 } from "../support/account-center";
+import { fullRoles, rolePermissions, roleSnapshot } from "../support/role-snapshot";
 
-const membershipPermissions = [
-  "membership.read",
-  "membership.status.manage",
-  "department.assignment.manage",
-  "invitation.read",
-  "invitation.create",
-  "invitation.revoke",
-  "audit.membership.read",
-  "gallery.review",
-];
-
-const accessPermissions = [
-  "rbac.catalog.read",
-  "rbac.assignment.read",
-  "rbac.assignment.grant",
-  "rbac.assignment.revoke",
-  "audit.rbac.read",
-];
-const activityPermissions = [
-  "activity.manage",
-  "activity.publish",
-  "activity.registration.manage",
-  "activity.attendance.manage",
-  "activity.audit.read",
-];
-
-function roleSnapshot(complete: boolean) {
-  const roles = complete
-    ? ["access_admin", "membership_admin", "activity_admin"]
-    : ["access_admin"];
-  return {
-    user_id: member.account.id,
-    roles: roles.map((role) => ({ role, scope: { type: "global" } })),
-    permissions: complete
-      ? [...accessPermissions, ...membershipPermissions, ...activityPermissions]
-      : accessPermissions,
-  };
-}
-
-test("the account panel hides incomplete role-management grants and displays all three valid roles", async ({
+test("the account panel hides incomplete role-management grants and displays all four valid roles", async ({
   page,
   context,
 }) => {
   await installAccountFixture(context);
   let complete = false;
   await context.route("**/api/v1/account/permissions", (route) =>
-    route.fulfill({ json: roleSnapshot(complete) }),
+    route.fulfill({
+      json: complete
+        ? roleSnapshot(...fullRoles)
+        : roleSnapshot("access_admin", "activity_admin", "membership_admin"),
+    }),
   );
   await openAccount(page);
   const panel = page.getByTestId("account-permissions");
@@ -61,7 +27,8 @@ test("the account panel hides incomplete role-management grants and displays all
   await expect(page.getByTestId("account-admin-entry")).toHaveCount(0);
   complete = true;
   await panel.getByRole("button", { name: /重试|Try again/ }).click();
-  await expect(panel.getByRole("listitem")).toHaveCount(3);
+  await expect(panel.getByRole("listitem")).toHaveCount(4);
+  await expect(panel).toContainText(/成员管理员|Membership administrator/);
   await expect(panel).toContainText(/全局管理员|Global administrator/);
   await expect(panel).not.toContainText(/运营管理员|Operations administrator/);
   await expect(panel).toContainText(/角色管理员|Role administrator/);
@@ -85,14 +52,7 @@ test("effective roles form one summary regardless of grant order, separate from 
   await installAccountFixture(context);
   await context.route("**/api/v1/account/permissions", (route) =>
     route.fulfill({
-      json: {
-        user_id: member.account.id,
-        roles: ["membership_admin", "activity_admin"].map((role) => ({
-          role,
-          scope: { type: "global" },
-        })),
-        permissions: [...membershipPermissions, ...activityPermissions],
-      },
+      json: roleSnapshot("membership_admin", "activity_admin", "content_admin"),
     }),
   );
   await page.setViewportSize({ width: 375, height: 812 });
@@ -103,7 +63,7 @@ test("effective roles form one summary regardless of grant order, separate from 
   await expect(page.getByTestId("account-overview")).toContainText("在籍成员");
   await expect(panel).toContainText("运营管理员");
   await expect(panel).not.toContainText(/全局管理员|角色管理员/);
-  await expect(panel.getByRole("listitem")).toHaveCount(2);
+  await expect(panel.getByRole("listitem")).toHaveCount(3);
   expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await test.info().attach("operations-permissions", {
     body: await panel.screenshot({ animations: "disabled" }),
@@ -113,7 +73,23 @@ test("effective roles form one summary regardless of grant order, separate from 
   await page.reload();
   await expect(page.getByTestId("account-identity")).toContainText("Account enabled");
   await expect(panel).toContainText("Operations administrator");
-  await expect(panel).toContainText("Includes 2 roles");
+  await expect(panel).toContainText("Includes 3 roles");
+});
+
+test("membership and activity grants alone do not confer operations or gallery access", async ({
+  page,
+  context,
+}) => {
+  await installAccountFixture(context);
+  await context.route("**/api/v1/account/permissions", (route) =>
+    route.fulfill({ json: roleSnapshot("activity_admin", "membership_admin") }),
+  );
+  await openAccount(page);
+  const panel = page.getByTestId("account-permissions");
+  await expect(panel).toContainText("成员管理员");
+  await expect(panel).toContainText("活动管理员");
+  await expect(panel).not.toContainText(/内容管理员|运营管理员|全局管理员/);
+  await expect(page.getByRole("link", { name: "作品审核" })).toHaveCount(0);
 });
 
 test("the role catalog explains grant bundles without treating them as extra assignments", async ({
@@ -122,22 +98,17 @@ test("the role catalog explains grant bundles without treating them as extra ass
 }) => {
   await installAccountFixture(context);
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
-  const permissions = roleSnapshot(true);
+  const permissions = roleSnapshot(...fullRoles);
   await context.route("**/api/v1/account/permissions", (route) =>
     route.fulfill({ json: permissions }),
   );
   await context.route("**/api/v1/admin/overview", (route) =>
-    route.fulfill({ json: { rbac: { total: 3, effective: 3, revoked: 0, recent: [] } } }),
+    route.fulfill({ json: { rbac: { total: 4, effective: 4, revoked: 0, recent: [] } } }),
   );
-  const grants = {
-    membership_admin: membershipPermissions,
-    access_admin: accessPermissions,
-    activity_admin: activityPermissions,
-  };
   await context.route("**/api/v1/rbac/roles", (route) =>
     route.fulfill({
       json: {
-        roles: Object.entries(grants).map(([role, permissions]) => ({
+        roles: Object.entries(rolePermissions).map(([role, permissions]) => ({
           role,
           permissions,
           scope: { type: "global" },
@@ -149,10 +120,11 @@ test("the role catalog explains grant bundles without treating them as extra ass
   );
   await page.goto("/admin");
   const catalog = page.getByRole("region", { name: "角色目录" });
-  await expect(catalog.getByRole("listitem")).toHaveCount(3);
+  await expect(catalog.getByRole("listitem")).toHaveCount(4);
   const combinations = catalog.getByRole("region", { name: "角色组合" });
   const operations = combinations.getByText("运营管理员", { exact: true }).locator("+ dd");
   await expect(operations).toContainText("活动管理员");
+  await expect(operations).toContainText("成员管理员");
   await expect(operations).toContainText("内容管理员");
   await expect(operations).not.toContainText("角色管理员");
   await expect(combinations.getByText("全局管理员", { exact: true }).locator("+ dd")).toContainText(
@@ -168,7 +140,7 @@ test("the role catalog explains grant bundles without treating them as extra ass
   }
 });
 
-test("mobile role grants show only two individual roles and two bundles, with no OTP for global access", async ({
+test("mobile grants offer three roles and two bundles, requiring dual verification or Passkey for global access", async ({
   page,
   context,
   baseURL,
@@ -179,7 +151,7 @@ test("mobile role grants show only two individual roles and two bundles, with no
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await context.route("**/api/v1/account/permissions", (route) =>
-    route.fulfill({ json: roleSnapshot(true) }),
+    route.fulfill({ json: roleSnapshot(...fullRoles) }),
   );
   await context.route("**/api/v1/rbac/assignments?*", (route) =>
     route.fulfill({ json: { assignments: [], next_cursor: null } }),
@@ -205,7 +177,8 @@ test("mobile role grants show only two individual roles and two bundles, with no
     ["Global administrator", "full_admin"],
   ] as const) {
     await selector.click();
-    await expect(page.getByRole("option")).toHaveCount(4);
+    await expect(page.getByRole("option")).toHaveCount(5);
+    await expect(page.getByRole("option", { name: "Membership administrator" })).toBeVisible();
     await expect(page.getByRole("option", { name: "Content administrator" })).toBeVisible();
     await expect(page.getByRole("option", { name: "Activity administrator" })).toBeVisible();
     await expect(page.getByRole("option", { name: "Role administrator" })).toHaveCount(0);
@@ -214,17 +187,43 @@ test("mobile role grants show only two individual roles and two bundles, with no
     await candidates.getByRole("button", { name: "Grant role" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText(label);
+    await expect(dialog).toContainText("Membership administrator");
     await expect(dialog).toContainText("Content administrator");
     await expect(dialog).toContainText("Activity administrator");
+    const otp = dialog.getByRole("radio", { name: "Use a recent email OTP" });
+    const passkey = dialog.getByRole("radio", { name: "Use a Passkey" });
+    await expect(passkey).toBeChecked();
+    await dialog.getByLabel("Reason for change").fill("Approve appointment");
     if (preset === "full_admin") {
       await expect(dialog).toContainText("Role administrator");
-      await expect(dialog).toContainText("requires a Passkey");
-      await expect(dialog).not.toContainText("OTP");
-      await expect(dialog.getByRole("radiogroup")).toHaveCount(0);
+      await expect(dialog).toContainText("at least 24 hours ago");
+      await expect(otp).toHaveCount(0);
+      await dialog.getByRole("radio", { name: "Use email OTP + TOTP" }).press("Space");
     } else {
-      const otp = dialog.getByRole("radio", { name: "Use a recent email OTP" });
       await otp.press("Space");
       await expect(otp).toBeChecked();
+      await dialog.getByRole("radio", { name: "Use TOTP" }).press("Space");
+    }
+    const code = dialog.getByLabel("6-digit authenticator code");
+    const confirm = dialog.getByRole("button", { name: "Confirm grant" });
+    await code.fill("12345");
+    await expect(confirm).toBeDisabled();
+    await code.fill("012345");
+    await expect(confirm).toBeEnabled();
+    if (preset === "full_admin") {
+      await page.route("**/api/v1/rbac/step-up/options", (route) => {
+        expect(route.request().postDataJSON()).toEqual({
+          method: "totp",
+          code: "012345",
+          purpose: "rbac_bundle",
+          target: { user_id: alternate.account.id, bundle: preset, scope: "global" },
+        });
+        return route.fulfill({ status: 403, json: { error: { code: "recent_otp_required" } } });
+      });
+      await confirm.click();
+      await expect(dialog.getByRole("alert")).toContainText("Sign in again with an email code");
+      await expect(code).toHaveValue("");
+      await expect(passkey).not.toBeChecked();
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -241,17 +240,16 @@ test("account center reloads effective roles after an invalidation event without
   await installAccountFixture(context);
   let role = true;
   let status = 200;
-  const data = () => ({
-    user_id: member.account.id,
-    roles: role ? [{ role: "membership_admin", scope: { type: "global" } }] : [],
-    permissions: role ? membershipPermissions : [],
-  });
+  const assigned = roleSnapshot("membership_admin");
+  const empty = roleSnapshot();
   await context.route("**/api/v1/account/permissions", (route) =>
     route.fulfill({
       status,
       json:
         status === 200
-          ? data()
+          ? role
+            ? assigned
+            : empty
           : { error: { code: status === 403 ? "permission_denied" : "service_unavailable" } },
     }),
   );
@@ -262,8 +260,9 @@ test("account center reloads effective roles after an invalidation event without
   await page.emulateMedia({ colorScheme: "dark" });
   await openAccount(page);
   const panel = page.getByTestId("account-permissions");
-  await expect(panel).toContainText(/内容管理员|Content administrator/);
+  await expect(panel).toContainText(/成员管理员|Membership administrator/);
   await expect(panel).toContainText(/成员审计记录|membership audit records/);
+  await expect(panel).not.toContainText(/内容管理员|Content administrator/);
   await expect(panel).not.toContainText(
     /运营管理员|全局管理员|Operations administrator|Global administrator/,
   );
@@ -298,7 +297,7 @@ test("account center reloads effective roles after an invalidation event without
   await expect(panel).toContainText(/没有管理角色|No management roles/);
   role = true;
   await signal();
-  await expect(panel).toContainText(/内容管理员|Content administrator/);
+  await expect(panel).toContainText(/成员管理员|Membership administrator/);
   await expect(admin).toHaveCount(1);
   await securityLink(another).click();
   await another.getByTestId("qa-logout").click();
@@ -348,9 +347,8 @@ test("permissions follow the HttpOnly cookie when it changes without an owner no
     const manages = current === second;
     await route.fulfill({
       json: {
+        ...(manages ? roleSnapshot("content_admin") : roleSnapshot()),
         user_id: current.account.id,
-        roles: manages ? [{ role: "membership_admin", scope: { type: "global" } }] : [],
-        permissions: manages ? membershipPermissions : [],
       },
     });
   });

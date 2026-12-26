@@ -6,7 +6,7 @@ import InvitationReadState from "~/components/admin/InvitationReadState.vue";
 import { useAuditDisplay } from "~/features/admin/audit-display";
 import { useAdmin } from "~/features/admin/context";
 import { type InvitationResult, invitationMessage } from "~/features/admin/invitation-change";
-import { describePreset } from "~/features/admin/invitation-preset";
+import { describePreset, isLegacyFull } from "~/features/admin/invitation-preset";
 import { invitationDetail, invitationsPath } from "~/features/admin/invitation-records";
 import { useAdminQuery } from "~/features/admin/query";
 import type { MessageKey } from "~/i18n";
@@ -128,6 +128,9 @@ function finish(result?: InvitationResult) {
           </div>
         </dl>
         <p v-if="row.status !== 'active'">{{ t(`adminInvitations.note.${row.status}`) }}</p>
+        <UiNotice v-else-if="isLegacyFull(row.roles)" variant="warning" role="status">{{
+          t("adminInvitations.reissue")
+        }}</UiNotice>
         <div class="admin-actions">
           <UiButton
             v-if="canRevoke"

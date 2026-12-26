@@ -76,7 +76,7 @@ func (f mediaFixture) call(cookie *http.Cookie, subject, method, path string, da
 		r.Header.Set("X-XCA-Expected-User", subject)
 	}
 	r.Header.Set("Origin", adminOrigin)
-	if bytes.HasPrefix(data, []byte("{")) {
+	if len(data) > 0 && (data[0] == '{' || data[0] == '[') {
 		r.Header.Set("Content-Type", "application/json")
 	} else if data != nil {
 		r.Header.Set("Content-Type", "image/png")
@@ -179,8 +179,10 @@ func TestMediaGalleryLifecycle(t *testing.T) {
 	f.check(t, nil, "", "GET", url, nil, 404)
 	f.check(t, f.ordinary, "", "GET", url, nil, 404)
 	f.check(t, f.author, "", "GET", url, nil, 200)
-	f.check(t, f.manager, "", "GET", url, nil, 200)
-	for _, list := range [][]byte{f.check(t, f.manager, "", "GET", reviewsPath, nil, 200), f.check(t, f.author, "", "GET", "/api/v1/gallery/mine", nil, 200)} {
+	reviewer, reviewerID := f.contentAdmin(t)
+	f.check(t, f.manager, "", "GET", url, nil, 404)
+	f.check(t, reviewer, "", "GET", url, nil, 200)
+	for _, list := range [][]byte{f.check(t, reviewer, "", "GET", reviewsPath, nil, 200), f.check(t, f.author, "", "GET", "/api/v1/gallery/mine", nil, 200)} {
 		if !bytes.Contains(list, []byte(url)) || !bytes.Contains(list, []byte(`"thumbnailImage"`)) {
 			t.Fatal("missing private thumbnail")
 		}
@@ -188,11 +190,11 @@ func TestMediaGalleryLifecycle(t *testing.T) {
 	decision := func(action string) []byte {
 		return []byte(fmt.Sprintf(`{"projectId":%q,"decision":%q,"reason":"test"}`, project.ID, action))
 	}
-	if err := account.New(f.pool).SetMembershipStatus(ctx, f.managerID, "suspended"); err != nil {
+	if err := account.New(f.pool).SetMembershipStatus(ctx, reviewerID, "suspended"); err != nil {
 		t.Fatal(err)
 	}
-	f.check(t, f.manager, "", "GET", url, nil, 404)
-	f.check(t, f.manager, f.managerID, "POST", reviewsPath, decision("approved"), 403)
+	f.check(t, reviewer, "", "GET", url, nil, 404)
+	f.check(t, reviewer, reviewerID, "POST", reviewsPath, decision("approved"), 403)
 	f.check(t, f.access, f.accessID, "POST", reviewsPath, decision("approved"), 204)
 	if !bytes.Contains(f.check(t, nil, "", "GET", projectsPath, nil, 200), []byte(url)) {
 		t.Fatal("published cover missing")
@@ -239,12 +241,13 @@ func TestMediaMissingFileAndUploadLimits(t *testing.T) {
 	if err := os.Remove(filepath.Join(f.cfg.Media.Root, key)); err != nil {
 		t.Fatal(err)
 	}
-	f.check(t, f.manager, "", "GET", images+id, nil, 404)
+	reviewer, reviewerID := f.contentAdmin(t)
+	f.check(t, reviewer, "", "GET", images+id, nil, 404)
 	decide := func(action string) []byte {
 		return []byte(fmt.Sprintf(`{"projectId":%q,"decision":%q,"reason":"missing cover"}`, saved.ID, action))
 	}
-	f.check(t, f.manager, f.managerID, "POST", reviewsPath, decide("approved"), 409)
-	f.check(t, f.manager, f.managerID, "POST", reviewsPath, decide("rejected"), 204)
+	f.check(t, reviewer, reviewerID, "POST", reviewsPath, decide("approved"), 409)
+	f.check(t, reviewer, reviewerID, "POST", reviewsPath, decide("rejected"), 204)
 	for i := range 10 {
 		uploadID := fmt.Sprintf("9c414351-d223-4557-8888-%012d", i)
 		if i == 3 {

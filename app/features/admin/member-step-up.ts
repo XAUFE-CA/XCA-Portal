@@ -2,9 +2,9 @@ import type { components } from "../../../backend/api/openapi.generated";
 import type { PasskeyAssertionCredential } from "../auth/passkey/browser";
 import { type Fetcher, type HttpResponse, send } from "../auth/session/http";
 import { record } from "../authorization/assignment-records";
+import type { StepUpCredentials } from "../authorization/step-up";
 
 type Schema = components["schemas"];
-export type StepUpMethod = Schema["MemberStepUpRequest"]["method"];
 export type MemberResult =
   | "saved"
   | "uncertain"
@@ -13,6 +13,8 @@ export type MemberResult =
   | "signIn"
   | "denied"
   | "recentOtpRequired"
+  | "totpNotReady"
+  | "invalidCode"
   | "conflict"
   | "notFound"
   | "invalidProof"
@@ -43,6 +45,7 @@ export function ensureStatus(reply: HttpResponse, expected: number, writing = fa
     case 403:
       if (code === "passkey_required") throw new MemberFailure("passkeyUnavailable");
       if (code === "recent_otp_required") throw new MemberFailure("recentOtpRequired");
+      if (code === "totp_not_ready") throw new MemberFailure("totpNotReady");
       throw new MemberFailure(code === "invalid_request" ? "invalidChange" : "denied");
     case 404:
       throw new MemberFailure("notFound");
@@ -51,18 +54,26 @@ export function ensureStatus(reply: HttpResponse, expected: number, writing = fa
     case 429:
       throw new MemberFailure("limited");
     case 400:
-    case 413:
-    case 415:
+      if (code === "invalid_or_expired_code") throw new MemberFailure("invalidCode");
       throw new MemberFailure(
         code === "invalid_or_expired_step_up" ? "invalidProof" : "invalidChange",
       );
+    case 413:
+    case 415:
+      throw new MemberFailure("invalidChange");
     default:
       throw new MemberFailure(writing ? "uncertain" : "unavailable");
   }
 }
 
-type Options = Schema["MemberStepUpRequest"] | Schema["InvitationStepUpRequest"];
-type Verification = Schema["MemberStepUpVerification"] | Schema["InvitationStepUpVerification"];
+type Options =
+  | Schema["MemberStepUpRequest"]
+  | Schema["InvitationStepUpRequest"]
+  | Schema["GalleryPurgeStepUpRequest"];
+type Verification =
+  | Schema["MemberStepUpVerification"]
+  | Schema["InvitationStepUpVerification"]
+  | Schema["GalleryPurgeStepUpVerification"];
 
 export interface StepUpScope {
   path: string;
@@ -72,15 +83,16 @@ export interface StepUpScope {
 export async function stepUpOptions(
   request: Fetcher,
   { path, target }: StepUpScope,
-  method: StepUpMethod,
+  credentials: StepUpCredentials,
   signal: AbortSignal,
 ) {
-  const body = { target, method } satisfies Pick<Options, keyof Options>;
+  const { method } = credentials;
+  const body = { target, ...credentials } satisfies Pick<Options, keyof Options>;
   const reply = await send(request, `${path}/step-up/options`, body, signal, 12_000);
   ensureStatus(reply, 200);
   const data = reply?.body;
   if (record(data)) {
-    if (method === "email_otp" && Object.keys(data).length === 1 && proofId(data.step_up_id))
+    if (method !== "passkey" && Object.keys(data).length === 1 && proofId(data.step_up_id))
       return { method, proof: data.step_up_id } as const;
     const key = data.publicKey;
     if (

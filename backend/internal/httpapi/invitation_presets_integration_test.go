@@ -29,6 +29,7 @@ func TestInvitationRejectsForgedOrMalformedPresets(t *testing.T) {
 		memberFields + `,"role_preset":"access_admin"`, memberFields + `,"role_preset":"super_admin"`,
 		memberFields + `,"role_preset":"none","role_preset":"full_admin"`, memberFields + `,"roles":["access_admin"]`,
 		memberFields + `,"approval_access_id":"` + f.accessID + `"`, memberFields + `,"approval_activity_id":"` + f.managerID + `"`,
+		memberFields + `,"approval_content_id":"` + f.managerID + `"`,
 	} {
 		f.request(t, f.manager, f.managerID, "POST", inviteOptions, `{"method":"email_otp","target":`+withPreset(inviteDraft, fields)+`}`, adminOrigin, 400)
 	}

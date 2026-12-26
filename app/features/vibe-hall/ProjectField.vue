@@ -14,6 +14,7 @@ const props = defineProps<{
   required?: boolean;
   field?: string;
   inputType?: "date" | "text" | "url";
+  autocomplete?: "off";
   options?: readonly { value: string; label: string }[];
   rows?: number;
   placeholder?: string;
@@ -90,6 +91,7 @@ function fieldAttrs(attrs: FieldControlAttrs) {
       v-bind="fieldAttrs(controlAttrs)"
       v-model="value"
       :type="inputType ?? 'text'"
+      :autocomplete="autocomplete"
       :placeholder="placeholder"
       :maxlength="maxLength"
       :validation="warning ? 'error' : 'none'"

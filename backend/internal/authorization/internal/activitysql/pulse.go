@@ -776,8 +776,8 @@ func ResolveCheckInChallenge(ctx context.Context, tx pgx.Tx, pulseKey []byte, pu
 	return chID, false, nil
 }
 
-// ExecuteCheckIn validates eligibility, challenge, and bound Passkey proof atomically in one transaction.
-// ExecuteCheckIn 在单事务内原子校验可见性、资格、实时挑战与绑定 Passkey 证明并写入唯一签到记录。
+// ExecuteCheckIn validates eligibility, challenge, and bound proof atomically in one transaction.
+// ExecuteCheckIn 在单事务内原子校验可见性、资格、实时挑战与绑定证明并写入唯一签到记录。
 func ExecuteCheckIn(
 	ctx context.Context,
 	tx pgx.Tx,
@@ -786,7 +786,7 @@ func ExecuteCheckIn(
 	viewer domain.Viewer,
 	userID string,
 	req domain.CheckInRequest,
-	confirmStepUp func(proof, purpose, binding string) error,
+	confirmStepUp func(proof, purpose, binding string) (usedTOTP bool, err error),
 ) (domain.ActivityPass, bool, error) {
 	var pass domain.ActivityPass
 	var slug, actStatus, visibility, eligibility string
@@ -869,28 +869,25 @@ func ExecuteCheckIn(
 		return pass, true, domain.ErrChallengeInvalid
 	}
 
-	// Bind and consume the Passkey proof against the EXACT challenge row consumed in this transaction.
-	// 在本事务内核对并一次性消费与实际挑战完全绑定的 Passkey 证明，消除预验证竞争窗口。
+	qrMethod, codeMethod := domain.MethodQR, domain.MethodCode
 	if req.StepUpID != "" {
 		binding, err := domain.BindPulseCheckIn(req.ActivityID, req.CheckpointID, challengeID)
 		if err != nil {
 			return pass, false, err
 		}
-		if err := confirmStepUp(req.StepUpID, "activity_checkin", binding); err != nil {
+		usedTOTP, err := confirmStepUp(req.StepUpID, "activity_checkin", binding)
+		if err != nil {
 			return pass, true, err
 		}
-	}
-
-	method := domain.MethodQR
-	if req.Code != "" {
-		method = domain.MethodCode
-	}
-	if req.StepUpID != "" {
-		if method == domain.MethodQR {
-			method = domain.MethodQRPasskey
+		if usedTOTP {
+			qrMethod, codeMethod = domain.MethodQRTOTP, domain.MethodCodeTOTP
 		} else {
-			method = domain.MethodCodePasskey
+			qrMethod, codeMethod = domain.MethodQRPasskey, domain.MethodCodePasskey
 		}
+	}
+	method := qrMethod
+	if req.Code != "" {
+		method = codeMethod
 	}
 	isLate := lateAfter != nil && now.After(*lateAfter)
 

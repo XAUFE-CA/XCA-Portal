@@ -80,7 +80,7 @@ function applySearch() {
           t("adminRoles.search")
         }}</UiButton>
       </form>
-      <p v-if="isRoleBundle(preset)">{{ t(`accountPermissions.${preset}Description`) }}</p>
+      <p>{{ t(`accountPermissions.${preset}Description`) }}</p>
       <AccountReveal
         v-if="state !== 'idle'"
         :loading="state === 'loading'"

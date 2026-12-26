@@ -1,6 +1,14 @@
 package auth
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
+
+type BoundProof struct {
+	ExpiresAt time.Time
+	TOTP      bool
+}
 
 var (
 	ErrInvalidRequest     = errors.New("invalid_request")

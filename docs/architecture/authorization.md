@@ -2,16 +2,16 @@
 
 Status: adopted
 
-只有全局管理员可以管理角色。Go 从有效会话解析账户，按全局角色分配、账户和成员状态判断权限。注册、成员资格和部门归属不授予管理权限。带角色的成员邀请只在激活时按 [原始审批](#邀请审批) 授权。
+Web 上只有全局管理员可以管理角色。Go 从有效会话解析账户，按全局角色分配、账户和成员状态判断权限。注册、成员资格和部门归属不授予管理权限。带角色的成员邀请只在激活时按 [原始审批](#邀请审批) 授权。
 
-[OIDC](oidc.md) 的数据范围不是管理权限，也不判定应用准入。三种管理员均无权在后台管理客户端、签名密钥或查询身份提供方运维审计。管理接口不接受应用的访问令牌。
+[OIDC](oidc.md) 的数据范围不是管理权限，也不判定应用准入。四种角色均无权在后台管理客户端、签名密钥或查询身份提供方运维审计。管理接口不接受应用的访问令牌。
 
 ## 角色组
 
 | 授权预设 | 固定角色集合 |
 | --- | --- |
-| 运营管理员 `operations_admin` | `activity_admin`、`membership_admin` |
-| 全局管理员 `full_admin` | `access_admin`、`activity_admin`、`membership_admin` |
+| 运营管理员 `operations_admin` | `activity_admin`、`content_admin`、`membership_admin` |
+| 全局管理员 `full_admin` | `access_admin`、`activity_admin`、`content_admin`、`membership_admin` |
 
 Web、CLI 与邀请共用这两种固定预设。角色组不作为角色、分配类型或运行时身份，也不自动纳入新增角色。角色组授权只补齐缺失的角色，已有分配保留原始记录。先授予普通角色，再授予角色管理员。每条新增分配单独审计，共用事务关联 UUID，失败时整批回滚。
 
@@ -19,30 +19,22 @@ Web、CLI 与邀请共用这两种固定预设。角色组不作为角色、分�
 
 ## 权限矩阵
 
-三种角色都要求账户和成员状态为 `active`，分配未撤销且作用域为 `global`。角色管理员额外要求同一账户持有另外两项有效角色。下表列出每个角色直接提供的权限，不是三种互斥的用户身份。有效权限取并集。全局管理员有全部 18 项权限，运营管理员没有四项 `rbac.*` 权限或 `audit.rbac.read`。
+四种角色都要求账户和成员状态为 `active`，分配未撤销且作用域为 `global`。角色管理员还须同时持有三项有效普通角色。有效权限取各角色直接权限的并集。运营管理员有 15 项权限，全局管理员有全部 20 项权限。
 
-| 权限 | 角色管理员 `access_admin` | 内容管理员 `membership_admin` | 活动管理员 `activity_admin` |
-| --- | --- | --- | --- |
-| `membership.read` | 否 | 全局 | 否 |
-| `membership.status.manage` | 否 | 全局 | 否 |
-| `department.assignment.manage` | 否 | 全局 | 否 |
-| `rbac.catalog.read` | 全局 | 否 | 否 |
-| `rbac.assignment.read` | 全局 | 否 | 否 |
-| `rbac.assignment.grant` | 全局，普通角色或角色组 | 否 | 否 |
-| `rbac.assignment.revoke` | 全局，按分配撤销 | 否 | 否 |
-| `invitation.read` | 否 | 全局，邮箱脱敏 | 否 |
-| `invitation.create` | 否 | 全局，凭据只显示一次 | 否 |
-| `invitation.revoke` | 否 | 全局，仅有效待用邀请 | 否 |
-| `gallery.review` | 否 | 全局，审核创意大厅作品 | 否 |
-| `audit.membership.read` | 否 | 全局成员审计 | 否 |
-| `audit.rbac.read` | 全局权限审计 | 否 | 否 |
-| `activity.manage` | 否 | 否 | 全局 |
-| `activity.publish` | 否 | 否 | 全局 |
-| `activity.registration.manage` | 否 | 否 | 全局 |
-| `activity.attendance.manage` | 否 | 否 | 全局 |
-| `activity.audit.read` | 否 | 否 | 全局活动审计 |
+| 角色 | 直接权限 | 管理范围 |
+| --- | --- | --- |
+| 成员管理员 `membership_admin`（7 项） | `membership.read`、`membership.status.manage`、`department.assignment.manage`、`invitation.read`、`invitation.create`、`invitation.revoke`、`audit.membership.read` | 成员、部门归属、邀请与成员审计。带角色邀请的签发与撤销另有 [审批要求](#邀请审批) |
+| 内容管理员 `content_admin`（3 项） | `gallery.review`、`gallery.purge`、`gallery.audit.read` | 创意大厅作品审核与下架、符合条件的已下架作品永久删除、内容审计 |
+| 活动管理员 `activity_admin`（5 项） | `activity.manage`、`activity.publish`、`activity.registration.manage`、`activity.attendance.manage`、`activity.audit.read` | 全部活动、发布、报名、签到与活动审计 |
+| 角色管理员 `access_admin`（5 项） | `rbac.catalog.read`、`rbac.assignment.read`、`rbac.assignment.grant`、`rbac.assignment.revoke`、`audit.rbac.read` | 角色目录、分配、授权、撤销与权限审计 |
 
-目录中 `requires_active_member` 均为 `true`。只有内容管理员和活动管理员可单独委派。角色管理员的 `web_delegable: false` 表示不可单独委派，不排除经全局管理员预设授予。运营管理员和全局管理员都通过内容管理员角色获得 [创意大厅](backend.md#创意大厅) 审核权限。投稿只要求有效成员资格，不要求管理角色。
+目录中 `requires_active_member` 均为 `true`。成员管理员、内容管理员与活动管理员是普通角色，可分别授予、撤销或用于成员邀请。角色管理员的 `web_delegable: false` 表示不可单独委派，Web 只能通过全局管理员预设授予。
+
+单独持有内容管理员角色即可审核 [创意大厅](backend.md#创意大厅) 作品、查询内容审计和逐件永久删除符合条件的作品。运营管理员和全局管理员通过内容管理员角色获得这三项权限。`gallery.audit.read` 只允许查询内容审计，不授予成员、权限或活动审计的读取权限。
+
+删除须通过 [高风险验证](backend.md#高风险验证)，证明绑定当前版本编号、精确作品名称和去除首尾空白的原因。删除与审计在同一事务提交。
+
+投稿和重新送审要求有效成员资格，不要求管理角色。投稿人登录后撤回投稿、自主下架、删除和恢复本人投稿均不要求成员资格或管理权限。
 
 未知权限、未知角色或不支持的作用域一律拒绝。全局作用域不带资源 ID，不分配部门管理员。活动负责人关系与资源级授权见 [活动中心与 XCA Pulse](activities.md)。[管理后台](admin.md) 按有效权限显示模块，没有单独的后台访问角色。
 
@@ -83,9 +75,9 @@ status, err := authorization.WithAuthorizedWrite(ctx, roles, token,
 
 ### 最后一位全局管理员
 
-计算人数时只统计账户和成员均有效且三项全局分配都未撤销的账户，不能只数 `access_admin` 行。撤销任一角色、暂停或退出成员、停用账户都须在持锁后判断，数据库约束再次阻止最后一位全局管理员失效。例如两人并发互相撤权，先提交的事务改变了有效集合，后取得锁的事务不能沿用旧人数或旧权限。
+计算人数时只统计账户和成员均有效且四项全局分配都未撤销的账户，不能只数 `access_admin` 行。撤销任一角色、暂停或退出成员、停用账户都须在持锁后判断，数据库约束再次阻止最后一位全局管理员失效。例如两人并发互相撤权，先提交的事务改变了有效集合，后取得锁的事务不能沿用旧人数或旧权限。
 
-撤销全局管理员的内容管理员或活动管理员分配时，同一事务结束角色管理员分配，分别记录 `role.revoked`。保留的普通角色继续有效，补回被撤销的普通角色不会恢复角色管理权限，须重新授予 `full_admin`。
+撤销全局管理员的任一普通角色时，同一事务结束角色管理员分配，分别记录 `role.revoked`。保留的普通角色继续有效，补回被撤销的普通角色不会恢复角色管理权限，须重新授予 `full_admin`。
 
 成员暂停或退出结束全部角色。恢复或重新加入不恢复分配。部门变化不触发角色变更。受控账户停用同时撤销会话与角色。授权读取仍独立复核资格，不以触发器、界面或历史审计代替授权。
 
@@ -93,7 +85,9 @@ status, err := authorization.WithAuthorizedWrite(ctx, roles, token,
 
 成员邀请在签发和激活时都核验创建者的有效账户、`active` 成员资格、`invitation.create` 和 `membership.status.manage`。部门列表非空还需 `department.assignment.manage`。即使只预设一项普通角色，也要求创建者是全局管理员并有 `rbac.assignment.grant`。
 
-不带角色的成员邀请绑定原始 `membership_admin` 分配。带角色时再绑定原始 `activity_admin` 与 `access_admin` 分配。二次认证证明与持久记录都按具体分配 UUID 核对，不能由客户端指定。证明签发后任何所需分配被撤销，重新授予同名角色也不能恢复旧证明或旧邀请。
+不带角色的成员邀请绑定原始 `membership_admin` 分配。新签发的带角色邀请还绑定原始 `access_admin`、`activity_admin` 与 `content_admin` 分配。二次认证证明与持久记录都按具体分配 UUID 核对，审批标识不对客户端开放。任何所需分配被撤销后，重授同名角色也不能恢复旧证明或旧邀请。
+
+v24 以前签发的带角色邀请保留原三项审批，不补写内容管理员分配。激活仍须核对三项原始分配和当前全局管理员资格，且只允许 [兼容的历史角色集合](admin.md#预设与历史)。
 
 激活不复用创建者会话。带角色的邀请先锁角色目录行，再按成员邀请流程锁创建者账户、身份和邀请行。持锁后按 [签发时的预设](admin.md#邀请和激活) 重新核验审批与部门。撤销先提交则激活失败；激活先提交则保留当时的授权历史，事后撤销创建者权限不会撤销受邀人的独立分配。
 
@@ -104,10 +98,10 @@ Web 撤销需要 `invitation.revoke`，带角色的邀请另需全局管理员�
 - `GET /api/v1/account/permissions`：返回 `user_id`、有效角色及权限。UUID 来自该事务解析的会话，即使权限集合为空也返回 UUID。响应不包含分配历史、其他账户或拒绝细节。
 - `GET /api/v1/rbac/roles` 与 `GET /api/v1/rbac/assignments`：全局管理员读取角色目录或按账户、角色、撤销状态过滤分配。列表默认 25 条、最多 100 条，按授予时间及分配 UUID 降序，继续时保留相同过滤条件。
 - `active_only=true` 只表示分配尚未撤销。响应的 `effective` 还按 [权限矩阵](#权限矩阵) 核对账户、成员和所需角色集合。
-- `GET /api/v1/rbac/candidates`：按 `role` 或 `bundle` 查询符合条件的其他有效成员，两者互斥。`role` 默认为 `membership_admin`，也可指定 `activity_admin`。按角色组查询时只列出缺少至少一项所需角色的账户。仅返回 UUID、用户名及真实姓名。
-- `POST /api/v1/rbac/assignments`、`DELETE /api/v1/rbac/assignments/{id}`：只能管理他人的全局内容管理员或活动管理员分配。授予和撤销都要求目标账户与成员资格有效，撤销保留历史。重复授予、已撤销或不再生效的分配返回 409；不可委派角色、自身分配与不存在的撤销目标统一返回 404。
-- `POST /api/v1/rbac/assignments/bundle`：为他人提交 `user_id`、`bundle`、`scope: "global"`、`reason` 和 `step_up_id`。成功返回 `201`，`assignments` 只包含本次新增的分配。
-- `POST /api/v1/rbac/step-up/options` 与 `POST /api/v1/rbac/step-up/verify`：角色组使用 `purpose: "rbac_bundle"`，`target` 包含 `user_id`、`bundle` 和 `scope: "global"`。证明绑定用途、目标、角色组、完整的展开集合和作用域，不能与单项授予互换。`full_admin` 使用专用 `rbac_full_admin` 证明，只接受 Passkey。其他操作优先使用 Passkey，也可显式选择当前会话近期的 OTP 记录，不发送新邮件。
+- `GET /api/v1/rbac/candidates`：按 `role` 或 `bundle` 查询符合条件的其他有效成员，两者互斥。`role` 默认为 `membership_admin`，也可指定 `activity_admin` 或 `content_admin`。按角色组查询时只列出缺少至少一项所需角色的账户。仅返回 UUID、用户名及真实姓名。
+- `POST /api/v1/rbac/assignments`、`DELETE /api/v1/rbac/assignments/{id}`：只能管理他人的普通角色分配。授予和撤销都要求目标账户与成员资格有效，撤销保留历史。重复授予、已撤销或不再生效的分配返回 409；不可委派角色、自身分配与不存在的撤销目标统一返回 404。
+- `POST /api/v1/rbac/assignments/bundle`：为他人提交 `user_id`、`bundle`、`scope: "global"`、`reason` 和 `step_up_id`。成功返回 `201`，`assignments` 只包含本次新增的分配，按角色标识字典序返回，不代表写入顺序。
+- `POST /api/v1/rbac/step-up/options` 与 `POST /api/v1/rbac/step-up/verify`：角色组使用 `purpose: "rbac_bundle"`，`target` 包含 `user_id`、`bundle` 和 `scope: "global"`。证明绑定用途、目标、角色组、完整的展开集合和作用域，不能与单项授予互换。`full_admin` 使用专用 `rbac_full_admin` 证明，按 [高风险验证](backend.md#高风险验证) 处理。其他操作可选 Passkey、新 TOTP 或当前会话的近期邮箱验证。
 
 二次认证证明绑定账户、会话、RP ID、来源、用途及目标。单项授予绑定目标 UUID、角色和作用域，撤销绑定分配 UUID。普通登录断言和 Passkey 管理证明不能直接用于角色写入。
 
@@ -123,7 +117,7 @@ Web 撤销需要 `invitation.revoke`，带角色的邀请另需全局管理员�
 
 ## 运维与升级
 
-v12 升级条件和旧版兼容性见 [数据库升级检查](backend-deployment.md#邀请预设升级检查)。停写后按 [正式环境操作手册](../../deploy/runbooks/production.md) 只读核对历史与当前全局管理员。不能把升级当作授权，也不能用旧版 Web 恢复。
+v12 与 v24 的升级条件和旧版兼容性见 [数据库升级检查](backend-deployment.md#邀请预设升级检查)。停写后按 [正式环境操作手册](../../deploy/runbooks/production.md) 只读核对历史与当前全局管理员。v24 仅为原有效全局管理员补授内容管理员并逐项审计，其他账户须单独审批。不能用旧版 Web 恢复。
 
 通过受信任的运维通道使用 `xcactl rbac`。每次操作要求 `--operator`、`--reason`、`--confirm <操作名>`；production 还需明确 `--allow-production`。运维身份以 SSH 或运维审计记录为准，CLI 标签用于关联记录。
 
@@ -131,16 +125,18 @@ v12 升级条件和旧版兼容性见 [数据库升级检查](backend-deployment
 | --- | --- | --- |
 | `bootstrap` | `--user-id` | 从未有过 `access_admin` 分配，首次建立全局管理员 |
 | `recover` | `--user-id` | 有 `access_admin` 历史但已无有效全局管理员，仅限受控恢复 |
-| `grant` | `--user-id --role` | 只向有效成员授予内容管理员或活动管理员 |
+| `grant` | `--user-id --role` | 只向有效成员授予单项普通角色 |
 | `grant-bundle` | `--user-id --bundle` | 有效成员，按角色组补齐。新增角色管理员时须已有有效全局管理员。全部具备则返回零项 |
 | `revoke` | `--assignment-id` | 按具体分配撤销，不允许使最后一位全局管理员失效 |
 | `disable-account` | `--user-id` | 不允许停用最后一位全局管理员 |
+
+新版 CLI 操作 v11 至 v23 时，只允许 `rbac bootstrap` 和 `rbac recover`，其他 RBAC 命令返回冲突，不在旧库用四角色条件判断最后一位全局管理员。正式升级期间仅允许离线恢复，首次初始化和日常授权在升级至 v24 后执行。
 
 ### 全局管理员初始化与恢复
 
 两种命令互斥。先锁角色目录与目标账户，再检查历史和有效集合。目标必须是启用账户。无成员记录则在同一事务中按 [成员状态机](accounts.md#领域与数据库) 创建并确认，不分配部门。已有有效成员关系直接复用，`pending`、`suspended`、`left` 一律拒绝，不通过运维命令恢复成员资格。
 
-在停写的 v11 恢复时，目标若有不完整的旧角色管理员分配，先撤销并审计。命令补齐普通角色后再建立新的角色管理员分配，按实际变更逐条保存操作者、原因与审计，返回角色管理员分配。任一步失败均回滚。没有单独的成员初始化步骤。取舍见 [审批决策](../adr/0005-global-admin.md)。
+受控恢复时，目标若有不完整的旧角色管理员分配，先撤销并审计。命令按库版本补齐普通角色后再建立新的角色管理员分配，按实际变更逐条保存操作者、原因与审计，返回角色管理员分配。任一步失败均回滚。没有单独的成员初始化步骤。[原审批决策](../adr/0005-global-admin.md) 记录三角色时期的取舍，现行授权条件见 [权限矩阵](#权限矩阵)。
 
 受控 CLI 可诊断成员状态、重复分配或 `last_full_admin` 等冲突原因。HTTP 不披露具体原因，分配冲突返回 `409 assignment_conflict`。CLI 依赖独立的主机访问控制与审批，不是 Web 二次认证的替代入口。直接改库、删除历史、停用触发器均不属于支持的运维流程。
 

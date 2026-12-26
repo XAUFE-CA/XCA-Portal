@@ -8,7 +8,11 @@ Status: adopted
 
 [官方套件](https://openid.net/certification/connect_op_testing/) 在独立 TLS 网络使用静态机密客户端、发现元数据、授权码和默认响应模式。先执行 `oidcc-ensure-request-with-valid-pkce-succeeds`，以官方兑换、验签及声明检查为准。通过后再分组执行 Basic、Config 和退出计划。记录官方原始结果与人工证据，独立客户端、数据库和浏览器专项不能代替官方验收。专项通过不代表获得 OpenID 认证。
 
-[作品投稿](../../tests/e2e/passkey/gallery-session.spec.ts) 和 [活动封面](../../tests/e2e/passkey/activity-cover.spec.ts) 使用真实 Go 后端。站点分片用受控响应覆盖没有图片能力的旧版本与关闭上传的版本。部署单测使用隔离配置和模拟服务。涉及迁移、卷和归档的修改另在仓库根目录运行 `node scripts/deploy/media-drill.mjs`。该演练要求本机已缓存 [测试镜像](../../backend/compose.test.yaml) 中的 PostgreSQL，使用两个断网容器，检查 v20 → v22、缺图、配对校验、空目标与重复恢复保护，只回收本次创建的资源。
+[作品投稿](../../tests/e2e/passkey/gallery-session.spec.ts) 和 [活动封面](../../tests/e2e/passkey/activity-cover.spec.ts) 使用真实 Go 后端。站点分片用受控响应覆盖没有图片能力的旧版本与关闭上传的版本。部署单测使用隔离配置和模拟服务。涉及迁移、卷和归档的修改另在仓库根目录运行 `node scripts/deploy/media-drill.mjs`。该演练要求本机已缓存 [测试镜像](../../backend/compose.test.yaml) 中的 PostgreSQL，使用两个断网容器，检查 v20 → v24、管理删除函数和审计表权限、缺图、配对校验、空目标与重复恢复保护，只回收本次创建的资源。
+
+[内容管理员永久删除作品](../../backend/migrations/gallery_admin_purge_integration_test.go) 使用隔离的 PostgreSQL 验证 v23 升级、运行角色权限、专用证明和审计记录的回退保护、名称精确匹配与历史版本清理。并发用例在原稿行锁释放后核对新提交的修订能阻止删除。
+
+[验证器应用](../../tests/e2e/passkey/totp-security.spec.ts) 在隔离环境中验证绑定、跨标签页退出、动态码登录和恢复码解绑。Go 集成测试覆盖没有可用 Passkey 时的高风险验证、绑定等待期、近期邮箱验证、一次性消费和凭据撤销。
 
 自托管门户使用 `node scripts/build/smoke-nitro.mjs .output` 核对开发代理和禁用代理两种模式。镜像启动后按[本机验收](../../deploy/README.md#自托管门户的本机验收)检查实际页面。`node scripts/deploy/nginx-drill.mjs` 单独演练 Nginx，不能代替真实 EO 和 Go 联调。
 
@@ -30,9 +34,9 @@ Passkey 服务端测试使用受控认证器数据，由正式 WebAuthn 库解�
 
 授权模块测试核对 [OpenAPI](../../backend/api/openapi.yaml) 中的全局目录示例、运行时权限解析及两种语言的角色名称。Go 集成测试从迁移后的 PostgreSQL 读取同一目录，验证实际角色、权限、作用域、成员资格和 Web 委派约束。事务测试使用数据库行锁或事务屏障确定先后顺序，覆盖撤销、成员状态、账户停用、会话时效和回滚。
 
-[角色组](../architecture/authorization.md#角色组) 验收须区分单项角色与完整授权。隔离数据库核对空库初始化、v11 旧分配与受控恢复、v12 迁移、逐项审计、并发撤销和最后一位全局管理员保护。成员状态恢复或重新授予普通角色后，不能恢复角色管理权限或原审批。
+[角色组](../architecture/authorization.md#角色组) 验收须区分单项角色与完整授权。隔离数据库核对空库初始化、v11 旧分配与受控恢复、v12 迁移、逐项审计、并发撤销和最后一位全局管理员保护。v24 只为原有效全局管理员补授内容管理员，其他旧分配不扩权。逐项撤销普通角色时检查角色管理员同时失效，恢复成员状态或重授普通角色均不能恢复角色管理权限或原审批。
 
-[带角色的邀请](../architecture/admin.md#邀请和激活) 须验证越权、CLI 撤销和 OTP 降级均被拒绝，以及目标篡改、混合批量、原始分配撤销后重授、重复与并发激活以及任一步失败后的事务回滚。全局管理员邀请另一位全局管理员需走浏览器 Passkey 确认、受邀人激活和生效权限读取，不能只检查界面选项。
+[带角色的邀请](../architecture/admin.md#邀请和激活) 须验证越权、CLI 撤销和 OTP 降级均被拒绝，以及目标篡改、混合批量、四项原始分配中任一项撤销后重授、重复与并发激活以及任一步失败后的事务回滚。核对历史邀请可查询和撤销，旧单项与旧运营邀请按原集合激活，旧全局邀请不能激活。全局管理员邀请另一位全局管理员需走浏览器 Passkey 确认、受邀人激活和生效权限读取，不能只检查界面选项。
 
 管理后台的导航、成员与邀请确认、记录校验和审计筛选归入 `app/features/admin/*.test.ts`。首页链接清理归入会话和终端模块。`tests/e2e/site/admin-access.spec.ts` 覆盖私人页面、抽屉导航、权限变化和过期响应。`tests/e2e/passkey/admin-*.spec.ts` 通过真实认证验证角色委派、邀请创建与激活、成员确认、部门归属和分域审计。含一次性链接的用例关闭自动录屏、截图与 Trace，不保留明文凭据。Go 集成测试覆盖 v5 至 v7 的迁移与回退、运行角色限制、并发邀请消费、目标绑定和审计故障回滚。
 

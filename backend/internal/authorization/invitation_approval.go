@@ -39,7 +39,7 @@ func (d *invitationDecision) bindApproval(ctx context.Context, tx pgx.Tx, actor 
 	if err != nil {
 		return err
 	}
-	d.binding = invitationDigest(d.binding, approval.membership, approval.access, approval.activity)
+	d.binding = approval.bind(d.binding)
 	return nil
 }
 
@@ -127,18 +127,18 @@ func LockInvitationActivation(ctx context.Context, tx pgx.Tx, id, email string) 
 	var creator, reason string
 	err = tx.QueryRow(ctx, `WITH locked AS (
 		SELECT id, display_name, expires_at, account_type, department_slugs, roles,
-			approval_assignment_id, approval_access_id, approval_activity_id
+			approval_assignment_id, approval_access_id, approval_activity_id, approval_content_id
 		FROM invitations WHERE id=$1 AND email=$2 AND login_name=$3 AND active_slot
 		AND revoked_at IS NULL AND used_at IS NULL FOR UPDATE
 	)
 	SELECT i.display_name, i.account_type, i.department_slugs, i.roles,
 		coalesce(i.approval_assignment_id::text,''), coalesce(i.approval_access_id::text,''), coalesce(i.approval_activity_id::text,''),
-		coalesce(e.actor_id::text,''), coalesce(e.reason,'') FROM locked i
+		coalesce(i.approval_content_id::text,''), coalesce(e.actor_id::text,''), coalesce(e.reason,'') FROM locked i
 	LEFT JOIN audit_events e ON i.account_type='member' AND e.invitation_id=i.id
 		AND e.operation='invitation.created' AND e.actor_source='web'
 	WHERE i.expires_at > clock_timestamp()`, id, email, result.LoginName).
 		Scan(&result.DisplayName, &preset.AccountType, &preset.DepartmentSlugs, &preset.Roles,
-			&original.membership, &original.access, &original.activity, &creator, &reason)
+			&original.membership, &original.access, &original.activity, &original.content, &creator, &reason)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return InvitationActivation{}, invitation.ErrNotFound
 	}
@@ -146,7 +146,17 @@ func LockInvitationActivation(ctx context.Context, tx pgx.Tx, id, email string) 
 		return InvitationActivation{}, ErrUnavailable
 	}
 	if !preset.Valid() || (preset.AccountType == invitation.Member) != (original.membership != "") ||
-		managed != (len(preset.Roles) != 0) || managed != (original.access != "") || managed != (original.activity != "") {
+		managed != (len(preset.Roles) != 0) || managed != (original.access != "") || managed != (original.activity != "") ||
+		!managed && original.content != "" {
+		return InvitationActivation{}, ErrInvalid
+	}
+	// Legacy invitations may still grant the original ordinary roles, but never incomplete access.
+	// 旧邀请仍可授予原有普通角色，但不得授予前置角色不完整的角色管理员。
+	hasContent := slices.Contains(preset.Roles, string(ContentAdmin))
+	if !hasContent && slices.Contains(preset.Roles, string(AccessAdmin)) {
+		return InvitationActivation{}, ErrForbidden
+	}
+	if hasContent && original.content == "" || !hasContent && len(preset.Roles) > 1 && original.content != "" {
 		return InvitationActivation{}, ErrInvalid
 	}
 	if preset.AccountType == invitation.Portal {
@@ -158,6 +168,11 @@ func LockInvitationActivation(ctx context.Context, tx pgx.Tx, id, email string) 
 	current, err := membershipApproval(ctx, tx, creator, preset.DepartmentSlugs, managed, true)
 	if err != nil {
 		return InvitationActivation{}, err
+	}
+	if managed && original.content == "" {
+		// The approver must still be a full administrator, but only three IDs were recorded before v24.
+		// 审批人仍须是全局管理员，但 v24 之前只记录了三项原始分配。
+		current.content = ""
 	}
 	if current != original {
 		return InvitationActivation{}, ErrForbidden
@@ -185,8 +200,8 @@ func (a InvitationActivation) ApplyPreset(ctx context.Context, tx pgx.Tx, userID
 			return err
 		}
 	}
-	// Reverse lexical order places the dependent access grant after both supporting grants.
-	// 逆字典序授予，确保角色管理分配晚于它所依赖的另两项分配。
+	// Reverse lexical order places the dependent access grant after all supporting grants.
+	// 逆字典序授予，确保角色管理员分配晚于它所依赖的全部普通角色分配。
 	for _, role := range slices.Backward(a.roles) {
 		if _, err := insertAssignment(ctx, tx, userID, Role(role), &a.creator, nil, "web", a.reason); err != nil {
 			return err

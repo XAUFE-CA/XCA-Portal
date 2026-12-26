@@ -1,13 +1,23 @@
 import { type APIRequestContext, type Browser, expect, type Page, test } from "@playwright/test";
 import type { components } from "../../../backend/api/openapi.generated";
 import { useBriefEntry } from "../support/entry";
+import { fullRoles } from "../support/role-snapshot";
+
+export const invitationGrants = {
+  content_admin: { label: "Content administrator", roles: ["content_admin"] },
+  operations_admin: {
+    label: "Operations administrator",
+    roles: ["activity_admin", "content_admin", "membership_admin"],
+  },
+  full_admin: { label: "Global administrator", roles: fullRoles },
+} as const;
 
 interface Recipient {
   login: string;
   email: string;
   link: string;
   preapproved?: boolean;
-  full?: boolean;
+  preset?: keyof typeof invitationGrants;
 }
 
 export async function expectSecretGone(page: Page, token: string) {
@@ -223,26 +233,37 @@ export async function activateAndAdmit(
     }
     await expect(overview.getByText("Active", { exact: true })).toBeVisible();
     await expect(overview.getByRole("listitem")).toContainText(["AI", "Hardware"]);
-    if (recipient.full) {
+    const full = recipient.preset === "full_admin";
+    const managesMembers = full || recipient.preset === "operations_admin";
+    if (recipient.preset) {
+      const expected = invitationGrants[recipient.preset];
       const reply = await context.request.get("/api/v1/account/permissions");
       expect(reply.status()).toBe(200);
-      const { roles } = await reply.json();
-      expect(roles.map((entry: { role: string }) => entry.role).sort()).toEqual([
-        "access_admin",
-        "activity_admin",
-        "membership_admin",
-      ]);
-      for (const name of ["Content administrator", "Activity administrator", "Role administrator"])
-        await expect(permissions).toContainText(name);
-      await expect(guest.getByTestId("account-admin-entry")).toBeVisible();
+      const { roles, permissions: granted } = await reply.json();
+      expect(roles.map((entry: { role: string }) => entry.role)).toEqual(expected.roles);
+      expect(granted).toContain("gallery.audit.read");
+      await expect(permissions).toContainText(expected.label);
+      await expect(permissions).toContainText("Content administrator");
+      if (managesMembers) {
+        await expect(permissions).toContainText("Membership administrator");
+        await expect(permissions).toContainText("Activity administrator");
+      }
+      if (full) await expect(permissions).toContainText("Role administrator");
+      await expect(guest.getByRole("link", { name: "Review projects" })).toBeVisible();
+      await expect(guest.getByRole("link", { name: "Content audit" })).toHaveAttribute(
+        "href",
+        "/admin/gallery-audit",
+      );
+      await expect(guest.getByTestId("account-admin-entry")).toHaveCount(managesMembers ? 1 : 0);
     } else {
       await expect(permissions).toContainText("No management roles");
       await expect(guest.getByTestId("account-admin-entry")).toHaveCount(0);
+      await expect(guest.getByRole("link", { name: "Content audit" })).toHaveCount(0);
     }
-    for (const route of ["admin/invitations", "rbac/roles"])
-      expect((await context.request.get(`/api/v1/${route}`)).status()).toBe(
-        recipient.full ? 200 : 403,
-      );
+    expect((await context.request.get("/api/v1/admin/invitations")).status()).toBe(
+      managesMembers ? 200 : 403,
+    );
+    expect((await context.request.get("/api/v1/rbac/roles")).status()).toBe(full ? 200 : 403);
     if (recipient.preapproved) {
       await admin.bringToFront();
       await admin.reload();

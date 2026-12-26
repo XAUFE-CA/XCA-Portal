@@ -102,7 +102,7 @@ export async function observeAssignment(
   activeOnly: boolean,
 ): Promise<AssignmentObservation> {
   const role = input.role ?? "membership_admin";
-  const limit = input.bundle ? 3 : activeOnly ? 1 : 100;
+  const limit = input.bundle ? roleBundles.full_admin.length : activeOnly ? 1 : 100;
   const query = new URLSearchParams({ user_id: input.userId });
   if (!input.bundle) query.set("role", role);
   query.set("active_only", String(activeOnly));

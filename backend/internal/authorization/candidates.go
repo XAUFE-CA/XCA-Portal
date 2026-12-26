@@ -59,7 +59,7 @@ func (s *Service) Candidates(ctx context.Context, token string, f CandidateFilte
 		rows, err := tx.Query(ctx, `SELECT u.id::text, u.login_name, COALESCE(p.real_name,'')
 			FROM users u JOIN memberships m ON m.user_id=u.id
 			LEFT JOIN account_profiles p ON p.user_id=u.id
-			WHERE u.status='active' AND m.status='active' AND u.id<>$1
+			WHERE u.status='active' AND m.status='active' AND u.id<>$1 AND `+eligibleGrantTargetSQL+`
 			  AND (SELECT count(*) FROM role_assignments a WHERE a.user_id=u.id
 				AND a.role_id=ANY($2::text[]) AND a.scope='global' AND a.revoked_at IS NULL) < cardinality($2)
 			  AND ($3='' OR strpos(lower(u.login_name COLLATE "C"),lower($3 COLLATE "C"))>0

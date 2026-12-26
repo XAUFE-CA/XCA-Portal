@@ -72,13 +72,13 @@ func (s *Service) Operate(ctx context.Context, operation Operation) (Assignment,
 	reason, _ := reasonText(operation.Reason)
 	operation.Operator, _ = reasonText(operation.Operator)
 	err := s.transaction(ctx, mutationOptions, func(tx pgx.Tx) error {
-		if err := lockDirectory(ctx, tx); err != nil {
+		roles, err := lockOperationalCatalog(ctx, tx, operation.Action)
+		if err != nil {
 			return err
 		}
-		var err error
 		switch operation.Action {
 		case "bootstrap", "recover", "grant":
-			entry, err = operationalGrant(ctx, tx, operation, reason)
+			entry, err = operationalGrant(ctx, tx, operation, reason, roles)
 		case "revoke":
 			entry, err = operationalRevoke(ctx, tx, operation.AssignmentID, reason, operation.Operator)
 		case "disable-account":
@@ -104,12 +104,9 @@ func checkRegularGrant(ctx context.Context, tx pgx.Tx, id string, full bool) err
 	if err := checkMember(ctx, tx, id); err != nil {
 		return err
 	}
-	// On v11 an ordinary grant must not complete a legacy standalone access assignment.
-	// 在 v11 上，不允许普通授权补齐旧版独立角色管理分配的权限。
 	var allowed bool
-	err := tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT FROM role_assignments a`+assignmentContextSQL+`
-		WHERE a.user_id=$1 AND a.role_id='access_admin' AND a.revoked_at IS NULL AND NOT `+assignmentEffectiveSQL+`)
-		AND (NOT $2::boolean OR EXISTS (SELECT`+effectiveFullAdmins+`))`, id, full).Scan(&allowed)
+	err := tx.QueryRow(ctx, `SELECT `+eligibleGrantTargetSQL+`
+		AND (NOT $2::boolean OR EXISTS (SELECT`+effectiveFullAdmins+`)) FROM users u WHERE u.id=$1`, id, full).Scan(&allowed)
 	if err != nil {
 		return ErrUnavailable
 	}
@@ -119,12 +116,12 @@ func checkRegularGrant(ctx context.Context, tx pgx.Tx, id string, full bool) err
 	return nil
 }
 
-func operationalGrant(ctx context.Context, tx pgx.Tx, o Operation, reason string) (Assignment, error) {
+func operationalGrant(ctx context.Context, tx pgx.Tx, o Operation, reason string, roles []Role) (Assignment, error) {
 	if err := lockGrantTarget(ctx, tx, o.UserID); err != nil {
 		return Assignment{}, err
 	}
 	if o.Action != "grant" {
-		return establishFullAdmin(ctx, tx, o, reason)
+		return establishFullAdmin(ctx, tx, o, reason, roles)
 	}
 	if err := checkRegularGrant(ctx, tx, o.UserID, false); err != nil {
 		return Assignment{}, err

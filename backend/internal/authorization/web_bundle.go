@@ -32,8 +32,8 @@ func (s *Service) WebGrantBundle(ctx context.Context, token string, intent Inten
 	return committed(result, err)
 }
 
-// Callers hold the directory and target locks and supply ordinary roles before access_admin.
-// 调用方持有目录锁和目标账户锁，并将普通角色排在 access_admin 之前。
+// Insert in reverse lexical order so access is granted last, then return only new grants in API order.
+// 按逆字典序写入，最后授予角色管理员，再按接口顺序返回本次新增的分配。
 func insertMissingRoles(ctx context.Context, tx pgx.Tx, id string, roles []Role, actor, operator *string, source, reason string) ([]Assignment, error) {
 	var held []string
 	if err := tx.QueryRow(ctx, `SELECT ARRAY(SELECT role_id FROM role_assignments
@@ -41,7 +41,7 @@ func insertMissingRoles(ctx context.Context, tx pgx.Tx, id string, roles []Role,
 		return nil, ErrUnavailable
 	}
 	assignments := []Assignment{}
-	for _, role := range roles {
+	for _, role := range slices.Backward(roles) {
 		if slices.Contains(held, string(role)) {
 			continue
 		}
@@ -51,5 +51,6 @@ func insertMissingRoles(ctx context.Context, tx pgx.Tx, id string, roles []Role,
 		}
 		assignments = append(assignments, entry)
 	}
+	slices.Reverse(assignments)
 	return assignments, nil
 }

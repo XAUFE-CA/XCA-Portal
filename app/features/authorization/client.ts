@@ -15,6 +15,7 @@ const grants = {
     "rbac.assignment.revoke",
     "audit.rbac.read",
   ],
+  content_admin: ["gallery.review", "gallery.purge", "gallery.audit.read"],
   membership_admin: [
     "membership.read",
     "membership.status.manage",
@@ -23,7 +24,6 @@ const grants = {
     "invitation.create",
     "invitation.revoke",
     "audit.membership.read",
-    "gallery.review",
   ],
   activity_admin: [
     "activity.manage",
@@ -63,7 +63,7 @@ export function parsePermissions(value: unknown): EffectivePermissions | undefin
     !isUUID(value.user_id) ||
     !Array.isArray(value.roles) ||
     !Array.isArray(value.permissions) ||
-    value.roles.length > Object.keys(grants).length
+    value.roles.length > roleBundles.full_admin.length
   )
     return;
   const seen = new Set<Role>();

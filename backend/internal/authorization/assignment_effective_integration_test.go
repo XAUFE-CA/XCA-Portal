@@ -11,14 +11,18 @@ import (
 )
 
 func TestAssignmentEffectivenessIsSeparateFromRevocation(t *testing.T) {
-	f, _ := setupLegacyRBAC(t)
+	f := setup(t)
 	reader, token := f.user(t, "directory-reader", false)
 	target, targetToken := f.user(t, "role-holder", false)
 	_, err := f.op("bootstrap", reader, "", "")
 	check(t, err, nil)
+	// Recreate a legacy open assignment, then enforce the current guard on every tested write.
+	// 模拟历史遗留的未撤销分配，随后对所有受测写入启用当前约束。
+	_, err = f.db.Exec(f.ctx, `ALTER TABLE role_assignments DISABLE TRIGGER rbac_guard_assignment`)
+	check(t, err, nil)
 	accessID := f.legacyAccess(t, target)
-	// Keep a grant fact without an eligible member, as can happen outside the controlled write paths.
-	// 保留受控写入路径之外可能出现的分配记录，此时目标尚无有效成员资格。
+	_, err = f.db.Exec(f.ctx, `ALTER TABLE role_assignments ENABLE TRIGGER rbac_guard_assignment`)
+	check(t, err, nil)
 	var memberID string
 	check(t, f.db.QueryRow(f.ctx, `INSERT INTO role_assignments(user_id,role_id,scope,grant_source,grant_operator,grant_reason)
 		VALUES ($1,'membership_admin','global','cli','fixture','existing grant') RETURNING id::text`, target).Scan(&memberID), nil)
@@ -59,8 +63,10 @@ func TestAssignmentEffectivenessIsSeparateFromRevocation(t *testing.T) {
 	}
 	_, err = f.service.Catalog(f.ctx, targetToken)
 	check(t, err, az.ErrForbidden)
-	_, err = f.op("grant", target, "", az.ActivityAdmin)
-	check(t, err, az.ErrConflict)
+	for _, role := range []az.Role{az.ActivityAdmin, az.ContentAdmin} {
+		_, err = f.op("grant", target, "", role)
+		check(t, err, az.ErrConflict)
+	}
 	_, err = f.bundle(target, "operations_admin")
 	check(t, err, az.ErrConflict)
 	_, err = f.bundle(target, "full_admin")
@@ -69,17 +75,11 @@ func TestAssignmentEffectivenessIsSeparateFromRevocation(t *testing.T) {
 	check(t, f.service.CheckIntent(f.ctx, token, webRevoke), nil)
 	_, err = f.db.Exec(f.ctx, `UPDATE users SET status='disabled' WHERE id=$1`, target)
 	check(t, err, nil)
-	assertOpen(false, false)
 	check(t, f.service.CheckIntent(f.ctx, token, webRevoke), az.ErrConflict)
 	_, err = f.service.MyPermissions(f.ctx, targetToken)
 	check(t, err, az.ErrUnauthenticated)
-
-	ended, err := f.op("revoke", "", memberID, "")
-	check(t, err, nil)
-	if ended.ID != memberID || ended.Effective || ended.RevokedAt == nil || ended.GrantReason != "existing grant" {
-		t.Fatalf("CLI revocation lost grant or revocation facts: %+v", ended)
-	}
-	filter.Role = az.MembershipAdmin
+	_, err = f.op("revoke", "", memberID, "")
+	check(t, err, az.ErrConflict)
 	page, err := f.service.Assignments(f.ctx, token, filter)
 	check(t, err, nil)
 	if len(page.Assignments) != 0 {
@@ -88,7 +88,15 @@ func TestAssignmentEffectivenessIsSeparateFromRevocation(t *testing.T) {
 	filter.ActiveOnly = false
 	page, err = f.service.Assignments(f.ctx, token, filter)
 	check(t, err, nil)
-	if len(page.Assignments) != 1 || page.Assignments[0].ID != ended.ID || page.Assignments[0].Effective || page.Assignments[0].RevokedAt == nil {
-		t.Fatalf("history omitted or misrepresented the revoked assignment: %+v", page)
+	if len(page.Assignments) != 2 {
+		t.Fatalf("missing assignment history: %+v", page)
+	}
+	for _, ended := range page.Assignments {
+		if ended.Effective || ended.RevokedAt == nil || ended.RevokeSource == nil || *ended.RevokeSource != "account_lifecycle" {
+			t.Fatalf("account disable did not retire the assignment: %+v", ended)
+		}
+		if ended.ID == memberID && ended.GrantReason != "existing grant" {
+			t.Fatalf("revocation changed the original reason: %+v", ended)
+		}
 	}
 }

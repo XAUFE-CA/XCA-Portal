@@ -59,7 +59,7 @@ export function validateManifest(data, revision) {
     ]) ||
     data.version !== 1 ||
     data.minCli !== 1 ||
-    data.schema !== 22 ||
+    ![22, 23, 24].includes(data.schema) ||
     !matches(SHA, data.revision) ||
     data.revision !== revision ||
     !matches(RUN, data.compatibility)

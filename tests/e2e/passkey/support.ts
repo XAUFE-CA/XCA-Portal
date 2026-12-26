@@ -41,7 +41,7 @@ export function dbExec(sql: string): void {
 
 export function resetPasskeyState(): void {
   postgres(
-    "DELETE FROM passkey_operation_effects; DELETE FROM passkey_step_up; DELETE FROM passkey_credentials; " +
+    "DELETE FROM passkey_operation_effects; DELETE FROM passkey_step_up; DELETE FROM totp_credentials; DELETE FROM passkey_credentials; " +
       "DELETE FROM passkey_challenges; DELETE FROM auth_operations; DELETE FROM sessions; " +
       "DELETE FROM email_challenges; DELETE FROM auth_rate_limits; " +
       "UPDATE users SET status = 'active';",

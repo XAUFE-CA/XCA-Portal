@@ -73,13 +73,25 @@ Go 从进入请求处理器起给正文读取和后续业务操作共用的上�
 
 ### 创意大厅授权
 
-正式成员直接投稿，内容管理员审核作品。运营管理员和全局管理员都包含内容管理员角色。成员资格和角色通过[管理后台](admin.md)维护，不在创意大厅另行分配。上线前按[权限矩阵](authorization.md#权限矩阵)核对现有成员和角色，分别用普通账户、正式成员和内容管理员验证投稿、审核和下架。
+正式成员直接投稿，内容管理员审核作品。运营管理员和全局管理员都包含内容管理员角色。成员资格和角色通过 [管理后台](admin.md) 维护，不在创意大厅另行分配。上线前按 [权限矩阵](authorization.md#权限矩阵) 核对现有成员和角色，在隔离环境分别用普通账户、正式成员、成员管理员和内容管理员验证投稿、审核、下架、永久删除与内容审计。
 
-生产与预览环境分别停写并备份数据库。新库使用当前环境的配置执行 `deploy.mjs pg-init`。已有正式库按 [升级手册](../../deploy/runbooks/production.md#迁移至-v22) 核对运行角色，再用新连接执行迁移。初始化为数据库设置 `gallery.app_role`，供迁移 `000018` 和 `000021` 授权。运行角色可以读取和新增投稿、更新作品状态、读取和追加审核记录。
+生产与预览环境分别停写并备份数据库。新库使用当前环境的配置执行 `deploy.mjs pg-init`。已有正式库按 [升级手册](../../deploy/runbooks/production.md#迁移至-v24) 核对运行角色，再用新连接执行迁移。初始化为数据库设置 `gallery.app_role`，供迁移 `000018`、`000021`、`000024` 授权。运行角色可以读取和新增投稿、更新作品状态、读取和追加审核记录。
 
 迁移 `000020` 保留作品和审核记录，删除独立授权表 `gallery.access`，不将旧授权转换为成员资格或管理角色。回退至 v19 仅重建空授权表，不恢复原授权。继续回退至 v17 会删除作品和审核记录。
 
-旧版创意大厅可能记录为 v3、v6、v11 或 v14。迁移器按结构区分旧版创意大厅 v11 与正式邀请预设 v11，以及旧版创意大厅 v14 与正式活动分类 v14。两种同号的旧版分别从共享的 v10 和 v13 继续，依次执行后续正式迁移至 v22。如遇 v12 的全局管理员检查阻止升级，按 [正式环境操作手册](../../deploy/runbooks/production.md) 处理后重试。不要手动修改迁移版本或先回退。
+旧版创意大厅可能记录为 v3、v6、v11 或 v14。迁移器按结构区分旧版创意大厅 v11 与正式邀请预设 v11，以及旧版创意大厅 v14 与正式活动分类 v14。两种同号的旧版分别从共享的 v10 和 v13 继续，依次执行后续正式迁移至 v24。如遇 v12 的全局管理员检查阻止升级，按 [正式环境操作手册](../../deploy/runbooks/production.md) 处理后重试。不要手动修改迁移版本或先回退。
+
+[v24 作品生命周期迁移](../../backend/migrations/000024_gallery_lifecycle.up.sql) 同时拆分成员与内容管理权限，新增 `content_admin`，将 `gallery.review` 从 `membership_admin` 转给该角色，并直接授予 `gallery.purge` 和 `gallery.audit.read`。三项权限都不直接授予 `access_admin`。升级前先按 [邀请预设升级检查](#邀请预设升级检查) 盘点原分配与待用邀请。
+
+v24 记录原版本、首次投稿和封面来源，每个原版本最多有一条待审修改。运行角色只能更新作品状态和清理期限，对 `gallery.author_actions` 和 `gallery.admin_purges` 只能读取和插入，不能直接修改作品内容或清理完成时间。
+
+运行角色可执行以下函数。函数由迁移角色持有，固定 `search_path`，禁止 `PUBLIC` 执行。
+
+- `gallery.purge_trash()` 清空回收站中到期的内容。
+- `gallery.purge_project(uuid,uuid,text)` 允许作者按完整名称永久删除本人回收站中未到期的单件作品。
+- `gallery.admin_purge_project(uuid,text)` 在锁定后核对期限与后继版本。内容管理员通过 [高风险验证](backend.md#高风险验证) 后，可按完整名称和原因永久删除单件已下架作品，包括回收站内未到期的作品。
+
+永久删除包括同一作者已替换的历史版本。API 在同一事务内记录操作并将不再共用的封面加入删除队列，管理删除还须消费证明。详见 [作品管理规则](backend.md#创意大厅) 和 [回退限制](../../deploy/runbooks/production.md#故障与恢复)。
 
 ### 封面私有卷
 
@@ -91,7 +103,7 @@ Go 从进入请求处理器起给正文读取和后续业务操作共用的上�
 
 [卷检查](../../deploy/scripts/lib/media.mjs) 核对项目标签、卷标识、独占挂载、文件权限、磁盘余量、inode 与数据库引用。CLI 建卷，Compose 使用 `external` 和 `nocopy`，仅在空库或首次跨入 v21 时初始化。迁移前后核对 `gallery.app_role` 和 [有效授权](../../deploy/scripts/lib/runtime-grants.mjs)。v21 起即使迁移版本相同，跨摘要切换仍须停写，由 [配对归档](../../deploy/scripts/lib/media-archive.mjs) 同时保全数据库、私有卷及清单。验收会比对门户能力、运行配置和文件。
 
-使用 `uploads` 在 v22 同摘要重建 API。CLI 验证结果后写回两项开关和容量设置，异常时按原配置恢复并复验。具体参数见 [私有卷与上传开关](../../deploy/runbooks/updates.md#私有卷与上传开关)。
+使用 `uploads` 在 v24 同摘要重建 API。CLI 验证结果后写回两项开关和容量设置，异常时按原配置恢复并复验。具体参数见 [私有卷与上传开关](../../deploy/runbooks/updates.md#私有卷与上传开关)。
 
 浏览器提交处理后的静态 JPEG 或 PNG，新上传的作品和活动封面由 Go 编码为 WebP，保留透明和半透明区域。v21 的文件和回执不转换，仍按原类型读取。选图和请求限制见 [封面上传与读取](backend.md#封面上传与读取)。
 
@@ -119,13 +131,20 @@ D4 顺序执行 `000006_admin_audit` 和 `000007_invitation_audit`。先备份�
 
 ## 邀请预设升级检查
 
-D4.2 使用迁移 `000012`，不改写 [活动迁移](activities.md#领域模型受限事务与迁移) 或 `000011`。v11 的 `account_type`、`department_slugs` 和 `approval_assignment_id` 继续表示账户类型、部门和内容管理员原始分配。v11 以前的邀请仍是普通邀请。
+v11 的 `account_type`、`department_slugs` 和 `approval_assignment_id` 继续表示账户类型、部门和成员管理员原始分配。v11 以前的邀请仍是普通邀请。
 
-v12 在 `invitations` 增加 `roles text[] NOT NULL DEFAULT '{}'`，全部旧邀请保留原有预设且角色集合为空。带角色的成员邀请另存 `approval_access_id`、`approval_activity_id`。数据库在签发时取得两条分配，禁止改写预设或审批依据，使用时复核。`rbac_full_admin` 和 `invitation_full_admin` 是只接受 Passkey 的二次认证用途。
+v12 在 `invitations` 增加 `roles text[] NOT NULL DEFAULT '{}'`，全部旧邀请保留原有预设且角色集合为空。带角色的成员邀请另存 `approval_access_id`、`approval_activity_id`。数据库在签发时取得两条分配，禁止改写预设或审批依据，使用时复核。`rbac_full_admin` 和 `invitation_full_admin` 适用 [高风险验证](backend.md#高风险验证)。
 
 1. 按 [正式环境操作手册](../../deploy/runbooks/production.md) 在隔离副本演练。停写、备份并只读核对全部角色管理员历史和有效全局管理员。若存在启用账户上未撤销的角色管理员分配而没有有效全局管理员，迁移在标记 v12 为 `dirty` 前拒绝继续。由获批人员使用本次发布的 CLI 在停写的正式 v11 受控恢复并核对，不启动旧版 Web。
-2. 迁移保留有效全局管理员，结束仍不完整的角色管理员分配，包括停用账户的分配。逐条记录撤销审计，不补授缺失角色，不创建成员或首位管理员，不删除历史。确认 [角色与权限](authorization.md#权限矩阵)、原有邀请、角色分配和审计符合预期。
-3. 切换同版 Go API、CLI 和门户。核对运行角色审计只读、Passkey 来源、跨域隔离、代理不记录正文与私人响应不缓存。旧版不识别角色预设和全局管理员条件，不能混跑或直接换回。
+2. v12 保留有效全局管理员，结束仍不完整的角色管理员分配，包括停用账户的分配。逐条记录撤销审计，不补授缺失角色，不创建成员或首位管理员，不删除历史。
+3. v24 只为账户和成员均有效、原三项分配均有效的全局管理员补授 `content_admin`，以 `migration-v24` 逐项记录 `role.granted`。原 `activity_admin` 与 `membership_admin` 可能是分别授予的，不据此推断运营管理员身份。原审核人如需继续审核，须另行批准并显式授予 `content_admin`，同时取得永久删除和内容审计权限。
+4. 核对 [角色与权限](authorization.md#权限矩阵)、原有邀请、角色分配和审计后，切换同版 Go API、CLI 和门户。核对运行角色审计只读、Passkey 来源、跨域隔离、代理不记录正文与私人响应不缓存。不得混跑新旧版本或直接换回。
+
+v24 在 `invitations` 增加 `approval_content_id uuid`，与 `approval_activity_id` 一样引用 `role_assignments(id)`。新带角色邀请一律绑定四项原始分配，即使只邀请单项普通角色。激活按 [原始审批与当前权限](authorization.md#邀请审批) 复核，客户端不能指定或读取审批标识。
+
+历史邀请不改写，`approval_content_id` 保持 `NULL`。旧单项与旧运营管理员邀请按原集合激活，旧全局管理员邀请须撤销重发。详情见 [预设与历史](admin.md#预设与历史)。
+
+存在任何 `content_admin` 分配或新签发的带角色邀请历史时，[v24 回退](../../backend/migrations/000024_gallery_lifecycle.down.sql) 拒绝退至 v23，包括迁移补授、已撤销分配以及已使用、撤销或过期的邀请。
 
 [迁移回退条件](../../backend/migrations/000012_role_approvals.down.sql) 覆盖全部带角色的邀请、角色管理员的 Web 授予或撤销记录及两种专用证明。任一记录存在时不得退至 v11。任何成员邀请都会阻止回退至 v10，已使用、撤销或过期的记录同样计算。
 
@@ -135,7 +154,7 @@ v12 在 `invitations` 增加 `roles text[] NOT NULL DEFAULT '{}'`，全部旧邀
 
 停用旧 API 并备份后应用 [迁移 000013](../../backend/migrations/000013_activity_rotation_and_profile.up.sql)。同一事务将 [签到换码间隔](activities.md#运维与回退交接) 下限降至 8 秒，并增加学籍字段和资料验证码用途标记。旧账户沿用登录邮箱，学院、专业和班级初始为空。
 
-继续按版本顺序应用 [活动分类与节点删除迁移](activities.md#运维与回退交接)、[成员档案迁移](../../backend/migrations/000016_profile_setup.up.sql) 和 [签到节点历史迁移](../../backend/migrations/000017_checkpoint_history.up.sql)，再应用创意大厅建表、[用户名大小写迁移](../../backend/migrations/000019_login_case.up.sql)、[创意大厅授权迁移](#创意大厅授权) 和 [封面迁移](#封面私有卷)，确认版本为 22 且 `dirty=false`。核对运行角色能更新登录邮箱、用户名和档案状态、保存资料、处理验证码、维护分类名称和删除已关闭签到的节点，再启动同版 API 并切换门户。旧版 API 会显示已删除的节点，不得混跑。旧标签页需刷新后再编辑。
+继续按版本顺序应用 [活动分类与节点删除迁移](activities.md#运维与回退交接)、[成员档案迁移](../../backend/migrations/000016_profile_setup.up.sql) 和 [签到节点历史迁移](../../backend/migrations/000017_checkpoint_history.up.sql)，再应用创意大厅建表、[用户名大小写迁移](../../backend/migrations/000019_login_case.up.sql)、[创意大厅授权迁移](#创意大厅授权)、[封面迁移](#封面私有卷)、[TOTP 迁移](../../backend/migrations/000023_totp.up.sql) 和 [作品生命周期迁移](#创意大厅授权)，确认版本为 24 且 `dirty=false`。核对运行角色能更新登录邮箱、用户名和档案状态、保存资料、处理验证码、维护分类名称和删除已关闭签到的节点，再启动同版 API 并切换门户。旧版 API 会显示已删除的节点，不得混跑。旧标签页需刷新后再编辑。
 
 迁移 `000019` 不改写已有用户名。新建邀请和修改个人资料时保留字母大小写，查重不区分大小写。账户或任一邀请的用户名含大写字母时不能回退至 v18，包括过期、撤销和已使用的邀请。不得改写历史记录绕过检查。
 

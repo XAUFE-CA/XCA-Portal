@@ -45,7 +45,8 @@ func prepareMemberActivation(t *testing.T, role az.InvitationRolePreset) memberA
 		t.Fatal(err)
 	}
 	state, err := svc.MyPermissions(ctx, admin.cookie)
-	if err != nil || len(state.Roles) != 3 || !slices.Contains(state.Permissions, az.InvitationCreate) ||
+	if err != nil || len(state.Roles) != 4 || !slices.Contains(state.Permissions, az.InvitationCreate) ||
+		!slices.Contains(state.Permissions, az.GalleryReview) || !slices.Contains(state.Permissions, az.GalleryPurge) ||
 		!slices.Contains(state.Permissions, az.AssignmentGrant) || !slices.Contains(state.Permissions, az.ActivityManage) {
 		t.Fatalf("full administrator not effective in the original session: %v", err)
 	}

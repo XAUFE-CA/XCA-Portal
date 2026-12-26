@@ -163,6 +163,48 @@ test("a single review binds the same member, version, status and trimmed reason 
   ]);
 });
 
+test("a fresh TOTP code is sent only for the reviewed member proof, never in the status write", async () => {
+  const { auth } = await session();
+  const calls: unknown[] = [];
+  const op = new MemberChange(
+    review(),
+    async (url, init) => {
+      calls.push([url, init?.method, JSON.parse(String(init?.body))]);
+      return url.endsWith("/options")
+        ? Response.json({ step_up_id: proof })
+        : new Response(null, { status: 204 });
+    },
+    () => true,
+    auth,
+    { ...browser, supported: () => false },
+  );
+  expect(await op.submit("totp", "012345")).toBe("saved");
+  const target = { version: 7, status: "suspended", reason: "Decision approved" };
+  expect(calls).toEqual([
+    [`${path}/step-up/options`, "POST", { target, method: "totp", code: "012345" }],
+    [`${path}/status`, "PUT", { ...target, step_up_id: proof }],
+  ]);
+});
+
+test("member confirmation rejects missing, malformed and recovery codes before options", async () => {
+  const { auth } = await session();
+  const calls: string[] = [];
+  for (const code of [undefined, "", "01234", "0123456", "１２３４５６", "A".repeat(20)]) {
+    const op = new MemberChange(
+      review(),
+      async (url) => {
+        calls.push(url);
+        return Response.json({ step_up_id: proof });
+      },
+      () => true,
+      auth,
+      browser,
+    );
+    expect(await op.submit("totp", code)).toBe("invalidCode");
+  }
+  expect(calls).toEqual([]);
+});
+
 for (const cause of ["selection", "cookie", "cancel"] as const) {
   test(`a ${cause} change during the authenticator prompt cannot dispatch verify or PUT`, async () => {
     const { auth, switchCookie } = await session();

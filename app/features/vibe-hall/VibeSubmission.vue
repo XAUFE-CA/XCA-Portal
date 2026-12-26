@@ -10,7 +10,8 @@ import { coverUploadMessage, useCoverUpload } from "~/features/media/useCoverUpl
 import type { MessageKey } from "~/i18n";
 import GalleryMine from "./GalleryMine.vue";
 import GalleryReviews from "./GalleryReviews.vue";
-import type { GallerySession } from "./gallery";
+import type { GalleryProject, GallerySession } from "./gallery";
+import { galleryDraft, limits, revisionHistory } from "./galleryDraft";
 import ProjectField from "./ProjectField.vue";
 import ProjectTags from "./ProjectTags.vue";
 import {
@@ -35,32 +36,19 @@ const mine = computed(() => props.account.mine);
 const canSubmit = computed(() => mine.value?.member);
 let requestId = "";
 let lastContent = "";
-const limits = {
-  name: 60,
-  author: 40,
-  tags: 120,
-  description: 300,
-  url: 2048,
-  minimum: 200,
-  recommended: 200,
-  version: 32,
-  changelog: 2000,
-} as const;
-const form = reactive({
-  name: "",
-  author: "",
-  category: "",
-  tags: [] as string[],
-  description: "",
-  source: "",
-  url: "",
-  repository: "",
-  minimum: "",
-  recommended: "",
-  releaseDate: "",
-  version: "",
-  changelog: "",
+const form = reactive(galleryDraft());
+const editing = shallowRef<GalleryProject>();
+const picker = useTemplateRef<InstanceType<typeof CoverPicker>>("picker");
+const history = computed(() => revisionHistory(mine.value?.projects ?? []));
+const stale = computed(() => editing.value && !history.value.current(editing.value));
+const revision = computed(() => (editing.value?.status === "rejected" ? undefined : editing.value));
+const original = computed(() => (revision.value?.authorWithdrawn ? undefined : revision.value));
+const editHint = computed(() => {
+  if (stale.value) return "vibe.stale";
+  if (!revision.value) return "vibe.newSubmission";
+  return original.value ? "vibe.editing" : "vibe.restoring";
 });
+const reviews = useTemplateRef<InstanceType<typeof GalleryReviews>>("reviews");
 const tagsId = useId();
 const tagDraft = ref("");
 const previewId = useId();
@@ -77,7 +65,7 @@ const saving = ref(false);
 const saved = ref(false);
 const saveError = ref<MessageKey>();
 const blocked = computed(
-  () => !canSubmit.value || saving.value || saved.value || coverBlocked.value,
+  () => !canSubmit.value || saving.value || saved.value || coverBlocked.value || stale.value,
 );
 
 watch(cover, () => {
@@ -88,11 +76,7 @@ watch(
   () => mine.value?.member,
   (member) => {
     if (member !== false) return;
-    cover.value = undefined;
-    coverUrl.value = undefined;
-    coverBlocked.value = false;
-    coverProcessing.value = false;
-    saveError.value = undefined;
+    resetDraft();
   },
 );
 
@@ -123,7 +107,8 @@ const project = computed(() => ({
 }));
 const previewProject = computed(() => ({
   ...project.value,
-  thumbnail: coverUrl.value,
+  thumbnail: coverUrl.value ?? original.value?.thumbnail,
+  thumbnailImage: coverUrl.value ? undefined : original.value?.thumbnailImage,
 }));
 const fieldErrors = computed(
   () =>
@@ -148,6 +133,28 @@ const fieldErrors = computed(
 );
 type RequiredField = keyof typeof fieldErrors.value;
 const invalidField = ref<RequiredField>();
+
+function resetDraft(item?: GalleryProject) {
+  picker.value?.clear();
+  cover.value = undefined;
+  coverUrl.value = undefined;
+  coverBlocked.value = false;
+  coverProcessing.value = false;
+  saveError.value = undefined;
+  invalidField.value = undefined;
+  tagDraft.value = "";
+  saved.value = false;
+  lastContent = "";
+  editing.value = item;
+  Object.assign(form, galleryDraft(item));
+}
+
+async function edit(item?: GalleryProject) {
+  if (saving.value) return;
+  resetDraft(item);
+  await nextTick();
+  document.querySelector<HTMLElement>('[data-vibe-field="name"]')?.focus();
+}
 
 function addTags() {
   if (!tagDraft.value.trim()) return;
@@ -179,6 +186,7 @@ async function submitToGallery(session: GallerySession) {
   )
     throw new Error("Invalid project");
   const content = { ...project.value, category, preview } as const;
+  const revisionOf = revision.value?.id;
   let thumbnailImageId: string | undefined;
   try {
     thumbnailImageId = await upload(session.userId);
@@ -186,8 +194,8 @@ async function submitToGallery(session: GallerySession) {
     saveError.value = coverUploadMessage(error);
     return false;
   }
-  if (session.signal.aborted || !canSubmit.value) return false;
-  const submission = { project: content, thumbnailImageId };
+  if (session.signal.aborted || !canSubmit.value || stale.value) return false;
+  const submission = { project: content, thumbnailImageId, revisionOf };
   const serialized = JSON.stringify(submission);
   if (lastContent !== serialized) {
     requestId = crypto.randomUUID();
@@ -209,8 +217,7 @@ async function submitToGallery(session: GallerySession) {
   }
   if (session.signal.aborted) return false;
   committed();
-  cover.value = undefined;
-  coverUrl.value = undefined;
+  resetDraft();
   return true;
 }
 
@@ -248,7 +255,10 @@ async function submit(event: SubmitEvent) {
   <div :ref="menu.regionRef">
     <ContextMenuHost :menu="menu" />
     <section class="vibe-submission__section" aria-live="polite">
-      <UiNotice v-if="saved" variant="success">{{ t("vibe.received") }}</UiNotice>
+      <UiNotice v-if="saved" variant="success">
+        {{ t("vibe.received") }}
+        <UiButton variant="ghost" size="sm" @click="edit()">{{ t("vibe.submitAnother") }}</UiButton>
+      </UiNotice>
       <UiNotice v-if="account.state === 'guest'">
         {{ t("vibe.loginHint") }}
         <UiAction :as="NuxtLink" :to="SITE.routes.home" variant="ghost" size="sm">
@@ -261,16 +271,23 @@ async function submit(event: SubmitEvent) {
           t("vibe.retry")
         }}</UiButton>
       </UiNotice>
-      <template v-else-if="mine">
+      <template v-else-if="mine && account.session">
         <UiNotice v-if="!canSubmit">{{ t("vibe.membersOnly") }}</UiNotice>
         <GalleryMine
-          :projects="mine.projects"
+          :session="account.session"
+          @changed="reviews?.refreshAfterAuthorAction()"
+          :mine="mine"
+          :history="history"
+          :busy="saving || !!editing"
+          @edit="edit"
           :saved="saved"
           :refreshing="refreshing"
           @refresh="emit('refresh')"
         />
         <GalleryReviews
-          v-if="mine.canReview && account.session"
+          v-if="mine.canReview === true"
+          ref="reviews"
+          :mine="mine"
           :session="account.session"
           :labels="labels"
           @refresh="emit('refresh')"
@@ -288,6 +305,12 @@ async function submit(event: SubmitEvent) {
       >
         <section class="vibe-submission__section" :inert="saving">
           <h2>{{ t("vibe.projectInformation") }}</h2>
+          <UiNotice v-if="editing" :variant="stale ? 'warning' : 'info'">
+            {{ t(editHint, { name: editing.name }) }}
+            <UiButton type="button" variant="ghost" size="sm" @click="edit()">
+              {{ t("vibe.cancelEdit") }}
+            </UiButton>
+          </UiNotice>
           <div class="vibe-submission__row vibe-submission__identity">
             <ProjectField
               v-model="form.name"
@@ -351,9 +374,13 @@ async function submit(event: SubmitEvent) {
             :warning="warningFor('description')"
             required
           />
+          <p v-if="original?.thumbnail || original?.thumbnailImage" class="vibe-submission__hint">
+            {{ t("vibe.keepCover") }}
+          </p>
           <CoverPickerSkeleton v-if="checkingUpload" />
           <CoverPicker
             v-else-if="enabled"
+            ref="picker"
             v-model="cover"
             v-model:blocked="coverBlocked"
             purpose="gallery-thumbnail"
@@ -439,10 +466,20 @@ async function submit(event: SubmitEvent) {
         <UiNotice v-if="saveError" variant="danger" role="alert">{{ t(saveError) }}</UiNotice>
         <div class="vibe-submission__actions">
           <p class="vibe-submission__hint">
-            {{ t("vibe.pendingHint") }}
+            {{ t(original ? "vibe.revisionHint" : "vibe.pendingHint") }}
           </p>
           <UiButton type="submit" variant="primary" :disabled="blocked" aria-live="polite">
-            {{ t(uploading ? "vibe.uploading" : saving ? "vibe.saving" : "vibe.submit") }}
+            {{
+              t(
+                uploading
+                  ? "vibe.uploading"
+                  : saving
+                    ? "vibe.saving"
+                    : revision
+                      ? "vibe.submitRevision"
+                      : "vibe.submit",
+              )
+            }}
           </UiButton>
         </div>
       </UiSurface>

@@ -24,6 +24,7 @@ func TestRBACCandidatesHTTPAccess(t *testing.T) {
 	f.request(t, f.access, f.accessID, "POST", candidatePath, "", adminOrigin, 405)
 	f.request(t, f.access, f.accessID, "GET", candidatePath+"?role=membership_admin", "", "", 200)
 	f.request(t, f.access, f.accessID, "GET", candidatePath+"?role=activity_admin", "", "", 200)
+	f.request(t, f.access, f.accessID, "GET", candidatePath+"?role=content_admin", "", "", 200)
 }
 
 func TestRBACCandidatesHTTPBounds(t *testing.T) {
@@ -52,6 +53,14 @@ func TestRBACBundleCandidatesTrackMissingRoles(t *testing.T) {
 	}
 	check("role=membership_admin", false)
 	check("role=activity_admin", true)
+	check("role=content_admin", true)
+	if _, err := az.New(f.pool).Operate(t.Context(), az.Operation{
+		Action: "grant", Role: az.ActivityAdmin, UserID: f.managerID, Operator: "test", Reason: "activity management",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check("role=activity_admin", false)
+	check("role=content_admin", true)
 	check("bundle=operations_admin", true)
 	check("bundle=full_admin", true)
 	for _, bundle := range []string{"operations_admin", "full_admin"} {
@@ -61,6 +70,7 @@ func TestRBACBundleCandidatesTrackMissingRoles(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
+		check("role=content_admin", false)
 		check("bundle=operations_admin", false)
 		check("bundle=full_admin", bundle == "operations_admin")
 	}

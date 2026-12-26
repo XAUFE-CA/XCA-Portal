@@ -25,6 +25,7 @@ func TestLastFullAdministratorProtectedAcrossLifecycleAndRevocation(t *testing.T
 	execPreset(t, c, presetApprover+completeApprover+secondMember+grantSecondOrdinary)
 	for _, change := range []string{
 		revokeActivity,
+		strings.Replace(revokeActivity, "activity_admin", "content_admin", 1),
 		strings.Replace(revokeActivity, "activity_admin", "membership_admin", 1),
 		strings.Replace(revokeActivity, "activity_admin", "access_admin", 1),
 		strings.Replace(disableSecond, "second", "approver", 1),
@@ -46,7 +47,7 @@ func TestLastFullAdministratorProtectedAcrossLifecycleAndRevocation(t *testing.T
 		revoke_reason='end activity',revoke_operator='ops' WHERE role_id='activity_admin'`)
 	for _, change := range []string{disableSecond, suspendSecond, strings.Replace(suspendSecond, "suspended", "left", 1)} {
 		execPreset(t, c, `BEGIN;`+change)
-		requirePreset(t, c, "lifecycle lost a revocation, audit or parent correlation", `SELECT count(*)=3 AND count(DISTINCT parent.id)=1
+		requirePreset(t, c, "lifecycle lost a revocation, audit or parent correlation", `SELECT count(*)=4 AND count(DISTINCT parent.id)=1
 			AND bool_and(a.revoked_at IS NOT NULL AND e.correlation_id=parent.correlation_id)
 			FROM users u JOIN role_assignments a ON a.user_id=u.id JOIN audit_events e ON e.role_assignment_id=a.id AND e.operation='role.revoked'
 			JOIN audit_events parent ON parent.id=e.upstream_event_id AND parent.operation IN ('membership.status_changed','account.disabled')
@@ -61,6 +62,7 @@ func TestWebAccessRequiresFullActorAndEndsWithAnOrdinaryGrant(t *testing.T) {
 	c := migrateWithRuntimeLogin(t, owner, dsn)
 	execPreset(t, c, presetApprover+secondMember)
 	assertPostgresCode(t, c, "23514", grantSecondAccess)
+	assertPostgresCode(t, c, "23514", strings.Replace(grantSecondOrdinary, "'content_admin',", "", 1)+grantSecondAccess)
 	execPreset(t, c, grantSecondOrdinary)
 	const webGrant = `INSERT INTO role_assignments(user_id,role_id,scope,grant_source,granted_by,grant_reason)
 		SELECT u.id,'access_admin','global','web',actor.id,'approved full bundle' FROM users u CROSS JOIN users actor
@@ -71,16 +73,19 @@ func TestWebAccessRequiresFullActorAndEndsWithAnOrdinaryGrant(t *testing.T) {
 		revoked_by=(SELECT id FROM users WHERE login_name='approver'),revoke_reason='end delegation'
 		WHERE user_id=(SELECT id FROM users WHERE login_name='second') AND role_id='activity_admin';`
 	assertPostgresCode(t, c, "23514", strings.Replace(webEnd, "activity_admin", "access_admin", 1))
-	execPreset(t, c, webEnd)
-	requirePreset(t, c, "ordinary web revocation did not also end and audit access", `SELECT count(*)=2 AND count(DISTINCT e.correlation_id)=1
-		AND bool_and(a.revoked_at IS NOT NULL AND e.actor_id=actor.id AND e.actor_source='web' AND e.reason='end delegation')
-		FROM role_assignments a JOIN audit_events e ON e.role_assignment_id=a.id AND e.operation='role.revoked'
-		JOIN users actor ON actor.login_name='approver' WHERE a.role_id IN ('activity_admin','access_admin')`)
-	execPreset(t, c, `INSERT INTO role_assignments(user_id,role_id,scope,grant_source,grant_operator,grant_reason)
-		SELECT id,'activity_admin','global','cli','ops','restore activity only' FROM users WHERE login_name='second'`)
-	requirePreset(t, c, "ordinary grant resurrected access", `SELECT count(*)=2 AND bool_and(role_id<>'access_admin')
-		FROM role_assignments a JOIN users u ON u.id=a.user_id WHERE u.login_name='second' AND a.revoked_at IS NULL`)
-	refuseRoleDowngrade(t, dsn, owner)
+	for _, role := range []string{"activity_admin", "content_admin", "membership_admin"} {
+		execPreset(t, c, `BEGIN;`+strings.Replace(webEnd, "activity_admin", role, 1))
+		requirePreset(t, c, "ordinary web revocation did not also end and audit access", `SELECT count(*)=2 AND count(DISTINCT e.correlation_id)=1
+			AND bool_and(a.revoked_at IS NOT NULL AND e.actor_id=actor.id AND e.actor_source='web' AND e.reason='end delegation')
+			FROM role_assignments a JOIN audit_events e ON e.role_assignment_id=a.id AND e.operation='role.revoked'
+			JOIN users actor ON actor.login_name='approver' WHERE a.role_id IN ('`+role+`','access_admin')`)
+		execPreset(t, c, `INSERT INTO role_assignments(user_id,role_id,scope,grant_source,grant_operator,grant_reason)
+			SELECT id,'`+role+`','global','cli','ops','restore ordinary role only' FROM users WHERE login_name='second'`)
+		requirePreset(t, c, "ordinary grant resurrected access", `SELECT count(*)=3 AND bool_and(role_id<>'access_admin')
+			FROM role_assignments a JOIN users u ON u.id=a.user_id WHERE u.login_name='second' AND a.revoked_at IS NULL`)
+		execPreset(t, c, `ROLLBACK`)
+	}
+	assertBlockedRollback(t, dsn, owner, 24, galleryRollbackReason)
 }
 
 func TestStaleSnapshotCannotRemoveTheSurvivingAdministrator(t *testing.T) {
@@ -105,7 +110,7 @@ func TestStaleSnapshotCannotRemoveTheSurvivingAdministrator(t *testing.T) {
 		t.Fatalf("stale eligibility snapshot was not rejected: %v", err)
 	}
 	assertPostgresCode(t, c, "23514", disableSecond)
-	requirePreset(t, c, "surviving global administrator was lost", `SELECT count(*)=3 FROM role_assignments a
+	requirePreset(t, c, "surviving global administrator was lost", `SELECT count(*)=4 FROM role_assignments a
 		JOIN users u ON u.id=a.user_id JOIN memberships m ON m.user_id=u.id WHERE u.login_name='second'
 		AND a.revoked_at IS NULL AND m.status='active' AND u.status='active'`)
 }

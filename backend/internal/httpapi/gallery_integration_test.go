@@ -14,11 +14,23 @@ import (
 	az "github.com/XAUFE-CA/XCA-Portal/backend/internal/authorization"
 )
 
+func (f adminFixture) contentAdmin(t *testing.T) (*http.Cookie, string) {
+	t.Helper()
+	cookie, id := f.activeMember(t, "content-manager")
+	if _, err := az.New(f.pool).Operate(t.Context(), az.Operation{
+		Action: "grant", UserID: id, Role: az.ContentAdmin, Operator: "test", Reason: "gallery moderation",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return cookie, id
+}
+
 func TestGalleryLifecycle(t *testing.T) {
 	ctx := t.Context()
 	f := adminSetup(t)
 	authorCookie, authorID := f.activeMember(t, "author")
-	author, guest, reviewer := authorCookie.Value, f.ordinary.Value, f.manager.Value
+	reviewerCookie, reviewerID := f.contentAdmin(t)
+	author, guest, reviewer := authorCookie.Value, f.ordinary.Value, reviewerCookie.Value
 	activity := f.activityAdmin(t).Value
 	roles := az.New(f.pool)
 	bundle := func(name string) (string, string) {
@@ -31,7 +43,7 @@ func TestGalleryLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, entry := range entries {
-			if entry.Role == az.MembershipAdmin {
+			if entry.Role == az.ContentAdmin {
 				return cookie.Value, entry.ID
 			}
 		}
@@ -105,7 +117,7 @@ func TestGalleryLifecycle(t *testing.T) {
 	setStatus(f.ordinaryID, "pending")
 	check(projects, guest, body, 403, "")
 	check(mine, guest, "", 200, `"member":false,"canReview":false`)
-	for _, token := range []string{author, activity} {
+	for _, token := range []string{author, activity, f.manager.Value} {
 		check(mine, token, "", 200, `"member":true,"canReview":false`)
 		check(reviews, token, "", 403, "")
 	}
@@ -139,6 +151,7 @@ func TestGalleryLifecycle(t *testing.T) {
 	approve := decision(first, "approved", "")
 	check(reviews, author, approve, 403, "")
 	check(reviews, activity, approve, 403, "")
+	check(reviews, f.manager.Value, approve, 403, "")
 	check(reviews, reviewer, decision(first, "rejected", " "), 400, "")
 	codes := make(chan int, 2)
 	for _, token := range []string{reviewer, operations} {
@@ -176,12 +189,12 @@ func TestGalleryLifecycle(t *testing.T) {
 	check(reviews, operations, "", 403, "")
 	check(reviews, operations, reviewPending, 403, "")
 	check(projects, operations, body, 200, "id")
-	setStatus(f.managerID, "suspended")
+	setStatus(reviewerID, "suspended")
 	check(mine, reviewer, "", 200, `"member":false,"canReview":false`)
 	check(reviews, reviewer, "", 403, "")
 	check(reviews, reviewer, reviewPending, 403, "")
 	check(projects, reviewer, reviewerBody, 403, "")
-	setStatus(f.managerID, "active")
+	setStatus(reviewerID, "active")
 	check(mine, reviewer, "", 200, `"member":true,"canReview":false`)
 	check(reviews, reviewer, reviewPending, 403, "")
 	check(reviews, global, reviewPending, 204, "")

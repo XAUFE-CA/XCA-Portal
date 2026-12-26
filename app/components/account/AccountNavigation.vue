@@ -3,6 +3,7 @@ import { UiNavigationItem } from "@neoverse-ui/vue";
 import { computed } from "vue";
 import { NuxtLink } from "#components";
 import SiteIcon from "~/components/site/SiteIcon.vue";
+import { SITE } from "~/config/site";
 import { type AccountSection, accountLink, accountSections } from "~/features/account/sections";
 import { type AdminModule, adminModules, allowsModule } from "~/features/admin/modules";
 import type { Permission } from "~/features/authorization/client";
@@ -15,6 +16,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ navigate: [] }>();
 const { t } = useSiteLocale();
+const canReview = computed(() => props.can?.("gallery.review"));
 const modules = computed(() => {
   const can = props.can;
   return can ? adminModules.filter(({ name }) => allowsModule(name, can)) : [];
@@ -48,7 +50,7 @@ const modules = computed(() => {
     </UiNavigationItem>
   </nav>
   <nav
-    v-if="modules.length"
+    v-if="modules.length || canReview"
     class="workspace-group"
     :class="{ 'workspace-group--compact': compact }"
     :aria-label="t('admin.nav')"
@@ -74,6 +76,20 @@ const modules = computed(() => {
       <template #icon
         ><SiteIcon :name="item.name === 'overview' ? 'metrics' : item.name" /></template
       >
+    </UiNavigationItem>
+    <UiNavigationItem
+      v-if="canReview"
+      :as="NuxtLink"
+      :to="`${SITE.routes.vibeSubmit}#reviews`"
+      :label="t('vibe.reviewQueue')"
+      :title="compact ? t('vibe.reviewQueue') : undefined"
+      :compact="compact"
+      :stretch="!compact"
+      :prefetch="false"
+      indicator-placement="start"
+      @click="emit('navigate')"
+    >
+      <template #icon><SiteIcon name="applications" /></template>
     </UiNavigationItem>
   </nav>
 </template>

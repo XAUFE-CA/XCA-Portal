@@ -34,14 +34,13 @@ func TestCatalogMatchesPublishedRoleMatrix(t *testing.T) {
 	check(t, err, nil)
 	actual, err := f.service.Catalog(f.ctx, token)
 	check(t, err, nil)
-	if len(actual) != len(example.Roles) || len(actual) != 3 {
+	if len(actual) != len(example.Roles) || len(actual) != 4 {
 		t.Fatalf("catalog role count: database=%d published=%d", len(actual), len(example.Roles))
 	}
 	var allPermissions []authorization.Permission
-	for _, role := range example.Roles {
-		index := slices.IndexFunc(actual, func(row authorization.CatalogRole) bool { return row.Role == role.Role })
+	for index, role := range example.Roles {
 		slices.Sort(role.Permissions)
-		if index < 0 || !reflect.DeepEqual(actual[index], role) {
+		if !reflect.DeepEqual(actual[index], role) || index > 0 && actual[index-1].Role >= role.Role {
 			t.Fatalf("published role differs from installed catalog: %s", role.Role)
 		}
 		if !role.RequiresActiveMember || role.WebDelegable != authorization.IsWebDelegable(role.Role) {
@@ -64,7 +63,7 @@ func TestCatalogMatchesPublishedRoleMatrix(t *testing.T) {
 	check(t, err, nil)
 	slices.Sort(state.Permissions)
 	slices.Sort(allPermissions)
-	if len(state.Roles) != 3 || !slices.Equal(state.Permissions, slices.Compact(allPermissions)) {
+	if len(state.Roles) != 4 || !slices.Equal(state.Permissions, slices.Compact(allPermissions)) {
 		t.Fatalf("global administrator does not have exactly the catalog union: %+v", state)
 	}
 }

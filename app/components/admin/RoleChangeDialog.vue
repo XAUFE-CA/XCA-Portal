@@ -10,14 +10,16 @@ import {
 } from "@neoverse-ui/vue";
 import { computed, onBeforeUnmount, ref } from "vue";
 import { NuxtLink } from "#components";
+import TotpField from "~/components/admin/TotpField.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { TERMINAL_LOGIN_LINK } from "~/config/site";
 import { accountLink } from "~/features/account/sections";
 import { useAdmin } from "~/features/admin/context";
 import { assignmentErrors, type RoleSelection, roleIntent } from "~/features/admin/role-change";
-import type { AssignmentCode, StepUpMethod } from "~/features/authorization/assignment-step-up";
+import type { AssignmentCode } from "~/features/authorization/assignment-step-up";
 import type { AssignmentOperation, AssignmentRequest } from "~/features/authorization/assignments";
 import { validAdminReason } from "~/features/authorization/reason";
+import { type StepUpMethod, validTotpCode } from "~/features/authorization/step-up";
 
 const props = defineProps<{
   target: RoleSelection;
@@ -29,15 +31,28 @@ const admin = useAdmin();
 const owner = admin.actor.value;
 const reason = ref("");
 const method = ref<StepUpMethod>("passkey");
+const code = ref("");
 const preset = computed(() =>
   props.target.action === "grant" ? props.target.preset : props.target.role,
 );
-const passkeyOnly = computed(() => preset.value === "full_admin");
-const valid = computed(() => validAdminReason(reason.value));
-const methods = computed(() => [
-  { value: "passkey", label: t("adminRoles.passkey") },
-  { value: "email_otp", label: t("adminRoles.otp") },
-]);
+const highRisk = computed(() => preset.value === "full_admin");
+const valid = computed(
+  () => validAdminReason(reason.value) && (method.value !== "totp" || validTotpCode(code.value)),
+);
+const methods = computed(() => {
+  const choices: { value: StepUpMethod; label: string }[] = [
+    { value: "passkey", label: t("adminRoles.passkey") },
+    { value: "totp", label: t(highRisk.value ? "adminMembers.dualTotp" : "adminMembers.useTotp") },
+  ];
+  if (!highRisk.value) choices.push({ value: "email_otp", label: t("adminRoles.otp") });
+  return choices;
+});
+function choose(value: unknown) {
+  const selected = methods.value.find((choice) => choice.value === value);
+  if (!selected || selected.value === method.value) return;
+  code.value = "";
+  method.value = selected.value;
+}
 const busy = ref(false);
 const error = ref<AssignmentCode>();
 const stale = computed(
@@ -72,7 +87,9 @@ async function submit() {
   active = operation;
   busy.value = true;
   error.value = undefined;
-  const outcome = await operation.submit(passkeyOnly.value ? "passkey" : method.value);
+  const current = code.value;
+  code.value = "";
+  const outcome = await operation.submit(method.value, current);
   if (outcome.status === "applied") {
     if ("assignmentIds" in outcome)
       admin.notify(
@@ -142,8 +159,7 @@ async function submit() {
           /></template
         >
       </UiField>
-      <p v-if="passkeyOnly">{{ t("adminRoles.passkeyOnly") }}</p>
-      <fieldset v-else>
+      <fieldset>
         <legend>{{ t("adminRoles.method") }}</legend>
         <UiRadioGroup
           name="role-step-up-method"
@@ -151,21 +167,24 @@ async function submit() {
           :options="methods"
           :model-value="method"
           :disabled="busy"
-          @update:model-value="method = $event === 'email_otp' ? 'email_otp' : 'passkey'"
+          @update:model-value="choose"
         />
       </fieldset>
-      <p v-if="!passkeyOnly">{{ t("adminRoles.otpHint") }}</p>
+      <p>{{ t(highRisk ? "adminMembers.highRiskHint" : "adminMembers.methodHint") }}</p>
+      <TotpField v-if="method === 'totp'" v-model="code" :busy="busy" />
       <p v-if="busy" role="status">{{ t("adminRoles.verifying") }}</p>
       <UiNotice v-if="error" variant="warning" role="alert">{{
         t(assignmentErrors[error])
       }}</UiNotice>
-      <UiAction v-if="error === 'passkey_required'" :as="NuxtLink" :to="accountLink('security')">
+      <UiAction
+        v-if="error === 'passkey_required' || error === 'totp_not_ready'"
+        :as="NuxtLink"
+        :to="accountLink('security')"
+      >
         {{ t("accountCenter.security") }}
       </UiAction>
       <UiAction
-        v-if="
-          !passkeyOnly && (error === 'recent_otp_required' || error === 'authentication_required')
-        "
+        v-if="error === 'recent_otp_required' || error === 'authentication_required'"
         :as="NuxtLink"
         :to="TERMINAL_LOGIN_LINK"
         >{{

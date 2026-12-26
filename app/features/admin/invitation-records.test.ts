@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { defaultTranslator } from "../../i18n";
 import { initialSelection, invitationSearch } from "./invitation-filters";
 import {
   batchLimit,
@@ -9,8 +10,14 @@ import {
   invitationScope,
   parseRecipients,
 } from "./invitation-intent";
-import { type InvitationPreset, portalPreset, validPreset } from "./invitation-preset";
 import {
+  describePreset,
+  type InvitationPreset,
+  portalPreset,
+  validPreset,
+} from "./invitation-preset";
+import {
+  confirmedCreation,
   type Invitation,
   invitationDetail,
   invitationPage,
@@ -365,8 +372,11 @@ test("invitation reads require complete canonical role sets and never infer gran
   for (const roles of [
     ["membership_admin"],
     ["activity_admin"],
+    ["content_admin"],
     ["activity_admin", "membership_admin"],
     ["access_admin", "activity_admin", "membership_admin"],
+    ["activity_admin", "content_admin", "membership_admin"],
+    ["access_admin", "activity_admin", "content_admin", "membership_admin"],
   ] satisfies Invitation["roles"][]) {
     const record = { ...member, roles };
     expect(invitationDetail(record, id)).toEqual(record);
@@ -390,12 +400,48 @@ test("invitation reads require complete canonical role sets and never infer gran
     { roles: ["activity_admin", "activity_admin"] },
     { roles: ["access_admin", "membership_admin"] },
     { roles: ["access_admin", "activity_admin"] },
+    { roles: ["access_admin", "activity_admin", "content_admin"] },
+    { roles: ["content_admin", "membership_admin"] },
     { roles: ["membership_admin", "activity_admin"] },
     { roles: ["membership_admin", "activity_admin", "access_admin"] },
     { role_preset: "none" },
     { approval_access_id: actor },
+    { approval_content_id: actor },
   ]) {
     expect(invitationDetail({ ...member, ...fields }, id)).toBeUndefined();
+  }
+});
+
+test("historical approvals display and revoke only their original roles, never a new bundle", () => {
+  for (const full of [false, true]) {
+    const roles: Invitation["roles"] = ["activity_admin", "membership_admin"];
+    if (full) roles.unshift("access_admin");
+    const preset: InvitationPreset = {
+      account_type: "member",
+      department_slugs: [],
+      role_preset: full ? "full_admin" : "operations_admin",
+    };
+    const creation = captureCreation(actor, { ...draft, preset });
+    if (!creation) throw new Error("Expected a valid role invitation");
+    const { target } = creation;
+    const invitation: Invitation = {
+      ...row,
+      account_type: "member",
+      login_name: target.login_name,
+      masked_email: "a…@example.invalid",
+      roles,
+    };
+    const revoke = captureRevocation(actor, invitation, "Replace");
+    if (!revoke) throw new Error("Expected a historical revocation");
+    expect(invitationScope(revoke)).toBe(full ? "full" : "managed");
+    const label = describePreset(defaultTranslator, revoke.preset);
+    expect(label).toContain("活动管理员、成员管理员");
+    expect(label).not.toMatch(/运营管理员|全局管理员|内容管理员/);
+    const token = "Q".repeat(43);
+    expect(confirmedCreation({ invitation, token }, actor, target)).toBeUndefined();
+    roles.splice(roles.indexOf("membership_admin"), 0, "content_admin");
+    expect(confirmedCreation({ invitation, token }, actor, target)).toEqual({ invitation, token });
+    expect(describePreset(defaultTranslator, revoke.preset)).toBe(label);
   }
 });
 
@@ -437,8 +483,9 @@ test("revocation keeps the exact original settings even if the selected record l
   expect(intent.preset).toEqual({
     account_type: "member",
     department_slugs: ["ai"],
-    role_preset: "full_admin",
+    roles: ["access_admin", "activity_admin", "membership_admin"],
   });
+  expect(Object.isFrozen(intent.preset.roles)).toBe(true);
   expect(Object.isFrozen(intent.preset)).toBe(true);
   expect(Object.isFrozen(intent.preset.department_slugs)).toBe(true);
   expect(intent.target).toEqual({ invitation_id: id, reason: "Replace" });

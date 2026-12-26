@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/account"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth"
 	az "github.com/XAUFE-CA/XCA-Portal/backend/internal/authorization"
 	"github.com/jackc/pgx/v5"
 )
@@ -80,15 +81,15 @@ func TestMemberWriteCannotExtendEarlierProofExpiry(t *testing.T) {
 	first, _ := f.user(t, "first", true)
 	second, _ := f.user(t, "second", true)
 	var deadline time.Time
-	f.service = az.NewWithProof(f.db, func(ctx context.Context, tx pgx.Tx, _ []byte, proof, purpose, binding string) (time.Time, error) {
+	f.service = az.NewWithProof(f.db, func(ctx context.Context, tx pgx.Tx, _ []byte, proof, purpose, binding string) (auth.BoundProof, error) {
 		if purpose != az.MembershipStatusPurpose || proof != binding {
-			return time.Time{}, az.ErrStepUp
+			return auth.BoundProof{}, az.ErrStepUp
 		}
 		if deadline.IsZero() {
 			err := tx.QueryRow(ctx, `SELECT clock_timestamp()+interval '100 milliseconds'`).Scan(&deadline)
-			return deadline, err
+			return auth.BoundProof{ExpiresAt: deadline}, err
 		}
-		return deadline.Add(time.Hour), nil
+		return auth.BoundProof{ExpiresAt: deadline.Add(time.Hour)}, nil
 	})
 	err := f.memberWrite(token, az.MembershipManage, []string{first, second}, func(tx az.WriteTx) error {
 		for _, id := range []string{first, second} {

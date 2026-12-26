@@ -103,6 +103,7 @@ function accountFrom(value: unknown): AccountOverview | undefined {
     (status !== "active" && status !== "disabled") ||
     (authentication_method !== "email_otp" &&
       authentication_method !== "passkey" &&
+      authentication_method !== "totp" &&
       authentication_method !== "unknown") ||
     !timestamp(created_at) ||
     !profile ||

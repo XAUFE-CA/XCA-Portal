@@ -1,15 +1,27 @@
 <script setup lang="ts">
 import { UiButton, UiNotice, UiTable } from "@neoverse-ui/vue";
 import { computed, onMounted, useTemplateRef } from "vue";
+import ReviewProof from "~/components/admin/ReviewProof.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { useAdmin } from "~/features/admin/context";
 import { type InvitationIntent, invitationScope } from "~/features/admin/invitation-intent";
-import { describePreset } from "~/features/admin/invitation-preset";
-import type { StepUpMethod } from "~/features/admin/member-step-up";
+import { describePreset, grantsContent } from "~/features/admin/invitation-preset";
+import type { StepUpMethod } from "~/features/authorization/step-up";
 
-const props = defineProps<{ intent: InvitationIntent; busy: boolean }>();
+const props = defineProps<{
+  intent: InvitationIntent;
+  busy: boolean;
+  confirm: (method: StepUpMethod, code?: string) => void;
+}>();
 const full = computed(() => invitationScope(props.intent) === "full");
-const emit = defineEmits<{ confirm: [method: StepUpMethod]; cancel: []; edit: [] }>();
+const content = computed(() => {
+  const { intent } = props;
+  if (intent.kind === "revoke") return false;
+  return intent.kind === "batch"
+    ? intent.target.recipients.some(grantsContent)
+    : grantsContent(intent.target);
+});
+const emit = defineEmits<{ cancel: []; edit: [] }>();
 const { t } = useSiteLocale();
 const { actorName } = useAdmin();
 const heading = useTemplateRef<HTMLHeadingElement>("heading");
@@ -31,6 +43,9 @@ onMounted(() => heading.value?.focus());
   <UiNotice v-if="full" variant="warning" role="status" data-testid="invitation-full-scope">
     {{ t(intent.kind === "revoke" ? "adminInvitations.fullRevoke" : "adminInvitations.fullScope") }}
   </UiNotice>
+  <UiNotice v-else-if="content" variant="warning" role="status">{{
+    t("adminInvitations.contentScope")
+  }}</UiNotice>
   <UiTable
     v-if="intent.kind === 'batch'"
     class="admin-table invitation-preview"
@@ -112,29 +127,7 @@ onMounted(() => heading.value?.focus());
   <UiNotice variant="warning">{{
     t(intent.kind === "revoke" ? "adminInvitations.revokeRisk" : "adminInvitations.oneTime")
   }}</UiNotice>
-  <p>{{ t(full ? "adminInvitations.passkeyOnly" : "adminMembers.methodHint") }}</p>
-  <p v-if="busy" role="status">{{ t("adminMembers.submitting") }}</p>
-  <div class="admin-actions">
-    <UiButton
-      type="button"
-      data-testid="invitation-confirm"
-      :disabled="busy"
-      @click="emit('confirm', 'passkey')"
-      >{{
-        t("adminMembers.confirmPasskey")
-      }}</UiButton
-    >
-    <UiButton
-      v-if="!full"
-      type="button"
-      variant="secondary"
-      data-testid="invitation-otp"
-      :disabled="busy"
-      @click="emit('confirm', 'email_otp')"
-      >{{
-        t("adminMembers.confirmOtp")
-      }}</UiButton
-    >
+  <ReviewProof kind="invitation" :high-risk="full" :busy="busy" :confirm="confirm">
     <UiButton
       v-if="!busy"
       type="button"
@@ -154,7 +147,7 @@ onMounted(() => heading.value?.focus());
         t("adminMembers.cancel")
       }}</UiButton
     >
-  </div>
+  </ReviewProof>
 </template>
 
 <style scoped>

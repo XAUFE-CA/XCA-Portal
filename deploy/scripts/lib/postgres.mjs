@@ -112,7 +112,21 @@ export function writePgHbaCandidate(outPath, rendered) {
 function runtimeRestrictions(appRole) {
   return `DO $$
 DECLARE obj record;
+  current_version bigint;
 BEGIN
+  current_version := (SELECT version FROM public.schema_migrations);
+  IF EXISTS (SELECT FROM public.schema_migrations WHERE dirty) OR current_version > 24 OR
+     (coalesce(current_version, 0) >= 23) <> (to_regclass('public.totp_credentials') IS NOT NULL) OR
+     (coalesce(current_version, 0) = 24) <> EXISTS (
+       SELECT FROM pg_attribute WHERE attrelid=to_regclass('public.invitations')
+         AND attname='approval_content_id' AND NOT attisdropped
+     ) OR
+     (coalesce(current_version, 0) = 24) <> EXISTS (
+       SELECT FROM pg_attribute WHERE attrelid=to_regclass('gallery.projects')
+         AND attname='revision_of' AND NOT attisdropped
+     ) THEN
+    RAISE EXCEPTION 'Unrecognized PostgreSQL schema';
+  END IF;
   IF to_regclass('public.invitations') IS NOT NULL THEN
     REVOKE ALL ON TABLE public.invitations FROM PUBLIC, "${appRole}";
     GRANT SELECT, INSERT, UPDATE (active_slot, used_at, revoked_at, user_id)
@@ -145,6 +159,19 @@ BEGIN
     GRANT USAGE ON SCHEMA gallery TO "${appRole}";
     GRANT SELECT, INSERT, UPDATE (status) ON gallery.projects TO "${appRole}";
     GRANT SELECT, INSERT ON gallery.reviews TO "${appRole}";
+    IF current_version = 24 THEN
+      REVOKE ALL ON TABLE gallery.author_actions FROM PUBLIC, "${appRole}";
+      REVOKE ALL ON FUNCTION gallery.purge_trash() FROM PUBLIC, "${appRole}";
+      GRANT UPDATE (purge_at) ON gallery.projects TO "${appRole}";
+      GRANT SELECT, INSERT ON gallery.author_actions TO "${appRole}";
+      GRANT EXECUTE ON FUNCTION gallery.purge_trash() TO "${appRole}";
+      REVOKE ALL ON FUNCTION gallery.purge_project(uuid,uuid,text) FROM PUBLIC, "${appRole}";
+      GRANT EXECUTE ON FUNCTION gallery.purge_project(uuid,uuid,text) TO "${appRole}";
+      REVOKE ALL ON TABLE gallery.admin_purges FROM PUBLIC, "${appRole}";
+      REVOKE ALL ON FUNCTION gallery.admin_purge_project(uuid,text) FROM PUBLIC, "${appRole}";
+      GRANT SELECT, INSERT ON gallery.admin_purges TO "${appRole}";
+      GRANT EXECUTE ON FUNCTION gallery.admin_purge_project(uuid,text) TO "${appRole}";
+    END IF;
     IF to_regclass('gallery.access') IS NOT NULL AND EXISTS (
       SELECT FROM public.schema_migrations WHERE version < 20 AND NOT dirty
     ) THEN
@@ -232,6 +259,13 @@ export function buildPostRestorePrivilegeSql(dbName, migratorRole, appRole) {
     `    ALTER TABLE gallery.projects OWNER TO "${migratorRole}";`,
     `    ALTER TABLE IF EXISTS gallery.access OWNER TO "${migratorRole}";`,
     `    ALTER TABLE gallery.reviews OWNER TO "${migratorRole}";`,
+    "    IF EXISTS (SELECT FROM public.schema_migrations WHERE version = 24 AND NOT dirty) THEN",
+    `      ALTER TABLE gallery.author_actions OWNER TO "${migratorRole}";`,
+    `      ALTER FUNCTION gallery.purge_trash() OWNER TO "${migratorRole}";`,
+    `      ALTER FUNCTION gallery.purge_project(uuid,uuid,text) OWNER TO "${migratorRole}";`,
+    `      ALTER TABLE gallery.admin_purges OWNER TO "${migratorRole}";`,
+    `      ALTER FUNCTION gallery.admin_purge_project(uuid,text) OWNER TO "${migratorRole}";`,
+    "    END IF;",
     "  END IF;",
     "  IF to_regclass('media.images') IS NOT NULL THEN",
     `    ALTER SCHEMA media OWNER TO "${migratorRole}";`,

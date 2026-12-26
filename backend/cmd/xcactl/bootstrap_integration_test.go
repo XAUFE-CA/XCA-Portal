@@ -44,6 +44,8 @@ func TestCLIBootstrapIncludesMembershipAndIndependentGrants(t *testing.T) {
 			if out.Len() != 0 || !strings.Contains(err.Error(), detail) || strings.Contains(err.Error(), "private") {
 				t.Fatalf("rbac %s returned unsafe output or wrong diagnostic: %v", action, err)
 			}
+		} else if action == "bootstrap" && !strings.Contains(out.String(), "roles: membership_admin, content_admin, activity_admin, access_admin") {
+			t.Fatal("bootstrap omitted an independent grant from its summary")
 		} else if !strings.Contains(out.String(), detail) {
 			t.Fatalf("rbac %s: missing %q in result", action, detail)
 		}
@@ -74,28 +76,28 @@ func TestCLIBootstrapIncludesMembershipAndIndependentGrants(t *testing.T) {
 	invoke(az.ErrLastAdmin, "last_full_admin", "disable-account", id)
 	var initial bool
 	err = db.QueryRow(ctx, `SELECT status='active' AND version=2 AND joined_at IS NOT NULL
-		AND (SELECT count(*)=3 AND bool_and(revoked_at IS NULL) AND count(*) FILTER (WHERE role_id='access_admin' AND grant_source='cli_bootstrap')=1 FROM role_assignments)
+		AND (SELECT count(*)=4 AND bool_and(revoked_at IS NULL) AND count(*) FILTER (WHERE role_id='access_admin' AND grant_source='cli_bootstrap')=1 FROM role_assignments)
 		AND NOT EXISTS(SELECT FROM membership_departments)
 		AND (SELECT array_agg(status ORDER BY id)=ARRAY['pending','active']
 			AND array_agg(previous_status ORDER BY id)=ARRAY[NULL,'pending']::text[] FROM membership_status_history WHERE user_id=$1)
-		AND (SELECT count(*)=5 AND count(DISTINCT correlation_id)=1
+		AND (SELECT count(*)=6 AND count(DISTINCT correlation_id)=1
 			AND bool_and(actor_source='cli' AND actor_id IS NULL AND operator='shift-one' AND reason='approved')
 			AND count(*) FILTER (WHERE operation='membership.created' AND before_state IS NULL AND after_state='pending')=1
 			AND count(*) FILTER (WHERE operation='membership.status_changed' AND before_state='pending' AND after_state='active')=1
 			AND count(*) FILTER (WHERE operation='role.bootstrap' AND role_id='access_admin')=1
-			AND count(*) FILTER (WHERE operation='role.granted' AND role_id IN ('membership_admin','activity_admin'))=2
+			AND count(*) FILTER (WHERE operation='role.granted' AND role_id IN ('membership_admin','activity_admin','content_admin'))=3
 			FROM audit_events WHERE target_user_id=$1)
 		FROM memberships WHERE user_id=$1`, id).Scan(&initial)
 	if err != nil || !initial {
 		t.Fatalf("membership, history, audit or independent grants incorrect: %v", err)
 	}
-	for _, role := range []string{"membership_admin", "activity_admin"} {
+	for _, role := range []string{"membership_admin", "activity_admin", "content_admin"} {
 		invoke(az.ErrConflict, "assignment_conflict: duplicate_assignment", "grant", id, "--role", role)
 	}
 	invoke(nil, "new assignments: 0", "grant-bundle", id, "--bundle", "full_admin")
 	var granted bool
-	err = db.QueryRow(ctx, `SELECT count(*)=3 AND bool_and(user_id=$1 AND revoked_at IS NULL AND grant_operator='shift-one')
-		AND count(*) FILTER (WHERE grant_source='cli')=2 FROM role_assignments`, id).Scan(&granted)
+	err = db.QueryRow(ctx, `SELECT count(*)=4 AND bool_and(user_id=$1 AND revoked_at IS NULL AND grant_operator='shift-one')
+		AND count(*) FILTER (WHERE grant_source='cli')=3 FROM role_assignments`, id).Scan(&granted)
 	if err != nil || !granted {
 		t.Fatalf("independent administrator grants incomplete: %v", err)
 	}
@@ -112,7 +114,7 @@ func TestCLIBootstrapIncludesMembershipAndIndependentGrants(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for _, role := range []string{"membership_admin", "activity_admin"} {
+	for _, role := range []string{"membership_admin", "activity_admin", "content_admin"} {
 		invoke(nil, "role: "+role, "grant", other, "--role", role)
 	}
 	invoke(nil, "new assignments: 1", "grant-bundle", other, "--bundle", "full_admin")
@@ -151,6 +153,7 @@ func TestCLIRecoverLegacyGlobalAdministratorBeforeUpgrade(t *testing.T) {
 	err = run(ctx, []string{"rbac", "recover", "--user-id", user, "--operator", "on-call", "--reason", "approved recovery",
 		"--confirm", "recover"}, cliTestLookup(dsn), &out, &diagnostics)
 	if err != nil || diagnostics.String() != "APP_ENV=test\n" || !strings.Contains(out.String(), "membership: active") ||
+		!strings.Contains(out.String(), "roles: membership_admin, activity_admin, access_admin") ||
 		!strings.Contains(out.String(), "role: access_admin") || strings.Contains(out.String(), original) {
 		t.Fatalf("recovery did not report the new administrator: %v", err)
 	}
@@ -158,7 +161,8 @@ func TestCLIRecoverLegacyGlobalAdministratorBeforeUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	var recovered bool
-	err = db.QueryRow(ctx, `SELECT count(*)=4 AND count(*) FILTER (WHERE revoked_at IS NULL)=3
+	err = db.QueryRow(ctx, `SELECT count(*)=5 AND count(*) FILTER (WHERE revoked_at IS NULL)=4
+		AND (SELECT count(*)=1 FROM audit_events WHERE target_user_id=$2 AND operation='role.granted' AND role_id='content_admin')
 		AND count(*) FILTER (WHERE id=$1 AND revoke_source='cli' AND revoke_operator='on-call')=1
 		AND count(*) FILTER (WHERE grant_source='cli_recover' AND revoked_at IS NULL AND role_id='access_admin')=1
 		AND (SELECT count(*)=6 AND count(DISTINCT correlation_id)=1 FROM audit_events WHERE operator='on-call')

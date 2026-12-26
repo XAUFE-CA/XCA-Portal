@@ -20,6 +20,7 @@ paths:
     get:
       operationId: getMyPermissions
       summary: Read effective roles and permissions for the current account
+      description: Roles are listed in lexical order. access_admin is effective only with active activity_admin, content_admin and membership_admin assignments.
       security:
         - sessionCookie: []
       parameters:
@@ -51,7 +52,7 @@ paths:
     get:
       operationId: listRBACRoles
       summary: Read the static global authorization catalog
-      description: Only an active member holding all three global roles can manage roles or read RBAC audit data. Bundles never appear as roles.
+      description: Only an active member holding all four global roles can manage roles or read RBAC audit data. The catalog lists direct permissions in lexical order. Bundles never appear as roles.
       security:
         - sessionCookie: []
       parameters:
@@ -91,6 +92,14 @@ paths:
                           - activity.manage
                           - activity.publish
                           - activity.registration.manage
+                      - role: content_admin
+                        scope: { type: global }
+                        web_delegable: true
+                        requires_active_member: true
+                        permissions:
+                          - gallery.audit.read
+                          - gallery.purge
+                          - gallery.review
                       - role: membership_admin
                         scope: { type: global }
                         web_delegable: true
@@ -98,7 +107,6 @@ paths:
                         permissions:
                           - audit.membership.read
                           - department.assignment.manage
-                          - gallery.review
                           - invitation.create
                           - invitation.read
                           - invitation.revoke
@@ -165,8 +173,8 @@ paths:
           $ref: "#/components/responses/Unavailable"
     post:
       operationId: grantRBACAssignment
-      summary: Grant an individual content or activity administrator role
-      description: Requires a single-use Step-up proof for the exact target. Duplicate active assignments return 409. Reconcile from the list before retrying after a lost response.
+      summary: Grant an individual activity, content or membership administrator role
+      description: Requires a global administrator, another active member and a single-use proof for the exact target. Duplicate active assignments return 409. Reconcile from the list before retrying after a lost response.
       security:
         - sessionCookie: []
       parameters:
@@ -212,7 +220,7 @@ paths:
     post:
       operationId: grantRBACBundle
       summary: Atomically grant the missing roles of a fixed bundle
-      description: Requires a global administrator and another active member. A full_admin grant requires a Passkey proof. Existing grants are kept. Each new grant has a separate audit record with the same correlation ID.
+      description: Requires a global administrator and another active member. A full_admin grant requires Passkey or a fresh TOTP from a credential enrolled at least 24 hours ago plus recent email verification. Existing grants are kept. Each new grant has a separate audit record with the same correlation ID.
       security:
         - sessionCookie: []
       parameters:
@@ -226,7 +234,7 @@ paths:
               $ref: "#/components/schemas/RBACBundleGrant"
       responses:
         "201":
-          description: Only newly granted roles, not a new authorization identity.
+          description: Only newly granted assignments in lexical role order. access_admin is granted last, regardless of response order.
           headers:
             Cache-Control:
               $ref: "#/components/headers/NoStore"
@@ -258,7 +266,7 @@ paths:
     delete:
       operationId: revokeRBACAssignment
       summary: Revoke a delegable role assignment without deleting its history
-      description: Requires a single-use Step-up proof for this assignment. An already ended assignment returns 409. Reconcile from the list before retrying.
+      description: Requires a global administrator and a single-use proof for another member's assignment. Revoking any prerequisite also revokes access_admin in the same transaction. Restoring the prerequisite does not restore access_admin. An already ended assignment returns 409. Reconcile from the list before retrying.
       security:
         - sessionCookie: []
       parameters:
@@ -307,8 +315,8 @@ paths:
   /api/v1/rbac/step-up/options:
     post:
       operationId: getRBACStepUpOptions
-      summary: Begin a Passkey proof or explicitly request a recent OTP proof
-      description: Use Passkey for full_admin. For other targets, explicit email_otp uses the current session's recent OTP verification and does not send mail.
+      summary: Begin a Passkey proof or request a one-use OTP proof
+      description: For full_admin use Passkey or a fresh TOTP from a credential enrolled at least 24 hours ago plus recent email verification. For other targets, explicit email_otp uses the current session's recent email verification and does not send mail.
       security:
         - sessionCookie: []
       parameters:
@@ -481,8 +489,9 @@ paths:
       description: >-
         Requires invitation.create and an exact single-use proof. Use a fresh request_id for each creation.
         Member invitations preapprove membership, departments and any explicitly selected roles.
-        Only a global administrator can include roles. The server stores the expanded role set.
-        Activation requires the original, still-effective approvals and never accepts client overrides.
+        Only a global administrator can include roles. For any role preset other than none, the server
+        stores the expanded role set and binds all four original assignments of the approver.
+        Activation rechecks the original approvals and current authority. Clients cannot supply or read approval IDs.
         Never automatically retry or log the response.
       security:
         - sessionCookie: []
@@ -530,7 +539,8 @@ paths:
       description: >-
         Requires invitation.create. Resolve defaults and overrides into each recipient before confirmation.
         The proof covers the ordered recipients, account types, departments, expanded role sets and original grants.
-        Any full_admin recipient requires Passkey for the entire batch.
+        Only a global administrator can include roles. Each such invitation binds all four original assignments.
+        Any full_admin recipient requires Passkey or recent email verification plus a fresh TOTP from a credential enrolled at least 24 hours ago for the entire batch.
         Each recipient needs a fresh request ID. Never log or automatically retry this request.
         Use request_ids to check a lost response.
       security:
@@ -610,7 +620,7 @@ paths:
     delete:
       operationId: revokeAdminInvitation
       summary: Revoke an active invitation
-      description: Requires invitation.revoke and a single-use proof for this invitation ID and reason. Role invitations also require a global administrator, and full_admin invitations require Passkey.
+      description: Requires invitation.revoke and a single-use proof for this invitation ID and reason. Only a global administrator can revoke a role invitation. Any snapshot containing access_admin, including a legacy snapshot, requires Passkey or recent email verification plus a fresh TOTP from a credential enrolled at least 24 hours ago.
       security:
         - sessionCookie: []
       parameters:
@@ -653,7 +663,7 @@ paths:
     post:
       operationId: getInvitationStepUpOptions
       summary: Begin a proof for an exact invitation creation or revocation
-      description: Requires invitation.create or invitation.revoke for the specified target. Any full_admin invitation requires Passkey, including in a batch or on revocation. Otherwise explicit email_otp uses an existing recent OTP verification and does not send mail.
+      description: Requires invitation.create or invitation.revoke for the specified target. Any invitation containing access_admin requires Passkey or recent email verification plus a fresh TOTP from a credential enrolled at least 24 hours ago, including in a batch or on revocation. Otherwise explicit email_otp uses an existing recent email verification and does not send mail.
       security:
         - sessionCookie: []
       parameters:
@@ -1460,7 +1470,7 @@ paths:
   /api/v1/auth/passkeys/capabilities:
     get:
       operationId: getPasskeyCapabilities
-      summary: Read the independently enabled Passkey operations
+      summary: Read deployment switches for Passkey and authenticator sign-in
       description: Returns deployment switches only, without account, session, or credential data.
       security: []
       parameters:
@@ -1482,6 +1492,9 @@ paths:
                     type: boolean
                   authentication:
                     type: boolean
+                  totp:
+                    type: boolean
+                    description: Present and true when authenticator login is enabled.
         "403":
           $ref: "#/components/responses/InvalidOrigin"
         "405":
@@ -1918,6 +1931,148 @@ paths:
           $ref: "#/components/responses/PasskeyUnsupportedMedia"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /api/v1/auth/totp/login:
+    post:
+      operationId: loginTOTP
+      summary: Sign in with an enrolled authenticator, without establishing recent email verification
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/OperationID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TOTPLoginRequest" }
+      responses:
+        "200":
+          description: Signed in with a one-time authenticator code.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthenticatedSession" }
+        "400": { $ref: "#/components/responses/TOTPError" }
+        "403": { $ref: "#/components/responses/InvalidOrigin" }
+        "409": { $ref: "#/components/responses/AlreadyAuthenticated" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/auth/totp/status:
+    get:
+      operationId: getTOTPStatus
+      summary: Read authenticator availability and eligibility without disclosing credentials
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/MediaExpectedUser"
+      responses:
+        "200":
+          description: Authenticator enrollment state.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TOTPStatus" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/InvalidOrigin" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/auth/totp/setup:
+    post:
+      operationId: setupTOTP
+      summary: Start a ten-minute enrollment tied to this recently email-verified session
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/MediaExpectedUser"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        "200":
+          description: Enrollment secret and provisioning URI for local QR encoding.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TOTPSetup" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/TOTPError" }
+        "409": { $ref: "#/components/responses/TOTPError" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/auth/totp/confirm:
+    post:
+      operationId: confirmTOTP
+      summary: Confirm the pending authenticator and receive recovery codes once
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/MediaExpectedUser"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { $ref: "#/components/schemas/TOTPCode" }
+      responses:
+        "200":
+          description: Store these codes offline. They cannot be retrieved again.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TOTPConfirmation" }
+        "400": { $ref: "#/components/responses/TOTPError" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/TOTPError" }
+        "409": { $ref: "#/components/responses/TOTPError" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/auth/totp/disable:
+    post:
+      operationId: disableTOTP
+      summary: Remove the authenticator using recent email verification and a fresh TOTP or recovery code
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/MediaExpectedUser"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { type: string, pattern: "^([0-9]{6}|[0-9A-F]{20})$" }
+      responses:
+        "204":
+          description: Authenticator, recovery codes, TOTP sessions and outstanding TOTP proofs revoked.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+        "400": { $ref: "#/components/responses/TOTPError" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/TOTPError" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /api/v1/auth/session:
     get:
       operationId: getSession
@@ -2314,7 +2469,8 @@ paths:
   /api/v1/activities/step-up/options:
     post:
       operationId: activityStepUpOptions
-      summary: Issue target-bound step-up options for high-risk activity operations or Passkey-enhanced check-in
+      summary: Issue target-bound proofs for activity operations or enhanced check-in
+      description: Enhanced check-in requires Passkey or recent email verification plus a fresh TOTP from a credential enrolled at least 24 hours ago.
       security:
         - sessionCookie: []
       parameters:
@@ -3350,7 +3506,13 @@ paths:
       description: >-
         Requires active portal membership. Supplying thumbnailImageId also requires
         X-XCA-Expected-User. Replaying the same requestId and content returns the original
-        project ID. Legacy project.thumbnail is accepted only for identical replays. Changes return 409. Only approved projects are public.
+        submission ID. Changing content, revisionOf or thumbnailImageId on replay returns 409.
+        Legacy project.thumbnail is accepted only for identical replays, never for revisions.
+        Only one revision may be pending per project. Unless withdrawn, the approved version
+        stays public during review and on rejection. Omit thumbnailImageId to keep its cover.
+        An author-withdrawn version may be revised until replaced; it stays private until
+        approval and never passes on its cover. Supply a new upload or submit without a cover.
+        Administrator withdrawals cannot be restored.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: "#/components/parameters/Origin"
@@ -3400,11 +3562,196 @@ paths:
           $ref: "#/components/responses/GalleryError"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /api/v1/gallery/audit:
+    get:
+      operationId: listGalleryAudit
+      summary: Read Showcase review, author action and deletion events
+      description: >-
+        Requires gallery.audit.read from content_admin. Does not grant access to
+        membership, RBAC or activity audit data. Events are ordered by occurred_at
+        and id, both descending. Time bounds are inclusive and, when both are
+        supplied, must span at most 90 days.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/MediaExpectedUser"
+        - in: query
+          name: project_id
+          description: Match the event's version ID or the original submission ID.
+          schema: { type: string, format: uuid }
+        - in: query
+          name: actor_id
+          schema: { type: string, format: uuid }
+        - in: query
+          name: operation
+          schema: { $ref: "#/components/schemas/GalleryAuditOperation" }
+        - in: query
+          name: from
+          schema: { type: string, format: date-time }
+        - in: query
+          name: to
+          schema: { type: string, format: date-time }
+        - $ref: "#/components/parameters/AdminPageLimit"
+        - in: query
+          name: cursor
+          schema: { $ref: "#/components/schemas/AuditCursor" }
+      responses:
+        "200":
+          description: Private audit records without project content.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GalleryAuditPage" }
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
+        "401":
+          $ref: "#/components/responses/AccountAuthenticationRequired"
+        "403":
+          $ref: "#/components/responses/AdminForbidden"
+        "405":
+          $ref: "#/components/responses/AdminMethodNotAllowed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/gallery/purge:
+    get:
+      operationId: listGalleryPurgeCandidates
+      summary: List withdrawn projects eligible for permanent deletion
+      description: >-
+        Requires gallery.purge from content_admin, not full_admin.
+        Includes current versions withdrawn by the submitter or
+        an administrator, including unexpired Trash entries. Excludes cleared or expired
+        entries and versions with a pending, approved or withdrawn successor.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/MediaExpectedUser"
+      responses:
+        "200":
+          description: Eligible versions without submission content or account identifiers.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/GalleryPurgeCandidate" }
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
+        "401":
+          $ref: "#/components/responses/GalleryError"
+        "403":
+          $ref: "#/components/responses/GalleryError"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    post:
+      operationId: purgeGalleryProject
+      summary: Permanently delete one withdrawn project and its superseded versions
+      description: >-
+        Requires gallery.purge from content_admin and a one-use proof bound to the
+        current project ID, exact name and trimmed reason. The deletion is audited.
+        Name or state conflicts return 409. Unshared uploaded covers are queued for
+        deletion. Review and audit records are retained. This action cannot be undone.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/MediaExpectedUser"
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GalleryPurgeRequest" }
+      responses:
+        "204":
+          description: Project content permanently cleared.
+        "400":
+          $ref: "#/components/responses/RBACInvalid"
+        "401":
+          $ref: "#/components/responses/GalleryError"
+        "403":
+          $ref: "#/components/responses/GalleryPurgeForbidden"
+        "409":
+          $ref: "#/components/responses/GalleryError"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "415":
+          $ref: "#/components/responses/InvalidRequest"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/gallery/purge/step-up/options:
+    post:
+      operationId: getGalleryPurgeStepUpOptions
+      summary: Begin verification for permanent deletion of one withdrawn project
+      description: >-
+        Requires gallery.purge. Use a Passkey or a fresh TOTP from an authenticator
+        bound for at least 24 hours in a session with recent email verification.
+        Email verification alone is not accepted.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/MediaExpectedUser"
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GalleryPurgeStepUpRequest" }
+      responses:
+        "200":
+          $ref: "#/components/responses/BoundStepUpOptions"
+        "400":
+          $ref: "#/components/responses/RBACInvalid"
+        "401":
+          $ref: "#/components/responses/GalleryError"
+        "403":
+          $ref: "#/components/responses/GalleryPurgeForbidden"
+        "409":
+          $ref: "#/components/responses/GalleryError"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "415":
+          $ref: "#/components/responses/InvalidRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/gallery/purge/step-up/verify:
+    post:
+      operationId: verifyGalleryPurgeStepUp
+      summary: Verify a Passkey assertion for permanent deletion of one withdrawn project
+      description: Requires gallery.purge. Use the verified flow_id as step_up_id for the same target.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/MediaExpectedUser"
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GalleryPurgeStepUpVerification" }
+      responses:
+        "204":
+          $ref: "#/components/responses/BoundStepUpVerified"
+        "400":
+          $ref: "#/components/responses/RBACInvalid"
+        "401":
+          $ref: "#/components/responses/GalleryError"
+        "403":
+          $ref: "#/components/responses/GalleryPurgeForbidden"
+        "409":
+          $ref: "#/components/responses/GalleryError"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "415":
+          $ref: "#/components/responses/InvalidRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /api/v1/gallery/reviews:
     get:
       operationId: getGalleryQueue
       summary: List pending submissions for review
-      description: Requires gallery.review.
+      description: Requires gallery.review from content_admin.
       security: [{ sessionCookie: [] }]
       responses:
         "200":
@@ -3423,8 +3770,24 @@ paths:
           $ref: "#/components/responses/Unavailable"
     post:
       operationId: reviewGalleryProject
-      summary: Approve, reject or withdraw a project
-      description: Requires gallery.review. An unreadable uploaded cover prevents approval (409) but not rejection.
+      summary: Review or manage a submission
+      description: >-
+        approved, rejected and withdrawn require gallery.review from content_admin. An unreadable uploaded cover
+        prevents approval (409) but not rejection. Approval preserves the original public ID.
+        For withdrawn, use the public entry's publicationId if present, otherwise its id.
+        Reviewers cannot use superseded or the author_withdrawn: prefix for withdrawals,
+        or author_cancelled or publication_withdrawn for rejections.
+        Submitter decisions require X-XCA-Expected-User and the signed-in submitter's own
+        projectId from /gallery/mine, not active membership or gallery.review.
+        author_withdrawn ends display of the current approved version. Either withdrawal
+        rejects any pending revision with reason publication_withdrawn.
+        cancel_submission marks a pending submission rejected with reason author_cancelled.
+        trash accepts only rejected or author-withdrawn submissions without a replacement
+        or pending revision. restore returns a trashed submission to its prior nonpublic
+        state before purgeAt (30 days after deletion). purge permanently clears one unexpired
+        Trash entry and its superseded versions. It requires confirmationName matching the
+        exact project name. Shared covers and audit records are retained. A missing or empty
+        confirmation returns 400. Name mismatches and state conflicts return 409.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: "#/components/parameters/Origin"
@@ -3661,15 +4024,22 @@ components:
       additionalProperties: false
       required: [requestId, project]
       not:
-        required: [thumbnailImageId]
+        anyOf:
+          - required: [thumbnailImageId]
+          - required: [revisionOf]
         properties:
           thumbnailImageId: {}
+          revisionOf: {}
           project:
             required: [thumbnail]
             properties:
               thumbnail: {}
       properties:
         requestId: { type: string, format: uuid }
+        revisionOf:
+          type: string
+          format: uuid
+          description: Current approved or unreplaced author-withdrawn submission ID from the submitter's /gallery/mine.
         thumbnailImageId:
           type: string
           format: uuid
@@ -3690,7 +4060,32 @@ components:
           required: [id, status, submittedAt]
           properties:
             id: { type: string, format: uuid }
+            publicationId:
+              type: string
+              format: uuid
+              description: Current submission ID for revised public entries. Public id stays stable.
+            revisionOf:
+              type: string
+              format: uuid
+              description: Submission ID of the version this revision was based on.
+            previous:
+              description: Prior content on pending revisions in the review queue. Excludes the cover after author withdrawal.
+              allOf:
+                - $ref: "#/components/schemas/GalleryContent"
+                - type: object
+                  properties:
+                    thumbnailImage: { $ref: "#/components/schemas/MediaImage" }
             status: { type: string, enum: [pending, approved, rejected, withdrawn] }
+            authorWithdrawn:
+              type: boolean
+              description: True only in /gallery/mine for a withdrawal by the submitter. Status is withdrawn and reason is absent.
+            replaced:
+              type: boolean
+              description: A later approved version replaced this submission, even if that version is in the trash.
+            purgeAt:
+              type: string
+              format: date-time
+              description: Exclusive restoration deadline for entries in /gallery/mine trash.
             submittedAt: { type: string, format: date-time }
             thumbnailImage: { $ref: "#/components/schemas/MediaImage" }
             reason: { type: string, maxLength: 500 }
@@ -3704,17 +4099,145 @@ components:
       properties:
         member: { type: boolean, description: Active portal membership permitting submission. }
         canReview: { type: boolean, description: Effective global gallery.review permission. }
+        canPurge: { type: boolean, description: Effective global gallery.purge permission. }
         projects:
+          description: Personal submissions excluding trash.
           $ref: "#/components/schemas/GalleryList"
+        trash:
+          $ref: "#/components/schemas/GalleryList"
+    GalleryAuditOperation:
+      type: string
+      enum:
+        - approved
+        - rejected
+        - withdrawn
+        - author_withdrawn
+        - superseded
+        - publication_withdrawn
+        - cancel_submission
+        - trash
+        - restore
+        - purge
+        - admin_purge
+        - auto_purge
+    GalleryAuditEvent:
+      type: object
+      additionalProperties: false
+      required: [id, project_id, root_id, actor_id, operation, reason, occurred_at]
+      properties:
+        id: { type: string, format: uuid }
+        project_id: { type: string, format: uuid, description: Submission version acted on. }
+        root_id:
+          type: string
+          format: uuid
+          description: Original submission ID. Equals project_id for the original version.
+        actor_id:
+          type: [string, "null"]
+          format: uuid
+          description: Account ID of the actor. Null only for auto_purge.
+        operation: { $ref: "#/components/schemas/GalleryAuditOperation" }
+        reason:
+          type: [string, "null"]
+          maxLength: 500
+          description: Null for absent reasons, system markers or sensitive text such as credentials or email addresses.
+        occurred_at: { type: string, format: date-time }
+    GalleryAuditPage:
+      type: object
+      additionalProperties: false
+      required: [events, next_cursor]
+      properties:
+        events:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/GalleryAuditEvent" }
+        next_cursor:
+          oneOf:
+            - $ref: "#/components/schemas/AuditCursor"
+            - type: "null"
+    GalleryPurgeCandidate:
+      type: object
+      additionalProperties: false
+      required: [id, name, version, author, submittedAt]
+      properties:
+        id: { type: string, format: uuid, description: Current withdrawn version ID. }
+        name: { type: string }
+        version: { type: string }
+        author: { type: string, description: Author display name. }
+        submittedAt: { type: string, format: date-time }
+    GalleryPurgeTarget:
+      type: object
+      additionalProperties: false
+      required: [projectId, confirmationName, reason]
+      properties:
+        projectId: { type: string, format: uuid }
+        confirmationName:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: Exact project name, including case and spaces.
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 240
+          description: Reason for deletion after trimming leading and trailing whitespace.
+    GalleryPurgeRequest:
+      type: object
+      additionalProperties: false
+      required: [target, step_up_id]
+      properties:
+        target: { $ref: "#/components/schemas/GalleryPurgeTarget" }
+        step_up_id: { $ref: "#/components/schemas/BoundProofID" }
+    GalleryPurgeStepUpRequest:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [target, method]
+          properties:
+            target: { $ref: "#/components/schemas/GalleryPurgeTarget" }
+            method: { type: string, const: passkey }
+        - type: object
+          additionalProperties: false
+          required: [target, method, code]
+          properties:
+            target: { $ref: "#/components/schemas/GalleryPurgeTarget" }
+            method: { type: string, const: totp }
+            code: { $ref: "#/components/schemas/TOTPCode" }
+    GalleryPurgeStepUpVerification:
+      type: object
+      additionalProperties: false
+      required: [target, flow_id, credential]
+      properties:
+        target: { $ref: "#/components/schemas/GalleryPurgeTarget" }
+        flow_id: { $ref: "#/components/schemas/BoundProofID" }
+        credential: { $ref: "#/components/schemas/PasskeyAssertionCredential" }
     GalleryReview:
       type: object
       additionalProperties: false
       required: [projectId, decision]
       properties:
         projectId: { type: string, format: uuid }
-        decision: { type: string, enum: [approved, rejected, withdrawn] }
+        decision:
+          type: string
+          enum:
+            [
+              approved,
+              rejected,
+              withdrawn,
+              author_withdrawn,
+              cancel_submission,
+              trash,
+              restore,
+              purge,
+            ]
+        confirmationName:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: Required only for purge. Exact project name, including case and whitespace.
         reason:
-          { type: string, maxLength: 500, description: Required for rejection and withdrawal. }
+          type: string
+          maxLength: 500
+          description: Required for rejected and withdrawn. Omit for submitter decisions.
     InvitationStatus:
       type: string
       enum: [active, expired, revoked, used]
@@ -3729,13 +4252,19 @@ components:
       uniqueItems: true
       items: { $ref: "#/components/schemas/DepartmentSlug" }
     InvitationRolePreset:
-      description: Omission means none. Any other preset requires a member invitation and a global administrator. full_admin requires Passkey.
+      description: Omission means none. Any other preset requires a member invitation and a global administrator. full_admin requires a high-risk proof.
       type: string
-      enum: [none, membership_admin, activity_admin, operations_admin, full_admin]
+      enum: [none, activity_admin, content_admin, membership_admin, operations_admin, full_admin]
     InvitationRoles:
-      description: Immutable lexical snapshot expanded at issuance. Empty for ordinary invitations. access_admin can only appear with both other roles.
+      description: >-
+        Immutable snapshot in lexical order, empty without roles. New invitations grant one delegable
+        role, all three delegable roles (operations_admin), or all four roles (full_admin).
+        Legacy single roles and [activity_admin, membership_admin] activate only as recorded,
+        subject to the original approvals and current authority. The legacy
+        [access_admin, activity_admin, membership_admin] snapshot cannot activate and must be reissued.
+        Both legacy bundles remain readable and revocable while pending, not selectable as new presets.
       type: array
-      maxItems: 3
+      maxItems: 4
       uniqueItems: true
       items: { $ref: "#/components/schemas/RBACRole" }
     AdminInvitation:
@@ -3908,7 +4437,8 @@ components:
       additionalProperties: false
       required: [method, target]
       properties:
-        method: { type: string, enum: [passkey, email_otp] }
+        method: { type: string, enum: [passkey, email_otp, totp] }
+        code: { $ref: "#/components/schemas/TOTPCode" }
         target: { $ref: "#/components/schemas/InvitationTarget" }
     InvitationStepUpVerification:
       type: object
@@ -4093,7 +4623,8 @@ components:
       additionalProperties: false
       required: [method, target]
       properties:
-        method: { type: string, enum: [passkey, email_otp] }
+        method: { type: string, enum: [passkey, email_otp, totp] }
+        code: { $ref: "#/components/schemas/TOTPCode" }
         target: { $ref: "#/components/schemas/MemberStatusTarget" }
     MemberStepUpVerification:
       type: object
@@ -4272,14 +4803,14 @@ components:
             - type: "null"
     RBACRole:
       type: string
-      enum: [access_admin, membership_admin, activity_admin]
+      enum: [access_admin, activity_admin, content_admin, membership_admin]
     RBACBundle:
-      description: operations_admin grants membership_admin and activity_admin. full_admin adds access_admin. These fixed presets do not inherit new roles.
+      description: operations_admin grants activity_admin, content_admin and membership_admin. full_admin adds access_admin. These fixed presets do not inherit new roles.
       type: string
       enum: [operations_admin, full_admin]
     DelegableRBACRole:
       type: string
-      enum: [membership_admin, activity_admin]
+      enum: [activity_admin, content_admin, membership_admin]
     RBACPermission:
       type: string
       enum:
@@ -4301,6 +4832,8 @@ components:
           activity.registration.manage,
           activity.attendance.manage,
           activity.audit.read,
+          gallery.audit.read,
+          gallery.purge,
           gallery.review,
         ]
     RBACScope:
@@ -4425,7 +4958,7 @@ components:
       required: [assignments]
       properties:
         assignments:
-          { type: array, maxItems: 3, items: { $ref: "#/components/schemas/RBACAssignment" } }
+          { type: array, maxItems: 4, items: { $ref: "#/components/schemas/RBACAssignment" } }
     RBACRevokeTarget:
       type: object
       additionalProperties: false
@@ -4457,23 +4990,26 @@ components:
           properties:
             purpose: { type: string, const: rbac_bundle }
             method:
-              description: full_admin requires passkey.
+              description: full_admin rejects email_otp alone.
               type: string
-              enum: [passkey, email_otp]
+              enum: [passkey, email_otp, totp]
+            code: { $ref: "#/components/schemas/TOTPCode" }
             target: { $ref: "#/components/schemas/RBACBundleGrantTarget" }
         - type: object
           additionalProperties: false
           required: [purpose, method, target]
           properties:
             purpose: { type: string, const: rbac_grant }
-            method: { type: string, enum: [passkey, email_otp] }
+            method: { type: string, enum: [passkey, email_otp, totp] }
+            code: { $ref: "#/components/schemas/TOTPCode" }
             target: { $ref: "#/components/schemas/RBACGrantTarget" }
         - type: object
           additionalProperties: false
           required: [purpose, method, target]
           properties:
             purpose: { type: string, const: rbac_revoke }
-            method: { type: string, enum: [passkey, email_otp] }
+            method: { type: string, enum: [passkey, email_otp, totp] }
+            code: { $ref: "#/components/schemas/TOTPCode" }
             target: { $ref: "#/components/schemas/RBACRevokeTarget" }
     RBACStepUpVerification:
       oneOf:
@@ -4527,7 +5063,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         status: { $ref: "#/components/schemas/AccountStatus" }
-        authentication_method: { type: string, enum: [email_otp, passkey, unknown] }
+        authentication_method: { type: string, enum: [email_otp, passkey, totp, unknown] }
         created_at: { type: string, format: date-time }
     AccountProfileCodeRequest:
       type: object
@@ -5000,9 +5536,47 @@ components:
         operation_id:
           type: string
           format: uuid
+    TOTPCode:
+      description: Fresh six-digit authenticator code. In proof requests supply only with method totp.
+      type: string
+      pattern: "^[0-9]{6}$"
+    TOTPLoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, code]
+      properties:
+        email: { type: string, format: email }
+        code: { $ref: "#/components/schemas/TOTPCode" }
+    TOTPStatus:
+      type: object
+      additionalProperties: false
+      required: [enabled, bound, high_risk_ready]
+      properties:
+        enabled: { type: boolean }
+        bound: { type: boolean }
+        high_risk_ready: { type: boolean }
+    TOTPSetup:
+      type: object
+      additionalProperties: false
+      required: [secret, uri]
+      properties:
+        secret: { type: string, pattern: "^[A-Z2-7]{32}$" }
+        uri: { type: string, format: uri }
+    TOTPConfirmation:
+      type: object
+      additionalProperties: false
+      required: [recovery_codes]
+      properties:
+        recovery_codes:
+          type: array
+          minItems: 10
+          maxItems: 10
+          items: { type: string, pattern: "^[A-F0-9]{20}$" }
     EmailVerifyRequest:
       description: >-
         Invitation presets come exclusively from the locked invitation, not from this request.
+        Role invitations require the original approvals and current global administrator authority.
+        No roles are added to old snapshots. Legacy three-role global administrator invitations cannot activate.
         Invalid approvals or unavailable departments reject the entire activation with invalid_or_expired_code.
       type: object
       additionalProperties: false
@@ -5203,7 +5777,7 @@ components:
       enum: [open, paused, closed]
     AttendanceMethod:
       type: string
-      enum: [qr, code, qr_passkey, code_passkey, manual]
+      enum: [qr, code, qr_passkey, code_passkey, qr_totp, code_totp, manual]
     ActivitySpeaker:
       type: object
       additionalProperties: false
@@ -5311,7 +5885,10 @@ components:
         required: { type: boolean }
         status: { type: string, enum: [valid, revoked, pending] }
         verification_method:
-          { type: [string, "null"], enum: [qr, code, qr_passkey, code_passkey, manual, null] }
+          {
+            type: [string, "null"],
+            enum: [qr, code, qr_passkey, code_passkey, qr_totp, code_totp, manual, null],
+          }
         checked_in_at: { type: [string, "null"], format: date-time }
         is_late: { type: boolean }
     ActivityRegistration:
@@ -5980,7 +6557,8 @@ components:
               activity_attendance_override,
               activity_checkin,
             ]
-        method: { type: string, enum: [passkey, email_otp] }
+        method: { type: string, enum: [passkey, email_otp, totp] }
+        code: { $ref: "#/components/schemas/TOTPCode" }
         target: { $ref: "#/components/schemas/ActivityStepUpTarget" }
     ActivityStepUpVerify:
       type: object
@@ -6152,6 +6730,8 @@ components:
                   permission_denied,
                   not_eligible,
                   recent_otp_required,
+                  totp_not_ready,
+                  invalid_or_expired_code,
                   activity_not_found,
                   version_conflict,
                   activity_full,
@@ -6248,6 +6828,28 @@ components:
                 required: [code]
                 properties:
                   code: { type: string, enum: [conflict] }
+    GalleryPurgeForbidden:
+      description: Access denied, origin rejected or high-risk verification requirements not met.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum:
+                      [
+                        forbidden,
+                        invalid_request,
+                        recent_otp_required,
+                        passkey_required,
+                        totp_not_ready,
+                      ]
     GalleryError:
       description: Session required, access denied or state changed
       content:
@@ -6279,8 +6881,35 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ActivityErrorBody" }
+    TOTPError:
+      description: Invalid request, rejected code, stale email verification or enrollment conflict.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [error]
+            properties:
+              error:
+                type: object
+                additionalProperties: false
+                required: [code]
+                properties:
+                  code:
+                    {
+                      type: string,
+                      enum:
+                        [
+                          invalid_request,
+                          invalid_or_expired_code,
+                          recent_otp_required,
+                          totp_conflict,
+                        ],
+                    }
     BoundStepUpOptions:
-      description: A Passkey challenge or, when explicitly requested, a single-use proof of recent OTP verification.
+      description: A Passkey challenge or an explicitly requested one-use proof using recent email verification, fresh TOTP or both.
       headers:
         Cache-Control:
           $ref: "#/components/headers/NoStore"
@@ -6413,7 +7042,11 @@ components:
                 additionalProperties: false
                 required: [code]
                 properties:
-                  code: { type: string, enum: [invalid_request, invalid_or_expired_step_up] }
+                  code:
+                    {
+                      type: string,
+                      enum: [invalid_request, invalid_or_expired_step_up, invalid_or_expired_code],
+                    }
     RBACForbidden:
       description: Permission denied, origin rejected or the required authentication factor is unavailable.
       headers:
@@ -6435,7 +7068,13 @@ components:
                     {
                       type: string,
                       enum:
-                        [permission_denied, invalid_request, recent_otp_required, passkey_required],
+                        [
+                          permission_denied,
+                          invalid_request,
+                          recent_otp_required,
+                          passkey_required,
+                          totp_not_ready,
+                        ],
                     }
     RBACNotFound:
       description: The requested assignment does not exist or cannot be managed here.

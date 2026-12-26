@@ -50,7 +50,7 @@ export type ActivityPass = Schemas["ActivityPass"];
 export type PassportItem = Schemas["PassportItem"];
 export type PassportSummary = Schemas["PassportSummary"];
 export type ActivityAuditEvent = Schemas["ActivityAuditEvent"];
-export type ActivityStepUpPurpose = Schemas["ActivityStepUpRequest"]["purpose"];
+export type ActivityStepUpRequest = Schemas["ActivityStepUpRequest"];
 export type ActivityStepUpTarget = Schemas["ActivityStepUpTarget"];
 
 export const MAX_ACTIVITY_CATEGORIES = 12;
@@ -84,6 +84,10 @@ export const ACTIVITY_ONLINE_POLICIES: readonly ActivityOnlineAccessPolicy[] = [
   "public",
 ];
 
+export function validActivityTotp(code: string) {
+  return /^[0-9]{6}$/.test(code);
+}
+
 export const ACTIVITY_ERROR_KEYS = {
   activity_not_found: "activity.notFound",
   invalid_request: "activity.error.invalid_request",
@@ -97,6 +101,9 @@ export const ACTIVITY_ERROR_KEYS = {
   last_checkpoint: "activity.error.last_checkpoint",
   invalid_or_expired_challenge: "activity.error.invalid_or_expired_challenge",
   passkey_required: "activity.error.passkey_required",
+  passkey_unsupported: "activity.error.passkey_unsupported",
+  invalid_or_expired_code: "activity.error.invalid_or_expired_code",
+  totp_not_ready: "activity.error.totp_not_ready",
   version_conflict: "activity.error.version_conflict",
   activity_conflict: "activity.error.activity_conflict",
   invalid_or_expired_step_up: "activity.error.invalid_or_expired_step_up",

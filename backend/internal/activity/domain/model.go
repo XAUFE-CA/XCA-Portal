@@ -63,6 +63,8 @@ const (
 	MethodCode        = "code"
 	MethodQRPasskey   = "qr_passkey"
 	MethodCodePasskey = "code_passkey"
+	MethodQRTOTP      = "qr_totp"
+	MethodCodeTOTP    = "code_totp"
 	MethodManual      = "manual"
 
 	DefaultProjectionTokenTTL = 8 * time.Hour

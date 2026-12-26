@@ -5,6 +5,10 @@ type Schemas = components["schemas"];
 export type GalleryProject = Schemas["GalleryProject"];
 export type GalleryMine = Schemas["GalleryMine"];
 export type Decision = Schemas["GalleryReview"]["decision"];
+export type AuthorDecision = Extract<
+  Decision,
+  "author_withdrawn" | "trash" | "restore" | "purge" | "cancel_submission"
+>;
 
 const base = "/api/v1/gallery";
 
@@ -32,6 +36,10 @@ export class GallerySession {
 
   submit(submission: Schemas["GallerySubmission"]) {
     return this.write("projects", submission);
+  }
+
+  authorAction(projectId: string, decision: AuthorDecision, confirmationName?: string) {
+    return this.write("reviews", { projectId, decision, confirmationName });
   }
 
   review(projectId: string, decision: Decision, reason: string) {

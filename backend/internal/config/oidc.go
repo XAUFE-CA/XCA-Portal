@@ -1,7 +1,6 @@
 package config
 
 import (
-	"bytes"
 	"net"
 	"net/url"
 	"strings"
@@ -22,15 +21,6 @@ func loadOIDC(c *Config, lookup func(string) (string, bool)) error {
 		(u.Scheme == "https" && u.Port() == "443") {
 		return invalid("OIDC_ISSUER")
 	}
-	key, err := secret(lookup, name)
-	if err != nil || len(key) != 32 || bytes.Equal(key, c.OTPHMACKey) || bytes.Equal(key, c.RateLimitHMACKey) {
-		return invalid(name)
-	}
-	for _, prior := range c.OTPPreviousKeys {
-		if bytes.Equal(key, prior) {
-			return invalid(name)
-		}
-	}
-	c.OIDCKey = key
-	return nil
+	c.OIDCKey, err = c.encryptionKey(value(lookup, name, ""), name)
+	return err
 }

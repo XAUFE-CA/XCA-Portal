@@ -79,7 +79,7 @@ func TestMediaSchemaUpgradeAndRuntimePrivileges(t *testing.T) {
 			if err := migrations.CheckMediaSchema(t.Context(), pool); err == nil || !strings.Contains(err.Error(), "media permissions") {
 				t.Fatalf("expected rejection of a login that can reassign another author's image: %v", err)
 			}
-			for _, version := range []int{21, 20} {
+			for version := latestMigration - 1; version >= 20; version-- {
 				if err := migrations.Down(dsn); err != nil {
 					t.Fatal(err)
 				}
@@ -132,7 +132,7 @@ func TestMediaWebPUpgradeAndRollback(t *testing.T) {
 		}
 	}
 	checkLegacy()
-	if err := migrations.Up(dsn); err != nil {
+	if err := migrations.MigrateTo(dsn, 22); err != nil {
 		t.Fatal(err)
 	}
 	assertMigrationVersion(t, owner, 22)
@@ -147,7 +147,7 @@ func TestMediaWebPUpgradeAndRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkLegacy()
-	if err := migrations.Up(dsn); err != nil {
+	if err := migrations.MigrateTo(dsn, 22); err != nil {
 		t.Fatal(err)
 	}
 	execPreset(t, app, `INSERT INTO media.images(owner_id,upload_id,purpose,input_digest,input_bytes,object_key,state,expires_at)
@@ -205,7 +205,7 @@ func TestMediaReceiptsAndCoverReferences(t *testing.T) {
 	assertPostgresCode(t, c, "23503", `UPDATE activities SET cover_image_id=gen_random_uuid()`)
 	assertPostgresCode(t, c, "23514", `UPDATE activities SET cover_image_id=(SELECT id FROM media.images),cover_url='/brand/old.png'`)
 	assertPostgresCode(t, c, "23503", `INSERT INTO media.deletions(object_key) VALUES (gen_random_uuid()::text)`)
-	if err := migrations.Down(dsn); err != nil {
+	if err := migrations.MigrateTo(dsn, 21); err != nil {
 		t.Fatal(err)
 	}
 	assertMigrationVersion(t, c, 21)

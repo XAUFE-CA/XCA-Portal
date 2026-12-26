@@ -30,16 +30,17 @@ const (
 )
 
 type handler struct {
-	passkeys *passkey.Passkeys
-	origin   string
-	maxBody  int64
-	trusted  []netip.Prefix
-	cookie   transport.SessionCookie
-	sessions *session.Sessions
+	passkeys    *passkey.Passkeys
+	totpEnabled bool
+	origin      string
+	maxBody     int64
+	trusted     []netip.Prefix
+	cookie      transport.SessionCookie
+	sessions    *session.Sessions
 }
 
 func New(passkeys *passkey.Passkeys, cfg *config.Config, cookie transport.SessionCookie, sessions *session.Sessions) http.Handler {
-	return &handler{passkeys: passkeys, origin: cfg.PublicOrigin, maxBody: cfg.MaxBodyBytes, trusted: cfg.TrustedProxies, cookie: cookie, sessions: sessions}
+	return &handler{passkeys: passkeys, totpEnabled: len(cfg.TOTPEncryptionKey) == 32, origin: cfg.PublicOrigin, maxBody: cfg.MaxBodyBytes, trusted: cfg.TrustedProxies, cookie: cookie, sessions: sessions}
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -82,7 +83,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writePasskeyJSON(w, http.StatusOK, struct {
 			Management     bool `json:"management"`
 			Authentication bool `json:"authentication"`
-		}{h.passkeys.ManagementEnabled(), h.passkeys.AuthenticationEnabled()}, nil)
+			TOTP           bool `json:"totp,omitempty"`
+		}{h.passkeys.ManagementEnabled(), h.passkeys.AuthenticationEnabled(), h.totpEnabled}, nil)
 	case RegistrationOptionsPath:
 		var body struct {
 			StepUpID string `json:"step_up_id"`

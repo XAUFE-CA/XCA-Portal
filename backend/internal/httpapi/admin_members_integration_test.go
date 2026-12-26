@@ -36,11 +36,22 @@ type adminFixture struct {
 
 func adminSetup(t *testing.T) adminFixture {
 	t.Helper()
-	ctx := t.Context()
 	dsn := testdb.New(t)
 	if err := migrations.Up(dsn); err != nil {
 		t.Fatal(err)
 	}
+	f := adminSetupDB(t, dsn)
+	if _, err := az.New(f.pool).Operate(t.Context(), az.Operation{
+		Action: "grant", UserID: f.managerID, Role: az.MembershipAdmin, Operator: "test", Reason: "integration fixture",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func adminSetupDB(t *testing.T, dsn string) adminFixture {
+	t.Helper()
+	ctx := t.Context()
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -50,13 +61,10 @@ func adminSetup(t *testing.T) adminFixture {
 	f.manager, f.managerID = f.activeMember(t, "member-manager")
 	f.access, f.accessID = accountFixture(t, pool, "access-manager")
 	f.ordinary, f.ordinaryID = accountFixture(t, pool, "applicant")
-	roles := az.New(pool)
-	for _, op := range []az.Operation{{Action: "bootstrap", UserID: f.accessID}, {Action: "grant", UserID: f.managerID, Role: az.MembershipAdmin}} {
-		op.Operator = "test"
-		op.Reason = "integration fixture"
-		if _, err := roles.Operate(ctx, op); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := az.New(pool).Operate(ctx, az.Operation{
+		Action: "bootstrap", UserID: f.accessID, Operator: "test", Reason: "integration fixture",
+	}); err != nil {
+		t.Fatal(err)
 	}
 	f.h, err = NewAuthHandler(pool, nil, config.Config{Environment: "test", PublicOrigin: adminOrigin, DependencyTimeout: time.Second, SessionTTL: time.Hour, MaxBodyBytes: 2048, RateLimitHMACKey: make([]byte, 32), Passkeys: config.PasskeyConfig{Enabled: true, RPID: "localhost", RPName: "D4 test", RecentOTP: time.Minute}})
 	if err != nil {

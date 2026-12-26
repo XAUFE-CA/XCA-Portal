@@ -106,7 +106,7 @@ const mediaAccessFingerprint = `SELECT has_schema_privilege('media','USAGE') AND
 			AND a.attnum>0 AND NOT a.attisdropped AND c.relowner<>current_user::regrole
 			AND has_column_privilege(c.oid,a.attnum,'UPDATE') <> CASE WHEN c.relname='images'
 				THEN a.attname IN ('state','content_type','width','height','bytes','expires_at')
-				ELSE a.attname='status' END
+				ELSE a.attname IN ('status','purge_at') END
 	) AND has_column_privilege('public.activities','cover_image_id','SELECT')
 	AND has_column_privilege('public.activities','cover_image_id','INSERT')
 	AND has_column_privilege('public.activities','cover_image_id','UPDATE')`

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/base64"
 	"errors"
 	"net"
@@ -32,6 +33,7 @@ type Config struct {
 	PublicOrigin      string
 	OIDCIssuer        string
 	OIDCKey           []byte
+	TOTPEncryptionKey []byte
 	Passkeys          PasskeyConfig
 	Media             MediaConfig
 	TrustedProxies    []netip.Prefix
@@ -93,6 +95,14 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	}
 	if err := loadOIDC(&c, lookup); err != nil {
 		return c, err
+	}
+	const totpKey = "TOTP_ENCRYPTION_KEY"
+	if raw := value(lookup, totpKey, ""); raw != "" {
+		key, err := c.encryptionKey(raw, totpKey)
+		if err != nil || bytes.Equal(key, c.OIDCKey) || base64.StdEncoding.EncodeToString(key) != raw {
+			return c, invalid(totpKey)
+		}
+		c.TOTPEncryptionKey = key
 	}
 	if err := loadPasskeys(&c, lookup); err != nil {
 		return c, err
@@ -210,6 +220,19 @@ func decodeSecret(raw, name string) ([]byte, error) {
 		return nil, invalid(name)
 	}
 	return decoded, nil
+}
+
+func (c *Config) encryptionKey(raw, name string) ([]byte, error) {
+	key, err := decodeSecret(raw, name)
+	if err != nil || len(key) != 32 || bytes.Equal(key, c.OTPHMACKey) || bytes.Equal(key, c.RateLimitHMACKey) {
+		return nil, invalid(name)
+	}
+	for _, prior := range c.OTPPreviousKeys {
+		if bytes.Equal(key, prior) {
+			return nil, invalid(name)
+		}
+	}
+	return key, nil
 }
 
 func loadOTPKeys(c *Config, lookup func(string) (string, bool)) error {

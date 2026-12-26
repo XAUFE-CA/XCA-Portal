@@ -9,9 +9,9 @@ import (
 func bundleRoles(bundle string) []Role {
 	switch bundle {
 	case "full_admin":
-		return []Role{MembershipAdmin, ActivityAdmin, AccessAdmin}
+		return []Role{AccessAdmin, ActivityAdmin, ContentAdmin, MembershipAdmin}
 	case "operations_admin":
-		return []Role{MembershipAdmin, ActivityAdmin}
+		return []Role{ActivityAdmin, ContentAdmin, MembershipAdmin}
 	default:
 		return nil
 	}
@@ -27,7 +27,7 @@ func (s *Service) GrantBundle(ctx context.Context, op Operation) ([]Assignment, 
 	op.Operator, _ = reasonText(op.Operator)
 	var assignments []Assignment
 	err := s.transaction(ctx, mutationOptions, func(tx pgx.Tx) error {
-		if err := lockDirectory(ctx, tx); err != nil {
+		if _, err := lockOperationalCatalog(ctx, tx, op.Action); err != nil {
 			return err
 		}
 		if err := lockGrantTarget(ctx, tx, op.UserID); err != nil {

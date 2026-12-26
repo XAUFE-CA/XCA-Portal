@@ -23,10 +23,10 @@ func (p *InvitationRolePreset) UnmarshalText(text []byte) error {
 }
 
 func (p InvitationRolePreset) expand() ([]string, error) {
-	switch p {
-	case "", "none":
+	if p == "" || p == "none" {
 		return []string{}, nil
-	case InvitationRolePreset(MembershipAdmin), InvitationRolePreset(ActivityAdmin):
+	}
+	if IsWebDelegable(Role(p)) {
 		return []string{string(p)}, nil
 	}
 	bundle := bundleRoles(string(p))
@@ -37,26 +37,33 @@ func (p InvitationRolePreset) expand() ([]string, error) {
 	for i, role := range bundle {
 		roles[i] = string(role)
 	}
-	slices.Sort(roles)
 	return roles, nil
 }
 
 type invitationApproval struct {
-	membership, access, activity string
+	membership, access, activity, content string
 }
 
-// Direct grants and approvals use the same effective-access predicate and the same actor lock.
-// 直接授权和邀请审批复用同一有效授权条件和操作者锁。
+func (approval invitationApproval) bind(binding string) string {
+	return invitationDigest(binding, approval.membership, approval.access, approval.activity, approval.content)
+}
+
+// Bind both issuance and revocation to the four active grants under the actor lock on writes.
+// 签发和撤销都绑定四项有效分配，写入时持有操作者账户锁。
 func (approval *invitationApproval) loadGlobal(ctx context.Context, tx pgx.Tx, actor string, write bool) error {
-	query := `SELECT a.id::text, b.id::text FROM role_assignments a` + assignmentContextSQL + `
+	query := `SELECT a.id::text, b.id::text, c.id::text, g.id::text FROM role_assignments a` + assignmentContextSQL + `
 		JOIN role_assignments b ON b.user_id=a.user_id AND b.role_id='activity_admin'
 			AND b.scope='global' AND b.revoked_at IS NULL
+		JOIN role_assignments c ON c.user_id=a.user_id AND c.role_id='content_admin'
+			AND c.scope='global' AND c.revoked_at IS NULL
+		JOIN role_assignments g ON g.user_id=a.user_id AND g.role_id='membership_admin'
+			AND g.scope='global' AND g.revoked_at IS NULL
 		JOIN role_permissions p ON p.role_id=a.role_id AND p.permission_id='rbac.assignment.grant'
-		WHERE a.user_id=$1 AND a.role_id='access_admin' AND ` + assignmentEffectiveSQL
+		WHERE a.user_id=$1 AND a.role_id='access_admin' AND ` + activeAssignmentSQL
 	if write {
-		query += ` FOR SHARE OF a, b, p`
+		query += ` FOR SHARE OF a, b, c, g, p`
 	}
-	err := tx.QueryRow(ctx, query, actor).Scan(&approval.access, &approval.activity)
+	err := tx.QueryRow(ctx, query, actor).Scan(&approval.access, &approval.activity, &approval.content, &approval.membership)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrForbidden
 	}
@@ -90,7 +97,7 @@ func (d *invitationDecision) bindRevocation(ctx context.Context, tx pgx.Tx, acto
 		if err := grants.loadGlobal(ctx, tx, actor, write); err != nil {
 			return err
 		}
-		d.binding = invitationDigest(d.binding, grants.access, grants.activity)
+		d.binding = grants.bind(d.binding)
 		if slices.Contains(preset.Roles, string(AccessAdmin)) {
 			d.purpose = invitationFullAdminPurpose
 		}

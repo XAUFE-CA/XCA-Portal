@@ -16,6 +16,7 @@ import (
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/emailcode"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/config"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/gallery"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/oidchttp"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/mail"
@@ -175,6 +176,18 @@ func run(logger *slog.Logger) error {
 	if err == nil {
 		err = migrations.CheckMediaSchema(startup, pool)
 	}
+	if err == nil {
+		err = migrations.CheckGalleryRevisionSchema(startup, pool)
+	}
+	if err == nil {
+		err = migrations.CheckGalleryTrashSchema(startup, pool)
+	}
+	if err == nil {
+		err = migrations.CheckTOTPSchema(startup, pool)
+	}
+	if err == nil {
+		err = migrations.CheckGalleryAdminPurgeSchema(startup, pool)
+	}
 	cancelStartup()
 	if err != nil {
 		return err
@@ -217,6 +230,7 @@ func run(logger *slog.Logger) error {
 	go func() {
 		defer close(maintenanceDone)
 		var workers sync.WaitGroup
+		workers.Go(func() { gallery.MaintainTrash(maintenanceCtx, pool, cfg.DependencyTimeout) })
 		if cfg.OIDCIssuer != "" {
 			workers.Go(func() { oidchttp.Maintain(maintenanceCtx, pool, &cfg) })
 		}

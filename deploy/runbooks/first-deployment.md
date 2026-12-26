@@ -241,7 +241,7 @@ nginx -t && nginx -s reload
 
 沿用第 8 节的配置校验、备份、TLS 检查和健康检查，不重复初始化 PostgreSQL 或修改生效的 HBA。只选择可验证的新后端镜像摘要，保留既有来源、RP ID、密钥和证书。已上线环境改用 [受管更新](updates.md#日常更新与自动化)。
 
-预览环境只使用预览配置。升级前先停写、备份并核对有效全局管理员，已有 v21 或 v22 数据时由 CLI 对原卷和数据库配对归档。按 [迁移至 v22](production.md#迁移至-v22) 的版本限制处理旧分配，核对 [创意大厅授权](../../docs/architecture/backend-deployment.md#创意大厅授权) 及 `gallery.app_role`，再迁移并切换同版服务和门户。
+预览环境只使用预览配置。升级前先停写、备份并核对有效全局管理员，已有 v21 至 v24 数据时由 CLI 对原卷和数据库配对归档。按 [迁移至 v24](production.md#迁移至-v24) 的版本限制处理旧分配与邀请，核对 [创意大厅授权](../../docs/architecture/backend-deployment.md#创意大厅授权) 及 `gallery.app_role`，再迁移并切换同版服务和门户。用预览账户按 [权限验收](production.md#权限验收) 分别核对成员管理员与内容管理员。
 
 用已授权的测试账户检查双标签页、Passkey 登录、主动邮件回退和最后一把 Passkey 的邮箱恢复。分别核定 `OTP_DAILY_REQUEST_BUDGET`（默认 3000 次申请／UTC 日）、`OTP_DAILY_MAIL_BUDGET`（默认 100 次投递预占／UTC 日）和 `OTP_MONTHLY_MAIL_BUDGET`（默认 3000 次／UTC 月）。这些上限只记录门户自身的投递预占；月中升级时按服务商剩余额度设置月上限，不能假设旧用量为零。升级当天保守计入旧版日申请计数，不在同一数据库并行运行新旧发送进程。维持限流，检查汇总日志与警告，不批量发信验收。按下节检查实时代理、Cookie、缓存和数据库角色；未确认之前不得把本地验证等同于在线通过。
 

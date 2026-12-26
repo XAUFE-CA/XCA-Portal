@@ -20,7 +20,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const latestMigration = 22
+const latestMigration = 24
+
+func assertBlockedRollback(t *testing.T, dsn string, owner *pgx.Conn, version int, reason string) {
+	t.Helper()
+	if err := migrations.Down(dsn); err == nil || !strings.Contains(err.Error(), reason) || strings.Contains(err.Error(), dsn) {
+		t.Fatalf("expected rollback refusal %q, got %v", reason, err)
+	}
+	assertMigrationVersion(t, owner, version)
+}
 
 func connect(t *testing.T, dsn string) *pgx.Conn {
 	t.Helper()

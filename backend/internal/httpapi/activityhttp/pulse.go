@@ -106,6 +106,7 @@ func (h *handler) stepUp(w http.ResponseWriter, r *http.Request, token string, i
 	var req struct {
 		Purpose    string                `json:"purpose"`
 		Method     string                `json:"method"`
+		Code       *string               `json:"code"`
 		FlowID     string                `json:"flow_id"`
 		Target     activity.StepUpIntent `json:"target"`
 		Credential json.RawMessage       `json:"credential"`
@@ -117,7 +118,7 @@ func (h *handler) stepUp(w http.ResponseWriter, r *http.Request, token string, i
 	var credential *protocol.CredentialAssertionResponse
 	if verify {
 		var ok bool
-		if passkey.ValidStepUpID(req.FlowID) {
+		if req.Code == nil && req.Method == "" && passkey.ValidStepUpID(req.FlowID) {
 			credential, ok = passkeyhttp.DecodeBoundAssertion(req.Credential)
 		}
 		if !ok {
@@ -125,11 +126,11 @@ func (h *handler) stepUp(w http.ResponseWriter, r *http.Request, token string, i
 			return
 		}
 	} else {
-		if req.Method != "passkey" && req.Method != "email_otp" {
+		if (req.Method != "passkey" && req.Method != "email_otp" && req.Method != "totp") || (req.Method == "totp") != (req.Code != nil) {
 			writeErr(w, activity.ErrInvalid)
 			return
 		}
-		if req.Purpose == "activity_checkin" && req.Method != "passkey" {
+		if req.Purpose == "activity_checkin" && req.Method == "email_otp" {
 			writeErr(w, activity.ErrInvalid)
 			return
 		}
@@ -152,7 +153,12 @@ func (h *handler) stepUp(w http.ResponseWriter, r *http.Request, token string, i
 		respond(w, http.StatusOK, options, err)
 		return
 	}
-	proof, err := h.passkeys.BoundOTPProof(r.Context(), token, req.Purpose, binding)
+	var proof string
+	if req.Method == "totp" {
+		proof, err = h.passkeys.BoundTOTPProof(r.Context(), token, req.Purpose, binding, *req.Code)
+	} else {
+		proof, err = h.passkeys.BoundOTPProof(r.Context(), token, req.Purpose, binding)
+	}
 	respond(w, http.StatusOK, struct {
 		StepUpID string `json:"step_up_id"`
 	}{proof}, err)

@@ -15,14 +15,14 @@ const inviteRoles = `INSERT INTO invitations(token_digest,email,login_name,displ
 	department_slugs,request_id,approval_access_id,approval_activity_id,roles)
 	VALUES(decode(repeat('43',32),'hex'),'member@example.invalid','new-member','Member',now()+interval '1 day',`
 
-const globalInvitation = inviteRoles + `'member','{ai}',gen_random_uuid(),NULL,NULL,'{access_admin,activity_admin,membership_admin}');`
+const globalInvitation = inviteRoles + `'member','{ai}',gen_random_uuid(),NULL,NULL,'{access_admin,activity_admin,content_admin,membership_admin}');`
 
 const secondMember = `INSERT INTO users(email,login_name,display_name) VALUES ('second@example.invalid','second','Second');
 	INSERT INTO memberships(user_id,status,joined_at) SELECT id,'active',now() FROM users WHERE login_name='second';`
 
 const grantSecondOrdinary = `INSERT INTO role_assignments(user_id,role_id,scope,grant_source,grant_operator,grant_reason)
 	SELECT u.id,r.id,'global','cli','ops','second operator' FROM users u CROSS JOIN roles r
-	WHERE u.login_name='second' AND r.id IN ('activity_admin','membership_admin');`
+	WHERE u.login_name='second' AND r.id IN ('activity_admin','content_admin','membership_admin');`
 
 const grantSecondAccess = `INSERT INTO role_assignments(user_id,role_id,scope,grant_source,grant_operator,grant_reason)
 	SELECT id,'access_admin','global','cli','ops','second operator' FROM users WHERE login_name='second';`
@@ -46,6 +46,9 @@ func TestRoleInvitationRequiresOriginalGlobalApprovals(t *testing.T) {
 		`'member','{}',gen_random_uuid(),NULL,gen_random_uuid(),'{activity_admin}'`,
 		`'member','{}',gen_random_uuid(),NULL,NULL,'{access_admin}'`,
 		`'member','{}',gen_random_uuid(),NULL,NULL,'{access_admin,membership_admin}'`,
+		`'member','{}',gen_random_uuid(),NULL,NULL,'{activity_admin,membership_admin}'`,
+		`'member','{}',gen_random_uuid(),NULL,NULL,'{access_admin,activity_admin,membership_admin}'`,
+		`'member','{}',gen_random_uuid(),NULL,NULL,'{content_admin,membership_admin}'`,
 		`'member','{}',gen_random_uuid(),NULL,NULL,'{membership_admin,activity_admin}'`,
 		`'member','{}',gen_random_uuid(),NULL,NULL,'{activity_admin,activity_admin}'`,
 		`'member','{}',gen_random_uuid(),NULL,NULL,'{NULL}'`,
@@ -54,39 +57,115 @@ func TestRoleInvitationRequiresOriginalGlobalApprovals(t *testing.T) {
 	} {
 		assertPostgresCode(t, c, "23514", approveMember+inviteRoles+values+`);`)
 	}
+	forged := strings.Replace(globalInvitation, "approval_activity_id,roles", "approval_activity_id,approval_content_id,roles", 1)
+	assertPostgresCode(t, c, "23514", approveMember+strings.Replace(forged, "NULL,NULL,", "NULL,NULL,gen_random_uuid(),", 1))
 	const missingPermission = `DELETE FROM role_permissions WHERE permission_id='rbac.assignment.grant';`
 	assertPostgresCode(t, c, "23514", missingPermission+approveMember+globalInvitation)
 	execPreset(t, c, approveMember+globalInvitation)
 	for _, change := range []string{
 		`UPDATE invitations SET roles='{membership_admin}'`, `UPDATE invitations SET approval_activity_id=approval_access_id`,
+		`UPDATE invitations SET approval_content_id=NULL`, `UPDATE invitations SET approval_content_id=approval_activity_id`,
 		`UPDATE invitations SET approval_access_id=approval_activity_id`, `UPDATE role_assignments SET grant_reason='rewritten'`,
 		`UPDATE role_assignments SET grant_operator='other' WHERE role_id='activity_admin'`,
 	} {
 		assertPostgresCode(t, c, "23514", change)
 	}
 	finish := approveMember + activatePreset + assignPreset + grantFromInvitation("activity_admin") +
-		grantFromInvitation("membership_admin") + grantFromInvitation("access_admin")
+		grantFromInvitation("content_admin") + grantFromInvitation("membership_admin") + grantFromInvitation("access_admin")
 	assertPostgresCode(t, c, "23514", missingPermission+consumePreset+
 		`INSERT INTO role_permissions VALUES('access_admin','rbac.assignment.grant');`+finish)
 	execPreset(t, c, secondMember+grantSecondOrdinary+grantSecondAccess+revokeActivity)
 	assertPostgresCode(t, c, "23514", `UPDATE role_assignments SET revoked_at=NULL,revoke_source=NULL,revoke_operator=NULL,
 		revoke_reason=NULL WHERE role_id='access_admin' AND revoked_at IS NOT NULL`)
-	execPreset(t, c, completeApprover)
+	execPreset(t, c, legacyCompleteApprover)
 	assertPostgresCode(t, c, "23514", consumePreset+finish)
 	requirePreset(t, c, "regrant changed approval identity", `SELECT a.revoked_at IS NOT NULL AND b.revoked_at IS NOT NULL
-		AND m.revoked_at IS NULL AND i.active_slot AND i.user_id IS NULL
+		AND m.revoked_at IS NULL AND content.revoked_at IS NULL AND i.active_slot AND i.user_id IS NULL
 		AND NOT EXISTS (SELECT FROM users WHERE login_name='new-member')
 		FROM invitations i JOIN role_assignments a ON a.id=i.approval_access_id AND a.role_id='access_admin'
 		JOIN role_assignments b ON b.id=i.approval_activity_id AND b.role_id='activity_admin'
+		JOIN role_assignments content ON content.id=i.approval_content_id AND content.role_id='content_admin'
 		JOIN role_assignments m ON m.id=i.approval_assignment_id AND m.role_id='membership_admin'`)
 	execPreset(t, c, `UPDATE invitations SET active_slot=false,revoked_at=clock_timestamp()`)
-	refuseRoleDowngrade(t, dsn, c)
+	assertBlockedRollback(t, dsn, c, 24, galleryRollbackReason)
 }
 
 func grantFromInvitation(role string) string {
 	return `INSERT INTO role_assignments(user_id,role_id,scope,grant_source,granted_by,grant_reason)
 		SELECT i.user_id,'` + role + `','global','web',u.id,'approved intake' FROM invitations i CROSS JOIN users u
 		WHERE u.login_name='approver';`
+}
+
+const provisionRoles = consumePreset + approveMember + activatePreset + assignPreset
+
+func TestLegacyRoleInvitationKeepsItsOriginalSnapshot(t *testing.T) {
+	for _, roles := range []string{"membership_admin", "activity_admin", "activity_admin,membership_admin", "access_admin,activity_admin,membership_admin"} {
+		t.Run(roles, func(t *testing.T) {
+			dsn := testdb.New(t)
+			if err := migrations.MigrateTo(dsn, 23); err != nil {
+				t.Fatal(err)
+			}
+			c := connect(t, dsn)
+			execPreset(t, c, presetApprover+legacyCompleteApprover+approveMember+inviteRoles+
+				`'member','{ai}',gen_random_uuid(),NULL,NULL,'{`+roles+`}'); CREATE TEMP TABLE issued AS TABLE invitations;`)
+			if err := migrations.Up(dsn); err != nil {
+				t.Fatal(err)
+			}
+			requirePreset(t, c, "upgrade rewrote a legacy invitation or approved content retroactively", `SELECT
+				i.approval_content_id IS NULL AND to_jsonb(i)-'approval_content_id'=to_jsonb(old)
+				FROM invitations i JOIN issued old USING(id)`)
+			assertPostgresCode(t, c, "23514", `UPDATE invitations SET approval_content_id=(SELECT id FROM role_assignments WHERE role_id='content_admin')`)
+			if strings.HasPrefix(roles, "access_admin,") {
+				assertPostgresCode(t, c, "23514", `BEGIN;`+consumePreset+`ROLLBACK;`)
+				execPreset(t, c, `ROLLBACK;`)
+				requirePreset(t, c, "rejected global activation consumed the invitation", `SELECT active_slot AND used_at IS NULL
+					AND NOT EXISTS (SELECT FROM users WHERE login_name='new-member') FROM invitations`)
+				execPreset(t, c, approveMember+`UPDATE invitations SET active_slot=false,revoked_at=clock_timestamp()`)
+				requirePreset(t, c, "revocation lost the legacy global snapshot", `SELECT i.revoked_at IS NOT NULL
+					AND i.roles=old.roles AND i.approval_content_id IS NULL FROM invitations i JOIN issued old USING(id)`)
+				return
+			}
+			activation := provisionRoles
+			for _, role := range strings.Split(roles, ",") {
+				activation += grantFromInvitation(role)
+			}
+			assertPostgresCode(t, c, "23514", activation+grantFromInvitation("content_admin"))
+			execPreset(t, c, activation)
+			requirePreset(t, c, "legacy activation expanded or changed the approved roles", `SELECT i.used_at IS NOT NULL
+				AND i.approval_content_id IS NULL AND i.roles=old.roles AND old.roles=ARRAY(
+					SELECT role_id FROM role_assignments WHERE user_id=i.user_id AND revoked_at IS NULL ORDER BY role_id COLLATE "C")
+				FROM invitations i JOIN issued old USING(id)`)
+		})
+	}
+}
+
+func TestNewOrdinaryRoleInvitationsCaptureAllFourApprovals(t *testing.T) {
+	dsn := testdb.New(t)
+	owner := connect(t, dsn)
+	c := migrateWithRuntimeLogin(t, owner, dsn)
+	execPreset(t, c, presetApprover+completeApprover)
+	for _, roles := range []string{"activity_admin", "content_admin", "membership_admin", "activity_admin,content_admin,membership_admin"} {
+		execPreset(t, c, `BEGIN;`+approveMember+inviteRoles+`'member','{ai}',gen_random_uuid(),NULL,NULL,'{`+roles+`}');`)
+		requirePreset(t, c, "new role invitation did not capture all original assignments", `SELECT i.roles='{`+roles+`}'
+			AND (SELECT count(*)=4 FROM role_assignments WHERE id IN (i.approval_assignment_id,i.approval_access_id,
+				i.approval_activity_id,i.approval_content_id) AND revoked_at IS NULL)
+			AND EXISTS (SELECT FROM role_assignments WHERE id=i.approval_content_id AND role_id='content_admin') FROM invitations i`)
+		execPreset(t, c, provisionRoles)
+		for _, role := range strings.Split(roles, ",") {
+			execPreset(t, c, grantFromInvitation(role))
+		}
+		execPreset(t, c, `SET CONSTRAINTS ALL IMMEDIATE;`)
+		requirePreset(t, c, "new ordinary invitation granted an unapproved role", `SELECT i.roles=ARRAY(
+			SELECT role_id FROM role_assignments WHERE user_id=i.user_id AND revoked_at IS NULL ORDER BY role_id COLLATE "C")
+			FROM invitations i`)
+		execPreset(t, c, `ROLLBACK;`)
+	}
+	execPreset(t, c, approveMember+inviteRoles+`'member','{ai}',gen_random_uuid(),NULL,NULL,'{membership_admin}');`)
+	execPreset(t, c, secondMember+grantSecondOrdinary+grantSecondAccess+
+		strings.Replace(revokeActivity, "activity_admin", "content_admin", 1)+grantApproverContent+grantApproverAccess)
+	assertPostgresCode(t, c, "23514", provisionRoles+grantFromInvitation("membership_admin"))
+	requirePreset(t, c, "regrant rewrote the original content approval", `SELECT i.active_slot AND i.used_at IS NULL
+		AND a.revoked_at IS NOT NULL AND a.role_id='content_admin' FROM invitations i JOIN role_assignments a ON a.id=i.approval_content_id`)
 }
 
 func TestRoleInvitationRequiresExactAuditedActivationAsRuntime(t *testing.T) {
@@ -114,12 +193,12 @@ func TestRoleInvitationRequiresExactAuditedActivationAsRuntime(t *testing.T) {
 		AND NOT has_function_privilege('rbac_guard_assignment()','EXECUTE')`)
 	execPreset(t, runtime, presetApprover+completeApprover+approveMember+globalInvitation)
 	for _, rewrite := range []string{`UPDATE invitations SET roles='{}'`, `UPDATE invitations SET approval_access_id=NULL`,
-		`UPDATE invitations SET approval_activity_id=NULL`, `UPDATE role_assignments SET granted_by=NULL`,
+		`UPDATE invitations SET approval_activity_id=NULL`, `UPDATE invitations SET approval_content_id=NULL`,
+		`UPDATE role_assignments SET granted_by=NULL`,
 		`DELETE FROM role_assignments`, `DELETE FROM role_permissions`} {
 		assertPostgresCode(t, runtime, "42501", rewrite)
 	}
-	const provision = consumePreset + approveMember + activatePreset + assignPreset
-	ordinary := grantFromInvitation("membership_admin") + grantFromInvitation("activity_admin")
+	ordinary := grantFromInvitation("activity_admin") + grantFromInvitation("content_admin") + grantFromInvitation("membership_admin")
 	access := grantFromInvitation("access_admin")
 	for _, grants := range []string{
 		"", ordinary, access + ordinary,
@@ -128,19 +207,19 @@ func TestRoleInvitationRequiresExactAuditedActivationAsRuntime(t *testing.T) {
 		ordinary + `INSERT INTO role_assignments(user_id,role_id,scope,grant_source,grant_operator,grant_reason)
 			SELECT user_id,'access_admin','global','cli','ops','approved intake' FROM invitations;`,
 	} {
-		assertPostgresCode(t, runtime, "23514", provision+grants)
+		assertPostgresCode(t, runtime, "23514", provisionRoles+grants)
 		requirePreset(t, runtime, "failed role activation left partial data", `SELECT active_slot AND used_at IS NULL AND user_id IS NULL
 			AND NOT EXISTS (SELECT FROM users WHERE login_name='new-member') AND NOT EXISTS (SELECT FROM membership_departments)
-			AND (SELECT count(*)=3 FROM role_assignments) AND NOT EXISTS (SELECT FROM audit_events WHERE operation='invitation.used')
+			AND (SELECT count(*)=4 FROM role_assignments) AND NOT EXISTS (SELECT FROM audit_events WHERE operation='invitation.used')
 			FROM invitations`)
 	}
 	execPreset(t, owner, `ALTER TABLE audit_events ADD CONSTRAINT reject_access_grant
 		CHECK (operation<>'role.granted' OR role_id<>'access_admin' OR actor_source<>'web') NOT VALID`)
-	assertPostgresCode(t, runtime, "23514", provision+ordinary+access)
+	assertPostgresCode(t, runtime, "23514", provisionRoles+ordinary+access)
 	requirePreset(t, owner, "failed audit left an account or consumed the invite", `SELECT active_slot AND used_at IS NULL
 		AND NOT EXISTS (SELECT FROM users WHERE login_name='new-member') FROM invitations`)
 	execPreset(t, owner, `ALTER TABLE audit_events DROP CONSTRAINT reject_access_grant`)
-	execPreset(t, runtime, provision+ordinary+access)
+	execPreset(t, runtime, provisionRoles+ordinary+access)
 	requirePreset(t, runtime, "activation grants lost creator, exact roles or correlation", `SELECT i.roles=array_agg(a.role_id ORDER BY a.role_id COLLATE "C")
 		AND bool_and(e.actor_id=created.actor_id AND e.reason=created.reason AND e.actor_source='web' AND a.revoked_at IS NULL)
 		FROM invitations i JOIN audit_events created ON created.invitation_id=i.id AND created.operation='invitation.created'

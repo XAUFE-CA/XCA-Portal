@@ -7,6 +7,7 @@ export const adminModules = [
   { name: "activities", path: "/admin/activities" },
   { name: "roles", path: "/admin/roles" },
   { name: "audit", path: "/admin/audit" },
+  { name: "galleryAudit", path: "/admin/gallery-audit" },
 ] as const;
 export type AdminModule = (typeof adminModules)[number]["name"];
 
@@ -37,6 +38,8 @@ export function allowsModule(
       return can("rbac.catalog.read") || can("rbac.assignment.read");
     case "audit":
       return can("audit.membership.read") || can("audit.rbac.read");
+    case "galleryAudit":
+      return can("gallery.audit.read");
     case "overview":
       return can("membership.read") || can("rbac.assignment.read");
     default:

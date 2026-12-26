@@ -22,11 +22,13 @@ type schemaGuard struct {
 }
 
 const (
-	galleryMigration     = 18
-	loginCaseMigration   = 19
-	galleryRBACMigration = 20
-	mediaMigration       = 21
-	mediaWebPMigration   = 22
+	galleryMigration          = 18
+	loginCaseMigration        = 19
+	galleryRBACMigration      = 20
+	mediaMigration            = 21
+	mediaWebPMigration        = 22
+	totpMigration             = 23
+	galleryLifecycleMigration = 24
 )
 
 func (g schemaGuard) Version() (int, bool, error) {
@@ -34,7 +36,7 @@ func (g schemaGuard) Version() (int, bool, error) {
 	if err != nil || dirty {
 		return version, dirty, err
 	}
-	if version >= 3 && version <= mediaWebPMigration {
+	if version >= 3 && version <= galleryLifecycleMigration {
 		version, err = g.resolveGalleryVersion(version)
 		if err != nil {
 			return version, dirty, err
@@ -42,7 +44,7 @@ func (g schemaGuard) Version() (int, bool, error) {
 	}
 	switch version {
 	case database.NilVersion, 1, 2, 3:
-	case 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, galleryMigration, loginCaseMigration, galleryRBACMigration, mediaMigration, mediaWebPMigration:
+	case 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, galleryMigration, loginCaseMigration, galleryRBACMigration, mediaMigration, mediaWebPMigration, totpMigration, galleryLifecycleMigration:
 		err = g.checkAccountProfileVersion()
 		if err == nil && version >= 5 {
 			err = g.checkRBACSchema(version)
@@ -125,7 +127,7 @@ func (g schemaGuard) resolveGalleryVersion(version int) (int, error) {
 // Reject incompatible rows before marking the target dirty, while the migration lock is held.
 // 在迁移锁内、目标版本标记为未完成之前拒绝无法保留的记录。
 func (g schemaGuard) SetVersion(version int, dirty bool) error {
-	if dirty && version >= 8 && version < mediaWebPMigration {
+	if dirty && version >= 8 && version < galleryLifecycleMigration {
 		current, _, err := g.Driver.Version()
 		if err != nil {
 			return err
@@ -194,6 +196,19 @@ func (g schemaGuard) checkTransition(current, target int) error {
 	case current == mediaWebPMigration && target == mediaMigration:
 		query = `SELECT EXISTS (SELECT FROM media.images WHERE content_type = 'image/webp')`
 		reason = "WebP image records require migration 000022; rollback would invalidate existing receipts"
+	case current == totpMigration && target == mediaWebPMigration:
+		query = `SELECT EXISTS (SELECT FROM %[1]s.totp_credentials)
+			OR EXISTS (SELECT FROM %[1]s.activity_attendance WHERE verification_method IN ('qr_totp','code_totp'))`
+		reason = "TOTP credentials or attendance records require migration 000023; rollback would discard authentication data"
+	case current == galleryLifecycleMigration && target == totpMigration:
+		query = `SELECT EXISTS (SELECT FROM gallery.projects WHERE revision_of IS NOT NULL OR root_id IS NOT NULL
+				OR cover_source_id IS NOT NULL OR purge_at IS NOT NULL OR purged_at IS NOT NULL)
+			OR EXISTS (SELECT FROM gallery.author_actions)
+			OR EXISTS (SELECT FROM gallery.admin_purges)
+			OR EXISTS (SELECT FROM %[1]s.role_assignments WHERE role_id='content_admin')
+			OR EXISTS (SELECT FROM %[1]s.invitations WHERE approval_content_id IS NOT NULL)
+			OR EXISTS (SELECT FROM %[1]s.passkey_step_up WHERE purpose='gallery_purge')`
+		reason = "gallery lifecycle records or proofs require migration 000024; rollback would discard protected data"
 	default:
 		return nil
 	}
@@ -218,7 +233,11 @@ func (g schemaGuard) checkRBACSchema(version int) error {
 	audit, invitations, oidc, activities := version >= 6, version >= 7, version >= 8, version >= 10
 	presets := version >= 11
 	stage := "D3 RBAC"
-	if version >= mediaWebPMigration {
+	if version >= galleryLifecycleMigration {
+		stage = "gallery lifecycle"
+	} else if version >= totpMigration {
+		stage = "TOTP"
+	} else if version >= mediaWebPMigration {
 		stage = "media WebP"
 	} else if version >= mediaMigration {
 		stage = "media"
@@ -259,7 +278,7 @@ func (g schemaGuard) checkRBACSchema(version int) error {
 		}
 		return nil
 	}
-	if err := verify(rbacStructureFingerprint, g.schema, audit, invitations, activities, version >= galleryRBACMigration); err != nil {
+	if err := verify(rbacStructureFingerprint, g.schema, audit, invitations, activities, version >= galleryRBACMigration, version >= galleryLifecycleMigration); err != nil {
 		return err
 	}
 	// Compare only the immutable permission directory, never assignments or audit records.
@@ -278,7 +297,7 @@ func (g schemaGuard) checkRBACSchema(version int) error {
 	if err := verify(invitationPresetFingerprint, g.schema, presets); err != nil {
 		return err
 	}
-	if err := verify(roleApprovalFingerprint, g.schema, version >= 12); err != nil {
+	if err := verify(roleApprovalFingerprint, g.schema, version >= 12, version >= galleryLifecycleMigration); err != nil {
 		return err
 	}
 	if err := verify(oidcStructureFingerprint, g.schema, oidc, version >= 9); err != nil {
@@ -297,6 +316,18 @@ func (g schemaGuard) checkRBACSchema(version int) error {
 			}
 		}
 		return err
+	}
+	if activities {
+		if err := verify(totpStructureFingerprint, g.schema, version >= totpMigration); err != nil {
+			return err
+		}
+	}
+	if version >= galleryMigration {
+		for _, fingerprint := range [...]string{galleryRevisionFingerprint, galleryTrashFingerprint, galleryAdminPurgeFingerprint} {
+			if err := verify(fingerprint, version >= galleryLifecycleMigration); err != nil {
+				return err
+			}
+		}
 	}
 	if version >= mediaMigration {
 		return verify(mediaStructureFingerprint, version >= mediaWebPMigration)

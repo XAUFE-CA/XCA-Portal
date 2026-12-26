@@ -123,7 +123,7 @@ export function verifyPair(ctx, dump, sha) {
     manifest.project === ctx.env.COMPOSE_PROJECT_NAME ||
     manifest.volume !== `${manifest.project}_media` ||
     manifest.database !== sha ||
-    ![21, 22].includes(manifest.schema) ||
+    ![21, 22, 23, 24].includes(manifest.schema) ||
     !Number.isSafeInteger(manifest.files) ||
     manifest.files < 0
   )

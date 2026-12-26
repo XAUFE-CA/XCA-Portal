@@ -1,8 +1,93 @@
+const purgeTrash = "gallery.purge_trash()";
+const purgeProject = "gallery.purge_project(uuid,uuid,text)";
+const adminPurge = "gallery.admin_purge_project(uuid,text)";
+
+function restrictedFunction(signature, available, returnsIDs) {
+  const fn = `to_regprocedure('${signature}')`;
+  if (!available) return `${fn} IS NULL`;
+  return `EXISTS (SELECT FROM pg_proc p WHERE oid=${fn} AND prokind='f' AND prosecdef
+    AND proretset=${returnsIDs} AND prorettype='${returnsIDs ? "uuid" : "void"}'::regtype
+    AND proowner=(SELECT relowner FROM pg_class WHERE oid=to_regclass('gallery.author_actions'))
+    AND proconfig=ARRAY['search_path=pg_catalog, pg_temp']
+    AND NOT EXISTS (SELECT FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) WHERE grantee=0))`;
+}
+
+function adminPurgeChecks(version) {
+  if (version < 24)
+    return `to_regclass('gallery.admin_purges') IS NULL
+      AND NOT EXISTS (SELECT FROM public.roles WHERE id='content_admin')
+      AND NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass('public.invitations')
+        AND attname='approval_content_id' AND NOT attisdropped)
+      AND NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass('gallery.reviews')
+        AND attname='event_id' AND NOT attisdropped)
+      AND NOT EXISTS (SELECT FROM public.permissions WHERE id IN ('gallery.purge','gallery.audit.read'))`;
+  return `EXISTS (SELECT FROM pg_class t WHERE t.oid=to_regclass('gallery.admin_purges') AND relkind='r'
+      AND relowner=(SELECT relowner FROM pg_class WHERE oid=to_regclass('gallery.author_actions')))
+    AND (SELECT count(*)=4 FROM pg_attribute WHERE attrelid=to_regclass('gallery.admin_purges')
+      AND NOT attisdropped AND attnotnull AND (attname,atttypid) IN (
+        ('project_id','uuid'::regtype), ('actor_id','uuid'::regtype),
+        ('reason','text'::regtype), ('purged_at','timestamptz'::regtype)))
+    AND (SELECT count(*)=20 FROM public.permissions)
+    AND (SELECT count(*)=20 FROM public.role_permissions)
+    AND (SELECT count(*)=3 AND bool_and(rp.role_id='content_admin' AND r.requires_active_member AND r.web_delegable
+      AND p.id IN ('gallery.review','gallery.purge','gallery.audit.read')) FROM public.role_permissions rp
+      JOIN public.permissions p ON p.id=rp.permission_id JOIN public.roles r ON r.id=rp.role_id
+      WHERE rp.role_id='content_admin' OR p.id IN ('gallery.review','gallery.purge','gallery.audit.read'))
+    AND (SELECT count(*)=2 FROM pg_constraint WHERE (conrelid,conname) IN (
+      (to_regclass('public.permissions'),'permissions_id_check'),
+      (to_regclass('public.role_permissions'),'role_permissions_check'))
+      AND convalidated AND conenforced AND strpos(pg_get_expr(conbin,conrelid),'''gallery.audit.read''')>0)
+    AND EXISTS (SELECT FROM pg_attribute a JOIN pg_constraint k ON k.conrelid=a.attrelid AND k.conkey=ARRAY[a.attnum]
+      JOIN pg_attribute id ON id.attrelid=k.confrelid AND k.confkey=ARRAY[id.attnum]
+      WHERE a.attrelid=to_regclass('public.invitations') AND a.attname='approval_content_id'
+      AND a.atttypid='uuid'::regtype AND NOT a.attnotnull AND NOT a.atthasdef AND NOT a.attisdropped
+      AND id.attrelid=to_regclass('public.role_assignments') AND id.attname='id'
+      AND k.contype='f' AND k.convalidated AND k.conenforced AND NOT k.condeferrable
+      AND k.confdeltype='a' AND k.confupdtype='a')
+    AND EXISTS (SELECT FROM pg_constraint WHERE conrelid=to_regclass('public.passkey_step_up')
+      AND conname='passkey_step_up_intent' AND convalidated AND conenforced
+      AND strpos(pg_get_expr(conbin,conrelid),'''gallery_purge''') BETWEEN 1
+        AND strpos(pg_get_expr(conbin,conrelid),'NOT verified_by_otp'))`;
+}
+
+const auditTrails = `(SELECT count(*)=3 FROM (VALUES
+    ('reviews','reviewed_at'), ('author_actions','acted_at'), ('admin_purges','purged_at')
+  ) s(relname,stamp) JOIN pg_class t ON t.relnamespace=to_regnamespace('gallery')
+    AND t.relname=s.relname AND t.relkind='r'
+  JOIN pg_attribute e ON e.attrelid=t.oid AND e.attname='event_id' AND NOT e.attisdropped
+  JOIN pg_attrdef d ON d.adrelid=t.oid AND d.adnum=e.attnum
+  JOIN pg_attribute a ON a.attrelid=t.oid AND a.attname=s.stamp AND NOT a.attisdropped
+  JOIN pg_index i ON i.indrelid=t.oid AND i.indexrelid=to_regclass('gallery.'||s.relname||'_cursor')
+  WHERE e.atttypid='uuid'::regtype AND e.attnotnull AND pg_get_expr(d.adbin,d.adrelid)='gen_random_uuid()'
+    AND a.atttypid='timestamptz'::regtype AND a.attnotnull
+    AND i.indisunique AND i.indisvalid AND i.indisready AND i.indimmediate AND i.indpred IS NULL
+    AND i.indnatts=2 AND i.indnkeyatts=2 AND i.indkey[0]=a.attnum AND i.indkey[1]=e.attnum
+    AND i.indoption[0]=3 AND i.indoption[1]=3
+    AND NOT EXISTS (SELECT FROM aclexplode(t.relacl) WHERE grantee=0 OR (grantee<>t.relowner
+      AND (is_grantable OR privilege_type NOT IN ('SELECT','INSERT'))))
+    AND NOT EXISTS (SELECT FROM pg_attribute c, LATERAL aclexplode(c.attacl)
+      WHERE c.attrelid=t.oid AND (grantee=0 OR (grantee<>t.relowner
+        AND (is_grantable OR privilege_type NOT IN ('SELECT','INSERT'))))))`;
+
+export function galleryPurgeChecks(version) {
+  const functions = `${restrictedFunction(purgeTrash, version >= 24, false)}
+    AND ${restrictedFunction(purgeProject, version >= 24, true)}
+    AND ${restrictedFunction(adminPurge, version >= 24, true)}
+    AND ${adminPurgeChecks(version)}`;
+  if (version < 24) return functions;
+  return `${functions}
+    AND ${auditTrails}
+    AND strpos(pg_get_functiondef(to_regprocedure('${purgeTrash}')),'''auto_purge''')>0
+    AND (SELECT count(*)=1 AND bool_and(conname='author_actions_action_check' AND convalidated AND conenforced
+      AND pg_get_expr(conbin,conrelid)=$rule$(action = ANY (ARRAY['trash'::text, 'restore'::text, 'cancel_submission'::text, 'purge'::text, 'auto_purge'::text]))$rule$)
+      FROM pg_constraint WHERE conrelid=to_regclass('gallery.author_actions') AND contype='c')`;
+}
+
 // Compare effective privileges, including those inherited through PUBLIC or another role.
 // 比对实际生效的权限，包含从 PUBLIC 或其他角色继承的权限。
 export function runtimeGrants(role, version) {
   const tables = [
-    ["gallery.projects", ["status"], false],
+    ["gallery.projects", version >= 24 ? ["status", "purge_at"] : ["status"], false],
     ["gallery.reviews", [], false],
   ];
   if (version >= 21)
@@ -19,6 +104,30 @@ export function runtimeGrants(role, version) {
     "NOT has_any_column_privilege(r.oid,'public.schema_migrations','SELECT,INSERT,UPDATE,REFERENCES')",
     "NOT has_schema_privilege(r.oid,'public','CREATE')",
   ];
+  if (version >= 23) {
+    tables.push(["public.totp_credentials", [], true]);
+    checks.push(
+      "has_column_privilege(r.oid,'public.passkey_step_up','totp_id','SELECT')",
+      "has_column_privilege(r.oid,'public.passkey_step_up','totp_id','INSERT')",
+    );
+  }
+  if (version >= 24) {
+    tables.push(
+      ["gallery.author_actions", [], false],
+      ["gallery.admin_purges", [], false],
+      ["public.invitations", ["active_slot", "used_at", "revoked_at", "user_id"], false],
+      [
+        "public.role_assignments",
+        ["revoked_at", "revoked_by", "revoke_operator", "revoke_source", "revoke_reason"],
+        false,
+      ],
+    );
+    checks.push(
+      `has_function_privilege(r.oid,'${purgeTrash}','EXECUTE')`,
+      `has_function_privilege(r.oid,'${purgeProject}','EXECUTE')`,
+      `has_function_privilege(r.oid,'${adminPurge}','EXECUTE')`,
+    );
+  }
   for (const schema of version >= 21 ? ["gallery", "media"] : ["gallery"]) {
     checks.push(
       `has_schema_privilege(r.oid,'${schema}','USAGE') AND NOT has_schema_privilege(r.oid,'${schema}','CREATE')`,
@@ -30,6 +139,7 @@ export function runtimeGrants(role, version) {
       `has_table_privilege(r.oid,${table},'SELECT') AND has_table_privilege(r.oid,${table},'INSERT')`,
       `has_table_privilege(r.oid,${table},'DELETE')=${full} AND has_table_privilege(r.oid,${table},'UPDATE')=${full}`,
       `NOT has_table_privilege(r.oid,${table},'TRUNCATE,TRIGGER,REFERENCES,MAINTAIN')`,
+      `NOT has_any_column_privilege(r.oid,${table},'REFERENCES')`,
     );
     if (!full) {
       const expected = columns.length ? `attname IN ('${columns.join("','")}')` : "false";

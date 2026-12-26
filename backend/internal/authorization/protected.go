@@ -84,7 +84,8 @@ func (d *domainTx) confirm(proof, purpose, binding, reason string) error {
 	if proof == "" || d.consume == nil {
 		return ErrStepUp
 	}
-	expires, err := d.consume(d.ctx, d.tx, d.digest, proof, purpose, binding)
+	verified, err := d.consume(d.ctx, d.tx, d.digest, proof, purpose, binding)
+	expires := verified.ExpiresAt
 	if err != nil {
 		return err
 	}

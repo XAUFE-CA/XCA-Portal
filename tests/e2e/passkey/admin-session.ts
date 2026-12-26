@@ -15,15 +15,14 @@ import {
 // 单独保留一位全局管理员，清理临时操作员时不触发最后管理员保护。
 const custodian = "b52e084e-f48e-48a2-8d96-01b976e06c58";
 
-type AdminPreset = "full_admin" | "membership_admin" | "activity_admin";
+type AdminPreset = "full_admin" | "membership_admin" | "activity_admin" | "content_admin";
 
 function grants(id: string, role: AdminPreset) {
   const assign = (role: string, source = "cli") =>
     `INSERT INTO role_assignments(user_id,role_id,scope,grant_source,grant_operator,grant_reason)
      VALUES('${id}','${role}','global','${source}','d4 browser','isolated UI test') ON CONFLICT DO NOTHING;`;
   return `INSERT INTO memberships(user_id,status,joined_at) VALUES('${id}','active',now()) ON CONFLICT(user_id) DO NOTHING;
-    ${role !== "activity_admin" ? assign("membership_admin") : ""}
-    ${role !== "membership_admin" ? assign("activity_admin") : ""}
+    ${role === "full_admin" ? assign("activity_admin") + assign("content_admin") + assign("membership_admin") : assign(role)}
     ${role === "full_admin" ? assign("access_admin", id === custodian ? "cli_bootstrap" : "cli") : ""}`;
 }
 

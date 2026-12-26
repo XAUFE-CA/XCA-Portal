@@ -11,8 +11,9 @@ func TestInvitationRolePresetSnapshots(t *testing.T) {
 	draft := InvitationDraft{Email: "person@example.invalid", LoginName: "person", DisplayName: "Person", RequestID: "9c79e95c-7cc5-4b36-8f8a-3ff4417d79d4", TTLUS: 1, Reason: "Approved"}
 	bindings := make(map[string]bool)
 	for preset, roles := range map[InvitationRolePreset][]string{
-		"none": {}, "membership_admin": {"membership_admin"}, "activity_admin": {"activity_admin"},
-		"operations_admin": {"activity_admin", "membership_admin"}, "full_admin": {"access_admin", "activity_admin", "membership_admin"},
+		"none": {}, "membership_admin": {"membership_admin"}, "activity_admin": {"activity_admin"}, "content_admin": {"content_admin"},
+		"operations_admin": {"activity_admin", "content_admin", "membership_admin"},
+		"full_admin":       {"access_admin", "activity_admin", "content_admin", "membership_admin"},
 	} {
 		draft.AccountType, draft.RolePreset = invitation.Portal, preset
 		if _, err := draft.prepare(); len(roles) != 0 && err != ErrInvalid {

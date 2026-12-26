@@ -208,10 +208,29 @@ function batchIntent(role_preset: InvitationPreset["role_preset"] = "none") {
 
 const full: Invitation = {
   ...invitation,
-  roles: ["access_admin", "activity_admin", "membership_admin"],
+  roles: ["access_admin", "activity_admin", "content_admin", "membership_admin"],
 };
 
-test("a full invitation, mixed batch or revocation cannot request a recent OTP proof", async () => {
+test("content invitations confirm only the reviewed role and never substitute member access", async () => {
+  const { auth } = await session();
+  for (const role of ["content_admin", "membership_admin"] as const) {
+    const intent = createIntent("content_admin");
+    const created = { invitation: { ...invitation, roles: [role] }, token };
+    const op = new InvitationChange(
+      intent,
+      async (url) =>
+        url.endsWith("/options")
+          ? Response.json({ step_up_id: proof })
+          : Response.json(created, { status: 201 }),
+      () => true,
+      auth,
+      browser,
+    );
+    expect(await op.submit("email_otp")).toEqual(role === "content_admin" ? created : "uncertain");
+  }
+});
+
+test("full invitations, mixed batches and revocations reject an email-only proof", async () => {
   const { auth } = await session();
   const revoke = captureRevocation(actor, full, "Replace");
   if (!revoke) throw new Error("Expected a revocation");
@@ -227,6 +246,66 @@ test("a full invitation, mixed batch or revocation cannot request a recent OTP p
   }
   expect(calls).toEqual([]);
 });
+
+test("TOTP revocation consumes only the returned proof for ordinary and global invitations", async () => {
+  const { auth } = await session();
+  for (const item of [invitation, full]) {
+    const intent = captureRevocation(actor, item, "Replace");
+    if (!intent) throw new Error("Expected a revocation");
+    const calls: unknown[] = [];
+    const op = new InvitationChange(
+      intent,
+      async (url, init) => {
+        calls.push([url, init?.method, JSON.parse(String(init?.body))]);
+        return url.endsWith("/options")
+          ? Response.json({ step_up_id: proof })
+          : new Response(null, { status: 204 });
+      },
+      () => true,
+      auth,
+      browser,
+    );
+    expect(await op.submit("totp", "012345")).toBe("saved");
+    expect(calls).toEqual([
+      [
+        `${invitationsPath}/step-up/options`,
+        "POST",
+        { method: "totp", code: "012345", target: intent.target },
+      ],
+      [`${invitationsPath}/${id}`, "DELETE", { reason: "Replace", step_up_id: proof }],
+    ]);
+  }
+});
+
+for (const [status, code, result] of [
+  [403, "recent_otp_required", "recentOtpRequired"],
+  [403, "totp_not_ready", "totpNotReady"],
+  [400, "invalid_or_expired_code", "invalidCode"],
+] as const) {
+  test(`global invitation TOTP stops on ${code} without switching methods`, async () => {
+    const { auth } = await session();
+    for (const intent of [createIntent("full_admin"), batchIntent("full_admin")]) {
+      const calls: unknown[] = [];
+      const op = new InvitationChange(
+        intent,
+        async (url, init) => {
+          calls.push([url, JSON.parse(String(init?.body))]);
+          return Response.json({ error: { code } }, { status });
+        },
+        () => true,
+        auth,
+        browser,
+      );
+      expect(await op.submit("totp", "012345")).toBe(result);
+      expect(calls).toEqual([
+        [
+          `${invitationsPath}/step-up/options`,
+          { method: "totp", code: "012345", target: intent.target },
+        ],
+      ]);
+    }
+  });
+}
 
 test("missing Passkey prompts registration without falling back to email or attempting a write", async () => {
   const { auth } = await session();
@@ -255,7 +334,7 @@ test("single and mixed Passkey invitations release links only for the exact appr
       const calls: unknown[] = [];
       const approved: Invitation = {
         ...full,
-        roles: exact ? full.roles : ["activity_admin", "membership_admin"],
+        roles: exact ? full.roles : ["access_admin", "activity_admin", "membership_admin"],
       };
       const first = intent.kind === "batch" ? intent.target.recipients[0] : intent.target;
       if (!first) throw new Error("Expected a reviewed recipient");

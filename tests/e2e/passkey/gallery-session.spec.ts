@@ -2,44 +2,22 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import type { components } from "../../../backend/api/openapi.generated";
 import { returnFocus } from "../support/account-center";
+import { cleanup, galleryMember, purgeWithdrawn } from "./gallery-fixture";
 import {
   dbExec,
   dbScalar,
+  installVirtualAuthenticator,
   logout,
   openSecurity,
   origin,
   otpLogin,
+  registerPasskey,
   resetPasskeyState,
 } from "./support";
 
 test.use({ reducedMotion: "reduce", trace: "off", video: "off" });
 
 test.beforeEach(() => resetPasskeyState());
-
-// Membership history cannot be deleted, so never enroll the shared login fixtures.
-// 成员历史不可删除，使用独立账户，不改变其他用例共用的账户。
-function galleryMember(reviewer: boolean) {
-  const id = randomUUID();
-  const login = `gallery-${id}`;
-  const email = `${login}@example.invalid`;
-  dbExec(`INSERT INTO users(id,login_name,email,display_name)
-      VALUES ('${id}','${login}','${email}','Gallery member');
-    INSERT INTO memberships(user_id,status,joined_at) VALUES ('${id}','active',now());
-    ${
-      reviewer
-        ? `INSERT INTO role_assignments(user_id,role_id,scope,grant_source,grant_operator,grant_reason)
-           VALUES ('${id}','membership_admin','global','cli','gallery browser','review submissions');`
-        : ""
-    }`);
-  return { id, login, email };
-}
-
-function cleanup(title: string, reviewer: string, author: string) {
-  dbExec(`DELETE FROM gallery.reviews WHERE project_id IN
-      (SELECT id FROM gallery.projects WHERE content->>'name'='${title}');
-    DELETE FROM gallery.projects WHERE content->>'name'='${title}';
-    UPDATE memberships SET status='left' WHERE user_id IN ('${reviewer}','${author}')`);
-}
 
 async function fillSubmission(page: Page, title: string) {
   const form = page.getByRole("form", { name: "作品信息" });
@@ -84,14 +62,57 @@ async function submitAndReopen(page: Page, title: string) {
   await expect(page.getByText(title, { exact: true })).toBeVisible();
 }
 
+test("@live-passkey gallery revision and author withdrawal", async ({ page, request }) => {
+  const member = galleryMember("content_admin");
+  const title = `Version ${randomUUID()}`;
+  const published = async () => {
+    const response = await request.get(`${origin}/api/v1/gallery/projects`);
+    const rows = (await response.json()) as components["schemas"]["GalleryProject"][];
+    return rows.filter((row) => row.name === title);
+  };
+  try {
+    await openSecurity(page);
+    await otpLogin(page, request, member);
+    await submitAndReopen(page, title);
+    await page.getByText(title, { exact: true }).click();
+    const approve = page.getByRole("button", { name: "通过并发布" });
+    await approve.click();
+    await expect(approve).toHaveCount(0);
+    const [first] = await published();
+    expect(first.version).toBe("1");
+    await page.reload();
+    await page.getByText(/^我的投稿/).click();
+    await page.getByRole("button", { name: "编辑作品" }).click();
+    await page.getByRole("textbox", { name: "当前版本" }).fill("2");
+    await page.getByRole("button", { name: "提交修改" }).click();
+    await expect(page.getByText("修改稿待审核", { exact: true })).toBeVisible();
+    expect(await published()).toEqual([first]);
+    await page.reload();
+    await page.getByText("作品审核").click();
+    await page.getByText(title, { exact: true }).first().click();
+    await expect(page.getByText("原版本 · 1", { exact: true })).toBeVisible();
+    await expect(page.getByText("待审核版 · 2", { exact: true })).toBeVisible();
+    await approve.click();
+    await expect(approve).toHaveCount(0);
+    expect(await published()).toMatchObject([{ id: first.id, version: "2" }]);
+    await page.reload();
+    await page.getByText(/^我的投稿/).click();
+    await page.getByRole("button", { name: "下架作品" }).click();
+    await page.getByRole("button", { name: "确认下架" }).click();
+    await expect.poll(published).toEqual([]);
+  } finally {
+    cleanup(title, member.id, member.id);
+  }
+});
+
 test("@live-passkey a peer logout clears gallery records, reviews and an outstanding refresh", async ({
   context,
   page,
   request,
 }) => {
   const peer = await context.newPage();
-  const author = galleryMember(false);
-  const reviewer = galleryMember(true);
+  const author = galleryMember();
+  const reviewer = galleryMember("content_admin");
   const title = `Private ${randomUUID()}`;
   const release = Promise.withResolvers<void>();
   try {
@@ -152,8 +173,8 @@ test("@live-passkey gallery writes recheck a changed account before any peer not
 }) => {
   const other = await browser.newContext({ baseURL: origin });
   const title = `Private ${randomUUID()}`;
-  const author = galleryMember(false);
-  const reviewer = galleryMember(true);
+  const author = galleryMember();
+  const reviewer = galleryMember("content_admin");
   try {
     const peer = await other.newPage();
     await openSecurity(peer);
@@ -258,14 +279,14 @@ async function submitCoverWithLostResponse(page: Page, title: string, authorId: 
   return src;
 }
 
-test("@live-passkey a lost gallery response is reconciled, then the same cover follows publication and withdrawal", async ({
+test("@live-passkey after a lost gallery response a content administrator publishes, withdraws and purges the project", async ({
   browser,
   page,
   request,
 }) => {
   const reviewerContext = await browser.newContext({ baseURL: origin });
-  const author = galleryMember(false);
-  const reviewer = galleryMember(true);
+  const author = galleryMember();
+  const reviewer = galleryMember("content_admin");
   const title = `Cover ${randomUUID()}`;
   try {
     await openSecurity(page);
@@ -283,9 +304,11 @@ test("@live-passkey a lost gallery response is reconciled, then the same cover f
     expect(link).toBe(new URL(src, origin).href);
     expect((await request.get(link)).status()).toBe(404);
 
+    await installVirtualAuthenticator(reviewerContext);
     const queue = await reviewerContext.newPage();
     await openSecurity(queue);
     await otpLogin(queue, request, reviewer);
+    await registerPasskey(queue);
     const read = Promise.withResolvers<void>();
     await queue.route(
       link,
@@ -298,8 +321,14 @@ test("@live-passkey a lost gallery response is reconciled, then the same cover f
     const review = queue.locator(".gallery-review");
     const approve = review.getByRole("button", { name: "通过并发布" });
     try {
-      await queue.goto("/showcase/submit");
-      await queue.getByText("作品审核").click();
+      await queue.goto("/account");
+      const reviewsLink = queue.getByRole("link", { name: "作品审核" });
+      await expect(reviewsLink).toHaveAttribute("href", "/showcase/submit#reviews");
+      await expect(queue.locator('a[href^="/admin"]')).toHaveAttribute(
+        "href",
+        "/admin/gallery-audit",
+      );
+      await reviewsLink.click();
       await queue.getByText(title, { exact: true }).click();
       await expect(review.locator(".cover-skeleton")).toBeVisible();
       await expect(approve).toBeDisabled();
@@ -330,12 +359,13 @@ test("@live-passkey a lost gallery response is reconciled, then the same cover f
     await queue.getByText(title, { exact: true }).click();
     await queue.getByRole("textbox", { name: "退回或下架原因" }).fill("Remove from public view");
     await queue.getByRole("button", { name: "下架", exact: true }).click();
-    await expect(queue.getByText(title, { exact: true })).toHaveCount(0);
+    await expect(queue.getByRole("button", { name: "下架", exact: true })).toHaveCount(0);
     expect((await request.get(src)).status()).toBe(404);
     expect((await queue.request.get(link)).status()).toBe(404);
     expect((await page.request.get(link)).status()).toBe(200);
     await page.context().addCookies(await reviewerContext.cookies(origin));
     expect((await page.request.get(link)).status()).toBe(404);
+    await purgeWithdrawn(queue, title, reviewer.id, src);
   } finally {
     await reviewerContext.close();
     cleanup(title, reviewer.id, author.id);
@@ -346,7 +376,7 @@ test("@live-passkey retry keeps the upload until replacement and missing covers 
   page,
   request,
 }) => {
-  const reviewer = galleryMember(true);
+  const reviewer = galleryMember("content_admin");
   const title = `Retry ${randomUUID()}`;
   try {
     await openSecurity(page);
@@ -407,8 +437,8 @@ test("@live-passkey switching the session after a cover upload stops the gallery
   request,
 }) => {
   const other = await browser.newContext({ baseURL: origin });
-  const author = galleryMember(false);
-  const reviewer = galleryMember(true);
+  const author = galleryMember();
+  const reviewer = galleryMember("content_admin");
   const title = `Switch ${randomUUID()}`;
   try {
     const peer = await other.newPage();
@@ -449,7 +479,7 @@ test("@live-passkey suspending membership discards a selected cover before acces
   page,
   request,
 }) => {
-  const author = galleryMember(false);
+  const author = galleryMember();
   const title = `Access ${randomUUID()}`;
   try {
     await openSecurity(page);
@@ -488,7 +518,7 @@ test("@live-passkey disabled uploads offer no cover path and a manual retry with
   page,
   request,
 }) => {
-  const author = galleryMember(false);
+  const author = galleryMember();
   const title = `Plain ${randomUUID()}`;
   try {
     await openSecurity(page);
@@ -596,8 +626,8 @@ test("@live-passkey a reviewed submission retains its category, tags and image a
   request,
   browser,
 }) => {
-  const author = galleryMember(false);
-  const reviewer = galleryMember(true);
+  const author = galleryMember();
+  const reviewer = galleryMember("content_admin");
   const context = await browser.newContext({ baseURL: origin });
   try {
     await openSecurity(page);

@@ -40,7 +40,7 @@ export interface ReleaseManifest {
   readonly version: 1;
   readonly revision: string;
   readonly minCli: 1;
-  readonly schema: 22;
+  readonly schema: 22 | 23 | 24;
   readonly compatibility: string;
   readonly frontend: ManifestImage;
   readonly backend: ManifestImage;

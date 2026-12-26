@@ -13,7 +13,7 @@ import {
   nextStatuses,
 } from "~/features/admin/member-intent";
 import type { Department, MemberSummary, Status } from "~/features/admin/member-records";
-import type { StepUpMethod } from "~/features/admin/member-step-up";
+import type { StepUpMethod } from "~/features/authorization/step-up";
 
 const props = defineProps<{ member: MemberSummary }>();
 const emit = defineEmits<{ refresh: [] }>();
@@ -83,11 +83,11 @@ function review() {
     (intent.kind === "status" ? canStatus.value : canDepartments.value);
   if (current()) attempt.value = new MemberChange(intent, admin.request, current);
 }
-async function submit(method?: StepUpMethod) {
+async function submit(method?: StepUpMethod, code?: string) {
   const op = attempt.value;
   if (!op || busy.value) return;
   busy.value = true;
-  const result = await op.submit(method);
+  const result = await op.submit(method, code);
   busy.value = false;
   if (mounted || result !== "cancelled") admin.notify(op.intent.actor, `adminMembers.${result}`);
   if (mounted && attempt.value === op) cancel();
@@ -127,7 +127,7 @@ onBeforeUnmount(() => {
       v-if="attempt"
       :intent="attempt.intent"
       :busy="busy"
-      @confirm="submit"
+      :confirm="submit"
       @cancel="cancel"
     />
     <form v-else-if="kind" class="admin-stack" @submit.prevent="review">

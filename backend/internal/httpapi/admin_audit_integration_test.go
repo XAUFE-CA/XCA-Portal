@@ -50,7 +50,7 @@ func TestAdminHTTPScopesProtectStatisticsFiltersAndDetails(t *testing.T) {
 	var combined az.Overview
 	if json.Unmarshal([]byte(body), &combined) != nil || combined.Membership == nil || combined.RBAC == nil ||
 		combined.Membership.Statuses.Active != 2 || combined.Membership.Statuses.None != 1 ||
-		combined.RBAC.Total != 4 || combined.RBAC.Effective != 4 || combined.RBAC.Revoked != 0 ||
+		combined.RBAC.Total != 5 || combined.RBAC.Effective != 5 || combined.RBAC.Revoked != 0 ||
 		!strings.Contains(body, membership) || !strings.Contains(body, role) {
 		t.Fatal("global overview did not include the bootstrap membership and all effective assignments")
 	}

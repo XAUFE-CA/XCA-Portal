@@ -3,7 +3,7 @@ document: terms
 locale: en
 title: Terms of Service
 description: Terms for accessing and using XCA Portal, including accounts, authentication, the account center, membership and permissions, activity participation, Showcase submissions, unified identity authorization, acceptable use, intellectual property, and liability.
-updated: "2026-12-21"
+updated: "2026-12-26"
 status: effective
 ---
 
@@ -40,7 +40,7 @@ The Privacy Policy applies to the processing of personal information. If these T
 
 ### 2.1 Current service
 
-The Portal provides public pages, a browser terminal, the Activity Center, the Showcase, email OTP and Passkey (where enabled for a deployment) sign-in for invited accounts, session management, and the account center. The Activity Center provides activity browsing, registration and waitlists, XCA Pulse check-in, projection display, and personal activity records; the Showcase displays projects approved by content administrators and accepts submissions from active members. The account center provides profile, membership, personal activity records, account security, and application authorization management; accounts with the relevant permissions may use the administration workspace. Where unified identity is enabled for a deployment, the Portal acts as a unified identity provider, offering OIDC authorization services to registered applications that XCA has reviewed.
+The Portal provides public pages, a browser terminal, the Activity Center, the Showcase, email OTP sign-in and, where enabled, TOTP and Passkey sign-in for invited accounts, session management, and the account center. The Activity Center provides activity browsing, registration and waitlists, XCA Pulse check-in, projection display, and personal activity records; the Showcase displays projects approved by content administrators and accepts submissions from active members. The account center provides profile, membership, personal activity records, account security, and application authorization management; accounts with the relevant permissions may use the administration workspace. Where unified identity is enabled for a deployment, the Portal acts as a unified identity provider, offering OIDC authorization services to registered applications that XCA has reviewed.
 
 ### 2.2 Unified identity service
 
@@ -50,7 +50,7 @@ The Portal provides the information required for sign-in to a registered applica
 
 The Portal does not currently provide public registration, password sign-in, password recovery, paid features, comments, open public submissions or general file uploads. Only the covers described in Section 5.7 may be uploaded where enabled for a deployment. The Portal does not accept uploads of source files, profile avatars or speaker photos.
 
-Authentication is passwordless: currently a one-time code sent to the bound email address, with Passkey supported where a deployment enables it. The Portal does not accept third-party OIDC account sign-in, and signing in to a registered application through unified identity does not constitute Portal membership or administrative permission. When other authentication or service methods are enabled, the Portal will explain them separately.
+Authentication is passwordless: currently a one-time code sent to the bound email address, with authenticator apps (TOTP) and Passkeys supported where enabled. The Portal does not accept third-party OIDC account sign-in, and signing in to a registered application through unified identity does not constitute Portal membership or administrative permission. When other authentication or service methods are enabled, the Portal will explain them separately.
 
 ### 2.4 Accounts and membership
 
@@ -64,7 +64,7 @@ The service is provided as is and with its current conditions. XCA does not prom
 
 An activity's visibility, registration eligibility, capacity, waitlist and check-in arrangements follow the activity page and the settings made by activity administrators. Eligible accounts may register or join the waitlist; the waitlist advances in registration order as places become available, and cancellations, released places and administrator adjustments follow the activity rules. Activities may be changed, postponed, cancelled, or archived, and XCA does not guarantee that a registrant will obtain a place or complete check-in.
 
-XCA Pulse check-in uses dynamic QR codes, manual codes, or Passkey-enhanced check-in, and the available methods follow the checkpoint settings and on-site instructions. QR codes, manual codes, projection tokens and Activity Passes may be used only by the account holder or authorized administrators within the activity, and must not be transferred, publicly shared or used for check-in on another person's behalf. Check-in results, late flags, revocations and manual check-in records are stored by the Portal; the projection screen displays only public activity details, the current rotating QR code and manual code, and aggregate counts.
+XCA Pulse check-in uses dynamic QR codes, manual codes, or enhanced check-in (Passkey or recent email verification plus TOTP), and the available methods follow the checkpoint settings and on-site instructions. QR codes, manual codes, projection tokens and Activity Passes may be used only by the account holder or authorized administrators within the activity, and must not be transferred, publicly shared or used for check-in on another person's behalf. Check-in results, late flags, revocations and manual check-in records are stored by the Portal; the projection screen displays only public activity details, the current rotating QR code and manual code, and aggregate counts.
 
 ### 2.7 Showcase
 
@@ -80,7 +80,7 @@ An invitation is bound to the target email address and may be used only by the i
 
 ### 3.2 Safekeeping credentials
 
-Protect access to your bound email account, safeguard invitation codes, verification codes, session credentials and Passkey authenticators, and do not disclose authentication credentials to others. If you discover unauthorized use of your account or lose your Passkey, contact XCA immediately under Section 11.
+Protect access to your bound email account, safeguard invitation codes, verification codes, session credentials, authenticator secrets, recovery codes and Passkey authenticators, and do not disclose authentication credentials to others. If you discover unauthorized use of your account or lose your Passkey, contact XCA immediately under Section 11.
 
 ### 3.3 Suspension and appeals
 
@@ -136,13 +136,25 @@ Terminal input is used for the current session. The Portal does not provide the 
 
 ### 5.4 Activity registration and check-in
 
-Registration, waitlists, check-in, and manual check-in should be performed by the account holder or recorded by an authorized administrator. You must not have another person check in on your behalf, submit false information, or enter verification codes, check-in codes, email addresses, or other sensitive information in reasons for registration adjustments, manual check-ins, or revocations. Activity administrators set check-in checkpoints, and the available manual codes and Passkey requirements follow the activity page and on-site instructions.
+Registration, waitlists, check-in, and manual check-in should be performed by the account holder or recorded by an authorized administrator. You must not have another person check in on your behalf, submit false information, or enter verification codes, check-in codes, email addresses, or other sensitive information in reasons for registration adjustments, manual check-ins, or revocations. Activity administrators set check-in checkpoints, and the available manual codes and enhanced verification requirements follow the activity page and on-site instructions.
 
 ### 5.5 Showcase submissions
 
 Submissions must be sent by the account holder while holding active membership. The author signature, description, tags, preview link, source link, version, device requirements, and changelog in a submission are displayed publicly with the project; do not include personal information you do not wish to make public or another person's information. You must not submit content that infringes copyright, trademark, patent, trade secrets, or another person's privacy, or provide malware, phishing, or fraudulent links.
 
-Submitters retain rights in their submission content and authorize XCA to use it within the Portal for review, display, and necessary format adjustments. A returned project may be revised and resubmitted, and the original submission and review records are retained; XCA may withdraw a published submission.
+Submitters retain rights in their submission content and authorize XCA to use it within the Portal for review, display, and necessary format adjustments. Submitters may cancel a pending submission or revision. Cancellation returns it to the submitter. Active members may edit a returned submission and submit it as a new project. For a returned revision, the preferred option is to edit and resubmit the version it was based on if that version is still editable.
+
+Submitters may revise their own published projects. Only one revision per project may await review at a time. Unless withdrawn, the original remains public during review and if the revision is returned. Only an approved revision replaces it.
+
+Even if their membership has expired, submitters may sign in and withdraw their own projects after a second confirmation. XCA may also withdraw projects. Withdrawal immediately ends public display and automatically returns any pending revision without deleting submission or review records. Only projects withdrawn by their submitters may be edited and resubmitted under the same project ID. Resubmission requires active membership and either a new cover or no cover. Public display resumes only after approval.
+
+Submitters may delete their own returned submissions or projects they withdrew, provided the version has not been replaced and has no pending revision. Submitters cannot directly delete public projects, pending submissions or projects withdrawn by an administrator. Cancellation, deletion and restoration require the submitter to sign in but do not require active membership.
+
+Submissions stay in Trash for up to 30 days. Until permanent deletion or expiry, the submitter can restore a submission or permanently delete it by entering its exact name. Restoration returns the submission to its previous nonpublic state without sending it for review or publishing it. Resubmission requires choosing a cover again or submitting without one.
+
+Content administrators may permanently delete a project withdrawn by either the submitter or an administrator, including a project still in Trash, provided it has not been replaced and has no pending revision. For each project, the administrator must give a reason, enter the exact project name and complete step-up verification.
+
+On permanent deletion or expiry, the Portal clears the content of that submission and the versions it superseded, schedules unshared images for deletion, and keeps action, review and audit records. Permanent deletion cannot be undone.
 
 ### 5.6 GitHub feedback and contributions
 
@@ -154,7 +166,7 @@ Project and activity cover uploads are controlled separately and are off by defa
 
 You must hold the necessary rights or have permission to use the image, including any legally required consent from identifiable people shown in it. Do not upload images containing unauthorized personal information, confidential material or credentials. Uploading does not transfer ownership. You authorize XCA to store, copy, crop, compress and convert the image only for validation, review, display within the limits below, and necessary backup and recovery.
 
-- Project covers are reviewed with the submission and become public upon approval. Replacing an approved cover requires a new submission and review. If a project is returned or withdrawn, its uploaded cover is no longer public.
+- Project covers are reviewed with the submission and become public upon approval. A revision to a currently public project may keep the original cover or include a new one. A new cover replaces the original only upon approval. A returned revision leaves the original cover unchanged. Withdrawal ends public access to the project's uploaded cover.
 - Activity covers follow the activity's current visibility settings and management permissions. People authorized to edit the activity may replace or remove the cover. Changes take effect only after a successful save.
 
 A successful upload is not publication. If saving fails, the image is held temporarily without being linked to a project or activity. The uploader may discard it. Section 5 of the Privacy Policy covers temporary storage, retention after return or withdrawal, file deletion and backup rotation.

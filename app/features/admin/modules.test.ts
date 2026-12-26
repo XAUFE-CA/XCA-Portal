@@ -10,8 +10,8 @@ const members: Permission[] = [
   "invitation.create",
   "invitation.revoke",
   "audit.membership.read",
-  "gallery.review",
 ];
+const content: Permission[] = ["gallery.review", "gallery.purge", "gallery.audit.read"];
 const access: Permission[] = [
   "rbac.catalog.read",
   "rbac.assignment.read",
@@ -42,8 +42,33 @@ test("navigation and member deep links follow the current effective grants, not 
   grants = activityGrants;
   expect(visible()).toEqual(["activities"]);
   expect(allowsModule(member, can)).toBe(false);
-  grants = [...members, ...access, ...activityGrants];
-  expect(visible()).toEqual(["overview", "members", "invitations", "activities", "roles", "audit"]);
+  grants = ["gallery.review", "gallery.purge"];
+  expect(visible()).toEqual([]);
+  grants = ["gallery.audit.read"];
+  expect(visible()).toEqual(["galleryAudit"]);
+  grants = content;
+  expect(visible()).toEqual(["galleryAudit"]);
+  expect(allowsModule(moduleAt("/admin/gallery-audit/"), can)).toBe(true);
+  expect(allowsModule(member, can)).toBe(false);
+  grants = [...members, ...content, ...activityGrants];
+  expect(visible()).toEqual([
+    "overview",
+    "members",
+    "invitations",
+    "activities",
+    "audit",
+    "galleryAudit",
+  ]);
+  grants = [...grants, ...access];
+  expect(visible()).toEqual([
+    "overview",
+    "members",
+    "invitations",
+    "activities",
+    "roles",
+    "audit",
+    "galleryAudit",
+  ]);
   grants = [];
   expect(visible()).toEqual([]);
 });

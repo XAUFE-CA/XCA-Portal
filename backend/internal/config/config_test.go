@@ -61,6 +61,39 @@ func TestSMTPTimeoutIsIndependentOfHTTPAndDependencyTimeouts(t *testing.T) {
 	}
 }
 
+func TestTOTPEncryptionKey(t *testing.T) {
+	env := testEnv()
+	const name = "TOTP_ENCRYPTION_KEY"
+	env[name] = ""
+	if c, err := loadMap(env); err != nil || c.TOTPEncryptionKey != nil {
+		t.Fatalf("empty key should disable TOTP: %v", err)
+	}
+	const key = "abcdefghijklmnopabcdefghijklmnop"
+	env[name] = base64.StdEncoding.EncodeToString([]byte(key))
+	if c, err := loadMap(env); err != nil || string(c.TOTPEncryptionKey) != key {
+		t.Fatalf("independent TOTP configuration rejected: %v", err)
+	}
+	previous := base64.StdEncoding.EncodeToString([]byte("abcdefgh01234567abcdefgh01234567"))
+	env["OTP_HMAC_KEY_VERSION"] = "2"
+	env["OTP_PREVIOUS_HMAC_KEYS"] = "1:" + previous
+	env["PUBLIC_ORIGIN"] = "http://localhost:4112"
+	env["OIDC_ISSUER"] = env["PUBLIC_ORIGIN"]
+	env["OIDC_KEY_ENCRYPTION_KEY"] = base64.StdEncoding.EncodeToString([]byte("01234567abcdefgh01234567abcdefgh"))
+	if _, err := loadMap(env); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{
+		"invalid", env[name] + "\n", base64.StdEncoding.EncodeToString(make([]byte, 32)),
+		base64.StdEncoding.EncodeToString([]byte(key[:31])), base64.StdEncoding.EncodeToString([]byte(key + "a")),
+		env["OTP_HMAC_KEY"], env["RATE_LIMIT_HMAC_KEY"], previous, env["OIDC_KEY_ENCRYPTION_KEY"],
+	} {
+		env[name] = bad
+		if _, err := loadMap(env); err == nil {
+			t.Error("accepted invalid or reused TOTP encryption key")
+		}
+	}
+}
+
 func TestOTPKeyVersions(t *testing.T) {
 	env := testEnv()
 	env["OTP_HMAC_KEY_VERSION"] = "2"

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { installAccountFixture, member } from "../support/account-center";
+import { roleSnapshot } from "../support/role-snapshot";
 
 const id = "9dc801a1-43a1-4905-b8f2-e9df83a03f21";
 const slug = "systems-camp";
@@ -63,36 +64,10 @@ const base = {
 };
 
 async function setupAdmin(page: Page, canReadMembers = true) {
-  const roles = [{ role: "activity_admin", scope: { type: "global" } }];
-  const permissions = [
-    "activity.manage",
-    "activity.publish",
-    "activity.registration.manage",
-    "activity.attendance.manage",
-    "activity.audit.read",
-  ];
-  if (canReadMembers) {
-    roles.push({ role: "membership_admin", scope: { type: "global" } });
-    permissions.push(
-      "membership.read",
-      "membership.status.manage",
-      "department.assignment.manage",
-      "invitation.read",
-      "invitation.create",
-      "invitation.revoke",
-      "audit.membership.read",
-      "gallery.review",
-    );
-  }
-  await page.route("**/api/v1/account/permissions", (route) =>
-    route.fulfill({
-      json: {
-        user_id: member.account.id,
-        roles,
-        permissions,
-      },
-    }),
-  );
+  const snapshot = canReadMembers
+    ? roleSnapshot("activity_admin", "membership_admin")
+    : roleSnapshot("activity_admin");
+  await page.route("**/api/v1/account/permissions", (route) => route.fulfill({ json: snapshot }));
   await page.route("**/api/v1/activity-categories", (route) =>
     route.fulfill({
       json: {

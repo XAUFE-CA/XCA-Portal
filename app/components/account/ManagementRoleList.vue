@@ -5,6 +5,7 @@ import type { Role } from "~/features/authorization/client";
 const icons = {
   access_admin: "roles",
   activity_admin: "activities",
+  content_admin: "applications",
   membership_admin: "members",
 } as const satisfies Record<Role, string>;
 

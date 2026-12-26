@@ -15,7 +15,7 @@ func (s *Service) Catalog(ctx context.Context, token string) ([]CatalogRole, err
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT r.id, r.requires_active_member, r.web_delegable, array_agg(p.permission_id ORDER BY p.permission_id)
-			FROM roles r JOIN role_permissions p ON r.id = p.role_id GROUP BY r.id ORDER BY r.id`)
+			FROM roles r JOIN role_permissions p ON r.id = p.role_id GROUP BY r.id ORDER BY r.id COLLATE "C"`)
 		if err != nil {
 			return ErrUnavailable
 		}
@@ -86,7 +86,7 @@ func (s *Service) Assignments(ctx context.Context, token string, filter Filter) 
 }
 
 func validFilter(filter Filter) bool {
-	if filter.Limit < 1 || filter.Limit > 100 || (filter.Role != "" && filter.Role != AccessAdmin && filter.Role != MembershipAdmin && filter.Role != ActivityAdmin) {
+	if filter.Limit < 1 || filter.Limit > 100 || (filter.Role != "" && filter.Role != AccessAdmin && !IsWebDelegable(filter.Role)) {
 		return false
 	}
 	for _, value := range []string{filter.UserID, filter.Cursor} {

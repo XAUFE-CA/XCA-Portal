@@ -8,6 +8,7 @@ import (
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/emailcode"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/passkey"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/session"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/totp"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/authorization"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/config"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/accounthttp"
@@ -29,6 +30,7 @@ type router struct {
 	media      http.Handler
 	provider   http.Handler
 	auth       http.Handler
+	totp       http.Handler
 	passkeys   http.Handler
 	probes     http.Handler
 	rbac       http.Handler
@@ -50,11 +52,12 @@ func NewAuthHandler(pool *pgxpool.Pool, service *emailcode.Service, cfg config.C
 	return &router{
 		provider:   oidchttp.New(pool, cookies, &cfg, service, passkeys),
 		activities: activityhttp.New(activities, passkeys, cookies, &cfg),
-		gallery:    galleryhttp.New(authz, cookies, cfg),
+		gallery:    galleryhttp.New(authz, passkeys, cookies, cfg),
 		media:      images,
 		rbac:       rbachttp.New(authz, passkeys, cookies, &cfg),
 		accounts:   accounthttp.New(account.NewWithProfileCodes(pool, service), cookies, &cfg),
 		auth:       authhttp.New(service, sessions, passkeys.ManagementEnabled(), &cfg, cookies),
+		totp:       authhttp.NewTOTP(totp.New(pool, &cfg), sessions, &cfg, cookies),
 		passkeys:   passkeyhttp.New(passkeys, &cfg, cookies, sessions),
 		probes:     NewHandler(pool.Ping, cfg.DependencyTimeout, cfg.MaxBodyBytes),
 	}, nil
@@ -80,12 +83,15 @@ func (h *router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case accounthttp.MePath, accounthttp.ProfilePath, accounthttp.ProfileCodePath, accounthttp.MembershipPath, accounthttp.DepartmentsPath:
 		h.accounts.ServeHTTP(w, r)
-	case galleryhttp.Projects, galleryhttp.Mine, galleryhttp.Reviews:
+	case galleryhttp.Projects, galleryhttp.Mine, galleryhttp.Reviews,
+		galleryhttp.Purge, galleryhttp.PurgeOptions, galleryhttp.PurgeVerify:
 		h.gallery.ServeHTTP(w, r)
 	case passkeyhttp.ListPath, passkeyhttp.RegistrationOptionsPath, passkeyhttp.RegistrationVerifyPath, passkeyhttp.RevokePath,
 		passkeyhttp.AuthenticationOptionsPath, passkeyhttp.AuthenticationVerifyPath, passkeyhttp.CapabilitiesPath,
 		passkeyhttp.StepUpOptionsPath, passkeyhttp.StepUpVerifyPath:
 		h.passkeys.ServeHTTP(w, r)
+	case authhttp.TOTPStatus, authhttp.TOTPSetup, authhttp.TOTPConfirm, authhttp.TOTPDisable, authhttp.TOTPLogin:
+		h.totp.ServeHTTP(w, r)
 	case authhttp.EmailCodePath, authhttp.EmailVerifyPath, authhttp.SessionPath, authhttp.LogoutPath, authhttp.AbandonPath:
 		h.auth.ServeHTTP(w, r)
 	default:

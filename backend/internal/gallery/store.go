@@ -16,6 +16,7 @@ import (
 func SubmitInTx(ctx context.Context, tx pgx.Tx, user string, input Submission) (string, error) {
 	imageID := input.ThumbnailImageID
 	if !session.ValidOperationID(input.RequestID) || input.Project.validate() != nil ||
+		input.RevisionOf != "" && !session.ValidOperationID(input.RevisionOf) ||
 		imageID != "" && (!session.ValidOperationID(imageID) || input.Project.Thumbnail != "") {
 		return "", ErrInvalid
 	}
@@ -25,7 +26,8 @@ func SubmitInTx(ctx context.Context, tx pgx.Tx, user string, input Submission) (
 		var id string
 		var same bool
 		err := tx.QueryRow(ctx, `SELECT id::text,content=$3::jsonb AND thumbnail_image_id IS NOT DISTINCT FROM NULLIF($4,'')::uuid
-			FROM gallery.projects WHERE author_id=$1 AND request_id=$2`, user, input.RequestID, input.Project, imageID).Scan(&id, &same)
+			AND revision_of IS NOT DISTINCT FROM NULLIF($5,'')::uuid
+			FROM gallery.projects WHERE author_id=$1 AND request_id=$2`, user, input.RequestID, input.Project, imageID, input.RevisionOf).Scan(&id, &same)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", nil
 		}
@@ -34,16 +36,24 @@ func SubmitInTx(ctx context.Context, tx pgx.Tx, user string, input Submission) (
 		}
 		return id, err
 	}
-	if input.Project.Thumbnail != "" {
+	var root, source string
+	if input.Project.Thumbnail != "" || imageID != "" || input.RevisionOf != "" {
 		if id, err := existing(); err != nil || id != "" {
 			return id, err
 		}
-		return "", ErrInvalid
+		if input.Project.Thumbnail != "" {
+			return "", ErrInvalid
+		}
+	}
+	if input.RevisionOf != "" {
+		var err error
+		root, source, _, err = lockBase(ctx, tx, input.RevisionOf, user)
+		if err != nil {
+			return "", err
+		}
 	}
 	if imageID != "" {
-		if id, err := existing(); err != nil || id != "" {
-			return id, err
-		}
+		source = ""
 		if err := media.Bind(ctx, tx, user, imageID, media.Gallery, ""); err != nil {
 			if !errors.Is(err, media.ErrConflict) {
 				return "", err
@@ -55,11 +65,14 @@ func SubmitInTx(ctx context.Context, tx pgx.Tx, user string, input Submission) (
 		}
 	}
 	var id string
-	err := tx.QueryRow(ctx, `INSERT INTO gallery.projects (author_id,request_id,content,thumbnail_image_id)
-		VALUES ($1,$2,$3::jsonb,NULLIF($4,'')::uuid)
-		ON CONFLICT (author_id,request_id) DO NOTHING RETURNING id::text`, user, input.RequestID, input.Project, imageID).Scan(&id)
+	err := tx.QueryRow(ctx, `INSERT INTO gallery.projects (author_id,request_id,content,thumbnail_image_id,revision_of,root_id,cover_source_id)
+		VALUES ($1,$2,$3::jsonb,NULLIF($4,'')::uuid,NULLIF($5,'')::uuid,NULLIF($6,'')::uuid,NULLIF($7,'')::uuid)
+		ON CONFLICT DO NOTHING RETURNING id::text`, user, input.RequestID, input.Project, imageID, input.RevisionOf, root, source).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return existing()
+		if prior, lookupErr := existing(); lookupErr != nil || prior != "" {
+			return prior, lookupErr
+		}
+		return "", ErrConflict
 	}
 	return id, err
 }
@@ -69,53 +82,84 @@ func ReviewInTx(ctx context.Context, tx pgx.Tx, user string, input Review) error
 	if !session.ValidOperationID(input.ProjectID) || !validText(input.Reason, 500) {
 		return ErrInvalid
 	}
-	previous := "pending"
 	switch input.Decision {
 	case "approved":
 		input.Reason = ""
 	case "withdrawn":
-		previous = "approved"
+		if strings.HasPrefix(input.Reason, authorMarker) || input.Reason == "superseded" {
+			return ErrInvalid
+		}
 	case "rejected":
+		if input.Reason == "publication_withdrawn" {
+			return ErrInvalid
+		}
 	default:
 		return ErrInvalid
 	}
-	if input.Decision != "approved" && input.Reason == "" {
+	if input.Decision != "approved" && (input.Reason == "" || input.Reason == "author_cancelled") {
 		return ErrInvalid
 	}
-	// One statement commits the status change and its audit record together.
-	// 状态变更和审核记录在同一条语句中提交。
-	result, err := tx.Exec(ctx, `WITH changed AS (
- UPDATE gallery.projects SET status=$2 WHERE id=$1 AND status=$3
- RETURNING id,thumbnail_image_id), retained AS (
- UPDATE media.images SET expires_at=clock_timestamp()+interval '7 days'
- FROM changed WHERE media.images.id=changed.thumbnail_image_id AND state='bound' AND $2 IN ('withdrawn','rejected'))
- INSERT INTO gallery.reviews (project_id,reviewer_id,decision,reason)
- SELECT id,$4,$2,$5 FROM changed`, input.ProjectID, input.Decision, previous, user, input.Reason)
+	// Lock the published version before its candidate, including when withdrawing both.
+	// 审核与下架均先锁定线上版本，再处理待审修改。
+	if input.Decision == "withdrawn" {
+		return withdraw(ctx, tx, user, input)
+	}
+	var base, author string
+	err := tx.QueryRow(ctx, `SELECT coalesce(revision_of::text,''),author_id::text FROM gallery.projects
+		WHERE id=$1 AND status='pending'`, input.ProjectID).Scan(&base, &author)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrConflict
+	}
 	if err != nil {
 		return err
 	}
-	if result.RowsAffected() == 0 {
-		return ErrConflict
+	var live bool
+	if base != "" {
+		if _, _, live, err = lockBase(ctx, tx, base, author); err != nil {
+			return err
+		}
+	}
+	if err := decide(ctx, tx, user, input, "pending"); err != nil {
+		return err
+	}
+	if live && input.Decision == "approved" {
+		return replace(ctx, tx, user, base, input.ProjectID)
 	}
 	return nil
 }
 
-var projectColumns = `SELECT p.id::text,p.content,p.status,p.submitted_at,` + media.ImageSQL("p.thumbnail_image_id") + `,`
+const projectFrom = ` FROM gallery.projects p JOIN gallery.projects source ON source.id=coalesce(p.cover_source_id,p.id) `
+
+func snapshotSQL(row, source string) string {
+	return row + `.content || CASE WHEN ` + source + `.content ? 'thumbnail' THEN jsonb_build_object('thumbnail',` +
+		source + `.content->'thumbnail') ELSE '{}'::jsonb END`
+}
+
+var projectColumns = snapshotSQL("p", "source") + `,p.status,p.submitted_at,` + media.ImageSQL("source.thumbnail_image_id") + `,`
 
 func Published(ctx context.Context, pool *pgxpool.Pool) ([]Project, error) {
-	return list(pool.Query(ctx, projectColumns+`'' FROM gallery.projects p
- WHERE status='approved' ORDER BY submitted_at DESC,id`))
+	return list(pool.Query(ctx, `SELECT coalesce(p.root_id,p.id)::text,`+projectColumns+`'','',
+		CASE WHEN p.root_id IS NULL THEN '' ELSE p.id::text END,NULL::jsonb,false,NULL::timestamptz,false`+projectFrom+`
+ WHERE p.status='approved' ORDER BY p.submitted_at DESC,p.id`))
 }
 
 func MineInTx(ctx context.Context, tx pgx.Tx, user string) ([]Project, error) {
-	return list(tx.Query(ctx, projectColumns+`coalesce(r.reason,'')
- FROM gallery.projects p LEFT JOIN gallery.reviews r ON r.project_id=p.id AND r.decision=p.status
- WHERE p.author_id=$1 ORDER BY p.submitted_at DESC,p.id`, user))
+	return list(tx.Query(ctx, `SELECT p.id::text,`+projectColumns+`coalesce(r.reason,''),coalesce(p.revision_of::text,''),'',NULL::jsonb,
+		coalesce(r.decision='withdrawn' AND r.reviewer_id=p.author_id AND r.reason=$2||p.id::text,false),p.purge_at,
+		EXISTS (SELECT FROM gallery.projects child WHERE child.revision_of=p.id AND child.status IN ('approved','withdrawn'))`+projectFrom+`
+ LEFT JOIN gallery.reviews r ON r.project_id=p.id AND r.decision=p.status
+ WHERE p.author_id=$1 AND p.purged_at IS NULL AND (p.purge_at IS NULL OR p.purge_at>statement_timestamp())
+ ORDER BY p.submitted_at DESC,p.id`, user, authorMarker))
 }
 
 func PendingInTx(ctx context.Context, tx pgx.Tx) ([]Project, error) {
-	return list(tx.Query(ctx, projectColumns+`'' FROM gallery.projects p
- WHERE status='pending' ORDER BY submitted_at,id`))
+	return list(tx.Query(ctx, `SELECT p.id::text,`+projectColumns+`'',coalesce(p.revision_of::text,''),'',
+		CASE WHEN base.status='withdrawn' THEN base.content - 'thumbnail'
+			WHEN base.id IS NOT NULL THEN `+snapshotSQL("base", "original")+` ||
+			jsonb_build_object('thumbnailImage',`+media.ImageSQL("original.thumbnail_image_id")+`) END,false,NULL::timestamptz,false`+projectFrom+`
+ LEFT JOIN gallery.projects base ON base.id=p.revision_of
+ LEFT JOIN gallery.projects original ON original.id=coalesce(base.cover_source_id,base.id)
+ WHERE p.status='pending' ORDER BY p.submitted_at,p.id`))
 }
 
 func list(rows pgx.Rows, err error) ([]Project, error) {
@@ -124,7 +168,11 @@ func list(rows pgx.Rows, err error) ([]Project, error) {
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Project, error) {
 		var p Project
-		err := row.Scan(&p.ID, &p.Content, &p.Status, &p.SubmittedAt, &p.ThumbnailImage, &p.Reason)
+		err := row.Scan(&p.ID, &p.Content, &p.Status, &p.SubmittedAt, &p.ThumbnailImage, &p.Reason,
+			&p.RevisionOf, &p.PublicationID, &p.Previous, &p.AuthorWithdrawn, &p.PurgeAt, &p.Replaced)
+		if p.AuthorWithdrawn {
+			p.Reason = ""
+		}
 		return p, err
 	})
 }

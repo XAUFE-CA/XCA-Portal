@@ -128,17 +128,19 @@ func memberChangeFields(c *az.MembershipChange) map[string]any {
 
 func (h *handler) adminStepUp(w http.ResponseWriter, r *http.Request, token string, verify bool, resolve func(json.RawMessage) (string, string, error)) {
 	var method, flow string
+	var code *string
 	var target, raw json.RawMessage
 	fields := map[string]any{"target": &target}
 	if verify {
 		fields["flow_id"], fields["credential"] = &flow, &raw
 	} else {
 		fields["method"] = &method
+		fields["code"] = transport.Optional{Target: &code}
 	}
 	if !transport.DecodeObject(w, r, h.maxBody, fields) {
 		return
 	}
-	if !verify && method != "email_otp" && method != "passkey" {
+	if !verify && !validStepMethod(method, code) {
 		respond(w, 0, nil, az.ErrInvalid)
 		return
 	}
@@ -161,5 +163,5 @@ func (h *handler) adminStepUp(w http.ResponseWriter, r *http.Request, token stri
 		respond(w, 0, nil, err)
 		return
 	}
-	h.stepOptions(ctx, w, token, method, purpose, binding)
+	h.stepOptions(ctx, w, token, method, purpose, binding, code)
 }

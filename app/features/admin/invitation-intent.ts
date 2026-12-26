@@ -6,8 +6,9 @@ import {
   capturePreset,
   type InvitationPreset,
   portalPreset,
-  rolePresetFor,
+  type RecordedPreset,
   validPreset,
+  validRecordedPreset,
 } from "./invitation-preset";
 import type { Invitation } from "./invitation-records";
 
@@ -50,7 +51,7 @@ type Revocation = Readonly<{
   kind: "revoke";
   actor: string;
   target: Readonly<Schema["InvitationRevokeTarget"]>;
-  preset: Readonly<InvitationPreset>;
+  preset: Readonly<RecordedPreset>;
   login: string;
   masked: string;
 }>;
@@ -66,7 +67,11 @@ export function invitationScope(intent: InvitationIntent) {
     }
     return managed ? "managed" : "none";
   }
-  const { role_preset } = intent.kind === "create" ? intent.target : intent.preset;
+  if (intent.kind === "revoke") {
+    const { roles } = intent.preset;
+    return roles.includes("access_admin") ? "full" : roles.length ? "managed" : "none";
+  }
+  const { role_preset } = intent.target;
   return role_preset === "full_admin" ? "full" : role_preset === "none" ? "none" : "managed";
 }
 
@@ -256,15 +261,17 @@ export function captureRevocation(
 ): Revocation | undefined {
   if (!isUUID(actor) || !isUUID(row.id) || row.status !== "active" || !validAdminReason(input))
     return;
-  const { account_type, department_slugs } = row;
-  const role_preset = rolePresetFor(row.roles);
-  if (!role_preset || !validPreset(account_type, department_slugs, role_preset)) return;
+  const { account_type, department_slugs, roles } = row;
+  if (!validRecordedPreset(account_type, department_slugs, roles)) return;
+  const preset = { account_type, department_slugs: [...department_slugs], roles: [...roles] };
+  Object.freeze(preset.department_slugs);
+  Object.freeze(preset.roles);
   const target = Object.freeze({ invitation_id: row.id, reason: input.trim() });
   return Object.freeze({
     kind: "revoke",
     actor,
     target,
-    preset: Object.freeze(capturePreset({ account_type, department_slugs, role_preset })),
+    preset: Object.freeze(preset),
     login: row.login_name,
     masked: row.masked_email,
   });

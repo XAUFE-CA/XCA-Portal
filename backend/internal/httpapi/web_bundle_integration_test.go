@@ -82,10 +82,10 @@ func TestOperationsBundleDelegatesOnlyMissingRoles(t *testing.T) {
 	post(bundlePath, strings.Replace(grant, f.managerID, f.accessID, 1), 403)
 	post(bundlePath, strings.Replace(grant, "operations_admin", "full_admin", 1), 400)
 	post(bundlePath, strings.Replace(grant, `"bundle":`, `"roles":["access_admin"],"bundle":`, 1), 400)
-	for _, role := range []string{"activity_admin", "access_admin"} {
+	for _, role := range []string{"activity_admin", "content_admin", "access_admin"} {
 		post(rbachttp.AssignmentsPath, strings.Replace(grant, `"bundle":"operations_admin"`, `"role":"`+role+`"`, 1), 400)
 	}
-	bundleResult(t, post(bundlePath, grant, 201), f.accessID, f.managerID, az.ActivityAdmin)
+	bundleResult(t, post(bundlePath, grant, 201), f.accessID, f.managerID, az.ActivityAdmin, az.ContentAdmin)
 	post(bundlePath, grant, 400)
 	bundleResult(t, post(bundlePath, operationsGrant(t, f, f.managerID), 201), f.accessID, f.managerID)
 	f.request(t, f.manager, f.managerID, "GET", rbachttp.CatalogPath, "", "", 403)
@@ -109,7 +109,7 @@ func TestWebBundleRechecksCurrentAuthorityAndTargetAfterStepUp(t *testing.T) {
 	assignments, err := roles.GrantBundle(ctx, az.Operation{
 		Action: "grant-bundle", UserID: actor, Bundle: "full_admin", Operator: "test", Reason: "additional grantor",
 	})
-	if err != nil || len(assignments) != 3 {
+	if err != nil || len(assignments) != 4 {
 		t.Fatalf("could not establish second grantor: %v", err)
 	}
 	f.access, f.accessID = grantor, actor
@@ -122,7 +122,7 @@ func TestWebBundleRechecksCurrentAuthorityAndTargetAfterStepUp(t *testing.T) {
 	f.request(t, f.access, actor, "POST", bundlePath, grant, adminOrigin, 403)
 }
 
-func fullBundleProof(t *testing.T, f adminFixture, target string) string {
+func registerAdminPasskey(t *testing.T, f adminFixture) (*testpasskey.Authenticator, []byte, []byte) {
 	t.Helper()
 	opts := f.request(t, f.access, "", "POST", passkeyhttp.RegistrationOptionsPath, `{}`, adminOrigin, 200)
 	var reg passkey.PasskeyOptions
@@ -151,6 +151,12 @@ func fullBundleProof(t *testing.T, f adminFixture, target string) string {
 	if w.Code != http.StatusCreated {
 		t.Fatalf("registration status: %d", w.Code)
 	}
+	return authenticator, id, handle
+}
+
+func fullBundleProof(t *testing.T, f adminFixture, target string) string {
+	t.Helper()
+	authenticator, id, handle := registerAdminPasskey(t, f)
 	options := f.request(t, f.access, f.accessID, "POST", rbachttp.OptionsPath, bundleOptions(target, "passkey"), adminOrigin, 200)
 	var flow passkey.PasskeyAuthenticationOptions
 	if err := json.Unmarshal([]byte(options), &flow); err != nil {
@@ -204,7 +210,7 @@ func TestFullBundleRequiresPasskeyAndCommitsAllGrantsWithAudit(t *testing.T) {
 	if _, err := f.pool.Exec(ctx, `DROP TRIGGER reject_access_audit ON audit_events`); err != nil {
 		t.Fatal(err)
 	}
-	bundleResult(t, post(bundlePath, grant, 201), f.accessID, f.ordinaryID, az.MembershipAdmin, az.ActivityAdmin, az.AccessAdmin)
+	bundleResult(t, post(bundlePath, grant, 201), f.accessID, f.ordinaryID, az.AccessAdmin, az.ActivityAdmin, az.ContentAdmin, az.MembershipAdmin)
 	post(bundlePath, grant, 400)
 	var correlations int
 	if err := f.pool.QueryRow(ctx, `SELECT count(DISTINCT role_assignment_id),count(DISTINCT correlation_id) FROM audit_events
@@ -212,8 +218,8 @@ func TestFullBundleRequiresPasskeyAndCommitsAllGrantsWithAudit(t *testing.T) {
 		AND reason='approved delegation'`, f.accessID, f.ordinaryID).Scan(&events, &correlations); err != nil {
 		t.Fatal(err)
 	}
-	if events != 3 || correlations != 1 {
-		t.Fatalf("expected three correlated web grant events, got %d events and %d correlations", events, correlations)
+	if events != 4 || correlations != 1 {
+		t.Fatalf("expected four correlated web grant events, got %d events and %d correlations", events, correlations)
 	}
 	f.request(t, f.ordinary, f.ordinaryID, "GET", rbachttp.CatalogPath, "", "", 200)
 }

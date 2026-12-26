@@ -33,14 +33,14 @@ func TestRoleBundles(t *testing.T) {
 	op.Bundle = "operations_admin"
 	result, err = f.service.GrantBundle(f.ctx, op)
 	check(t, err, nil)
-	if len(result) != 2 {
-		t.Fatalf("expected two operations roles, got %v", result)
+	if len(result) != 3 || result[0].Role != authorization.ActivityAdmin || result[1].Role != authorization.ContentAdmin || result[2].Role != authorization.MembershipAdmin {
+		t.Fatalf("unexpected operations roles: %v", result)
 	}
 	var events, correlations int
 	err = f.db.QueryRow(f.ctx, `SELECT count(*),count(DISTINCT correlation_id) FROM audit_events
         WHERE target_user_id=$1 AND operation='role.granted' AND reason='approved bundle'`, member).Scan(&events, &correlations)
 	check(t, err, nil)
-	if events != 2 || correlations != 1 {
+	if events != 3 || correlations != 1 {
 		t.Fatalf("invalid audit correlation: %d %d", events, correlations)
 	}
 	op.Bundle = "full_admin"
@@ -53,12 +53,12 @@ func TestRoleBundles(t *testing.T) {
 	op.UserID = next
 	result, err = f.service.GrantBundle(f.ctx, op)
 	check(t, err, nil)
-	if len(result) != 3 || result[2].Role != authorization.AccessAdmin || !result[2].Effective {
-		t.Fatalf("expected three grants ending with effective access: %+v", result)
+	if len(result) != 4 || result[0].Role != authorization.AccessAdmin || !result[0].Effective {
+		t.Fatalf("expected four grants including effective access: %+v", result)
 	}
 	check(t, f.db.QueryRow(f.ctx, `SELECT count(DISTINCT role_id),count(DISTINCT correlation_id) FROM audit_events
 		WHERE target_user_id=$1 AND operation='role.granted' AND actor_source='cli' AND reason='approved bundle'`, next).Scan(&events, &correlations), nil)
-	if events != 3 || correlations != 1 {
+	if events != 4 || correlations != 1 {
 		t.Fatalf("full bundle did not share one audit correlation: %d %d", events, correlations)
 	}
 }

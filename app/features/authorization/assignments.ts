@@ -18,11 +18,11 @@ import {
   type BoundIntent,
   boundIntent,
   rejection,
-  type StepUpMethod,
   verifyAssignment,
 } from "./assignment-step-up";
 import { validAdminReason } from "./reason";
 import { isDelegableRole, isRoleBundle } from "./role-presets";
+import { type StepUpCredentials, type StepUpMethod, stepUpCredentials } from "./step-up";
 import { forSubject } from "./subject-fetch";
 
 export type { AssignmentRequest } from "./assignment-records";
@@ -32,7 +32,7 @@ export type AssignmentOutcome =
   | { status: "rejected"; code: AssignmentCode }
   | { status: "uncertain"; observation: AssignmentObservation };
 export interface AssignmentOperation {
-  submit(method?: StepUpMethod): Promise<AssignmentOutcome>;
+  submit(method?: StepUpMethod, code?: string): Promise<AssignmentOutcome>;
   cancel(): void;
 }
 
@@ -119,10 +119,10 @@ class Attempt {
     return result.value;
   }
 
-  private async run(method: StepUpMethod) {
+  private async run(credentials: StepUpCredentials) {
     const binding = boundIntent(this.input);
     const options = await this.guarded(async () => {
-      if (method === "passkey" && !this.browser.supported())
+      if (credentials.method === "passkey" && !this.browser.supported())
         throw new AssignmentFailure("unsupported");
       if (this.input.action === "revoke") {
         const target = await observeAssignment(this.fetcher, this.input, this.signal, true);
@@ -134,10 +134,10 @@ class Attempt {
             target.state === "unknown" ? "service_unavailable" : "assignment_not_found",
           );
       }
-      return assignmentOptions(this.fetcher, binding, method, this.signal);
+      return assignmentOptions(this.fetcher, binding, credentials, this.signal);
     });
     this.signal.throwIfAborted();
-    if (options.method === "email_otp")
+    if (options.method !== "passkey")
       return this.guarded(() => this.consume(options.proof, binding));
     // Leave the D1 lock free while the user interacts with the authenticator.
     // 等待用户操作认证器期间不占用 D1 写锁。
@@ -199,12 +199,14 @@ class Attempt {
     return { status: "uncertain", observation: await this.observe() };
   }
 
-  submit = async (method: StepUpMethod = "passkey"): Promise<AssignmentOutcome> => {
+  submit = async (method: StepUpMethod = "passkey", code?: string): Promise<AssignmentOutcome> => {
     if (this.started) return { status: "rejected", code: "already_submitted" };
     this.started = true;
     try {
       this.signal.throwIfAborted();
-      const result = await this.run(method);
+      const credentials = stepUpCredentials(method, code);
+      if (!credentials) throw new AssignmentFailure("invalid_or_expired_code");
+      const result = await this.run(credentials);
       invalidatePermissions();
       if (this.owner.signal.aborted)
         return { status: "uncertain", observation: { state: "unknown" } };

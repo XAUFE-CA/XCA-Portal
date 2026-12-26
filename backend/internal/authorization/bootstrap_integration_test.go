@@ -47,11 +47,11 @@ func TestBootstrapSerializesMembershipAndRoleHistory(t *testing.T) {
 	var correct bool
 	check(t, f.db.QueryRow(f.ctx, `SELECT count(*)=1 AND bool_and(user_id=$1 AND status='active' AND version=2)
 		AND (SELECT count(*)=2 FROM membership_status_history)
-		AND (SELECT count(*)=3 AND bool_and(user_id=$1 AND revoked_at IS NULL) FROM role_assignments)
-		AND (SELECT count(*)=5 AND count(DISTINCT correlation_id)=1 AND bool_and(target_user_id=$1) FROM audit_events)
+		AND (SELECT count(*)=4 AND bool_and(user_id=$1 AND revoked_at IS NULL) FROM role_assignments)
+		AND (SELECT count(*)=6 AND count(DISTINCT correlation_id)=1 AND bool_and(target_user_id=$1) FROM audit_events)
 		FROM memberships`, first).Scan(&correct), nil)
 	if !correct {
-		t.Fatal("concurrent bootstraps did not leave one complete membership and exactly three roles")
+		t.Fatal("concurrent bootstraps did not leave one complete membership and exactly four roles")
 	}
 }
 
@@ -100,8 +100,8 @@ func TestBootstrapReusesActiveMembershipWithoutOverridingOtherStatuses(t *testin
 	check(t, f.db.QueryRow(f.ctx, `SELECT status='active' AND version=3
 		AND (SELECT count(*)=2 FROM membership_status_history WHERE user_id=$1)
 		AND EXISTS (SELECT FROM membership_departments WHERE user_id=$1 AND department_slug='ai' AND ended_at IS NULL)
-		AND (SELECT count(*)=3 AND bool_or(id=$2 AND revoked_at IS NULL) FROM role_assignments)
-		AND (SELECT count(*)=2 FROM audit_events WHERE correlation_id=(SELECT correlation_id FROM audit_events WHERE role_assignment_id=$3))
+		AND (SELECT count(*)=4 AND bool_or(id=$2 AND revoked_at IS NULL) FROM role_assignments)
+		AND (SELECT count(*)=3 FROM audit_events WHERE correlation_id=(SELECT correlation_id FROM audit_events WHERE role_assignment_id=$3))
 		FROM memberships WHERE user_id=$1`, admin, existing.ID, access.ID).Scan(&preserved), nil)
 	if !preserved {
 		t.Fatal("bootstrap recreated membership, dropped a department or replaced a prior grant")
@@ -160,7 +160,7 @@ func TestLegacyRecoveryReplacesAccessAtomicallyBeforeUpgrade(t *testing.T) {
 	check(t, migrations.Up(dsn), nil)
 	state, err := f.service.MyPermissions(f.ctx, token)
 	check(t, err, nil)
-	if len(state.Roles) != 3 || !slices.Contains(state.Permissions, az.AssignmentGrant) {
+	if len(state.Roles) != 4 || !slices.Contains(state.Permissions, az.AssignmentGrant) || !slices.Contains(state.Permissions, az.GalleryPurge) {
 		t.Fatalf("recovered administrator lost access after upgrade: %+v", state)
 	}
 	_, err = f.op("recover", admin, "", "")
@@ -202,8 +202,8 @@ func TestRecoveryAfterUpgradeRequiresHistoricalButNoEffectiveAdmin(t *testing.T)
 	check(t, <-one, nil)
 	check(t, <-two, az.ErrConflict)
 	var recovered bool
-	check(t, f.db.QueryRow(f.ctx, `SELECT count(*)=3 AND bool_and(user_id=$1) AND count(*) FILTER (WHERE grant_source='cli_recover')=1
-		AND (SELECT count(*)=5 AND count(DISTINCT correlation_id)=1 FROM audit_events WHERE target_user_id=$1)
+	check(t, f.db.QueryRow(f.ctx, `SELECT count(*)=4 AND bool_and(user_id=$1) AND count(*) FILTER (WHERE grant_source='cli_recover')=1
+		AND (SELECT count(*)=6 AND count(DISTINCT correlation_id)=1 FROM audit_events WHERE target_user_id=$1)
 		FROM role_assignments WHERE user_id<>$2`, first, former).Scan(&recovered), nil)
 	if !recovered {
 		t.Fatal("concurrent recovery left an incomplete or unauthorized role set")

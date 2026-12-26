@@ -54,7 +54,7 @@ func TestRBACBootstrapHelp(t *testing.T) {
 		if err := run(t.Context(), args, nil, &out, &diagnostics); err != nil || diagnostics.Len() != 0 {
 			t.Fatalf("%v failed: %v", args, err)
 		}
-		for _, term := range []string{"rbac bootstrap", "rbac recover", "--user-id", "--operator", "--reason", "--confirm bootstrap", "--confirm recover", "--allow-production", "access_admin", "rbac grant"} {
+		for _, term := range []string{"rbac bootstrap", "rbac recover", "--user-id", "--operator", "--reason", "--confirm bootstrap", "--confirm recover", "--allow-production", "access_admin", "content_admin", "rbac grant"} {
 			if !strings.Contains(out.String(), term) {
 				t.Errorf("%v missing %q", args, term)
 			}

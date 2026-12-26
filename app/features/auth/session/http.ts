@@ -148,6 +148,10 @@ export function failure(
   return { ok: false, code: "service_unavailable" };
 }
 
+export function codeFailure(result: HttpResponse): AuthFailure {
+  return failure(result, "verify");
+}
+
 export function passkeyFailure(
   result: HttpResponse,
 ): Extract<PasskeyAuthResult<never>, { ok: false }> {

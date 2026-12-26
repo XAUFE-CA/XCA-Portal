@@ -4,6 +4,7 @@ import {
   type AcceptedCode,
   type AuthIdentity,
   type AuthResult,
+  codeFailure,
   type Fetcher,
   failure,
   type HttpResponse,
@@ -354,66 +355,55 @@ class BrowserAuthClient implements AuthClient {
     );
   }
 
-  async verifyCode(
+  verifyCode(
     input: components["schemas"]["EmailVerifyRequest"],
     signal?: AbortSignal,
   ): Promise<AuthResult<AuthIdentity>> {
-    return this.serializeWrite(async () => {
-      const result = await this.guardLogin(signal);
-      if (!result.ok) return result;
-      const operation = this.beginWrite(signal);
-      if (!operation) return { ok: false, code: "service_unavailable" };
-      try {
-        const response = await send(
-          this.fetcher,
-          "/api/v1/auth/email/verify",
-          input,
-          signal,
-          this.timeoutMs,
-          { "X-XCA-Auth-Operation": operation },
-        );
-        const identity = sessionFrom(response);
-        if (identity) {
-          this.finishWrite(false, operation, identity);
-          return { ok: true, value: identity };
-        }
-        const result = failure(response, "verify");
-        this.finishWrite(result.code === "service_unavailable", operation);
-        if (result.code === "already_authenticated") this.refresh();
-        return result;
-      } catch (error) {
-        this.finishWrite(true, operation);
-        throw error;
-      }
-    }, signal);
+    return this.verifyLogin("/api/v1/auth/email/verify", input, codeFailure, signal);
   }
 
-  async verifyPasskey(
+  verifyTotp(
+    input: components["schemas"]["TOTPLoginRequest"],
+    signal?: AbortSignal,
+  ): Promise<AuthResult<AuthIdentity>> {
+    return this.verifyLogin("/api/v1/auth/totp/login", input, codeFailure, signal);
+  }
+
+  verifyPasskey(
     input: components["schemas"]["PasskeyAuthenticationRequest"],
     signal?: AbortSignal,
   ): Promise<PasskeyAuthResult<AuthIdentity>> {
-    return this.serializeLocked(
+    return this.verifyLogin(
+      "/api/v1/auth/passkeys/authentication/verify",
+      input,
+      passkeyFailure,
+      signal,
+    );
+  }
+
+  private verifyLogin<F extends { ok: false; code: string }>(
+    path: string,
+    input: object,
+    readFailure: (response: HttpResponse) => F,
+    signal?: AbortSignal,
+  ): Promise<AuthResult<AuthIdentity> | F> {
+    return this.serializeLocked<AuthResult<AuthIdentity> | F>(
       async () => {
         const result = await this.guardLogin(signal);
         if (!result.ok) return result;
         const operation = this.beginWrite(signal);
         if (!operation) return { ok: false, code: "service_unavailable" };
         try {
-          const response = await send(
-            this.fetcher,
-            "/api/v1/auth/passkeys/authentication/verify",
-            input,
-            signal,
-            this.timeoutMs,
-            { "X-XCA-Auth-Operation": operation },
-          );
+          const response = await send(this.fetcher, path, input, signal, this.timeoutMs, {
+            "X-XCA-Auth-Operation": operation,
+          });
           const identity = sessionFrom(response);
           if (identity) {
             this.finishWrite(false, operation, identity);
             return { ok: true, value: identity };
           }
-          const failure = passkeyFailure(response);
-          this.finishWrite(response === null || failure.code === "service_unavailable", operation);
+          const failure = readFailure(response);
+          this.finishWrite(failure.code === "service_unavailable", operation);
           if (failure.code === "already_authenticated") this.refresh();
           return failure;
         } catch (error) {

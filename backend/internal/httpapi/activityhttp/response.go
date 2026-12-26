@@ -15,6 +15,7 @@ import (
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/passkey"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/ratelimit"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/totp"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi/internal/transport"
 )
 
@@ -142,6 +143,10 @@ func writeErr(w http.ResponseWriter, err error) {
 		transport.WriteError(w, http.StatusForbidden, "projection_revoked")
 	case errors.Is(err, activity.ErrForbidden):
 		transport.WriteError(w, http.StatusForbidden, "permission_denied")
+	case errors.Is(err, totp.ErrInvalidCode):
+		transport.WriteError(w, http.StatusBadRequest, "invalid_or_expired_code")
+	case errors.Is(err, totp.ErrNotReady):
+		transport.WriteError(w, http.StatusForbidden, "totp_not_ready")
 	case errors.Is(err, activity.ErrNotEligible):
 		transport.WriteError(w, http.StatusForbidden, "not_eligible")
 	case errors.Is(err, passkey.ErrPasskeyRecentOTP), errors.Is(err, passkey.ErrPasskeyRecoveryOTP):

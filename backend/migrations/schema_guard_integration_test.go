@@ -85,8 +85,8 @@ func gallerySnapshot(t *testing.T, conn *pgx.Conn) string {
 	t.Helper()
 	var rows string
 	err := conn.QueryRow(t.Context(), `SELECT jsonb_build_array(
-		(SELECT jsonb_agg(to_jsonb(p) - 'thumbnail_image_id' ORDER BY id) FROM gallery.projects p),
-		(SELECT jsonb_agg(r ORDER BY project_id, decision) FROM gallery.reviews r))::text`).Scan(&rows)
+		(SELECT jsonb_agg(jsonb_build_array(id,author_id,request_id,content,status,submitted_at) ORDER BY id) FROM gallery.projects),
+		(SELECT jsonb_agg(to_jsonb(r)-'event_id' ORDER BY project_id, decision) FROM gallery.reviews r))::text`).Scan(&rows)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,12 +124,12 @@ func TestGalleryRBACUpgradeAndRollback(t *testing.T) {
 		}
 		assertMigrationVersion(t, owner, 20)
 		checkPreserved()
-		requirePreset(t, owner, "review authority did not move to the existing content administrator", `SELECT
+		requirePreset(t, owner, "v20 did not move review authority to membership_admin", `SELECT
 			to_regclass('gallery.access') IS NULL AND array_agg(u.login_name) = ARRAY['approver']::text[]
 			FROM users u JOIN role_assignments a ON a.user_id=u.id JOIN role_permissions p USING(role_id)
 			WHERE p.permission_id='gallery.review' AND a.revoked_at IS NULL`)
-		if err := migrations.CheckRoleSchema(t.Context(), pool); err != nil {
-			t.Fatal(err)
+		if err := migrations.CheckRoleSchema(t.Context(), pool); err == nil {
+			t.Fatal("API accepted the review-only gallery catalog")
 		}
 	}
 	upgrade()
@@ -278,7 +278,58 @@ func TestSquashedAccountMigrationRejectsIncompatibleRecordedSchemas(t *testing.T
 		{"unvalidated image types", "ALTER TABLE media.images DROP CONSTRAINT images_content_type_check, ADD CONSTRAINT images_content_type_check CHECK (content_type IN ('image/jpeg','image/png','image/webp')) NOT VALID", "without the expected media WebP schema", 22, 22, true},
 		{"stale legacy image constraint", "ALTER TABLE media.images ADD CHECK (content_type IN ('image/jpeg','image/png'))", "without the expected media WebP schema", 22, 22, true},
 		{"weakened image output", "ALTER TABLE media.images DROP CONSTRAINT images_output_check, ADD CONSTRAINT images_output_check CHECK (state <> 'bound' OR content_type IS NOT NULL)", "without the expected media WebP schema", 22, 22, true},
-		{"future 000023", "UPDATE schema_migrations SET version = 23", "no migration found for version 23", 22, 23, true},
+		{"mislabelled 000023", "UPDATE schema_migrations SET version = 23", "without the expected TOTP schema", 22, 23, true},
+		{"downgraded TOTP version only", "UPDATE schema_migrations SET version = 22", "without the expected media WebP schema", 23, 22, true},
+		{"weak session methods", "ALTER TABLE sessions DROP CONSTRAINT sessions_authentication_method_check, ADD CONSTRAINT sessions_authentication_method_check CHECK (true)", "without the expected TOTP schema", 23, 23, true},
+		{"stale session methods", "ALTER TABLE sessions ADD CHECK (authentication_method IN ('email_otp','passkey'))", "without the expected TOTP schema", 23, 23, true},
+		{"stale attendance methods", "ALTER TABLE activity_attendance ADD CHECK (verification_method IN ('qr','code','qr_passkey','code_passkey','manual'))", "without the expected TOTP schema", 23, 23, true},
+		{"missing TOTP attendance check", "ALTER TABLE activity_attendance DROP CONSTRAINT activity_attendance_verification_method_check", "without the expected TOTP schema", 23, 23, true},
+		{"unsealed TOTP", "ALTER TABLE totp_credentials DROP CONSTRAINT totp_credentials_sealed_secret_check", "without the expected TOTP schema", 23, 23, true},
+		{"incomplete TOTP state", "ALTER TABLE totp_credentials DROP CONSTRAINT totp_credentials_state", "without the expected TOTP schema", 23, 23, true},
+		{"missing TOTP replay counter", "ALTER TABLE totp_credentials DROP COLUMN last_step", "without the expected TOTP schema", 23, 23, true},
+		{"mixed proof methods", "ALTER TABLE passkey_step_up DROP CONSTRAINT passkey_step_up_totp", "without the expected TOTP schema", 23, 23, true},
+		{"orphaned TOTP proof", "ALTER TABLE passkey_step_up DROP CONSTRAINT passkey_step_up_totp_id_fkey, ADD FOREIGN KEY (totp_id) REFERENCES totp_credentials(id)", "without the expected TOTP schema", 23, 23, true},
+		{"mislabelled 000024", "UPDATE schema_migrations SET version = 24", "without the expected gallery lifecycle schema", 23, 24, true},
+		{"partial content approval", "ALTER TABLE invitations ADD COLUMN approval_content_id uuid", "without the expected TOTP schema", 23, 23, true},
+		{"missing content approval", "ALTER TABLE invitations DROP CONSTRAINT invitations_approval_content_id_fkey", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"wrong content approval target", "ALTER TABLE invitations DROP CONSTRAINT invitations_approval_content_id_fkey, ADD FOREIGN KEY (approval_content_id) REFERENCES users(id)", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"content approval default", "ALTER TABLE invitations ALTER COLUMN approval_content_id SET DEFAULT gen_random_uuid()", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"mutable content approval", "GRANT UPDATE(approval_content_id) ON invitations TO PUBLIC", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"missing content review", "DELETE FROM role_permissions WHERE permission_id='gallery.review'", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"missing content audit", "DELETE FROM role_permissions WHERE permission_id='gallery.audit.read'", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"premature review ID", "ALTER TABLE gallery.reviews ADD COLUMN event_id uuid", "without the expected TOTP schema", 23, 23, true},
+		{"missing review ID default", "ALTER TABLE gallery.reviews ALTER COLUMN event_id DROP DEFAULT", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"mutable review", "GRANT UPDATE(reason) ON gallery.reviews TO PUBLIC", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"mutable author history", "GRANT DELETE ON gallery.author_actions TO PUBLIC", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"missing action cursor", "DROP INDEX gallery.author_actions_cursor", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"wrong purge cursor", `DROP INDEX gallery.admin_purges_cursor;
+			CREATE UNIQUE INDEX admin_purges_cursor ON gallery.admin_purges (purged_at DESC,event_id ASC)`, "without the expected gallery lifecycle schema", 24, 24, true},
+		{"stale access cascade", `DROP TRIGGER rbac_end_access ON role_assignments;
+			CREATE TRIGGER rbac_end_access AFTER UPDATE OF revoked_at ON role_assignments
+			FOR EACH ROW WHEN (OLD.revoked_at IS NULL AND NEW.revoked_at IS NOT NULL AND NEW.role_id IN ('membership_admin','activity_admin'))
+			EXECUTE FUNCTION rbac_end_access()`, "without the expected gallery lifecycle schema", 24, 24, true},
+		{"downgraded gallery lifecycle version only", "UPDATE schema_migrations SET version = 23", "without the expected TOTP schema", 24, 23, true},
+		{"missing revision parent", "ALTER TABLE gallery.projects DROP CONSTRAINT projects_revision_of_fkey", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"missing cover source index", "DROP INDEX gallery.gallery_cover_source", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"duplicate pending revisions", "DROP INDEX gallery.gallery_pending_revision; CREATE INDEX gallery_pending_revision ON gallery.projects(revision_of) WHERE status='pending' AND revision_of IS NOT NULL", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"unsafe purge path", "ALTER FUNCTION gallery.purge_trash() RESET search_path", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"public purge", "GRANT EXECUTE ON FUNCTION gallery.purge_trash() TO PUBLIC", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"missing successor index", "DROP INDEX gallery.gallery_successors", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"missing action constraint", "ALTER TABLE gallery.author_actions DROP CONSTRAINT author_actions_action_check", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"unsafe project purge path", "ALTER FUNCTION gallery.purge_project(uuid,uuid,text) RESET search_path", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"public project purge", "GRANT EXECUTE ON FUNCTION gallery.purge_project(uuid,uuid,text) TO PUBLIC", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"missing project purge", "DROP FUNCTION gallery.purge_project(uuid,uuid,text)", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"stale action constraint", "ALTER TABLE gallery.author_actions ADD CHECK (action IN ('trash','restore','cancel_submission'))", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"missing gallery purge grant", "DELETE FROM role_permissions WHERE permission_id='gallery.purge'", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"stale purge proof purpose", "ALTER TABLE passkey_step_up ADD CHECK (purpose <> 'gallery_purge')", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"mutable admin purge audit", "GRANT UPDATE(reason) ON gallery.admin_purges TO PUBLIC", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"missing purge actor", "ALTER TABLE gallery.admin_purges DROP CONSTRAINT admin_purges_actor_id_fkey", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"missing purge reason check", "ALTER TABLE gallery.admin_purges DROP CONSTRAINT admin_purges_reason_check", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"public admin purge", "GRANT EXECUTE ON FUNCTION gallery.admin_purge_project(uuid,text) TO PUBLIC", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"unsafe admin purge path", "ALTER FUNCTION gallery.admin_purge_project(uuid,text) RESET search_path", "without the expected gallery lifecycle schema", 24, 24, true},
+		{"obsolete draft 000025", "UPDATE schema_migrations SET version = 25", "no migration found for version 25", 24, 25, true},
+		{"obsolete draft 000026", "UPDATE schema_migrations SET version = 26", "no migration found for version 26", 24, 26, true},
+		{"obsolete draft 000027", "UPDATE schema_migrations SET version = 27", "no migration found for version 27", 24, 27, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -307,6 +358,59 @@ func TestSquashedAccountMigrationRejectsIncompatibleRecordedSchemas(t *testing.T
 				var count int
 				if err := conn.QueryRow(ctx, "SELECT count(*) FROM departments").Scan(&count); err != nil || count != 4 {
 					t.Fatalf("migration changed departments: count=%d, error=%v", count, err)
+				}
+			}
+		})
+	}
+}
+
+func TestGalleryDraftVersionsRejectMigrationWithoutRelabelling(t *testing.T) {
+	for _, tc := range []struct {
+		version int
+		stage   string
+	}{
+		{23, "TOTP"},
+		{24, "gallery lifecycle"},
+	} {
+		t.Run(tc.stage, func(t *testing.T) {
+			dsn := testdb.New(t)
+			if err := migrations.MigrateTo(dsn, 22); err != nil {
+				t.Fatal(err)
+			}
+			owner := connect(t, dsn)
+			execPreset(t, owner, `ALTER TABLE gallery.projects
+				ADD COLUMN revision_of uuid REFERENCES gallery.projects(id),
+				ADD COLUMN root_id uuid REFERENCES gallery.projects(id),
+				ADD COLUMN cover_source_id uuid REFERENCES gallery.projects(id);
+				INSERT INTO users(email,login_name,display_name) VALUES ('artist@example.invalid','artist','Artist');
+				INSERT INTO gallery.projects(author_id,request_id,content,status)
+				SELECT id,gen_random_uuid(),'{"name":"original"}','approved' FROM users;
+				INSERT INTO gallery.projects(author_id,request_id,content,status,revision_of,root_id,cover_source_id)
+				SELECT author_id,gen_random_uuid(),'{"name":"draft"}','rejected',id,id,id FROM gallery.projects`)
+			if tc.version == 24 {
+				execPreset(t, owner, `ALTER TABLE gallery.projects ADD COLUMN purge_at timestamptz, ADD COLUMN purged_at timestamptz;
+					UPDATE gallery.projects SET purge_at=now()+interval '1 day' WHERE revision_of IS NOT NULL;
+					CREATE TABLE gallery.author_actions AS SELECT id AS project_id,author_id,'trash'::text AS action,
+						now() AS acted_at FROM gallery.projects WHERE revision_of IS NOT NULL`)
+			}
+			if _, err := owner.Exec(t.Context(), `UPDATE schema_migrations SET version=$1`, tc.version); err != nil {
+				t.Fatal(err)
+			}
+			before := gallerySnapshot(t, owner)
+			for _, run := range []func(string) error{migrations.Up, migrations.Down} {
+				err := run(dsn)
+				if err == nil || !strings.Contains(err.Error(), "without the expected "+tc.stage+" schema") || strings.Contains(err.Error(), dsn) {
+					t.Fatalf("expected rejection of draft version %d, got %v", tc.version, err)
+				}
+				assertMigrationVersion(t, owner, tc.version)
+				if gallerySnapshot(t, owner) != before {
+					t.Fatal("migration changed draft projects")
+				}
+				requirePreset(t, owner, "lost draft references or applied TOTP", `SELECT revision_of=root_id AND root_id=cover_source_id
+					AND to_regclass('totp_credentials') IS NULL FROM gallery.projects WHERE status='rejected'`)
+				if tc.version == 24 {
+					requirePreset(t, owner, "lost draft trash", `SELECT action='trash' AND purge_at>now() FROM gallery.author_actions a
+						JOIN gallery.projects p ON p.id=a.project_id`)
 				}
 			}
 		})

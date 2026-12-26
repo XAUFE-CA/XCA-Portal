@@ -127,6 +127,21 @@ test("OIDC requires the canonical portal origin and an isolated encryption key",
   expect(() => validate({ OTP_PREVIOUS_HMAC_KEYS: `1:${key}` })).toThrow(/OIDC_KEY_ENCRYPTION_KEY/);
 });
 
+test("TOTP accepts an independent key without OIDC and rejects reused keys", () => {
+  const base = makeValidValues("/etc/xca/pg.crt");
+  const key = Buffer.alloc(32, "xy").toString("base64");
+  const validate = (changes: Record<string, string>) =>
+    validateEnv({ ...base, TOTP_ENCRYPTION_KEY: key, ...changes }, false);
+  expect(() => validate({})).not.toThrow();
+  for (const bad of ["invalid", Buffer.alloc(33, "ab").toString("base64"), base.OTP_HMAC_KEY]) {
+    expect(() => validate({ TOTP_ENCRYPTION_KEY: bad })).toThrow(/TOTP_ENCRYPTION_KEY/);
+  }
+  expect(() => validate({ OTP_PREVIOUS_HMAC_KEYS: `1:${key}` })).toThrow(/TOTP_ENCRYPTION_KEY/);
+  expect(() => validate({ OIDC_ISSUER: base.PUBLIC_ORIGIN, OIDC_KEY_ENCRYPTION_KEY: key })).toThrow(
+    /TOTP_ENCRYPTION_KEY/,
+  );
+});
+
 test("OIDC CLI must not reuse API or migration privileges or target another database", () => {
   const base = makeValidValues("/etc/xca/pg.crt");
   const operator = base.API_DATABASE_URL.replace("xca_staging_app:", "oidc_operator:");
@@ -309,6 +324,7 @@ test("buildSanitizedDockerEnv strips host overrides for Compose-managed keys", (
     COMPOSE_FILE: "/evil/compose.yaml",
     OIDC_ISSUER: "https://evil.invalid",
     OIDC_KEY_ENCRYPTION_KEY: "host-key",
+    TOTP_ENCRYPTION_KEY: "host-key",
     SMTP_TIMEOUT: "3s",
     OTP_DAILY_MAIL_BUDGET: "999",
     OTP_MONTHLY_MAIL_BUDGET: "9999",

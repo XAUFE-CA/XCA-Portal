@@ -105,7 +105,7 @@ function response(r) {
     if (headers.includes(name)) continue;
     if (
       name === "set-cookie" &&
-      /^\/api\/v1\/(auth\/(email\/verify|passkeys\/authentication\/verify|logout)|oidc\/(authorize|logout|decision|interaction))$/.test(
+      /^\/api\/v1\/(auth\/(email\/verify|totp\/login|passkeys\/authentication\/verify|logout)|oidc\/(authorize|logout|decision|interaction))$/.test(
         r.uri,
       )
     )

@@ -15,9 +15,8 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 import { buildSanitizedDockerEnv, parsePostgresURL } from "./env.mjs";
 import { digestFile, privatePath } from "./journal.mjs";
-
-import { runtimeGrants } from "./runtime-grants.mjs";
-export const MAX_SCHEMA = 22;
+import { galleryPurgeChecks, runtimeGrants } from "./runtime-grants.mjs";
+export const MAX_SCHEMA = 24;
 
 export function assertSafeIdentifier(value, label) {
   if (typeof value !== "string" || !/^[a-z][a-z0-9_]{0,62}$/.test(value)) {
@@ -259,6 +258,29 @@ function checkStructure(ctx, version) {
     AND (EXISTS (SELECT FROM fields WHERE relname='activities' AND attname='cover_image_id'))=${version >= 21}
     AND (EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass('gallery.projects')
       AND attname='thumbnail_image_id' AND NOT attisdropped))=${version >= 21}
+    AND (SELECT count(*) FROM pg_attribute WHERE attrelid=to_regclass('gallery.projects')
+      AND attname IN ('revision_of','root_id','cover_source_id') AND NOT attisdropped
+      ${version >= 24 ? "AND atttypid='uuid'::regtype AND NOT attnotnull AND NOT atthasdef" : ""})=${version >= 24 ? 3 : 0}
+    AND (SELECT count(*) FROM pg_index WHERE indrelid=to_regclass('gallery.projects')
+      AND indexrelid IN (to_regclass('gallery.gallery_pending_revision'),to_regclass('gallery.gallery_cover_source'))
+      AND indisvalid AND indpred IS NOT NULL
+      AND indisunique=(indexrelid=to_regclass('gallery.gallery_pending_revision')))=${version >= 24 ? 2 : 0}
+    AND (SELECT count(*) FROM pg_attribute WHERE attrelid=to_regclass('gallery.projects')
+      AND attname IN ('purge_at','purged_at') AND NOT attisdropped
+      ${version >= 24 ? "AND atttypid='timestamptz'::regtype AND NOT attnotnull AND NOT atthasdef" : ""})=${version >= 24 ? 2 : 0}
+    AND (to_regclass('gallery.author_actions') IS NOT NULL)=${version >= 24}
+    AND (SELECT count(*) FROM pg_index WHERE indrelid=to_regclass('gallery.projects')
+      AND indexrelid IN (to_regclass('gallery.gallery_due_purge'),to_regclass('gallery.gallery_successors'))
+      AND indisvalid AND indpred IS NOT NULL AND NOT indisunique)=${version >= 24 ? 2 : 0}
+    AND ${galleryPurgeChecks(version)}
+    AND (to_regclass('public.totp_credentials') IS NOT NULL)=${version >= 23}
+    AND (SELECT count(*) FROM fields WHERE (relname='passkey_step_up' AND attname='totp_id')
+      OR (relname='totp_credentials' AND attname IN ('user_id','id','sealed_secret','setup_session_id',
+        'created_at','confirmed_at','last_step','recovery_digests')))=${version >= 23 ? 9 : 0}
+    AND (SELECT count(*) FROM pg_constraint WHERE (conrelid,conname) IN (
+      (to_regclass('public.sessions'),'sessions_authentication_method_check'),
+      (to_regclass('public.activity_attendance'),'activity_attendance_verification_method_check'))
+      AND convalidated AND conenforced AND strpos(pg_get_expr(conbin,conrelid),'totp')>0)=${version >= 23 ? 2 : 0}
     AND (SELECT count(*) FROM pg_index WHERE indexrelid IN (
       to_regclass('public.users_login_name_key'), to_regclass('public.invitations_active_login_name'))
       AND indisvalid AND indisunique AND indexprs IS NOT NULL)=${version >= 19 ? 2 : 0},
@@ -272,7 +294,8 @@ function checkStructure(ctx, version) {
   if (
     compatible !== "t" ||
     (version >= 18 && version < 20 && (legacyAccess !== "t" || reviewer !== "")) ||
-    (version >= 20 && (legacyAccess !== "f" || reviewer !== "membership_admin"))
+    (version >= 20 &&
+      (legacyAccess !== "f" || reviewer !== (version >= 24 ? "content_admin" : "membership_admin")))
   )
     throw new Error("Unrecognized PostgreSQL schema; see deploy/runbooks/production.md");
   // PostgreSQL 18 deparses IN as ANY, and v21 must still match before applying v22.
@@ -299,6 +322,8 @@ export function checkRestoredSchema(ctx) {
 }
 
 function checkAdmins(ctx, version) {
+  const roles = ["access_admin", "activity_admin", "membership_admin"];
+  if (version >= 24) roles.push("content_admin");
   const counts = query(
     ctx,
     `SELECT count(*), count(*) FILTER (WHERE revoked_at IS NULL),
@@ -306,8 +331,8 @@ function checkAdmins(ctx, version) {
       SELECT u.id FROM public.users u JOIN public.memberships m ON m.user_id=u.id
       JOIN public.role_assignments a ON a.user_id=u.id
       WHERE u.status='active' AND m.status='active' AND a.scope='global' AND a.revoked_at IS NULL
-        AND a.role_id IN ('access_admin','activity_admin','membership_admin')
-      GROUP BY u.id HAVING count(DISTINCT a.role_id)=3) complete)
+        AND a.role_id IN ('${roles.join("','")}')
+      GROUP BY u.id HAVING count(DISTINCT a.role_id)=${roles.length}) complete)
     FROM public.role_assignments WHERE role_id='access_admin' AND scope='global'`,
   );
   if (!/^\d+\|\d+\|\d+$/.test(counts)) throw new Error("Invalid global administrator counts");

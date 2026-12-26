@@ -10,11 +10,11 @@
 
 正式门户使用 `portal.xcac.net`，由 EdgeOne Makers 同源代理至 `api.xcac.net`。`xca.shenshijun.space` 是过渡域名，正式 HTTPS 验收后再配置永久重定向。涉及实际云服务器、DNS、既有 PostgreSQL 配置、宝塔 Nginx 或真实凭据的操作，须先完成变更评审与授权。
 
-**正式环境必须先按手册核对版本、停写和备份。** 下列预览示例不替代正式环境操作。`up` 仅接受空库或 v22，现有服务按 [更新手册](runbooks/updates.md) 使用 `xca update`。
+**正式环境必须先按手册核对版本、停写和备份。** 下列预览示例不替代正式环境操作。`up` 仅接受空库或 v24，现有服务按 [更新手册](runbooks/updates.md) 使用 `xca update`。
 
 从 v21 起只给 `api` 挂载按项目隔离的 [封面私有卷](runbooks/updates.md#私有卷与上传开关)。`GALLERY_UPLOADS_ENABLED` 和 `ACTIVITY_UPLOADS_ENABLED` 默认关闭。CLI 使用 `uploads` 管理开关和容量，跨版本更新自动停写并执行 [配对备份](runbooks/updates.md#私有卷备份与恢复)。
 
-部署当前 API 前先 [迁移至 v22](runbooks/production.md#迁移至-v22)。新上传的作品和活动封面保存为 WebP，v21 的 JPEG、PNG 文件和回执不转换。
+部署当前 API 前先 [迁移至 v24](runbooks/production.md#迁移至-v24)，即使不开启 TOTP 也要执行。先盘点 [角色分配与历史邀请](../docs/architecture/backend-deployment.md#邀请预设升级检查)，迁移只为原有效全局管理员补授内容管理员。迁移保留原作与审核历史，修订通过后沿用原公开地址。新上传的作品和活动封面保存为 WebP，v21 的 JPEG、PNG 文件和回执不转换。
 
 ## 自托管门户的本机验收
 
@@ -68,6 +68,10 @@ node deploy/scripts/deploy.mjs init --env staging --non-interactive \
   --ca-cert-path /etc/xca/pki/ca/postgres-ca.crt \
   --trusted-proxy-cidrs 172.28.0.1/32
 ```
+
+`TOTP_ENCRYPTION_KEY` 留空时关闭 TOTP。启用时，在预览和正式环境分别用密钥管理系统生成独立的 32 字节随机数，按标准 Base64 编码后写入受控的 API 配置文件。不得复用 OIDC 加密密钥、限流密钥或当前及历史邮件 OTP 密钥。仅 `api` 容器接收此配置。将密钥与数据库分开备份，恢复时使用原密钥。`--rotate-otp` 只轮换邮件 OTP 密钥；直接替换 TOTP 密钥会导致既有绑定无法解密。
+
+更新同源入口的 `portal.js` 并重新加载 Nginx，确保 `/api/v1/auth/totp/login` 的会话 Cookie 能返回浏览器。禁止缓存认证响应或记录请求和响应正文。
 
 密钥轮换（显式触发，`--rotate-otp` 自动将旧版本迁入 `OTP_PREVIOUS_HMAC_KEYS` 并递增版本号）：
 

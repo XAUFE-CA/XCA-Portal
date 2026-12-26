@@ -3,7 +3,7 @@ document: privacy
 locale: en
 title: Privacy Policy
 description: How XCA Portal processes personal information in public browsing, accounts and authentication, the account center, membership and permissions, activity registration and check-in, Showcase submissions, unified identity authorization, and external resource requests.
-updated: "2026-12-21"
+updated: "2026-12-26"
 status: effective
 ---
 
@@ -12,7 +12,7 @@ status: effective
 ## TL;DR · At a Glance
 
 - **What we collect:** Public browsing generates necessary network and security logs; invited accounts also involve email addresses, profiles, authentication and membership records; joining activities or submitting to the Showcase adds registration, check-in, submission and review records.
-- **Activities and submissions:** Check-in reads QR codes on your device without uploading images or camera footage or collecting location, facial data or device fingerprints. Project and activity cover uploads are separate options, both off by default. Where enabled, previews stay on your device until you submit. Projects and their covers become public only after content administrator approval. Activity covers follow the activity's visibility settings.
+- **Activities and submissions:** Check-in reads QR codes on your device without uploading images or camera footage or collecting location, facial data or device fingerprints. Project and activity cover uploads are separate options, both off by default. Where enabled, previews stay on your device until you submit. Projects and their covers become public only after content administrator approval. Activity covers follow the activity's visibility settings. Content administrators can view records of reviews, author actions and cleanup.
 - **How we use it:** For running the Portal, authentication, managing the organization, running activities and security audits. We do not use it for advertising, profiling or personalized recommendations, or sell personal information.
 - **Authentication security:** The Portal does not process account passwords. Where Passkey is enabled, the Portal does not receive fingerprints, facial images or other biometric data.
 - **Applications and third parties:** Where unified identity is enabled, registered apps receive only the information you allow; approved first-party apps (without email access) complete your first sign-in without a confirmation screen. Mail, hosting and external links in activities and submissions may also involve personal information.
@@ -51,7 +51,7 @@ Hosting and proxy services record access logs according to deployment configurat
 
 ### 2.2 Accounts, authentication, and profiles
 
-Accounts are activated only through invitations. The Portal does not provide public registration, password sign-in, or password recovery. To keep accounts secure, the Portal does not collect, store, or process account passwords and uses passwordless authentication. Sign-in currently uses a one-time code sent to the bound email address; when Passkey is enabled for a deployment, an account may use a passkey to sign in and manage its own passkeys. When changing the sign-in email, the Portal sends verification codes to both the current and new addresses and updates the bound email only after both verifications succeed. The Portal does not accept third-party OIDC account sign-in; it acts as a unified identity provider for registered applications.
+Accounts are activated only through invitations. The Portal does not provide public registration, password sign-in, or password recovery. To keep accounts secure, the Portal does not collect, store, or process account passwords and uses passwordless authentication. Sign-in uses a one-time code sent to the bound email address. Where enabled, users can also enroll an authenticator app (TOTP) or a Passkey and use it to sign in. When changing the sign-in email, the Portal sends verification codes to both the current and new addresses and updates the bound email only after both verifications succeed. The Portal does not accept third-party OIDC account sign-in; it acts as a unified identity provider for registered applications.
 
 Passkey verification is performed by the authenticator on the user's device. The Portal does not receive fingerprints, facial images, or other biometric data, and stores only the public-key credential, signature counter, and state required for verification.
 
@@ -65,9 +65,10 @@ Passkey verification is performed by the authenticator on the user's device. The
 | Invitation records | Administrator creates an invitation | Bind the target email and invitation preset, activate the account, revoke and expire the invitation, and associate the original role assignments used for approval; the database stores only the invitation token digest |
 | Verification-code flow | Sign-in, activation, reauthentication, or sign-in email change request | Verify the email and limit resends and wrong attempts; verify the current and new email addresses separately when changing email; stores the HMAC digest of the code and the key version |
 | Session records | Successful sign-in | Keep the user signed in and record the sign-in method and email verification time (for administrative actions that require reconfirmation); the database stores only a SHA-256 digest of the session credential, not the original |
-| Step-up proof | Sensitive administrative operations, unified identity reauthentication, or Passkey-enhanced check-in | Records the account, session, purpose, target, verification method, and expiry for a one-time confirmation that the action is yours; invalid once used, expired, or after sign-out |
+| Step-up proof | Sensitive administrative operations, unified identity reauthentication, or enhanced check-in | Records the account, session, purpose, target, verification method, and expiry for a one-time confirmation that the action is yours; invalid once used, expired, or after sign-out |
 | Authentication operation records | Verification or sign-out request | Keeps a cancelled request from taking effect late; stores a random UUID, operation type, status, and timestamp |
 | Passkey credentials | Registered by the user in account security | Store the public-key credential, signature counter, backup state, user-verification state, label, and registration, use, and revocation times for passwordless sign-in and management; private keys and biometric data remain on the user's device |
+| TOTP credentials | Enrolled in account security | Store the encrypted shared secret, enrollment time, last accepted time step and recovery code digests for sign-in, step-up verification, replay prevention and removal. The browser creates the setup QR code locally. |
 
 The Portal does not store plaintext verification codes, invitation credentials, or session credentials. Email addresses, invitation codes and verification codes entered through authentication flows do not enter terminal history, terminal output or Portal application logs; information entered manually in ordinary commands may enter history.
 
@@ -93,10 +94,10 @@ Eligible accounts may register or join the waitlist while registration is open. 
 | Registration and waitlist records | Account registration, cancellation, or administrator adjustment | Record the account, activity, registration status, waitlist order, registration, promotion and cancellation times, and the reason and operator for administrator adjustments |
 | Activity organizer records | Activity administrator assignment or revocation | Identify accounts that may manage the activity and store the operator and time of assignments and revocations |
 | Check-in sessions and verification records | Activity administrator opens check-in | Store check-in checkpoints, code rotation intervals, session state, random salt, dynamic QR token digests, and HMAC digests of manual codes (never plaintext) to verify check-in codes |
-| Attendance records | Account QR scan, code entry, Passkey-enhanced check-in, or administrator manual check-in | Record the account, activity, checkpoint, verification method, late flag, check-in time, recorder, and override or revocation reason and time; new entries can only be added, and revoking keeps the original record |
+| Attendance records | Account QR scan, code entry, enhanced check-in, or administrator manual check-in | Record the account, activity, checkpoint, verification method, late flag, check-in time, recorder, and override or revocation reason and time; new entries can only be added, and revoking keeps the original record |
 | Activity audit and export records | Activity management, registration adjustment, check-in control, manual check-in and revocation, and export | Store the operator, source, activity, target, before and after states, reason, and time, as well as the export type, row count, and time for security audit, statistics, and dispute handling |
 
-- Check-in methods include dynamic QR codes, 6-character manual codes, Passkey-enhanced check-in, and administrator manual check-in. When a dynamic QR code is opened, the check-in token in the URL fragment (after `#`) is immediately removed from the address bar; the server checks QR codes and manual codes under shared rate limits. Check-in does not collect GPS, location, facial data, or device fingerprints; Passkey only confirms the account and does not prove physical presence.
+- Check-in methods include dynamic QR codes, 6-character manual codes, enhanced check-in, and administrator manual check-in. When a dynamic QR code is opened, the check-in token in the URL fragment (after `#`) is immediately removed from the address bar; the server checks QR codes and manual codes under shared rate limits. Check-in does not collect GPS, location, facial data, or device fingerprints. Enhanced check-in uses a Passkey or recent email verification plus TOTP. It confirms the account, not physical presence.
 - Only when you open the camera or pick an image does the browser load the QR scanner and read the code locally on your device—camera frames and images are never uploaded. If the camera is unavailable, access is declined, or the code cannot be read, you can use a manual code where the organizer allows it. Browser settings control camera permission, and declining it does not affect other check-in methods.
 - Activity administrators and organizers can view the username and real name of accounts on organizer, registration and attendance lists for activities they manage; these lists do not show email addresses or academic details. List exports contain the username, public display name, and registration or attendance information, and do not contain email addresses, real names, or academic details; each export saves an operation record.
 - The projection page shows only public activity details, the current rotating QR code and manual code, and aggregate counts—never participant names or individual check-in details. A projection link's token is shown only once when generated and stored as a digest; it lasts 8 hours by default and stops working if it expires, is replaced, the activity's visibility is narrowed, the activity ends, is cancelled, or is archived, or the admin who created it loses permission.
@@ -111,9 +112,15 @@ The Showcase displays projects approved by content administrators. Accounts with
 | Submission content | Entered by the user on the submission page | Store the project name, author signature (up to 40 characters), category, description, tags, preview source and link, source repository link, optional image identifier or site cover path, release date, version, device requirements, and changelog for review and public display |
 | Submission records | Recorded by the server when a submission is sent | Associate the submitting account, a request ID that prevents duplicate submissions, submission time, status, and submission content to show your own submissions and support review |
 | Review records | Content administrator approves, returns, or withdraws a project | Store the reviewer account, decision, reason, and time; returning and withdrawing require a reason that is shown to the submitter |
+| Submitter actions | Submitter cancels a submission, withdraws a project, or deletes or restores a submission | Store the submitter account, action, submission ID and time; no reason is required |
+| Permanent deletion by a content administrator | A content administrator confirms each withdrawn project and completes step-up verification | Store the administrator account, submission ID, reason for deletion and time for security audits and dispute resolution |
 
+- To identify the correct project, content administrators can see the submission ID, project name, version, author display name and submission time of withdrawn projects eligible for permanent deletion.
+- To verify actions and resolve disputes, content administrators can use Content audit to search records of reviews, author actions and cleanup. Records show the event ID, the IDs of the affected and original submissions, the actor's account ID, the action, reason and time. Automated cleanup has no actor. Content audit does not show project content or reasons flagged as containing sensitive information such as credentials or email addresses.
 - Before you submit to the Showcase, the draft stays in page memory and is cleared when you sign out, switch accounts, or close the page. Submissions do not upload source files. A cover uploaded during submission is kept temporarily even if the submission fails to save (Sections 2.10 and 5.3). The reviewer is determined by the current session and cannot be chosen by the browser or submitter.
-- A returned project may be revised and resubmitted, and the original submission and review records are retained; a published project that is withdrawn is no longer displayed publicly. Preview, repository, and other external links on public pages and submission lists take you to third-party sites that process network information under their own rules.
+- When a published project is revised, the Portal links its submissions and retains submission and review records so the submitter can view past submissions and content administrators can compare versions during review. Unless withdrawn, the original remains public during review and if the revision is returned. Only an approved revision replaces it.
+- When a submitter or content administrator withdraws a project, the Portal immediately ends public display, automatically returns any pending revision, and retains the records. If the submitter resubmits a project they withdrew, reviewers can compare the original content but cannot see the original cover. Section 5.3 governs retention of the original uploaded cover.
+- Preview, repository, and other external links on public pages and submission lists take you to third-party sites that process network information under their own rules.
 
 ### 2.6 Browser storage
 
@@ -170,7 +177,7 @@ The Portal records the uploading account, purpose, associated project or activit
 
 The Portal checks current permissions each time it serves an uploaded cover. Having the image address does not grant access:
 
-- While a project awaits review, only its submitter and content administrators with review permission may view its cover. Approval makes it public. If the project is returned or withdrawn, public access ends and only the submitter may view the cover for the period in Section 5.3.
+- Only the submitter and authorized content administrators may view a new cover during review. Approval makes it public. Only the submitter may view a returned submission's new cover or a withdrawn project's uploaded cover for the period in Section 5.3. If a revision keeps the original cover, it remains public whether the revision is approved or returned.
 - Only people authorized to manage an activity may view its draft cover. For other activities, current visibility settings and management permissions apply. Registration, an Activity Pass or a projection token alone does not grant access.
 
 ## 3. Purposes and bases
@@ -184,7 +191,7 @@ The Portal processes personal information for the following purposes:
 - deliver verification codes and limit resends and wrong attempts;
 - manage membership, department affiliation, and system permissions and record operation audits;
 - provide activity display, registration and waitlists, XCA Pulse check-in, personal activity records, and activity statistics, and store activity audits;
-- receive, review, and display Showcase submissions and handle returns, withdrawals, and resubmissions;
+- receive, review, and display Showcase submissions and handle cancellations, returns, withdrawals, deletions, restorations, and resubmissions;
 - provide unified identity sign-in to registered apps (with account consent for standard apps, and under the preauthorization rules in Section 2.9 for approved first-party apps);
 - send logout notifications and maintain security audits;
 - prevent abuse, unauthorized access, and other security risks;
@@ -245,6 +252,7 @@ Uploaded covers are served from the Portal's own origin. The Portal does not aut
 | Membership and department affiliation | While the account exists; change history is retained as required for membership management |
 | Role assignments and operation audits | Retained for the period required for security audit, dispute handling, or legal obligations; not automatically deleted with the account |
 | Passkey credentials | Valid until revocation or account deletion; revocation records are retained as required for security audit |
+| TOTP credentials | Pending enrollments expire after 10 minutes and are periodically cleared. Confirmed credentials are retained until removal or account deletion. |
 | Step-up proof | Short-lived; invalid once used, expired, or after sign-out |
 
 ### 5.2 Logs and backups
@@ -263,10 +271,10 @@ Uploaded covers are served from the Portal's own origin. The Portal does not aut
 | Check-in sessions and verification records | Retained for the period required for activity management, security audit, dispute handling, or legal obligations; deleting a check-in checkpoint does not delete existing sessions or attendance records |
 | Attendance records and revocation history | Retained for the period required for activity management, security audit, dispute handling, or legal obligations; new entries can only be added, and records are not directly deleted |
 | Projection tokens and export records | Projection tokens last 8 hours by default and stop working if they expire, are replaced, the activity's visibility is narrowed, the activity ends, is cancelled, or is archived, or the admin who created them loses permission; token digests and export records are retained as required for security audit |
-| Showcase submissions | Retained for the period required for display, review, security audit, dispute handling, or legal obligations; deleted or anonymized when a deletion request is processed, with published content withdrawn at the same time |
-| Showcase review records | Retained for the period required for review, security audit, dispute handling, or legal obligations |
+| Showcase submissions | Submissions stay in Trash for up to 30 days. Content administrators may permanently delete withdrawn projects, including those still in Trash. Until permanent deletion or expiry, the submitter can restore a submission in Trash to its prior nonpublic state or permanently delete it. On permanent deletion or expiry, the Portal clears the content of that submission and the versions it superseded and schedules unshared images for deletion. Other submissions are retained as needed for display, review, security audits, disputes or legal obligations. When a personal information deletion request is processed, submissions are deleted or anonymized and published content is withdrawn. |
+| Showcase action and review records | Retained independently of submission content as needed for review, security audits, disputes or legal obligations |
 | Temporary covers | Processing times out after 5 minutes by default. A processed image expires if not linked to a project or activity within 1 hour, including when the upload succeeds but saving fails. Timed-out, failed, abandoned or expired uploads are scheduled for deletion. |
-| Linked covers | Retained with the project or activity. After a project is returned or withdrawn, its cover is kept for the submitter to check for 7 days by default. Access then ends and deletion is scheduled. When an activity cover replacement or removal is saved, access to the old cover ends immediately and deletion is scheduled. |
+| Linked covers | New covers on returned or cancelled submissions and uploaded covers on projects withdrawn by their submitters are kept for 30 days. Administrator withdrawal starts a 7-day period instead. Unexpired covers are kept until the submission expires in Trash or is permanently deleted, or for at least 30 more days after restoration. Expired covers become inaccessible, are scheduled for deletion and cannot be restored. When a project cover replacement is approved or an activity cover replacement or removal is saved, access to the old uploaded cover ends immediately and deletion is scheduled. |
 | Cover upload records | After file deletion, only records necessary for review, duplicate prevention, disputes or legal obligations are retained, and only for as long as needed. |
 
 ### 5.4 Unified identity records

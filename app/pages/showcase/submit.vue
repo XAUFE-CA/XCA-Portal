@@ -33,7 +33,7 @@ useSeoMeta({ title: () => t("vibe.submit") });
       </UiAction>
       <h1>{{ t("vibe.submit") }}</h1>
     </header>
-    <SkeletonReveal :loading="loading" :label="t('vibe.loading')">
+    <SkeletonReveal id="reviews" :loading="loading" :label="t('vibe.loading')">
       <template #skeleton><VibeSubmissionSkeleton /></template>
       <VibeSubmission
         v-if="data"

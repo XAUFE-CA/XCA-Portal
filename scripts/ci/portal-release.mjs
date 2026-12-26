@@ -80,7 +80,7 @@ function prepare() {
     version: 1,
     revision,
     minCli: 1,
-    schema: 22,
+    schema: 24,
     compatibility: `https://github.com/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`,
   };
   for (const role of roles) {

@@ -18,13 +18,22 @@ func TestRoleInvitationActivationCommitsExactRolesOnce(t *testing.T) {
 	}{
 		{"membership_admin", []string{"membership_admin"}},
 		{"activity_admin", []string{"activity_admin"}},
-		{"operations_admin", []string{"activity_admin", "membership_admin"}},
+		{"content_admin", []string{"content_admin"}},
+		{"operations_admin", []string{"activity_admin", "content_admin", "membership_admin"}},
 	} {
 		t.Run(string(tc.preset), func(t *testing.T) {
 			ctx := t.Context()
 			f := prepareMemberActivation(t, tc.preset)
 			if !slices.Equal(f.item.Roles, tc.roles) {
 				t.Fatalf("stored roles: %v", f.item.Roles)
+			}
+			var bound bool
+			err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM invitations i
+				JOIN role_assignments a ON a.id=i.approval_content_id
+				WHERE i.id=$1 AND a.user_id=$2 AND a.role_id='content_admin' AND a.revoked_at IS NULL)`,
+				f.item.ID, f.creator).Scan(&bound)
+			if err != nil || !bound {
+				t.Fatalf("missing original content approval: %v", err)
 			}
 			if tc.preset == "operations_admin" {
 				if _, err := f.pool.Exec(ctx, `CREATE FUNCTION reject_role_event() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -68,7 +77,7 @@ func TestRoleInvitationActivationCommitsExactRolesOnce(t *testing.T) {
 }
 
 func TestRoleInvitationRejectsReplacedOriginalGrants(t *testing.T) {
-	for _, role := range []string{"membership_admin", "activity_admin", "access_admin"} {
+	for _, role := range []string{"membership_admin", "activity_admin", "content_admin", "access_admin"} {
 		t.Run(role, func(t *testing.T) {
 			ctx := t.Context()
 			f := prepareMemberActivation(t, "operations_admin")

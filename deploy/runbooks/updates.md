@@ -71,13 +71,13 @@ xca uploads --budget-mib 10240 --min-free-mib 1024 --min-free-inodes 4096
 xca uploads --gallery false --activity false
 ```
 
-`uploads` 要求 v22，核验当前摘要、签名和运行状态，保留配置快照，用同一镜像只重建 API。验证通过后原子写回运行文件，无变化时跳过。失败时在结构干净且原镜像可核验的前提下恢复原配置和容器，再次验证。遇到并发修改或回退失败时按部署记录处理。关停新上传不影响已有图片的读取和清理。
+`uploads` 要求 v22 或更高版本，核验当前摘要、签名和运行状态，保留配置快照，用同一镜像只重建 API。验证通过后原子写回运行文件，无变化时跳过。失败时在结构干净且原镜像可核验的前提下恢复原配置和容器，再次验证。遇到并发修改或回退失败时按部署记录处理。关停新上传不影响已有图片的读取和清理。
 
 容量参数依次对应 `MEDIA_BUDGET_MIB`、`MEDIA_MIN_FREE_MIB`、`MEDIA_MIN_FREE_INODES`，示例值即默认值。第一个限制全站图片总量，后两项保留文件系统余量。接近限制时检查告警、过期清理和删除队列。必要时扩容，禁止删除有效图片。具体计费和拒绝条件见 [封面上传与读取](../../docs/architecture/backend.md#封面上传与读取)。
 
 ## 自托管门户与组合发布
 
-先单独升级至干净的 v22，确认 API 健康、私有卷身份与运行权限。使用已审查的部署工具，不下载执行发布附件中的脚本。按[独立预检](first-deployment.md#自托管入口的独立预检)准备回源。由管理员预建 `/var/lib/xca-portal-assets`，属主为部署用户，权限 `0755`。模板中的 `__PROJECT__` 填对应的 `COMPOSE_PROJECT_NAME`。此目录只保留核验过的公开哈希脚本和样式，不放 HTML、凭据和图片卷。保留期至少覆盖旧页面加载与回滚窗口，清理须另行评审。
+先单独升级至干净的 v24，确认 API 健康、私有卷身份与运行权限。使用已审查的部署工具，不下载执行发布附件中的脚本。按[独立预检](first-deployment.md#自托管入口的独立预检)准备回源。由管理员预建 `/var/lib/xca-portal-assets`，属主为部署用户，权限 `0755`。模板中的 `__PROJECT__` 填对应的 `COMPOSE_PROJECT_NAME`。此目录只保留核验过的公开哈希脚本和样式，不放 HTML、凭据和图片卷。保留期至少覆盖旧页面加载与回滚窗口，清理须另行评审。
 
 从已审批的 GitHub Release 获取完整标签 `RELEASE=portal-<40位提交>` 及 `portal-release.json` 的 `MANIFEST=sha256:<64位摘要>`。确认前端与后端的源码提交、平台、兼容测试和最低工具版本。使用独立预览域名和项目，核实端口未占用；`PORT` 为审批过的回环端口。首次接入要求组合内后端与在用摘要相同，不得顺带升级。
 
@@ -123,16 +123,20 @@ node "$CLI" update -c "$APP" -m "$MIG" --digest "$DIGEST" --yes --json
 
 - `COMMIT` 为发布提交的完整小写 Git 哈希。交互列表来自 GitHub Container Registry（GHCR）的单一 `sha-` 标签版本。选中后再校验；不接受 `latest`、任意分支、其他仓库或签名缺失的旧镜像。无终端、`--non-interactive` 或 `--json` 时不提示选版；更新、计划和回滚必须显式指定目标。自动应用须加 `--yes`。`--no-color` 或 `NO_COLOR` 关闭颜色。
 - `plan`、`check`、`status`、`history` 和 `--dry-run` 不拉取镜像，不运行迁移，不写配置、锁或部署记录。检查文件或归档时会运行临时只读容器。允许读取远程索引、签名证明和本机状态，外部工具可能更新本机信任缓存。`status` 供诊断，数据库不可用时查看 `databaseError`；门禁使用 `check`。`history` 不访问 Docker 或数据库。
-- 实际更新先加锁。按 [发布工作流](../../.github/workflows/quality.yml) 核验当前与目标 OCI 索引、Cosign 身份、OIDC 颁发者、GitHub SLSA 构建来源及提交。Cosign 子进程独立限时 120 秒。根据报错中的 `target` 或 `current` 和对应摘要排查。按提交读取迁移文件名与 Git 对象标识，禁止改写已用迁移、降级或超出已审查的 v22。升级前确认 [用户名的回退限制](../../docs/architecture/backend-deployment.md#个人资料升级检查)。只按固定摘要拉取，最多三次，再核对平台、镜像 ID 和发布标签。此时取消只会留下审计记录和本机镜像缓存。
+- 实际更新先加锁。按 [发布工作流](../../.github/workflows/quality.yml) 核验当前与目标 OCI 索引、Cosign 身份、OIDC 颁发者、GitHub SLSA 构建来源及提交。Cosign 子进程独立限时 120 秒。根据报错中的 `target` 或 `current` 和对应摘要排查。按提交读取迁移文件名与 Git 对象标识，禁止改写已用迁移、降级或超出已审查的 v24。升级前确认 [用户名的回退限制](../../docs/architecture/backend-deployment.md#个人资料升级检查)。只按固定摘要拉取，最多三次，再核对平台、镜像 ID 和发布标签。此时取消只会留下审计记录和本机镜像缓存。
 - 变更前保留运行配置，使用目标镜像验证数据库 TLS 1.3 与 PQC 密钥交换。从 v21 起即使迁移链相同，切换版本前也须停写配对备份。单实例替换会短暂中断。新 API 启动最多等待 75 秒；回环 `/healthz`、`/readyz` 和门户匿名 `GET /api/v1/auth/session` 每次最多 4 秒，最多三轮。禁止重定向，要求访客身份为空且响应不缓存。v21 起还核对门户图片能力与实际环境一致，复查私有卷和数据库。不要公开内部探针、注入共享密钥或关闭认证。核对容器配置、镜像和数据库版本后，才原子写回 `XCA_BACKEND_IMAGE`。
 
 ### 迁移审批
 
-按 [迁移至 v22](production.md#迁移至-v22) 核对数据、运行角色和 `membership_admin` 的 `gallery.review` 权限。在新连接确认 `gallery.app_role` 等于当前环境 API 数据库登录角色。v20 保留作品和审核记录，不复制旧授权。v21 不迁移静态路径或下载旧外链。
+按 [迁移至 v24](production.md#迁移至-v24) 核对数据、运行角色及原全局管理员的补授审计。v24 只有 `content_admin` 直接拥有 `gallery.review`、`gallery.purge` 和 `gallery.audit.read`。旧运营管理员如需继续审核，须另行批准内容管理权限。旧全局管理员邀请不能激活，按 [历史邀请规则](../../docs/architecture/admin.md#预设与历史) 处理。
 
-当前镜像与干净的 v21 一致时，`check` 按 JPEG 和 PNG 约束验收。`check` 和 `status` 提示部署新版 API 前升级至 v22，JSON 结果包含 `upgradeTo: 22`。用 `plan` 核对 v21 → v22 只待执行 `000022_media_webp.up.sql`。
+在新连接确认 `gallery.app_role` 等于当前环境 API 数据库登录角色。v20 保留作品和审核记录，不复制旧授权。v21 不迁移静态路径或下载旧外链。
 
-从 v20 升至 v22 时，`plan` 应列出 `000021_media.up.sql` 和 `000022_media_webp.up.sql`。原库无图片卷，只备份数据库。已使用 v21 或 v22 的环境自动执行 [配对备份](#私有卷备份与恢复)。核对项目、原卷、停写和异地恢复演练后，日常升级只需执行 `xca update`。
+`check` 和 `status` 在旧版干净库上提示升级至 v24，JSON 结果包含 `upgradeTo: 24`。v21 仍按 JPEG 和 PNG 约束验收。未发布草案不适用，按 [只读预检](production.md#只读预检) 核对结构，不得手改版本。
+
+从 v20 升至 v24 时，`plan` 应依次列出 `000021_media.up.sql`、`000022_media_webp.up.sql`、`000023_totp.up.sql` 和 `000024_gallery_lifecycle.up.sql`。v22 只执行后两项，正式 v23 只执行最后一项。
+
+v20 无图片卷，只备份数据库。v21 至 v24 自动执行 [配对备份](#私有卷备份与恢复)。核对项目、原卷、停写和异地恢复演练后，日常升级只需执行 `xca update`。
 
 有待用迁移一律按不兼容变更处理。先核对 [正式升级限制](production.md)，完成独立恢复演练和审批，暂停入口、旧实例、其他写入方及自动重启，保留部署主机经原门户入口进行访客核验的能力。不要提前移除受管 API。交互模式须另行输入完整目标摘要。自动化只能在独立审批通过后传入审核过的同一摘要，不可从候选自动生成批准值。
 
@@ -190,7 +194,7 @@ CLI 校验归档内容、配对关系和空目标，用单事务导入数据库�
 
 从 `history --json` 取出经审批的 `previousDigest` 作为 `PREVIOUS_DIGEST`。确认旧程序也兼容当前数据语义、权限与门户版本。回滚复用验签、备份和探测，要求相同的完整迁移链、干净版本和可核实的当前容器，不运行 `migrate` 或 `restore`。
 
-即使尚未写入 WebP，也不能通过 `rollback` 从 v22 切回 v21 镜像。v21 同样不可切回不识别封面的旧镜像。数据库回退限制见 [故障与恢复](production.md#故障与恢复)。
+不能通过 `rollback` 跨迁移版本切换镜像，包括从 v24 切回不识别内容管理员、四项审批与作品生命周期记录的 v23。数据库回退限制见 [故障与恢复](production.md#故障与恢复)。
 
 ```bash
 node "$CLI" rollback -c "$APP" -m "$MIG" --digest "$PREVIOUS_DIGEST" --dry-run
@@ -212,4 +216,4 @@ node "$CLI" recover -c "$APP" -m "$MIG" --deployment-id "$DEPLOYMENT_ID" --yes
 node "$CLI" check -c "$APP" -m "$MIG"
 ```
 
-退出码 `0` 表示成功或同摘要跳过，`1` 表示拒绝或执行失败，`2` 表示命令行解析或无法完成结构化结果，`3` 表示变更后需要人工恢复。结合 `status`、`failedStage`、`rollbackStatus` 和 `requiresRecovery` 判断，不按退出码自动重试。`up` 只用于空库或已到 v22 的停写环境。`migrate` 用于获批的离线迁移，升级已有库时也先备份。两者要求本机已有经核验的目标镜像，均不能代替 `update` 或 `rollback`。`status` 报告 API、数据库和部署锁。
+退出码 `0` 表示成功或同摘要跳过，`1` 表示拒绝或执行失败，`2` 表示命令行解析或无法完成结构化结果，`3` 表示变更后需要人工恢复。结合 `status`、`failedStage`、`rollbackStatus` 和 `requiresRecovery` 判断，不按退出码自动重试。`up` 只用于空库或已到 v24 的停写环境。`migrate` 用于获批的离线迁移，升级已有库时也先备份。两者要求本机已有经核验的目标镜像，均不能代替 `update` 或 `rollback`。`status` 报告 API、数据库和部署锁。

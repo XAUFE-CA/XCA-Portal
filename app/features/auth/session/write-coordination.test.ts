@@ -48,6 +48,9 @@ for (const browser of [
       const blocked = { ok: false, code: "write_coordination_unavailable" } as const;
       expect(await client.requestCode({ email: "member@example.invalid" })).toEqual(blocked);
       expect(await client.verifyCode({ flow_id: "opaque", code: "012345" })).toEqual(blocked);
+      expect(await client.verifyTotp({ email: "member@example.invalid", code: "012345" })).toEqual(
+        blocked,
+      );
       expect(
         await client.coordinateSensitive(async () => {
           throw new Error("must not write");

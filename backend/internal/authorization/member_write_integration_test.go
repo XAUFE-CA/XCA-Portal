@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/account"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth"
 	az "github.com/XAUFE-CA/XCA-Portal/backend/internal/authorization"
 	"github.com/jackc/pgx/v5"
 )
@@ -16,11 +17,11 @@ import (
 func setupMemberWrites(t *testing.T) fixture {
 	t.Helper()
 	f := setup(t)
-	f.service = az.NewWithProof(f.db, func(_ context.Context, _ pgx.Tx, _ []byte, proof, purpose, binding string) (time.Time, error) {
+	f.service = az.NewWithProof(f.db, func(_ context.Context, _ pgx.Tx, _ []byte, proof, purpose, binding string) (auth.BoundProof, error) {
 		if purpose != az.MembershipStatusPurpose || proof != binding {
-			return time.Time{}, az.ErrStepUp
+			return auth.BoundProof{}, az.ErrStepUp
 		}
-		return time.Now().Add(time.Hour), nil
+		return auth.BoundProof{ExpiresAt: time.Now().Add(time.Hour)}, nil
 	})
 	return f
 }

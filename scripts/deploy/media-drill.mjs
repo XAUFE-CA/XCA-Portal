@@ -75,7 +75,7 @@ async function isolated() {
     options: { container: id },
     run: (_, args) => docker(args),
     db,
-    record: { id: randomUUID(), previousSchema: 22 },
+    record: { id: randomUUID(), previousSchema: 24 },
     minBytes: 1048576,
   };
   for (let i = 0; i < 60; i++) {
@@ -103,7 +103,15 @@ function migrate(ctx) {
 import ("os"; "github.com/XAUFE-CA/XCA-Portal/backend/migrations")
 func main(){
  dsn:="postgres://migrator@127.0.0.1:5432/portal?sslmode=disable"
- if os.Args[1]=="20" {if err:=migrations.MigrateTo(dsn,20);err!=nil{panic(err)}} else if err:=migrations.Up(dsn);err!=nil{panic(err)}
+ var err error
+ switch os.Args[1] {
+ case "20": err=migrations.MigrateTo(dsn,20)
+ case "22": err=migrations.MigrateTo(dsn,22)
+ case "23": err=migrations.MigrateTo(dsn,23)
+ case "24": err=migrations.Up(dsn)
+ default: panic("unsupported drill version")
+ }
+ if err!=nil{panic(err)}
 }`,
   );
   const binary = join(root, "migrate");
@@ -128,19 +136,82 @@ func main(){
  ALTER TABLE schema_migrations OWNER TO migrator;
  ALTER DEFAULT PRIVILEGES FOR ROLE migrator IN SCHEMA public GRANT SELECT,INSERT,UPDATE,DELETE ON TABLES TO runtime;`,
   );
-  db.checkMigration(ctx, 0, true, 22);
+  db.checkMigration(ctx, 0, true, 24);
   run("20");
   sql(ctx, "GRANT UPDATE ON gallery.projects TO runtime;");
-  assert.throws(() => db.checkMigration(ctx, 20, true, 22), /runtime role privileges/);
+  assert.throws(() => db.checkMigration(ctx, 20, true, 24), /runtime role privileges/);
   sql(
     ctx,
     "REVOKE UPDATE ON gallery.projects FROM runtime; GRANT UPDATE (status) ON gallery.projects TO runtime;",
   );
-  db.checkMigration(ctx, 20, true, 22);
+  db.checkMigration(ctx, 20, true, 24);
   createMedia(ctx);
   checkMedia(ctx, { write: true, empty: true });
   run("22");
-  db.checkMigration(ctx, 22, true);
+  db.checkMigration(ctx, 22, true, 23);
+  run("23");
+  db.checkMigration(ctx, 23, true, 24);
+  sql(ctx, "ALTER TABLE gallery.projects ADD COLUMN revision_of uuid;");
+  assert.throws(() => db.checkMigration(ctx, 23, true, 24), /Unrecognized PostgreSQL schema/);
+  sql(ctx, "ALTER TABLE gallery.projects DROP COLUMN revision_of;");
+  sql(ctx, "REVOKE DELETE ON totp_credentials FROM runtime;");
+  assert.throws(() => db.checkMigration(ctx, 23, true), /runtime role privileges/);
+  sql(ctx, "GRANT DELETE ON totp_credentials TO runtime;");
+  sql(
+    ctx,
+    `INSERT INTO users(email,login_name,display_name) VALUES('admin@example.invalid','approver','Administrator');
+     INSERT INTO memberships(user_id,status,joined_at) SELECT id,'active',now() FROM users;
+     INSERT INTO role_assignments(user_id,role_id,scope,grant_source,grant_operator,grant_reason)
+       SELECT u.id,r.id,'global','cli','ops','existing roles' FROM users u CROSS JOIN roles r WHERE r.id<>'access_admin';
+     INSERT INTO role_assignments(user_id,role_id,scope,grant_source,grant_operator,grant_reason)
+       SELECT id,'access_admin','global','cli','ops','existing access' FROM users;
+     INSERT INTO gallery.projects(author_id,request_id,content,status)
+       SELECT id,gen_random_uuid(),'{}','rejected' FROM users WHERE login_name='approver';
+     INSERT INTO gallery.reviews(project_id,reviewer_id,decision,reason)
+       SELECT id,author_id,status,'legacy review' FROM gallery.projects WHERE status='rejected';`,
+  );
+  db.checkMigration(ctx, 23, true, 24);
+  run("24");
+  db.checkMigration(ctx, 24, true);
+  sql(ctx, "DELETE FROM role_permissions WHERE permission_id='gallery.audit.read';");
+  assert.throws(() => db.checkMigration(ctx, 24, true), /Unrecognized PostgreSQL schema/);
+  sql(ctx, "INSERT INTO role_permissions VALUES ('content_admin','gallery.audit.read');");
+  sql(ctx, "ALTER TABLE gallery.reviews ALTER COLUMN event_id DROP DEFAULT;");
+  assert.throws(() => db.checkMigration(ctx, 24, true), /Unrecognized PostgreSQL schema/);
+  sql(ctx, "ALTER TABLE gallery.reviews ALTER COLUMN event_id SET DEFAULT gen_random_uuid();");
+  sql(ctx, "DROP INDEX gallery.author_actions_cursor;");
+  assert.throws(() => db.checkMigration(ctx, 24, true), /Unrecognized PostgreSQL schema/);
+  sql(
+    ctx,
+    "CREATE UNIQUE INDEX author_actions_cursor ON gallery.author_actions (acted_at DESC, event_id DESC);",
+  );
+  for (const table of ["gallery.reviews", "gallery.author_actions", "gallery.admin_purges"]) {
+    sql(ctx, `REVOKE SELECT ON ${table} FROM runtime;`);
+    assert.throws(() => db.checkMigration(ctx, 24, true), /runtime role privileges/);
+    sql(ctx, `GRANT SELECT ON ${table} TO runtime; GRANT UPDATE(event_id) ON ${table} TO runtime;`);
+    assert.throws(() => db.checkMigration(ctx, 24, true), /Unrecognized PostgreSQL schema/);
+    sql(ctx, `REVOKE UPDATE(event_id) ON ${table} FROM runtime;`);
+  }
+  sql(ctx, "GRANT UPDATE(approval_content_id) ON invitations TO runtime;");
+  assert.throws(() => db.checkMigration(ctx, 24, true), /runtime role privileges/);
+  sql(ctx, "REVOKE UPDATE(approval_content_id) ON invitations FROM runtime;");
+  sql(ctx, "ALTER TABLE invitations DROP CONSTRAINT invitations_approval_content_id_fkey;");
+  assert.throws(() => db.checkMigration(ctx, 24, true), /Unrecognized PostgreSQL schema/);
+  sql(
+    ctx,
+    "ALTER TABLE invitations ADD FOREIGN KEY (approval_content_id) REFERENCES role_assignments(id);",
+  );
+  sql(ctx, "REVOKE EXECUTE ON FUNCTION gallery.purge_project(uuid,uuid,text) FROM runtime;");
+  assert.throws(() => db.checkMigration(ctx, 24, true), /runtime role privileges/);
+  sql(ctx, "GRANT EXECUTE ON FUNCTION gallery.purge_project(uuid,uuid,text) TO runtime;");
+  db.checkMigration(ctx, 24, true);
+  const purge = "gallery.admin_purge_project(uuid,text)";
+  sql(ctx, `REVOKE EXECUTE ON FUNCTION ${purge} FROM runtime;`);
+  assert.throws(() => db.checkMigration(ctx, 24, true), /runtime role privileges/);
+  sql(ctx, `GRANT EXECUTE ON FUNCTION ${purge} TO runtime, PUBLIC;`);
+  assert.throws(() => db.checkMigration(ctx, 24, true), /Unrecognized PostgreSQL schema/);
+  sql(ctx, `REVOKE EXECUTE ON FUNCTION ${purge} FROM PUBLIC;`);
+  db.checkMigration(ctx, 24, true);
 }
 
 async function drill() {
@@ -155,10 +226,21 @@ async function drill() {
     source,
     `INSERT INTO users(email,login_name,display_name) VALUES('cover@example.invalid','artist','Artist');
  INSERT INTO media.images(owner_id,upload_id,purpose,input_digest,input_bytes,object_key,state,content_type,width,height,bytes,expires_at)
- SELECT id,gen_random_uuid(),'gallery-thumbnail',decode(repeat('00',32),'hex'),${size},'${key}','ready','image/webp',16,9,${size},now()+interval '1 hour' FROM users;`,
+ SELECT id,gen_random_uuid(),'gallery-thumbnail',decode(repeat('00',32),'hex'),${size},'${key}','ready','image/webp',16,9,${size},now()+interval '1 hour' FROM users WHERE login_name='artist';`,
   );
   assert.throws(() => checkMedia(source), /Missing/);
   docker([...helper(source, "write"), `umask 077; base64 -d > /data/images/${key}`], webp);
+  sql(
+    source,
+    `SET ROLE runtime;
+     UPDATE gallery.projects SET purge_at=now() WHERE status='rejected';
+     SELECT gallery.purge_trash();`,
+  );
+  const events = `SET ROLE runtime;
+    SELECT r.event_id,a.event_id FROM gallery.reviews r JOIN gallery.author_actions a USING(project_id)
+    WHERE r.reason='legacy review' AND a.action='auto_purge'`;
+  const before = sql(source, events);
+  assert.match(before, /^[0-9a-f-]{36}\|[0-9a-f-]{36}$/);
   const backup = db.backup(source, join(root, "portal.dump"));
   archiveMedia(source, backup);
   assert.equal(backup.media.files, 1);
@@ -208,7 +290,7 @@ async function drill() {
   assert.equal(cli("--dry-run").readOnly, true);
   assert.equal(db.readSchema(dest).version, 0);
   const result = cli("--confirm");
-  assert.equal(result.targetSchema, 22);
+  assert.equal(result.targetSchema, 24);
   assert.equal(result.restored.sourceDeployment, source.record.id);
   assert.equal(
     JSON.parse(
@@ -222,12 +304,13 @@ async function drill() {
   assert.equal(docker([...helper(dest), `base64 /data/images/${key}`]), webp);
   const functions = `SELECT p.oid::regprocedure::text, p.proowner::regrole,
     has_function_privilege('runtime', p.oid, 'EXECUTE')
-    FROM pg_proc p WHERE p.pronamespace='public'::regnamespace AND p.prokind='f'
+    FROM pg_proc p WHERE p.pronamespace IN ('public'::regnamespace,'gallery'::regnamespace) AND p.prokind='f'
     ORDER BY 1`;
   assert.equal(sql(dest, functions), sql(source, functions));
-  db.checkMigration(dest, 22, true);
+  assert.equal(sql(dest, events), before);
+  db.checkMigration(dest, 24, true);
   assert.throws(() => restore({}), /existing media volume|nonempty|empty database/);
-  console.log("PASS v20 → v22, private volume, paired backup and isolated restore");
+  console.log("PASS v20 → v22 → v23 → v24, private volume, paired backup and isolated restore");
 }
 
 function cleanup() {

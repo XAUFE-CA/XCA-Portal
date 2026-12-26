@@ -37,20 +37,22 @@ type Preset struct {
 	Roles           []string    `json:"roles"`
 }
 
-// Validate the original role snapshot, never the current definition of a bundle.
-// 校验签发时的角色快照，不按角色组的现行定义解释旧邀请。
+// Legacy bundles are historical snapshots, not choices for new invitations.
+// 旧角色组只作为历史快照保留，不再用于新签发的邀请。
+func legacyRoleBundle(roles []string) bool {
+	return slices.Equal(roles, []string{"activity_admin", "membership_admin"}) ||
+		slices.Equal(roles, []string{"access_admin", "activity_admin", "membership_admin"})
+}
+
 func validRoles(roles []string) bool {
 	switch len(roles) {
 	case 0:
 		return true
 	case 1:
-		return roles[0] == "membership_admin" || roles[0] == "activity_admin"
-	case 2:
-		return roles[0] == "activity_admin" && roles[1] == "membership_admin"
-	case 3:
-		return roles[0] == "access_admin" && validRoles(roles[1:])
+		return roles[0] == "membership_admin" || roles[0] == "activity_admin" || roles[0] == "content_admin"
 	default:
-		return false
+		return legacyRoleBundle(roles) || slices.Equal(roles, []string{"activity_admin", "content_admin", "membership_admin"}) ||
+			slices.Equal(roles, []string{"access_admin", "activity_admin", "content_admin", "membership_admin"})
 	}
 }
 
@@ -103,7 +105,7 @@ func NormalizeCreate(input CreateInput) (CreateInput, error) {
 	if input.Roles == nil {
 		input.Roles = []string{}
 	}
-	if !input.Preset.Valid() {
+	if !input.Preset.Valid() || legacyRoleBundle(input.Roles) {
 		return CreateInput{}, ErrInvalidInput
 	}
 	return input, nil

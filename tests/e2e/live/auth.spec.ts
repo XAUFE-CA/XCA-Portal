@@ -19,8 +19,9 @@ async function beginInvitationLogin(
   await command.fill("login");
   await command.press("Enter");
   const options = page.locator(".xca-terminal-menu [data-menu-item]");
-  await expect(options).toHaveCount(2);
-  await options.nth(1).click();
+  await expect(options.filter({ hasText: /邮件验证码|email code/i })).toBeVisible();
+  await expect(options.filter({ hasText: /通行密钥|Passkey/ })).toHaveCount(0);
+  await options.filter({ hasText: /使用邀请|Invitation/i }).click();
 
   const field = page.locator("#xca-interaction-input");
   const proceed = page.locator(".xca-terminal-interaction form button[type='submit']");

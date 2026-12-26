@@ -262,7 +262,7 @@ test("unrecognized experimental profiles and incomplete category schemas never r
   }
 });
 
-test("v18 and v19 require the legacy gallery table; v20 requires only the content administrator to review", () => {
+test("v18 and v19 require the legacy gallery table; v20 assigns review to membership_admin", () => {
   const { ctx, state } = fixture();
   state.admins = "1|1|1";
   for (const version of [18, 19]) {
@@ -333,6 +333,31 @@ test("a v21 upgrade requires the original JPEG/PNG constraint before migration a
   expect(() => checkMigration(ctx, 21, false, 22)).toThrow(/images_content_type_check/);
 });
 
+test("v24 moves review exclusively to content_admin without changing the v23 preflight", () => {
+  const { ctx, state } = fixture();
+  state.admins = "1|1|1";
+  state.row = "23|false";
+  state.structure = `t|f|membership_admin|${jpegPngWebp}`;
+  checkMigration(ctx, 23, true, 24);
+  state.row = "24|false";
+  for (const reviewer of [
+    "membership_admin",
+    "access_admin",
+    "membership_admin,content_admin",
+    "",
+  ]) {
+    state.structure = `t|f|${reviewer}|${jpegPngWebp}`;
+    expect(() => checkMigration(ctx, 24, true)).toThrow(/Unrecognized/);
+    expect(() => checkRestoredSchema(ctx)).toThrow(/Unrecognized/);
+  }
+  state.structure = `t|f|content_admin|${jpegPngWebp}`;
+  checkMigration(ctx, 24, true);
+  state.admins = "2|2|1";
+  expect(() => checkMigration(ctx, 24, true)).toThrow(/administrator/);
+  state.row = "23|false";
+  expect(() => checkMigration(ctx, 23, true, 24)).toThrow(/Unrecognized/);
+});
+
 test("restored media archives must match their own version before administrator recovery or upgrade", () => {
   const { ctx, state } = fixture();
   state.admins = "1|0|0";
@@ -341,17 +366,20 @@ test("restored media archives must match their own version before administrator 
   for (const [version, rule] of [
     [21, jpegPng],
     [22, jpegPngWebp],
+    [23, jpegPngWebp],
+    [24, jpegPngWebp],
   ] as const) {
     state.row = `${version}|false`;
+    const reviewer = version >= 24 ? "content_admin" : "membership_admin";
     for (const invalid of [
       "",
       "(content_type = 'image/webp'::text)",
       rule.replace("image/jpeg", "image/gif"),
     ]) {
-      state.structure = `t|f|membership_admin|${invalid}`;
+      state.structure = `t|f|${reviewer}|${invalid}`;
       expect(() => checkRestoredSchema(ctx)).toThrow(/images_content_type_check/);
     }
-    state.structure = `t|f|membership_admin|${rule}`;
+    state.structure = `t|f|${reviewer}|${rule}`;
     expect(checkRestoredSchema(ctx)).toBe(version);
     expect(() => checkMigration(ctx, version, false)).toThrow(/administrator/);
     state.row = `${version}|true`;

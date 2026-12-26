@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { startAdmin } from "./admin-session";
 
-test("@live-passkey role screen delegates with Passkeys and observes a lost revocation response", async ({
+test("@live-passkey a standalone content grant uses Passkeys and reconciles a lost revocation response", async ({
   page,
   context,
   request,
@@ -17,8 +17,13 @@ test("@live-passkey role screen delegates with Passkeys and observes a lost revo
     await page.goto("/admin/roles");
     const candidates = page.getByRole("region", { name: /可授予角色的成员|Eligible members/ });
     const history = page.getByRole("region", { name: /角色分配记录|Role assignments/ });
-    await candidates.getByRole("searchbox").fill(session.login);
-    await candidates.getByRole("button", { name: /^(搜索|Search)$/ }).click();
+    async function findContentCandidate() {
+      await candidates.getByRole("combobox", { name: /角色或角色组|Role or bundle/ }).click();
+      await page.getByRole("option", { name: /^(内容管理员|Content administrator)$/ }).click();
+      await candidates.getByRole("searchbox").fill(session.login);
+      await candidates.getByRole("button", { name: /^(搜索|Search)$/ }).click();
+    }
+    await findContentCandidate();
     const grant = candidates
       .getByRole("row")
       .filter({ hasText: session.target })
@@ -32,7 +37,8 @@ test("@live-passkey role screen delegates with Passkeys and observes a lost revo
     await grant.click();
     const reason = dialog.getByRole("textbox");
     await expect(reason).toHaveValue("");
-    await reason.fill("temporary membership management duty");
+    await expect(dialog).toContainText(/内容管理员|Content administrator/);
+    await reason.fill("temporary content management duty");
     const granted = page.waitForResponse(
       (r) =>
         new URL(r.url()).pathname === "/api/v1/rbac/assignments" && r.request().method() === "POST",
@@ -40,13 +46,13 @@ test("@live-passkey role screen delegates with Passkeys and observes a lost revo
     await dialog.getByRole("button", { name: /确认授予|Confirm grant/ }).click();
     const response = await granted;
     expect(response.status()).toBe(201);
-    const assignment = (await response.json()).id as string;
+    const { id: assignment, role } = await response.json();
+    expect(role).toBe("content_admin");
     const row = history.getByRole("row").filter({ hasText: assignment });
-    await expect(row).toContainText("temporary membership management duty");
+    await expect(row).toContainText("temporary content management duty");
     await expect(row).toContainText(session.actor);
     await expect(row.getByText(/^(当前有效|Effective)$/)).toBeVisible();
-    await candidates.getByRole("searchbox").fill(session.login);
-    await candidates.getByRole("button", { name: /^(搜索|Search)$/ }).click();
+    await findContentCandidate();
     await expect(
       candidates.getByText(/没有符合条件的候选人|No eligible members match/),
     ).toBeVisible();
@@ -59,14 +65,14 @@ test("@live-passkey role screen delegates with Passkeys and observes a lost revo
     });
     await row.getByRole("button", { name: /撤销角色|Revoke role/ }).click();
     await expect(dialog).toContainText(assignment);
-    await reason.fill("membership management duty ended");
+    await reason.fill("content management duty ended");
     await dialog.getByRole("button", { name: /确认撤销|Confirm revocation/ }).click();
     await expect(
       page.getByRole("status").filter({
         hasText: /只读核对发现该分配已撤销|read-only check found the assignment revoked/,
       }),
     ).toBeVisible();
-    await expect(row).toContainText("membership management duty ended");
+    await expect(row).toContainText("content management duty ended");
     await expect(row.getByText(/^(当前无效|Not effective)$/)).toBeVisible();
     await expect(row.getByRole("button", { name: /撤销角色|Revoke role/ })).toHaveCount(0);
     await history
@@ -81,7 +87,7 @@ test("@live-passkey role screen delegates with Passkeys and observes a lost revo
   }
 });
 
-test("@live-passkey a global bundle grants three roles with one browser assertion", async ({
+test("@live-passkey a global bundle grants four roles with one browser assertion", async ({
   page,
   context,
   request,
@@ -106,7 +112,9 @@ test("@live-passkey a global bundle grants three roles with one browser assertio
       .click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("Global administrator");
-    await expect(dialog.getByRole("radio")).toHaveCount(0);
+    await expect(dialog.getByRole("radio", { name: "Use a Passkey" })).toBeChecked();
+    await expect(dialog.getByRole("radio", { name: "Use email OTP + TOTP" })).toBeVisible();
+    await expect(dialog.getByRole("radio", { name: "Use a recent email OTP" })).toHaveCount(0);
     await dialog.getByRole("textbox").fill("Add a second global administrator");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -126,6 +134,7 @@ test("@live-passkey a global bundle grants three roles with one browser assertio
     expect(assignments.map((row: { role: string }) => row.role).sort()).toEqual([
       "access_admin",
       "activity_admin",
+      "content_admin",
       "membership_admin",
     ]);
     await expect(dialog).not.toBeVisible();

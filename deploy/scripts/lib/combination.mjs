@@ -83,8 +83,8 @@ export async function portalPreflight(ctx) {
     if (registered) throw new Error("Registered portal configuration is missing");
     if (await portal.portalExists(ctx))
       throw new Error("Unexpected portal container without configuration");
-    if (options.adoptPortal && record.previousSchema !== 22)
-      throw new Error("Adoption requires an existing clean v22 API");
+    if (options.adoptPortal && record.previousSchema !== ctx.db.MAX_SCHEMA)
+      throw new Error(`Adoption requires an existing clean v${ctx.db.MAX_SCHEMA} API`);
     return;
   }
   if (command === "status") {

@@ -13,7 +13,7 @@ import {
 } from "~/features/admin/invitation-change";
 import { type InvitationIntent, invitationScope } from "~/features/admin/invitation-intent";
 import type { Invitation, InvitationCreated } from "~/features/admin/invitation-records";
-import type { StepUpMethod } from "~/features/admin/member-step-up";
+import type { StepUpMethod } from "~/features/authorization/step-up";
 import type { MessageKey } from "~/i18n";
 
 const props = defineProps<{ row?: Invitation; mode?: "single" | "batch" }>();
@@ -82,11 +82,11 @@ function cancel() {
   attempt.value?.cancel();
   if (!busy.value) emit("finish");
 }
-async function submit(method: StepUpMethod) {
+async function submit(method: StepUpMethod, code?: string) {
   const op = attempt.value;
   if (!op || busy.value || !current()) return;
   busy.value = true;
-  const result = await op.submit(method);
+  const result = await op.submit(method, code);
   if (!current() || op !== attempt.value) return;
   busy.value = false;
   attempt.value = undefined;
@@ -144,7 +144,7 @@ function dismiss() {
         v-if="attempt"
         :intent="attempt.intent"
         :busy="busy"
-        @confirm="submit"
+        :confirm="submit"
         @edit="edit"
         @cancel="cancel"
       />

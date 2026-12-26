@@ -27,6 +27,10 @@ export interface AuthClient {
     input: components["schemas"]["EmailVerifyRequest"],
     signal?: AbortSignal,
   ): Promise<AuthResult<AuthIdentity>>;
+  verifyTotp(
+    input: components["schemas"]["TOTPLoginRequest"],
+    signal?: AbortSignal,
+  ): Promise<AuthResult<AuthIdentity>>;
   verifyPasskey(
     input: components["schemas"]["PasskeyAuthenticationRequest"],
     signal?: AbortSignal,

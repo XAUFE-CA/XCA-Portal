@@ -10,8 +10,10 @@ import (
 )
 
 type GalleryMine struct {
+	Trash     []gallery.Project `json:"trash,omitempty"`
 	Member    bool              `json:"member"`
 	CanReview bool              `json:"canReview"`
+	CanPurge  bool              `json:"canPurge,omitempty"`
 	Projects  []gallery.Project `json:"projects"`
 }
 
@@ -23,13 +25,25 @@ func (s *Service) GalleryMine(ctx context.Context, token string) (GalleryMine, e
 	var result GalleryMine
 	err := s.withRead(ctx, token, func(tx pgx.Tx, actor *session.Principal) error {
 		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM memberships WHERE user_id=$1 AND status='active'),
-			EXISTS (SELECT 1`+effectiveEntitlements+` AND p.permission_id=$2)`, actor.UserID, GalleryReview).
-			Scan(&result.Member, &result.CanReview)
+			EXISTS (SELECT 1`+effectiveEntitlements+` AND p.permission_id=$2),
+			EXISTS (SELECT 1`+effectiveEntitlements+` AND p.permission_id=$3)`, actor.UserID, GalleryReview, GalleryPurge).
+			Scan(&result.Member, &result.CanReview, &result.CanPurge)
 		if err != nil {
 			return ErrUnavailable
 		}
-		result.Projects, err = gallery.MineInTx(ctx, tx, actor.UserID)
-		return err
+		rows, err := gallery.MineInTx(ctx, tx, actor.UserID)
+		if err != nil {
+			return err
+		}
+		result.Projects = rows[:0]
+		for i := range rows {
+			if rows[i].PurgeAt != nil {
+				result.Trash = append(result.Trash, rows[i])
+			} else {
+				result.Projects = append(result.Projects, rows[i])
+			}
+		}
+		return nil
 	})
 	return committed(result, err)
 }
@@ -65,6 +79,30 @@ func (s *Service) SubmitGalleryProject(ctx context.Context, token string, input 
 		return err
 	})
 	return committed(id, err)
+}
+
+func (s *Service) GalleryAuthorAction(ctx context.Context, token string, input gallery.Review) error {
+	if _, ok := ctx.Value(expectedSubjectKey{}).(string); !ok || !session.ValidOperationID(input.ProjectID) {
+		return gallery.ErrInvalid
+	}
+	digest, valid := session.Digest(token)
+	if !valid {
+		return ErrUnauthenticated
+	}
+	return s.transaction(ctx, mutationOptions, func(tx pgx.Tx) error {
+		actor, err := currentActor(ctx, tx, digest)
+		if err != nil {
+			return err
+		}
+		if err := lockWriteActor(ctx, tx, actor, digest, nil); err != nil {
+			return err
+		}
+		if err := gallery.AuthorActionInTx(ctx, tx, actor.UserID, input); err != nil {
+			return err
+		}
+		_, err = currentActor(ctx, tx, digest)
+		return err
+	})
 }
 
 func (d domainRead) PendingGalleryProjects() ([]gallery.Project, error) {

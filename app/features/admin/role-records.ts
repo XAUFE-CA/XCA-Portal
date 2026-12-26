@@ -2,7 +2,7 @@ import type { components } from "../../../backend/api/openapi.generated";
 import { isUUID } from "../../utils/uuid";
 import { record } from "../authorization/assignment-records";
 import { isRole, matchesRolePermissions } from "../authorization/client";
-import { isDelegableRole } from "../authorization/role-presets";
+import { isDelegableRole, roleBundles } from "../authorization/role-presets";
 
 type Schema = components["schemas"];
 export type RoleCatalog = Schema["RBACCatalog"];
@@ -28,7 +28,7 @@ export function parseRoleCatalog(raw: unknown): RoleCatalog | undefined {
   if (
     record(raw) &&
     Array.isArray(raw.roles) &&
-    raw.roles.length === 3 &&
+    raw.roles.length === roleBundles.full_admin.length &&
     raw.roles.every(catalogRole) &&
     new Set(raw.roles.map((entry) => entry.role)).size === raw.roles.length
   )

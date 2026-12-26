@@ -9,17 +9,17 @@ import { parseEnvFile, writeSecretFile } from "../../deploy/scripts/lib/env.mjs"
 import { cmd, isolatedHost, maintenance, NEW, OLD, REPO, secrets, tag } from "./deployment-host";
 
 const fixture = isolatedHost(() => mkdtempSync(join(tmpdir(), "xca cli ")));
-test("v18 update stops writers before backup, migrates once to v22, verifies the API and portal, then commits only the image", async () => {
+test("v18 update stops writers before backup, migrates once to v24, verifies the API and portal, then commits only the image", async () => {
   const host = fixture();
   host.initial = host.schema = 18;
-  host.target = 22;
+  host.target = 24;
   const original = readFileSync(host.config, "utf8");
   const result = await host.run("update", ...maintenance);
   expect(result).toMatchObject({
     status: "PASS",
     activeDigest: NEW,
     previousSchema: 18,
-    targetSchema: 22,
+    targetSchema: 24,
     exitCode: 0,
   });
   expect(result.plan?.pending).toEqual([
@@ -27,6 +27,8 @@ test("v18 update stops writers before backup, migrates once to v22, verifies the
     "000020_schema.up.sql",
     "000021_schema.up.sql",
     "000022_schema.up.sql",
+    "000023_schema.up.sql",
+    "000024_schema.up.sql",
   ]);
   expect(host.changes).toEqual(["pull", "tls-probe", "stop", "backup", "migrate", "candidate"]);
   expect(host.calls).toContain("https://portal.example.org/api/v1/auth/session");
@@ -45,32 +47,34 @@ test("v18 update stops writers before backup, migrates once to v22, verifies the
   expect(host.changes).toEqual([]);
 });
 
-test("v21 remains healthy while planning only the WebP migration and cannot replace a migrated v22 API", async () => {
-  const host = fixture();
-  host.initial = host.schema = 21;
-  host.target = 22;
-  expect(await host.run("check", "--json")).toMatchObject({
-    exitCode: 0,
-    previousSchema: 21,
-    upgradeTo: 22,
+for (const version of [22, 23]) {
+  test(`v${version} remains healthy while planning its remaining migrations and cannot replace a migrated v24 API`, async () => {
+    const host = fixture();
+    host.initial = host.schema = version;
+    host.target = 24;
+    expect(await host.run("check", "--json")).toMatchObject({
+      exitCode: 0,
+      previousSchema: version,
+      upgradeTo: 24,
+    });
+    expect(await host.run("plan", "--digest", NEW)).toMatchObject({
+      previousSchema: version,
+      targetSchema: 24,
+      plan: {
+        maintenance: true,
+        pending: ["000023_schema.up.sql", "000024_schema.up.sql"].slice(version - 22),
+        risk: expect.stringContaining("私有卷"),
+      },
+    });
+    expect(host.changes).toEqual([]);
+    expect((await host.run("update", ...maintenance)).activeDigest).toBe(NEW);
+    expect(host.changes).toEqual(["pull", "tls-probe", "stop", "backup", "migrate", "candidate"]);
+    host.changes = [];
+    expect((await host.run("check")).upgradeTo).toBeUndefined();
+    expect((await host.run("rollback", "--digest", OLD, "--yes")).error).toContain("Incompatible");
+    expect(host.changes).toEqual([]);
   });
-  expect(await host.run("plan", "--digest", NEW)).toMatchObject({
-    previousSchema: 21,
-    targetSchema: 22,
-    plan: {
-      maintenance: true,
-      pending: ["000022_schema.up.sql"],
-      risk: expect.stringContaining("私有卷"),
-    },
-  });
-  expect(host.changes).toEqual([]);
-  expect((await host.run("update", ...maintenance)).activeDigest).toBe(NEW);
-  expect(host.changes).toEqual(["pull", "tls-probe", "stop", "backup", "migrate", "candidate"]);
-  host.changes = [];
-  expect((await host.run("check")).upgradeTo).toBeUndefined();
-  expect((await host.run("rollback", "--digest", OLD, "--yes")).error).toContain("Incompatible");
-  expect(host.changes).toEqual([]);
-});
+}
 
 test("v20 upgrade refuses a misdirected media grant before stopping the old API", async () => {
   const host = fixture();
@@ -81,7 +85,7 @@ test("v20 upgrade refuses a misdirected media grant before stopping the old API"
   expect(host.changes).toEqual([]);
 });
 
-for (const version of [21, 22]) {
+for (const version of [21, 22, 23, 24]) {
   test(`v${version} rejects a missing, foreign or read-only media volume before touching the deployment`, async () => {
     for (const failure of ["missing-media", "foreign-media", "read-only-media"]) {
       const host = fixture();

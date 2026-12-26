@@ -2,9 +2,9 @@ import type { components } from "../../../backend/api/openapi.generated";
 import type { PasskeyBrowserFailure } from "../auth/passkey/browser";
 import { type Fetcher, type HttpResponse, send } from "../auth/session/http";
 import { type AssignmentRequest, record } from "./assignment-records";
+import type { StepUpCredentials } from "./step-up";
 
 type Schema = components["schemas"];
-export type StepUpMethod = Schema["RBACStepUpRequest"]["method"];
 export type BoundIntent =
   | { purpose: "rbac_grant"; target: Schema["RBACGrantTarget"] }
   | { purpose: "rbac_bundle"; target: Schema["RBACBundleGrantTarget"] }
@@ -19,6 +19,8 @@ export type AssignmentCode =
   | "invalid_request"
   | "invalid_or_expired_step_up"
   | "recent_otp_required"
+  | "totp_not_ready"
+  | "invalid_or_expired_code"
   | "passkey_required"
   | "permission_denied"
   | "assignment_not_found"
@@ -37,7 +39,11 @@ export function rejection(reply: HttpResponse): AssignmentFailure | undefined {
   const code = reply.body.error.code;
   switch (reply.response.status) {
     case 400:
-      if (code === "invalid_request" || code === "invalid_or_expired_step_up")
+      if (
+        code === "invalid_request" ||
+        code === "invalid_or_expired_step_up" ||
+        code === "invalid_or_expired_code"
+      )
         return new AssignmentFailure(code);
       break;
     case 401:
@@ -47,6 +53,7 @@ export function rejection(reply: HttpResponse): AssignmentFailure | undefined {
       if (
         code === "permission_denied" ||
         code === "recent_otp_required" ||
+        code === "totp_not_ready" ||
         code === "passkey_required" ||
         code === "invalid_request"
       )
@@ -92,25 +99,26 @@ function isProof(value: unknown): value is string {
 export async function assignmentOptions(
   fetcher: Fetcher,
   intent: BoundIntent,
-  method: StepUpMethod,
+  credentials: StepUpCredentials,
   signal: AbortSignal,
 ) {
+  const { method } = credentials;
   if (
     intent.purpose === "rbac_bundle" &&
     intent.target.bundle === "full_admin" &&
-    method !== "passkey"
+    method === "email_otp"
   )
     throw new AssignmentFailure("invalid_request");
   const reply = await send(
     fetcher,
     "/api/v1/rbac/step-up/options",
-    { ...intent, method } satisfies Schema["RBACStepUpRequest"],
+    { ...intent, ...credentials } satisfies Schema["RBACStepUpRequest"],
     signal,
     12_000,
   );
   if (reply?.response.status === 200 && record(reply.body)) {
     const { step_up_id, flow_id, publicKey } = reply.body;
-    if (method === "email_otp" && isProof(step_up_id) && Object.keys(reply.body).length === 1)
+    if (method !== "passkey" && isProof(step_up_id) && Object.keys(reply.body).length === 1)
       return { method, proof: step_up_id } as const;
     if (
       method === "passkey" &&

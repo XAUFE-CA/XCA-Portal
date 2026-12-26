@@ -17,7 +17,7 @@ import type { RoleSelection } from "~/features/admin/role-change";
 import { useRolePage } from "~/features/admin/role-paging";
 import { parseRoleAssignments } from "~/features/admin/role-records";
 import { assignmentsPath } from "~/features/authorization/assignment-records";
-import { isDelegableRole } from "~/features/authorization/role-presets";
+import { isDelegableRole, roleBundles } from "~/features/authorization/role-presets";
 import { isUUID } from "~/utils/uuid";
 import RoleReadControls from "./RoleReadControls.vue";
 
@@ -34,9 +34,7 @@ const unrevoked = ref(false);
 const effective = ref("");
 const roleOptions = computed(() => [
   { value: "", label: t("adminRoles.allRoles") },
-  { value: "access_admin", label: t("accountPermissions.access_admin") },
-  { value: "membership_admin", label: t("accountPermissions.membership_admin") },
-  { value: "activity_admin", label: t("accountPermissions.activity_admin") },
+  ...roleBundles.full_admin.map((value) => ({ value, label: t(`accountPermissions.${value}`) })),
 ]);
 const effectiveOptions = computed(() => [
   { value: "", label: t("adminRoles.allStates") },

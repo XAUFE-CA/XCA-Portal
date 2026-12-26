@@ -26,19 +26,23 @@ Status: adopted
 | 认证 | 确认访问者身份的过程 | 与授权和成员资格区分 |
 | 已认证主体 | Authenticated Principal，由服务端根据有效会话解析的身份 | 使用稳定账户标识，不等同于角色或授权结果 |
 | 角色访问控制 | RBAC（Role-Based Access Control） | 角色分配和所含权限共同决定允许的操作 |
-| 内容管理员 | Content administrator，`membership_admin` | 管理邀请、成员与部门，审核创意大厅作品，不泛指所有内容 |
+| 成员管理员 | Membership administrator，`membership_admin` | 管理成员、部门归属和邀请，读取成员审计。带角色的邀请另需全局管理员资格 |
+| 内容管理员 | Content administrator，`content_admin` | 审核创意大厅作品，读取内容审计，可逐件永久删除符合条件的已下架作品 |
+| 撤回投稿 | Cancel submission | 投稿人停止待审核的投稿或修改。停止公开展示用“下架” |
+| 回收站 | Trash | 暂存投稿人删除的投稿。恢复只还原删除前的非公开状态 |
 | 活动管理员 | Activity administrator，`activity_admin` | 与单个活动的负责人区分 |
-| 角色管理员 | Role administrator，`access_admin` | 只指角色，不单独授予。三项角色同时有效才可管理角色 |
+| 角色管理员 | Role administrator，`access_admin` | 不单独授予。还须持有全部三项普通角色，才可管理角色、读取权限审计 |
 | 角色组 | Role bundle，固定的授权预设 | 只展开为独立角色，不是运行时身份 |
-| 运营管理员 | Operations administrator，`operations_admin` | 内容管理员和活动管理员的组合 |
-| 全局管理员 | Global administrator，`full_admin` | 三项角色的组合。判断是否为全局管理员看当前有效分配，不看授予方式 |
+| 运营管理员 | Operations administrator，`operations_admin` | 成员管理员、内容管理员和活动管理员的组合 |
+| 全局管理员 | Global administrator，`full_admin` | 三项普通角色与角色管理员的组合。判断是否为全局管理员看当前有效分配，不看授予方式 |
 | 全局管理员初始化 | Global administrator bootstrap，首次建立全局管理员 | 与全部全局管理员失效后的受控恢复区分 |
-| 角色预设 | Role preset，邀请激活时应授予的角色选择 | 不授予角色、单项内容或活动管理、两种角色组，均以签发时的角色集合为准 |
+| 角色预设 | Role preset，邀请激活时应授予的角色选择 | 不授予角色、单项普通角色或两种角色组，均以签发时的角色集合为准 |
 | 二次认证 | Step-up authentication，对指定操作的额外身份验证 | 不等同于业务授权 |
 | 授权作用域 | Scope，角色和权限允许作用的资源范围 | 当前仅支持全局，不根据部门推断 |
 | 资料版本 | 服务端每次成功保存后推进的并发版本 | 与用于展示的更新时间分开；旧版本触发版本冲突 |
 | 成员版本 | 对应账户当前成员状态及部门归属的并发版本 | 无成员关系时为 0；不用于判断权限 |
 | 操作审计 | 随已提交的业务变更保存的结构化记录 | 区分成员审计与权限审计，不替代安全日志或成员、角色的历史记录 |
+| 内容审计 | Content audit，创意大厅作品的审核、作者操作和清理记录查询 | 只读，不含作品正文，与成员、权限和活动审计分开授权 |
 | 自有认证 | 门户自己实现和运维的认证，不依赖第三方身份提供方 | 写“自有认证”或“门户认证”，不写“首方认证” |
 | 账户 | 用于识别访问者的服务端记录 | 不等同于会话或成员资格 |
 | 邀请 | 绑定目标邮箱的账户激活凭据 | 不表示已完成注册或授权 |
@@ -107,6 +111,7 @@ Status: adopted
 | hook | 插件生命周期回调 | 正文写 hook，不写“钩子” |
 | IME | Input Method Editor（输入法） | 正文只写 IME |
 | OTP | One-Time Password（一次性密码） | 正文只写 OTP |
+| TOTP | Time-Based One-Time Password（基于时间的一次性密码） | 验证器应用生成的动态码，与邮箱 OTP 区分 |
 | HTTP | Hypertext Transfer Protocol（超文本传输协议） | 正文只写 HTTP |
 | SMTP | Simple Mail Transfer Protocol（简单邮件传输协议） | 正文只写 SMTP |
 | TLS | Transport Layer Security（传输层安全） | 正文只写 TLS |

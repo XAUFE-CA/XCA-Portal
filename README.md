@@ -67,7 +67,7 @@ bun run backend:down
 
 配置项、密钥生成与检查命令见 [Go 后端](docs/architecture/backend.md)。首次部署、日常更新和正式环境升级见 [部署手册](deploy/README.md)。
 
-普通邀请只激活门户账户。内容管理员可在 [邀请管理](docs/architecture/admin.md#邀请和激活) 中审批成员资格与所属部门。只有全局管理员可为成员预设 [管理角色或角色组](docs/architecture/authorization.md#角色组)，激活时须再次通过授权检查。
+普通邀请只激活门户账户。成员管理员可在 [邀请管理](docs/architecture/admin.md#邀请和激活) 中审批成员资格与所属部门。只有全局管理员可为成员预设 [管理角色或角色组](docs/architecture/authorization.md#角色组)，激活时须再次通过授权检查。
 
 ## 检查与构建
 

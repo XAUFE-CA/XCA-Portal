@@ -23,6 +23,49 @@ it("does not log out the new subject when reauthentication was prepared for anot
   expect(auth.getSnapshot().identity?.user_id).toBe(current.user_id);
 });
 
+it("verifies TOTP without requesting mail and honors retry-after without replaying the code", async () => {
+  const identity = { user_id: crypto.randomUUID(), user: "member", label: "Member" };
+  const input = { email: "member@example.invalid", code: "012345" };
+  const requests: { path: string; body: unknown; operation: string | null }[] = [];
+  const client = createAuthClient({
+    fetch: async (path, init) => {
+      requests.push({
+        path,
+        body: JSON.parse(String(init?.body)),
+        operation: new Headers(init?.headers).get("X-XCA-Auth-Operation"),
+      });
+      if (requests.length === 1) {
+        return Response.json(
+          { error: { code: "rate_limited" } },
+          { status: 429, headers: { "Retry-After": "30" } },
+        );
+      }
+      return json({ identity });
+    },
+  });
+  expect(await client.verifyTotp(input)).toEqual({
+    ok: false,
+    code: "rate_limited",
+    retryAfterSeconds: 30,
+  });
+  expect(requests).toHaveLength(1);
+  expect(client.getSnapshot()).toMatchObject({ identity: null, needsReconciliation: false });
+  const next = { ...input, code: "654321" };
+  expect(await client.verifyTotp(next)).toEqual({ ok: true, value: identity });
+  expect(client.getSnapshot()).toEqual({
+    status: "authenticated",
+    identity,
+    needsReconciliation: false,
+  });
+  const path = "/api/v1/auth/totp/login";
+  const operation = expect.stringMatching(/^[0-9a-f-]{36}$/);
+  expect(requests).toEqual([
+    { path, body: input, operation },
+    { path, body: next, operation },
+  ]);
+  expect(requests[0]?.operation).not.toBe(requests[1]?.operation);
+});
+
 it("blocks later writes until a durable cancel barrier succeeds across a client restart", async () => {
   const values = new Map<string, string>();
   const storage = {
@@ -102,7 +145,11 @@ it("does not perform a newer write if the cancellation barrier fails", async () 
     ok: false,
     code: "service_unavailable",
   });
-  expect(calls).toEqual(["/api/v1/auth/operations/abandon"]);
+  expect(await client.verifyTotp({ email: "member@example.invalid", code: "123456" })).toEqual({
+    ok: false,
+    code: "service_unavailable",
+  });
+  expect(calls).toEqual(["/api/v1/auth/operations/abandon", "/api/v1/auth/operations/abandon"]);
   expect(storage.has("xca-auth-operation-v1")).toBe(true);
 });
 

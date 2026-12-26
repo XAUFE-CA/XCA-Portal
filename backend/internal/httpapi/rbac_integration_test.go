@@ -76,7 +76,7 @@ func TestRBACRouterPrivacyAndHTTPRecoveryProof(t *testing.T) {
 	var directory struct {
 		Roles []authorization.CatalogRole `json:"roles"`
 	}
-	if json.Unmarshal([]byte(catalog), &directory) != nil || len(directory.Roles) != 3 {
+	if json.Unmarshal([]byte(catalog), &directory) != nil || len(directory.Roles) != 4 {
 		t.Fatal("incomplete role directory")
 	}
 	for _, entry := range directory.Roles {
@@ -136,7 +136,9 @@ func TestRBACRouterPrivacyAndHTTPRecoveryProof(t *testing.T) {
 		!slices.Contains(permissions.Permissions, authorization.InvitationRead) ||
 		!slices.Contains(permissions.Permissions, authorization.InvitationCreate) ||
 		!slices.Contains(permissions.Permissions, authorization.InvitationRevoke) ||
-		!slices.Contains(permissions.Permissions, authorization.GalleryReview) ||
+		slices.Contains(permissions.Permissions, authorization.GalleryReview) ||
+		slices.Contains(permissions.Permissions, authorization.GalleryPurge) ||
+		slices.Contains(permissions.Permissions, authorization.GalleryAuditRead) ||
 		!slices.Contains(permissions.Permissions, authorization.AuditMembershipRead) ||
 		slices.Contains(permissions.Permissions, authorization.AuditRBACRead) ||
 		slices.Contains(permissions.Permissions, authorization.AssignmentGrant) ||
@@ -150,7 +152,7 @@ func TestRBACRouterPrivacyAndHTTPRecoveryProof(t *testing.T) {
 	if err := json.Unmarshal([]byte(adminMine), &adminPermissions); err != nil || adminPermissions.UserID != adminID {
 		t.Fatal("permissions do not identify the administrator session's account")
 	}
-	for _, role := range []authorization.Role{authorization.AccessAdmin, authorization.ActivityAdmin, authorization.MembershipAdmin} {
+	for _, role := range []authorization.Role{authorization.AccessAdmin, authorization.ActivityAdmin, authorization.ContentAdmin, authorization.MembershipAdmin} {
 		if !slices.Contains(adminPermissions.Roles, authorization.EffectiveRole{Role: role, Scope: authorization.Global()}) {
 			t.Fatalf("bootstrap did not grant global role %s", role)
 		}
@@ -159,6 +161,7 @@ func TestRBACRouterPrivacyAndHTTPRecoveryProof(t *testing.T) {
 		authorization.CatalogRead, authorization.AssignmentRead, authorization.AssignmentGrant, authorization.AssignmentRevoke,
 		authorization.AuditRBACRead, authorization.ActivityManage, authorization.ActivityAuditRead, authorization.AuditMembershipRead,
 		authorization.InvitationRead, authorization.InvitationCreate, authorization.InvitationRevoke, authorization.GalleryReview,
+		authorization.GalleryPurge, authorization.GalleryAuditRead,
 	} {
 		if !slices.Contains(adminPermissions.Permissions, permission) {
 			t.Fatalf("global administrator missing %s", permission)

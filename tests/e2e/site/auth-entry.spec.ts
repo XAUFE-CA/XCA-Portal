@@ -178,7 +178,7 @@ async function submitWithoutModernAPIs({ page }: PlaywrightTestArgs) {
   });
   await page.route(`**${auth}/session`, (route) => route.fulfill({ json: { identity: null } }));
   await page.route(`**${auth}/passkeys/capabilities`, (route) =>
-    route.fulfill({ json: { authentication: true, management: false } }),
+    route.fulfill({ json: { authentication: true, management: false, totp: true } }),
   );
   const token = "c".repeat(43);
   await page.route(`**${auth}/email/code`, (route) => {
@@ -277,7 +277,7 @@ test("guest uses the terminal to choose Passkey or explicitly request an email",
   });
   await page.route(`**${auth}/session`, (route) => route.fulfill({ json: { identity: null } }));
   await page.route(`**${auth}/passkeys/capabilities`, (route) =>
-    route.fulfill({ json: { authentication: true, management: false } }),
+    route.fulfill({ json: { authentication: true, management: false, totp: true } }),
   );
   await page.route(`**${auth}/passkeys/authentication/options`, (route) => {
     passkeyAttempts += 1;
@@ -306,7 +306,8 @@ test("guest uses the terminal to choose Passkey or explicitly request an email",
   await expect(methods).toHaveCount(0);
   expect(emails).toBe(0);
   await command.press("Enter");
-  await expect(methods).toHaveCount(3);
+  await expect(methods.filter({ hasText: /TOTP/ })).toBeVisible();
+  await expect(methods.filter({ hasText: /使用邀请|Invitation/i })).toBeVisible();
   await expect(methods.first()).toContainText(/通行密钥|Passkey/);
   await methods.first().click();
   await expect(command).toBeEnabled();
@@ -330,7 +331,7 @@ for (const width of [1440, 390]) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.route(`**${auth}/session`, (route) => route.fulfill({ json: { identity: null } }));
     await page.route(`**${auth}/passkeys/capabilities`, (route) =>
-      route.fulfill({ json: { authentication: true, management: false } }),
+      route.fulfill({ json: { authentication: true, management: false, totp: true } }),
     );
     const release = Promise.withResolvers<void>();
     await page.route(`**${auth}/passkeys/authentication/options`, async (route) => {
@@ -365,24 +366,45 @@ for (const width of [1440, 390]) {
   });
 }
 
-test("unsupported WebAuthn offers only email and invitation inside the terminal", async ({
-  page,
-}) => {
+test("without WebAuthn the terminal offers email, TOTP and invitation", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  const writes: string[] = [];
+  await page.route(`**${auth}/**`, (route) => {
+    const request = route.request();
+    if (request.method() === "GET") return route.continue();
+    writes.push(new URL(request.url()).pathname);
+    return route.fulfill({ status: 400, json: { error: { code: "invalid_or_expired_code" } } });
+  });
   await page.addInitScript(() => {
     Object.defineProperty(window, "PublicKeyCredential", { configurable: true, value: undefined });
   });
   await page.route(`**${auth}/session`, (route) => route.fulfill({ json: { identity: null } }));
   await page.route(`**${auth}/passkeys/capabilities`, (route) =>
-    route.fulfill({ json: { authentication: true, management: false } }),
+    route.fulfill({ json: { authentication: true, management: false, totp: true } }),
   );
   await page.goto("/#xca-terminal");
   const command = page.locator("#xca-command-input");
   await expect(command).toHaveValue("login");
   await command.press("Enter");
   const methods = page.locator(".xca-terminal-menu [data-menu-item]");
-  await expect(methods).toHaveCount(2);
+  await expect(methods.filter({ hasText: /邮件验证码|email code/i })).toBeVisible();
+  await expect(methods.filter({ hasText: /TOTP/ })).toBeVisible();
+  await expect(methods.filter({ hasText: /使用邀请|Invitation/i })).toBeVisible();
   await expect(methods.filter({ hasText: /通行密钥|Passkey/ })).toHaveCount(0);
+  await methods.filter({ hasText: /TOTP/ }).click();
+  const field = page.locator("#xca-interaction-input");
+  await expect(field).toHaveAttribute("type", "email");
+  await field.fill("guest@example.invalid");
+  await field.press("Enter");
+  await expect(field).toHaveAttribute("autocomplete", "one-time-code");
+  await field.fill("12345");
+  await field.press("Enter");
+  await expect(field).toHaveValue("12345");
+  expect(writes).toEqual([]);
+  await field.fill("012345");
+  await field.press("Enter");
+  await expect(page.getByText(/验证码无效或已过期|The code is invalid or expired/i)).toBeVisible();
+  expect(writes).toEqual([`${auth}/totp/login`]);
 });
 
 test("without Web Locks a signed-in user keeps read-only access in account security", async ({

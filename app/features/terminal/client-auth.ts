@@ -40,16 +40,14 @@ export function createTerminalAuth(
   };
 }
 
-async function passkeyEnabled(signal: AbortSignal): Promise<boolean> {
+async function loginCapabilities(signal: AbortSignal) {
   const result = await send(fetch, "/api/v1/auth/passkeys/capabilities", undefined, signal, 3_000);
-  if (!result?.response.ok) return false;
-  const capabilities = result.body;
-  return (
-    typeof capabilities === "object" &&
-    capabilities !== null &&
-    "authentication" in capabilities &&
-    capabilities.authentication === true
-  );
+  const flags = result?.response.ok ? result.body : null;
+  if (!flags || typeof flags !== "object") return;
+  return {
+    passkey: "authentication" in flags && flags.authentication === true,
+    totp: "totp" in flags && flags.totp === true,
+  };
 }
 
 async function login(
@@ -78,11 +76,13 @@ async function login(
   signal.throwIfAborted();
   if (link) return activateInvitation(client, ctx, signal, link);
   const passkeys = typeof window === "undefined" ? undefined : getPasskeyWorkflow();
-  const passkeyAvailable = passkeys?.supported() && (await passkeyEnabled(signal));
+  const capabilities = passkeys && (await loginCapabilities(signal));
+  const passkeyAvailable = capabilities?.passkey && passkeys?.supported();
   signal.throwIfAborted();
   const method = await ctx.choose(ctx.t("auth.method"), [
     ...(passkeyAvailable ? [{ id: "passkey", label: ctx.t("passkey.login") }] : []),
     { id: "existing", label: ctx.t("account.emailMethod") },
+    ...(!passkeys || capabilities?.totp ? [{ id: "totp", label: ctx.t("auth.totpMethod") }] : []),
     { id: "invitation", label: ctx.t("auth.invitation") },
   ]);
   signal.throwIfAborted();
@@ -97,6 +97,9 @@ async function login(
     ctx.write({ type: "line", text: ctx.t("account.passkeyCancelled"), tone: "muted" });
     return { ok: false, code: "invalid_request" };
   }
+  if (method === "totp") return loginWithTotp(client, ctx, signal);
+  if (method !== "existing" && method !== "invitation")
+    return { ok: false, code: "invalid_request" };
   const activate = method === "invitation";
   const requested = await requestCode(client, ctx, signal, activate);
   if (!requested.ok) return requested;
@@ -116,6 +119,27 @@ async function login(
     );
   }
   return verified;
+}
+
+async function loginWithTotp(
+  client: AuthClient,
+  ctx: LoginContext,
+  signal: AbortSignal,
+): Promise<AuthResult<AuthIdentity>> {
+  const email = await ctx.ask({
+    kind: "email",
+    label: ctx.t("auth.email"),
+    description: ctx.t("auth.totpHint"),
+  });
+  signal.throwIfAborted();
+  const code = await ctx.ask({
+    kind: "otp",
+    label: ctx.t("auth.totpCode"),
+    submitLabel: ctx.t("account.signin"),
+    timeoutMs: TERMINAL.limits.otpInputTimeout,
+  });
+  signal.throwIfAborted();
+  return client.verifyTotp({ email: email.trim(), code }, signal);
 }
 
 async function requestCode(

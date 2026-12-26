@@ -1,6 +1,7 @@
 import type { components } from "../../../backend/api/openapi.generated";
 import type { MessageKey } from "../../i18n";
 import { record } from "../authorization/assignment-records";
+import type { StepUpCredentials } from "../authorization/step-up";
 import { type InvitationIntent, invitationScope } from "./invitation-intent";
 import {
   confirmedBatch,
@@ -9,7 +10,7 @@ import {
   invitationsPath,
 } from "./invitation-records";
 import { SensitiveChange } from "./member-change";
-import { MemberFailure, type MemberResult, type StepUpMethod } from "./member-step-up";
+import { MemberFailure, type MemberResult } from "./member-step-up";
 
 export type InvitationResult = MemberResult | "expired";
 
@@ -40,19 +41,19 @@ export class InvitationChange extends SensitiveChange<
   InvitationCreated | InvitationCreated[]
 > {
   conflictLine?: number;
-  protected run(method: StepUpMethod) {
+  protected run(credentials: StepUpCredentials) {
     const { intent } = this;
-    if (method !== "passkey" && invitationScope(intent) === "full")
+    if (credentials.method === "email_otp" && invitationScope(intent) === "full")
       throw new MemberFailure("invalidChange");
     const scope = { path: invitationsPath, target: intent.target };
-    return this.withProof(scope, method, async (step_up_id) => {
+    return this.withProof(scope, credentials, async (step_up_id) => {
       if (intent.kind === "revoke") {
         const { invitation_id, reason } = intent.target;
         const body = {
           reason,
           step_up_id,
         } satisfies components["schemas"]["InvitationRevokeRequest"];
-        await this.write("DELETE", `${invitationsPath}/${invitation_id}`, body);
+        await this.write("DELETE", `${invitationsPath}/${invitation_id}`, body, 204);
         return "saved" as const;
       }
       if (intent.kind === "batch") {
@@ -60,7 +61,7 @@ export class InvitationChange extends SensitiveChange<
           target: intent.target,
           step_up_id,
         } satisfies components["schemas"]["InvitationBatchRequest"];
-        const raw = await this.write("POST", `${invitationsPath}/batch`, body, (data) => {
+        const raw = await this.write("POST", `${invitationsPath}/batch`, body, 201, (data) => {
           if (!record(data) || !record(data.error) || data.error.code !== "invitation_conflict")
             return;
           const position = data.error.position;
@@ -75,7 +76,7 @@ export class InvitationChange extends SensitiveChange<
         ...intent.target,
         step_up_id,
       } satisfies components["schemas"]["InvitationCreateRequest"];
-      const raw = await this.write("POST", invitationsPath, body);
+      const raw = await this.write("POST", invitationsPath, body, 201);
       const result = confirmedCreation(raw, intent.actor, intent.target);
       if (!result) throw new MemberFailure("uncertain");
       return result;

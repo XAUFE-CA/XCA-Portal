@@ -20,7 +20,7 @@ const roleApprovalFingerprint = `WITH objects AS (
 	WHERE a.attnum > 0 AND NOT a.attisdropped
 ), checks AS (
 	SELECT o.relname, k.conname, pg_catalog.pg_get_constraintdef(k.oid) AS definition
-	FROM objects o JOIN pg_catalog.pg_constraint k ON k.conrelid = o.oid WHERE k.contype = 'c' AND k.convalidated
+	FROM objects o JOIN pg_catalog.pg_constraint k ON k.conrelid = o.oid WHERE k.contype = 'c' AND k.convalidated AND k.conenforced
 ), expected(table_name, hook, kind, attrs, conditional) AS (VALUES
 	('invitations','invitation_guard_roles',23,'{}'::text[],false),
 	('invitations','invitation_require_roles',17,'{used_at}',true),
@@ -45,28 +45,35 @@ const roleApprovalFingerprint = `WITH objects AS (
 	SELECT f.* FROM pg_catalog.pg_proc f JOIN pg_catalog.pg_namespace n ON n.oid = f.pronamespace
 	WHERE n.nspname = $1 AND f.proname IN (SELECT hook FROM expected) AND f.pronargs = 0
 ), hooks AS (
-	SELECT t.*, o.relname, o.relowner FROM objects o JOIN pg_catalog.pg_trigger t ON t.tgrelid = o.oid
+	SELECT t.*, o.relname, o.relowner, CASE WHEN t.tgname='rbac_end_access' THEN pg_catalog.pg_get_triggerdef(t.oid) END AS access_trigger
+	FROM objects o JOIN pg_catalog.pg_trigger t ON t.tgrelid = o.oid
 	WHERE t.tgname IN (SELECT hook FROM expected) AND NOT t.tgisinternal
 )
 SELECT CASE WHEN NOT $2 THEN
-	NOT EXISTS (SELECT FROM columns_found WHERE relname='invitations' AND attname IN ('roles','approval_access_id','approval_activity_id'))
+	NOT EXISTS (SELECT FROM columns_found WHERE relname='invitations' AND attname IN ('roles','approval_access_id','approval_activity_id','approval_content_id'))
 	AND NOT EXISTS (SELECT FROM checks WHERE conname='invitations_roles_check' OR
 		(conname='passkey_step_up_intent' AND (strpos(definition,'invitation_full_admin')>0 OR strpos(definition,'rbac_full_admin')>0)))
 	AND NOT EXISTS (SELECT FROM functions) AND NOT EXISTS (SELECT FROM hooks)
 ELSE
 	EXISTS (SELECT FROM columns_found WHERE relname='invitations' AND attname='roles' AND atttypid='text[]'::regtype
 		AND attnotnull AND default_value='''{}''::text[]' AND attgenerated='')
-	AND (SELECT count(DISTINCT a.attname)=2 FROM columns_found a JOIN pg_catalog.pg_constraint k ON k.conrelid=a.attrelid
+	AND (EXISTS (SELECT FROM columns_found WHERE relname='invitations' AND attname='approval_content_id'))=$3
+	AND (SELECT count(DISTINCT a.attname)=2+$3::boolean::int FROM columns_found a JOIN pg_catalog.pg_constraint k ON k.conrelid=a.attrelid
 		JOIN columns_found p ON p.attrelid=k.confrelid AND p.relname='role_assignments' AND p.attname='id'
-		WHERE a.relname='invitations' AND a.attname IN ('approval_access_id','approval_activity_id') AND a.atttypid='uuid'::regtype
-		AND NOT a.attnotnull AND NOT a.atthasdef AND k.contype='f' AND k.convalidated AND NOT k.condeferrable
+		WHERE a.relname='invitations' AND a.attname IN ('approval_access_id','approval_activity_id','approval_content_id')
+		AND a.atttypid='uuid'::regtype AND NOT a.attnotnull AND NOT a.atthasdef
+		AND k.contype='f' AND k.convalidated AND k.conenforced AND NOT k.condeferrable
 		AND k.conkey=ARRAY[a.attnum] AND k.confkey=ARRAY[p.attnum] AND k.confdeltype='a' AND k.confupdtype='a')
-	AND EXISTS (SELECT FROM checks WHERE relname='invitations' AND conname='invitations_roles_check' AND NOT EXISTS (
-		SELECT FROM unnest(ARRAY['roles','''{}''','account_type','''member''','approval_access_id IS NULL','approval_access_id IS NOT NULL',
-			'approval_activity_id IS NULL','approval_activity_id IS NOT NULL','''access_admin''','''activity_admin''','''membership_admin''']) token
-		WHERE strpos(definition, token)=0))
+	AND EXISTS (SELECT FROM checks WHERE relname='invitations' AND conname='invitations_roles_check'
+		AND (strpos(definition,'''content_admin''')>0)=$3
+		AND (strpos(definition,'approval_content_id IS NULL')>0)=$3
+		AND (strpos(definition,'approval_content_id IS NOT NULL')>0)=$3
+		AND NOT EXISTS (SELECT FROM unnest(ARRAY['roles','''{}''','account_type','''member''','approval_access_id IS NULL',
+			'approval_access_id IS NOT NULL','approval_activity_id IS NULL','approval_activity_id IS NOT NULL',
+			'''access_admin''','''activity_admin''','''membership_admin''']) token WHERE strpos(definition, token)=0))
 	AND EXISTS (SELECT FROM checks WHERE relname='roles' AND conname='roles_check' AND strpos(definition,'NOT requires_active_member')=0)
 	AND (SELECT count(*)=2 FROM checks WHERE relname='role_assignments' AND strpos(definition,'''access_admin''')>0
+		AND (strpos(definition,'''content_admin''')>0)=$3
 		AND ((conname='role_assignments_web_grant_check' AND strpos(definition,'granted_by <> user_id')>0)
 		OR (conname='role_assignments_web_revoke_check' AND strpos(definition,'revoked_by <> user_id')>0)))
 	AND EXISTS (SELECT FROM checks WHERE relname='passkey_step_up' AND conname='passkey_step_up_intent'
@@ -80,6 +87,20 @@ ELSE
 		AND e.attrs=ARRAY(SELECT attname::text FROM columns_found WHERE attrelid=t.tgrelid AND attnum=ANY(t.tgattr) ORDER BY attname)
 		AND NOT f.prosecdef AND f.proowner=t.relowner AND format('search_path=%I, pg_temp',$1)=ANY(f.proconfig)
 		AND NOT EXISTS (SELECT FROM unnest(b.tokens) token WHERE strpos(f.prosrc,token)=0)
+		AND CASE e.hook
+			WHEN 'invitation_guard_roles' THEN (strpos(f.prosrc,'OLD.approval_content_id')>0)=$3
+				AND (strpos(f.prosrc,'NEW.approval_content_id := content_id')>0)=$3 AND (strpos(f.prosrc,'''content_admin''')>0)=$3
+				AND (NOT $3 OR (strpos(f.prosrc,'''access_admin'' = ANY(OLD.roles)')>0
+					AND strpos(f.prosrc,'content_id <> OLD.approval_content_id')>0))
+			WHEN 'invitation_require_roles' THEN (strpos(f.prosrc,'NEW.approval_content_id')>0)=$3
+				AND (NOT $3 OR strpos(f.prosrc,'3 + (NEW.approval_content_id IS NOT NULL)::int')>0)
+			WHEN 'rbac_guard_assignment' THEN (strpos(f.prosrc,'''content_admin''')>0)=$3
+				AND (NOT $3 OR (strpos(f.prosrc,'grants <> 3')>0 AND strpos(f.prosrc,'grants <> 4')>0))
+			WHEN 'rbac_guard_last_full' THEN (strpos(f.prosrc,'''content_admin''')>0)=$3
+				AND (NOT $3 OR (strpos(f.prosrc,'HAVING count(*) = 4')>0 AND strpos(f.prosrc,'role_id = ''content_admin''')>0))
+			WHEN 'rbac_end_access' THEN (strpos(t.access_trigger,'''content_admin''')>0)=$3
+				AND strpos(t.access_trigger,'''membership_admin''')>0 AND strpos(t.access_trigger,'''activity_admin''')>0
+			ELSE true END
 		AND NOT EXISTS (SELECT FROM pg_catalog.aclexplode(coalesce(f.proacl,pg_catalog.acldefault('f',f.proowner))) a
 			WHERE a.grantee<>f.proowner AND a.privilege_type='EXECUTE')))
 	AND NOT EXISTS (SELECT FROM objects o, LATERAL pg_catalog.aclexplode(o.relacl) a WHERE o.relname IN
@@ -103,13 +124,13 @@ func CheckRoleSchema(ctx context.Context, pool *pgxpool.Pool) error {
 		query string
 		args  []any
 	}{
-		{rbacStructureFingerprint, []any{schema, true, true, true, true}},
-		{fmt.Sprintf(rbacCatalogFingerprint, pgx.Identifier{schema}.Sanitize()), []any{galleryRBACMigration}},
-		{roleApprovalFingerprint, []any{schema, true}},
+		{rbacStructureFingerprint, []any{schema, true, true, true, true, true}},
+		{fmt.Sprintf(rbacCatalogFingerprint, pgx.Identifier{schema}.Sanitize()), []any{galleryLifecycleMigration}},
+		{roleApprovalFingerprint, []any{schema, true, true}},
 	} {
 		var compatible bool
 		if err := pool.QueryRow(ctx, check.query, check.args...).Scan(&compatible); err != nil || !compatible {
-			return fmt.Errorf("cannot verify role schema %06d; check the schema and run migrate up before starting the API", galleryRBACMigration)
+			return fmt.Errorf("cannot verify role schema %06d; check the schema and run migrate up before starting the API", galleryLifecycleMigration)
 		}
 	}
 	return nil

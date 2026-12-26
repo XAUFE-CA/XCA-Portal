@@ -80,21 +80,22 @@ func (l *activityLease) close() error {
 	return l.failed
 }
 
-func (l *activityLease) confirmStepUp(proof, purpose, binding string) error {
+func (l *activityLease) confirmStepUp(proof, purpose, binding string) (usedTOTP bool, err error) {
 	if proof == "" || l.consume == nil || len(l.digest) == 0 {
-		return ErrStepUp
+		return false, ErrStepUp
 	}
-	expires, err := l.consume(l.ctx, l.tx, l.digest, proof, purpose, binding)
+	verified, err := l.consume(l.ctx, l.tx, l.digest, proof, purpose, binding)
 	if err != nil {
-		return err
+		return false, err
 	}
+	expires := verified.ExpiresAt
 	if expires.IsZero() {
-		return ErrStepUp
+		return false, ErrStepUp
 	}
 	if l.proofExpires.IsZero() || expires.Before(l.proofExpires) {
 		l.proofExpires = expires
 	}
-	return nil
+	return verified.TOTP, nil
 }
 
 // confirmBound atomically consumes a target-bound step-up proof and attributes the audit reason inside the transaction.
@@ -104,7 +105,7 @@ func (l *activityLease) confirmBound(proof, purpose, binding, reason string) err
 	if !ok {
 		return ErrInvalid
 	}
-	if err := l.confirmStepUp(proof, purpose, binding); err != nil {
+	if _, err := l.confirmStepUp(proof, purpose, binding); err != nil {
 		return err
 	}
 	if err := audit.AttributeWeb(l.ctx, l.tx, l.actor, trimmed); err != nil {

@@ -114,7 +114,7 @@ test("a checkpoint can be edited after creation and deleted only after confirmat
   await title.fill("签退确认");
   await dialog.getByRole("combobox").click();
   await page.getByRole("option", { name: "离场签退" }).click();
-  await dialog.getByRole("checkbox", { name: "需 Passkey 验证" }).check();
+  await dialog.getByRole("checkbox", { name: "需增强签到验证" }).check();
   await dialog.getByRole("checkbox", { name: "完成必需" }).uncheck();
   await dialog.getByTestId("pulse-rotation-seconds").fill("12");
   const update = page.waitForRequest(endpoint);
