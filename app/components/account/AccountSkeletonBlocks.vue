@@ -28,10 +28,10 @@ const detailWidths = ["36%", "24%", "30%"];
   </template>
   <div v-else class="placeholder-table">
     <div v-for="row in 4" :key="row" class="placeholder-row">
-      <UiSkeleton :width="row % 2 ? '31%' : '25%'" />
-      <UiSkeleton width="19%" />
-      <UiSkeleton width="16%" />
-      <UiSkeleton variant="rect" width="13%" height="var(--neoverse-button-height-sm)" />
+      <UiSkeleton :width="row % 2 ? '84%' : '68%'" :lines="1" />
+      <UiSkeleton width="74%" :lines="1" />
+      <UiSkeleton width="72%" :lines="1" />
+      <UiSkeleton variant="rect" height="var(--neoverse-button-height-sm)" />
     </div>
   </div>
 </template>
@@ -61,9 +61,18 @@ const detailWidths = ["36%", "24%", "30%"];
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .placeholder-table .placeholder-row {
+  display: grid;
+  grid-template-columns: 39% 26% 22% 13%;
   padding: var(--neoverse-space-3);
 }
 @media (max-width: 54rem) {
+  .placeholder-table .placeholder-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--neoverse-space-2);
+  }
+  .placeholder-table .placeholder-row > :last-child {
+    max-inline-size: 6rem;
+  }
   .placeholder-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

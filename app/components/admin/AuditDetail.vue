@@ -3,6 +3,7 @@ import { UiButton, UiCard, UiNotice } from "@neoverse-ui/vue";
 import { computed, onMounted, ref, watch } from "vue";
 import { NuxtLink } from "#components";
 import AccountReveal from "~/components/account/AccountReveal.vue";
+import AdminFactsSkeleton from "~/components/admin/AdminFactsSkeleton.vue";
 import { type AuditDomain, type AuditEvent, auditDetailLink } from "~/features/admin/audit";
 import { useAuditDisplay } from "~/features/admin/audit-display";
 import { useAdmin } from "~/features/admin/context";
@@ -69,11 +70,8 @@ watch(
   >
     <h2 id="audit-detail-title" ref="title" tabindex="-1">{{ t("adminAudit.detail") }}</h2>
     <NuxtLink to="/admin/audit" :prefetch="false">{{ t("adminAudit.back") }}</NuxtLink>
-    <AccountReveal
-      :loading="state === 'loading'"
-      :label="t('adminAudit.loading')"
-      variant="details"
-    >
+    <AccountReveal :loading="state === 'loading'" :label="t('adminAudit.loading')">
+      <template #skeleton><AdminFactsSkeleton /></template>
       <template v-if="event">
         <dl class="admin-facts">
           <div v-for="[ label, value ] in facts" :key="label">

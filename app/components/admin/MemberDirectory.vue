@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { UiButton, UiCard, UiField, UiSearchBox, UiSelect, UiTable } from "@neoverse-ui/vue";
+import {
+  UiButton,
+  UiCard,
+  UiField,
+  UiSearchBox,
+  UiSelect,
+  UiSkeleton,
+  UiTable,
+} from "@neoverse-ui/vue";
 import { computed, ref, shallowRef, watch } from "vue";
 import MemberReadState from "~/components/admin/MemberReadState.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
@@ -162,25 +170,29 @@ function page(next: boolean) {
       </form>
     </UiCard>
     <UiCard as="section" surface="auto" class="admin-panel admin-stack">
+      <template v-if="data || state === 'loading'">
+        <dl class="admin-facts member-stats" :aria-label="t('adminMembers.stats')">
+          <div>
+            <dt>{{ t("adminMembers.total") }}</dt>
+            <dd v-if="data">{{ data.statuses.active + data.statuses.suspended }}</dd>
+            <dd v-else aria-hidden="true"><UiSkeleton width="3ch" :lines="1" /></dd>
+          </div>
+          <div v-for="key in directoryStatuses" :key="key">
+            <dt>{{ t(`adminMembers.status.${key}`) }}</dt>
+            <dd v-if="data">{{ data.statuses[key] }}</dd>
+            <dd v-else aria-hidden="true"><UiSkeleton width="3ch" :lines="1" /></dd>
+          </div>
+        </dl>
+        <p class="member-stats-hint">{{ t("adminMembers.statsHint") }}</p>
+        <div class="admin-actions">
+          <h2>{{ t("adminMembers.results") }}</h2>
+          <span v-if="data" role="status">{{
+            t("adminMembers.matches", { count: data.matched_accounts })
+          }}</span>
+        </div>
+      </template>
       <MemberReadState :state="state" variant="table" @refresh="refresh">
         <template v-if="data">
-          <dl class="admin-facts member-stats" :aria-label="t('adminMembers.stats')">
-            <div>
-              <dt>{{ t("adminMembers.total") }}</dt>
-              <dd>{{ data.statuses.active + data.statuses.suspended }}</dd>
-            </div>
-            <div v-for="key in directoryStatuses" :key="key">
-              <dt>{{ t(`adminMembers.status.${key}`) }}</dt>
-              <dd>{{ data.statuses[key] }}</dd>
-            </div>
-          </dl>
-          <p class="member-stats-hint">{{ t("adminMembers.statsHint") }}</p>
-          <div class="admin-actions">
-            <h2>{{ t("adminMembers.results") }}</h2>
-            <span role="status">{{
-              t("adminMembers.matches", { count: data.matched_accounts })
-            }}</span>
-          </div>
           <UiTable
             v-if="data.members.length"
             class="admin-table"

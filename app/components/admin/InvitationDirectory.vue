@@ -42,9 +42,10 @@ function page(next: boolean) {
         t("adminInvitations.pageCount", { count: data.invitations.length })
       }}</UiBadge>
       <UiButton
-        v-if="data"
+        v-if="data || state === 'loading'"
         type="button"
         variant="ghost"
+        :disabled="state === 'loading'"
         data-testid="invitation-refresh"
         @click="refresh()"
         >{{

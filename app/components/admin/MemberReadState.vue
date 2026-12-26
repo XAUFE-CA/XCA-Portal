@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { UiButton, UiNotice } from "@neoverse-ui/vue";
+import { UiButton, UiCard, UiNotice, UiSkeleton } from "@neoverse-ui/vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
+import AdminFactsSkeleton from "~/components/admin/AdminFactsSkeleton.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import type { ReadState } from "~/features/admin/query";
 
@@ -16,6 +17,13 @@ const { t } = useSiteLocale();
     :label="t('adminMembers.loading')"
     :variant="variant"
   >
+    <template v-if="variant === 'details'" #skeleton>
+      <UiCard surface="auto" class="admin-panel admin-stack">
+        <h2><UiSkeleton width="38%" :lines="1" /></h2>
+        <AdminFactsSkeleton />
+        <UiSkeleton variant="rect" width="6rem" height="var(--neoverse-button-height-md)" />
+      </UiCard>
+    </template>
     <div v-if="state === 'error' || state === 'denied'" class="admin-stack">
       <UiNotice variant="warning" role="status">{{
         t(state === "denied" ? "adminMembers.readDenied" : "adminMembers.readError")

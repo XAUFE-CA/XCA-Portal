@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { center, installAccountFixture, member } from "../support/account-center";
+import { center, directory, installAccountFixture, member } from "../support/account-center";
+import { roleSnapshot } from "../support/role-snapshot";
 
 // Sample both layers in one DOM update, independent of the renderer's frame rate.
 // 在同一批 DOM 更新中采样两层，避免依赖渲染帧率。
@@ -80,6 +81,74 @@ test("the account skeleton holds the workspace in place and fades while the over
   const after = await main.boundingBox();
   expect(after?.x).toBe(before?.x);
   expect(after?.width).toBe(before?.width);
+});
+
+test("a slow mobile profile read reserves wrapped hints and the avatar section", async ({
+  page,
+  context,
+}) => {
+  const fixture = await installAccountFixture(context);
+  const release = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const sent = Promise.withResolvers<void>();
+  fixture.holdNextRead = { started: started.resolve, release: release.promise, sent: sent.resolve };
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/account?section=profile");
+  await started.promise;
+  const positions = () =>
+    center(page)
+      .locator(".account-profile__avatar, .account-profile__actions")
+      .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
+  const pending = await positions();
+  release.resolve();
+  await sent.promise;
+  await expect(page.getByTestId("profile-save")).toBeVisible();
+  expect(pending).toHaveLength(2);
+  const ready = await positions();
+  for (const [i, y] of pending.entries()) {
+    expect(ready[i]).toBeCloseTo(y, 0);
+  }
+});
+
+test("member reads keep summary labels in place and align pending table columns", async ({
+  page,
+  context,
+}) => {
+  await installAccountFixture(context);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/api/v1/account/permissions", (route) =>
+    route.fulfill({ json: roleSnapshot("membership_admin") }),
+  );
+  const release = Promise.withResolvers<void>();
+  await page.route("**/api/v1/admin/members?*", async (route) => {
+    await release.promise;
+    await route.fulfill({ json: directory });
+  });
+  await page.goto("/admin/members");
+  const members = page.getByTestId("admin-members");
+  const title = members.getByRole("heading", { name: "目录结果" });
+  const position = () =>
+    title.evaluate((el) => {
+      const { x, y } = el.getBoundingClientRect();
+      return { x, y };
+    });
+  let before: { x: number; y: number };
+  try {
+    const rows = members.locator(".placeholder-table > div");
+    await expect(rows.nth(1)).toBeVisible();
+    const starts = await rows.evaluateAll((items) =>
+      items.map((row) => Array.from(row.children, (cell) => cell.getBoundingClientRect().x)),
+    );
+    expect(starts[1]).toEqual(starts[0]);
+    await expect(title).toBeVisible();
+    before = await position();
+    await expect(members).not.toContainText(member.profile.login_name);
+  } finally {
+    release.resolve();
+  }
+  await expect(members.getByRole("table")).toBeVisible();
+  expect(await position()).toEqual(before);
 });
 
 test("authorized apps keep the toolbar and replace a slow read with an empty state without motion", async ({

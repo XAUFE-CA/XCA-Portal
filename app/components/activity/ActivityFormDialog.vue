@@ -451,7 +451,7 @@ async function save() {
       <UiNotice v-if="error" role="alert" variant="warning">{{
         t(error, { count: editing?.registered_count ?? 0 })
       }}</UiNotice>
-      <span v-else-if="busy" role="status">
+      <span v-else-if="busy" class="activity-save-status" role="status">
         {{
           t(
             uploading
@@ -465,26 +465,35 @@ async function save() {
       <UiNotice v-else-if="editor.pending" role="alert" variant="warning">{{
         t("activity.editor.uncertain")
       }}</UiNotice>
-      <UiButton variant="secondary" :disabled="busy && !uploading" @click="cancel">{{
-        t("activity.admin.cancelBtn")
-      }}</UiButton>
-      <UiButton v-if="stale" :loading="busy" @click="loadLatest">{{
-        t("activity.editor.reload")
-      }}</UiButton>
-      <UiButton v-else-if="editor.pending && !busy" @click="save">{{
-        t("activity.editor.check")
-      }}</UiButton>
-      <UiButton
-        v-else
-        type="submit"
-        form="activity-editor-form"
-        :loading="busy"
-        :disabled="busy || editor.blocked || unavailable"
-        data-testid="admin-act-save"
-        >{{
-          t("activity.admin.save")
-        }}</UiButton
-      >
+      <div class="activity-inline-actions">
+        <UiButton variant="secondary" :disabled="busy && !uploading" @click="cancel">{{
+          t("activity.admin.cancelBtn")
+        }}</UiButton>
+        <UiButton v-if="stale" :loading="busy" @click="loadLatest">{{
+          t("activity.editor.reload")
+        }}</UiButton>
+        <UiButton v-else-if="editor.pending && !busy" @click="save">{{
+          t("activity.editor.check")
+        }}</UiButton>
+        <UiButton
+          v-else
+          type="submit"
+          form="activity-editor-form"
+          :loading="busy"
+          :disabled="busy || editor.blocked || unavailable"
+          data-testid="admin-act-save"
+          >{{
+            t("activity.admin.save")
+          }}</UiButton
+        >
+      </div>
     </template>
   </UiDialog>
 </template>
+
+<style scoped>
+.activity-save-status {
+  align-self: center;
+  text-align: end;
+}
+</style>

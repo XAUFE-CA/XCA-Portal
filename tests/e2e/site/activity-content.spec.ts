@@ -477,6 +477,54 @@ test("inline edits survive tab switches, preserve legacy agenda text and fall ba
   ).toBeVisible();
 });
 
+test("a pending activity save aligns its message and keeps both actions together", async ({
+  page,
+}) => {
+  await setupAdmin(page);
+  await page.route("**/api/v1/media/capabilities", (route) =>
+    route.fulfill({ json: { activity_cover: false, gallery_thumbnail: false } }),
+  );
+  await page.route("**/api/v1/admin/activities", (route) =>
+    route.fulfill({ json: { activities: [base] } }),
+  );
+  const release = Promise.withResolvers<void>();
+  await page.route(`**/api/v1/admin/activities/${id}`, async (route) => {
+    if (route.request().method() === "PUT") await release.promise;
+    await route.fulfill({ json: base });
+  });
+  await page.goto("/admin/activities");
+  await page.getByTestId("admin-act-select").click();
+  await page.getByRole("button", { name: "编辑活动" }).click();
+  await page.getByTestId("admin-act-title").fill("更新活动");
+  await page.getByTestId("admin-act-save").click();
+  const footer = page.getByRole("dialog").locator("footer");
+  try {
+    const status = footer.getByRole("status");
+    await expect(status).toContainText("正在保存活动");
+    const textCenter = await status.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const box = range.getBoundingClientRect();
+      return box.y + box.height / 2;
+    });
+    const actions = footer.getByRole("button");
+    const save = await actions.last().boundingBox();
+    if (!save) throw new Error("Missing save action");
+    expect(Math.abs(textCenter - save.y - save.height / 2)).toBeLessThanOrEqual(2);
+    await page.setViewportSize({ width: 320, height: 844 });
+    const centers = await actions.evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const box = button.getBoundingClientRect();
+        return box.y + box.height / 2;
+      }),
+    );
+    expect(centers).toHaveLength(2);
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(1);
+  } finally {
+    release.resolve();
+  }
+});
+
 test("basic edit overlay stays lightweight and keeps agenda, resources and recap intact", async ({
   page,
 }) => {

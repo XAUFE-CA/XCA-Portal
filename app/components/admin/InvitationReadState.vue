@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { UiButton, UiNotice } from "@neoverse-ui/vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
+import AdminFactsSkeleton from "~/components/admin/AdminFactsSkeleton.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import type { ReadState } from "~/features/admin/query";
 
@@ -16,6 +17,7 @@ const { t } = useSiteLocale();
     :label="t('adminAudit.loading')"
     :variant="variant"
   >
+    <template v-if="variant === 'details'" #skeleton><AdminFactsSkeleton /></template>
     <div v-if="state === 'error' || state === 'denied'" class="admin-stack">
       <UiNotice variant="warning" role="status">{{
         t(state === "denied" ? "admin.denied" : "adminInvitations.readError")

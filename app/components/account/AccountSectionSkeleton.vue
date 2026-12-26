@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { UiCard, UiSkeleton } from "@neoverse-ui/vue";
+import { UiCard, UiField, UiSkeleton } from "@neoverse-ui/vue";
+import { avatarStyles } from "~/features/account/profile";
 import type { AccountSection } from "~/features/account/sections";
 import AccountSkeletonBlocks from "./AccountSkeletonBlocks.vue";
 
 defineProps<{ section: AccountSection; setup?: boolean }>();
+const { t } = useSiteLocale();
+const profileFields = [
+  ["realName", "accountName"],
+  ["college", "major", "classYear", "className"],
+] as const;
 </script>
 
 <template>
@@ -15,11 +21,16 @@ defineProps<{ section: AccountSection; setup?: boolean }>();
       />
       <div class="account-identity__body">
         <div class="account-actions">
-          <UiSkeleton variant="title" width="min(9rem, 80%)" height="1.2lh" />
+          <UiSkeleton
+            class="account-identity__name"
+            variant="title"
+            width="min(9rem, 55%)"
+            height="1.2lh"
+          />
           <UiSkeleton variant="rect" width="5.25rem" height="var(--neoverse-space-7)" />
         </div>
         <UiSkeleton width="min(9rem, 64%)" :lines="1" />
-        <UiSkeleton width="min(18rem, 92%)" :lines="1" />
+        <UiSkeleton class="account-identity__bio" width="min(18rem, 92%)" :lines="1" />
       </div>
       <UiSkeleton
         class="placeholder-edit"
@@ -43,20 +54,43 @@ defineProps<{ section: AccountSection; setup?: boolean }>();
   </template>
   <UiCard v-else-if="section === 'profile'" surface="auto" class="account-panel">
     <div class="account-profile__form">
-      <div v-for="row in 3" :key="row" class="account-profile__pair">
-        <div v-for="field in 2" :key="field" class="account-profile__fields">
-          <UiSkeleton width="25%" :lines="1" />
-          <UiSkeleton variant="rect" height="var(--neoverse-button-height-md)" />
-        </div>
+      <div v-for="group in profileFields" :key="group[0]" class="account-profile__pair">
+        <UiField
+          v-for="field in group"
+          :key="field"
+          :label="t(`accountCenter.${field}`)"
+          :required="field !== 'realName' || setup"
+          :message="
+            field === 'realName'
+              ? t('accountCenter.nameHint')
+              : field === 'accountName'
+                ? t('accountCenter.usernameHint')
+                : undefined
+          "
+        >
+          <UiSkeleton
+            variant="rect"
+            height="var(--neoverse-form-control-min-height)"
+            radius="var(--neoverse-form-control-radius)"
+          />
+        </UiField>
       </div>
-      <div v-if="!setup" class="account-profile__avatar">
-        <UiSkeleton variant="avatar" width="var(--neoverse-avatar-size-lg)" />
-        <UiSkeleton v-for="item in 5" :key="item" width="58%" :lines="1" />
-      </div>
-      <div v-if="!setup" class="account-profile__fields">
-        <UiSkeleton width="20%" :lines="1" />
-        <UiSkeleton variant="rect" height="5lh" />
-      </div>
+      <fieldset v-if="!setup" class="account-profile__avatar">
+        <legend class="account-panel__subtitle">{{ t("accountCenter.avatar") }}</legend>
+        <UiSkeleton
+          variant="avatar"
+          width="calc(var(--neoverse-avatar-size-lg) + var(--neoverse-space-2))"
+        />
+        <UiSkeleton v-for="style in avatarStyles" :key="style" width="58%" :lines="1" />
+      </fieldset>
+      <UiField v-if="!setup" :label="t('accountCenter.bio')">
+        <template #description><UiSkeleton width="6rem" :lines="1" /></template>
+        <UiSkeleton
+          variant="rect"
+          height="calc(4lh + 2 * var(--neoverse-space-2))"
+          radius="var(--neoverse-form-control-radius)"
+        />
+      </UiField>
       <UiSkeleton
         class="account-profile__actions"
         variant="rect"
