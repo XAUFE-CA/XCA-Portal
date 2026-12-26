@@ -72,13 +72,11 @@ watch(cover, () => {
   saveError.value = undefined;
 });
 
-watch(
-  () => mine.value?.member,
-  (member) => {
-    if (member !== false) return;
-    resetDraft();
-  },
-);
+watch(canSubmit, (member) => {
+  if (member !== false) return;
+  if (editing.value || saved.value) resetDraft();
+  else clearCover();
+});
 
 const options = computed(() => categoryOptions(props.categories, locale.value));
 const categoryLabel = computed(
@@ -134,13 +132,17 @@ const fieldErrors = computed(
 type RequiredField = keyof typeof fieldErrors.value;
 const invalidField = ref<RequiredField>();
 
-function resetDraft(item?: GalleryProject) {
+function clearCover() {
   picker.value?.clear();
   cover.value = undefined;
   coverUrl.value = undefined;
   coverBlocked.value = false;
   coverProcessing.value = false;
   saveError.value = undefined;
+}
+
+function resetDraft(item?: GalleryProject) {
+  clearCover();
   invalidField.value = undefined;
   tagDraft.value = "";
   saved.value = false;
@@ -239,9 +241,7 @@ async function submit(event: SubmitEvent) {
   const session = props.account.session;
   saving.value = true;
   try {
-    if (session) {
-      saved.value = await submitToGallery(session);
-    }
+    if (session) saved.value = await submitToGallery(session);
   } catch {
     saveError.value = "vibe.saveFailed";
   } finally {

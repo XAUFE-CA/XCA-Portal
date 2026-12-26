@@ -504,6 +504,7 @@ test("@live-passkey suspending membership discards a selected cover before acces
     dbExec(`UPDATE memberships SET status='active' WHERE user_id='${author.id}'`);
     await returnFocus(page);
     await expect(submit).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "作品名称" })).toHaveValue(title);
     await expect(coverPreview(page)).toHaveCount(0);
     const save = page.waitForRequest("**/api/v1/gallery/projects");
     await submit.click();
