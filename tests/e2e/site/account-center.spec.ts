@@ -167,26 +167,33 @@ test("security explains disabled Passkey management and keeps session controls a
   await expect(panel.getByTestId("qa-empty")).toHaveCount(0);
 });
 
-test("security retries a failed capability check before showing an empty inventory", async ({
+test("security retries Passkey capabilities independently of a TOTP outage", async ({
   page,
   context,
 }) => {
   await installAccountFixture(context);
+  const unavailable = { status: 503, json: { error: { code: "service_unavailable" } } };
+  await context.route("**/api/v1/auth/totp/status", (route) => route.fulfill(unavailable));
   await context.route(
     "**/api/v1/auth/passkeys/capabilities",
-    (route) => route.fulfill({ status: 503, json: { error: { code: "service_unavailable" } } }),
-    { times: 1 },
+    (route) => route.fulfill(unavailable),
+    {
+      times: 1,
+    },
   );
   await context.route("**/api/v1/auth/passkeys", (route) =>
     route.fulfill({ json: { credentials: [] } }),
   );
   await page.goto("/account?section=security");
   const panel = page.getByTestId("account-security");
-  await expect(panel).toContainText(/暂时无法确认|Could not check/);
-  await expect(panel.getByTestId("qa-register")).toHaveCount(0);
-  await panel.getByRole("button", { name: /重试|Try again/ }).click();
+  const passkeys = panel.getByRole("region", { name: /^(通行密钥|Passkey)$/ });
+  const retry = { name: /重试|Try again/ };
+  await expect(panel.getByTestId("account-totp").getByRole("button", retry)).toBeVisible();
+  await expect(passkeys).toContainText(/暂时无法确认|Could not check/);
+  await expect(passkeys.getByTestId("qa-register")).toHaveCount(0);
+  await passkeys.getByRole("button", retry).click();
   await expect(panel.getByTestId("qa-empty")).toBeVisible();
-  await expect(panel.getByTestId("qa-register")).toBeEnabled();
+  await expect(passkeys.getByTestId("qa-register")).toBeEnabled();
 });
 
 test("unavailable credential inventory stays distinct from an empty list", async ({
