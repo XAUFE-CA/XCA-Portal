@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import type { App } from "vue";
+import type { Router } from "vue-router";
 import { installAccountFixture } from "../support/account-center";
 import { acknowledgePreview, useBriefEntry } from "../support/entry";
 
@@ -167,56 +169,67 @@ test("the first mobile visit to About keeps the original Dock while the content 
   }
 });
 
-test("route snapshots leave the live dock visible when returning to the homepage", async ({
-  page,
-}) => {
+test("rapid taps interrupt loading pages without losing the live Dock", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await useBriefEntry(page);
-  const frames: { clip: string; coversDock: boolean; sameDock: boolean }[] = [];
-  await page.exposeFunction("recordDockFrame", (frame: (typeof frames)[number]) => {
-    frames.push(frame);
+  const release = Promise.withResolvers<void>();
+  await page.route("**/api/documents/vibe", async (route) => {
+    await release.promise;
+    await route.continue();
   });
-  await page.addInitScript(() => {
-    const native = document.startViewTransition.bind(document);
-    const report = (
-      window as unknown as {
-        recordDockFrame(frame: { clip: string; coversDock: boolean; sameDock: boolean }): void;
-      }
-    ).recordDockFrame;
-    document.startViewTransition = (update) => {
-      const before = document.querySelector(".site-navigation--dock");
-      const transition = native(update);
-      void transition.ready.then(
-        () => {
-          const dock = document.querySelector(".site-navigation--dock");
-          const clip = getComputedStyle(document.documentElement, "::view-transition").clipPath;
-          const insets = (clip.match(/-?[\d.]+px/g) ?? []).map(Number.parseFloat);
-          const bottomInset = insets[2] ?? insets[0] ?? 0;
-          report({
-            clip,
-            coversDock:
-              !dock ||
-              dock.getBoundingClientRect().height === 0 ||
-              bottomInset < innerHeight - dock.getBoundingClientRect().top,
-            sameDock: before === dock,
-          });
-        },
-        () => {},
-      );
-      return transition;
-    };
-  });
-
   await page.goto("/about", { waitUntil: "domcontentloaded" });
   const dock = page.locator(".site-navigation--dock");
-  await dock.getByRole("tab", { name: "门户首页", exact: true }).click();
-  await expect(page).toHaveURL(/\/$/);
-  await expect.poll(() => frames.length).toBeGreaterThan(0);
-  expect(frames[0]).toMatchObject({ coversDock: false, sameDock: true });
-  await expect(dock.getByRole("tab", { name: "门户首页", exact: true })).toHaveAttribute(
-    "aria-selected",
-    "true",
+  await expect(dock.locator(".ui-tabs__indicator")).toHaveAttribute("data-ready", "true");
+  const tabs = dock.getByRole("tab");
+  const points = await tabs.evaluateAll((items) =>
+    items.map((item) => {
+      const box = item.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    }),
   );
+  const monitor = await dock.evaluateHandle((bar) => {
+    let frame = 0;
+    const missed: string[] = [];
+    const sample = () => {
+      const box = bar.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      if (!bar.isConnected || !bar.contains(hit) || !bar.checkVisibility({ checkOpacity: true }))
+        missed.push(location.pathname);
+      frame = requestAnimationFrame(sample);
+    };
+    sample();
+    return () => {
+      cancelAnimationFrame(frame);
+      return missed;
+    };
+  });
+  try {
+    await tabs.nth(2).tap();
+    await expect(page.locator(".vibe-hall-skeleton")).toBeVisible();
+    // Raw taps do not wait for a stable target between animations.
+    // 直接派发触摸，不等待上一段动画落定。
+    for (const index of [1, 3, 0, 2, 1, 0]) {
+      const { x, y } = points[index];
+      await page.touchscreen.tap(x, y);
+      await page.evaluate(() => {
+        const next = Promise.withResolvers<number>();
+        requestAnimationFrame(next.resolve);
+        return next.promise;
+      });
+    }
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.locator(".xca-terminal-hero")).toBeVisible();
+    await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+    await tabs.nth(3).tap();
+    await expect(page).toHaveURL(/\/about$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+    expect(await monitor.evaluate((stop) => stop())).toEqual([]);
+  } finally {
+    release.resolve();
+    await monitor.dispose();
+  }
 });
 
 test("touch-drag moves the shared Dock slider before opening the destination on release", async ({
@@ -226,16 +239,18 @@ test("touch-drag moves the shared Dock slider before opening the destination on 
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await useBriefEntry(page);
   await page.goto("/about", { waitUntil: "domcontentloaded" });
+  await expect(page.locator(".site-navigation--dock")).toBeVisible();
   await page.evaluate(() => {
-    const native = document.startViewTransition.bind(document);
-    document.startViewTransition = (update) =>
-      native(async () => {
-        await new Promise<void>((resolve) => {
-          document.addEventListener("release-dock-route", () => resolve(), { once: true });
-          document.documentElement.dataset.testDockRouteHeld = "";
-        });
-        if (typeof update === "function") await update();
-      });
+    const app = document.querySelector<HTMLElement & { __vue_app__: App }>("#__nuxt")?.__vue_app__;
+    if (!app) throw new Error("Missing portal app");
+    const router: Router = app.config.globalProperties.$router;
+    const remove = router.beforeResolve(() => {
+      remove();
+      const gate = Promise.withResolvers<void>();
+      document.addEventListener("release-dock-route", () => gate.resolve(), { once: true });
+      document.documentElement.dataset.testDockRouteHeld = "";
+      return gate.promise;
+    });
   });
   const dock = page.locator(".site-navigation--dock");
   const home = dock.getByRole("tab", { name: "门户首页", exact: true });
