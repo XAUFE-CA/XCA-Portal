@@ -279,12 +279,29 @@ const dockDestinations = new Set<string>([
   ...SITE.navigation.map(({ route }) => SITE.routes[route]),
 ]);
 
-function isQuickReversal(last: { from: string; at: number } | undefined, target: string): boolean {
+function isQuickReversal(last: RouteChange | undefined, target: string): boolean {
   return (
     last !== undefined &&
     target === last.from &&
     performance.now() - last.at <= QUICK_REVERSAL_WINDOW_MS
   );
+}
+
+type RouteChange = { from: string; at: number };
+
+function capturePolicy(
+  to: RouteLocationNormalized,
+  from: RouteLocationNormalized,
+  active: ActiveRouteCapture | undefined,
+  last: RouteChange | undefined,
+) {
+  if (dockDestinations.has(to.path) && document.querySelector(".site-navigation--dock")) {
+    return "dock";
+  }
+  if (to.fullPath === from.fullPath) return "same";
+  // A quick reversal would replay the outgoing page over the destination.
+  // 快速折返时截取快照会让离开的页面在目的页上重放。
+  return active || isQuickReversal(last, to.fullPath) ? "suppress" : "capture";
 }
 
 // Nuxt owns the route choreography; the shared attribute hands the capture the shared spatial
@@ -296,7 +313,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   let active: ActiveRouteCapture | undefined;
   let currentNavigation: RouteLocationNormalized | undefined;
   let currentOrigin: string | undefined;
-  let lastRouteChange: { from: string; at: number } | undefined;
+  let lastRouteChange: RouteChange | undefined;
   let captureSequence = 0;
   let captureNeedsGlass = false;
   let captureHeaderMorphing = false;
@@ -319,32 +336,20 @@ export default defineNuxtPlugin((nuxtApp) => {
   router.beforeEach((to, from) => {
     currentNavigation = to;
     currentOrigin = from.fullPath;
-    if (dockDestinations.has(to.path) && document.querySelector(".site-navigation--dock")) {
-      // Opt out before Nuxt calls startViewTransition, including on history traversal.
-      // 在 Nuxt 发起快照之前退出，浏览器前进、后退也走同一路径。
-      to.meta.viewTransition = false;
-      captureNeedsGlass = false;
-      captureHeaderMorphing = false;
-      active?.transition.skipTransition();
-      return;
-    }
-    if (to.fullPath === from.fullPath) {
-      // Returning to the current route retires the in-flight snapshot.
-      // 返回当前路由时回收进行中的快照。
-      active?.transition.skipTransition();
-      return;
-    }
-    // A quick reversal must not capture the page it is leaving: that snapshot would fade in
-    // over the destination and read as the old page flashing on the new one.
-    // 快速反向导航不得截取正在离开的页面：该快照会在目的页上淡入，被看成旧页在新页上闪一下。
-    if (!active && !isQuickReversal(lastRouteChange, to.fullPath)) {
+    const policy = capturePolicy(to, from, active, lastRouteChange);
+    if (policy === "capture") {
       captureHeaderMorphing = headerIsFloating() || headerIsMorphing();
       captureNeedsGlass = captureHeaderMorphing || headerIsResizing();
       return;
     }
-    captureNeedsGlass = false;
-    captureHeaderMorphing = false;
-    suppressed.add(to);
+    if (policy !== "same") {
+      captureNeedsGlass = false;
+      captureHeaderMorphing = false;
+      // Opt out before Nuxt calls startViewTransition, including on history traversal.
+      // 在 Nuxt 发起快照之前退出，浏览器前进、后退也走同一路径。
+      if (policy === "dock") to.meta.viewTransition = false;
+      else suppressed.add(to);
+    }
     active?.transition.skipTransition();
   });
 

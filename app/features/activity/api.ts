@@ -387,16 +387,17 @@ export function revokePulseProjectionToken(id: string, expectedUser?: string) {
   );
 }
 
+type ManualAttendanceInput = {
+  checkpoint_id: string;
+  is_late: boolean;
+  register: boolean;
+  reason: string;
+  step_up_id: string;
+};
+
 export function manualActivityAttendance(
   id: string,
-  payload: {
-    checkpoint_id: string;
-    user_id: string;
-    is_late: boolean;
-    register: boolean;
-    reason: string;
-    step_up_id: string;
-  },
+  payload: ManualAttendanceInput & { user_id: string },
   expectedUser?: string,
 ) {
   return requestJSON<AttendanceRecord>(
@@ -408,14 +409,7 @@ export function manualActivityAttendance(
 
 export function manualActivityAttendanceBatch(
   id: string,
-  payload: {
-    checkpoint_id: string;
-    user_ids: string[];
-    is_late: boolean;
-    register: boolean;
-    reason: string;
-    step_up_id: string;
-  },
+  payload: ManualAttendanceInput & { user_ids: string[] },
   expectedUser?: string,
 ) {
   return requestJSON<{ records: AttendanceRecord[] }>(
