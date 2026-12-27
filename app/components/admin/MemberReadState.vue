@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiButton, UiCard, UiNotice, UiSkeleton } from "@neoverse-ui/vue";
+import { UiButton, UiCard, UiNotice } from "@neoverse-ui/vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
 import AdminFactsSkeleton from "~/components/admin/AdminFactsSkeleton.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
@@ -19,9 +19,7 @@ const { t } = useSiteLocale();
   >
     <template v-if="variant === 'details'" #skeleton>
       <UiCard surface="auto" class="admin-panel admin-stack">
-        <h2><UiSkeleton width="38%" :lines="1" /></h2>
-        <AdminFactsSkeleton />
-        <UiSkeleton variant="rect" width="6rem" height="var(--neoverse-button-height-md)" />
+        <AdminFactsSkeleton variant="members" />
       </UiCard>
     </template>
     <div v-if="state === 'error' || state === 'denied'" class="admin-stack">

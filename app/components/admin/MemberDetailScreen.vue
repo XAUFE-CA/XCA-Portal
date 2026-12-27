@@ -1,8 +1,18 @@
 <script setup lang="ts">
-import { UiButton, UiCard, UiNotice, UiTable } from "@neoverse-ui/vue";
+import {
+  UiAvatar,
+  UiButton,
+  UiCard,
+  UiEmptyState,
+  UiNotice,
+  UiStatusIndicator,
+  UiTable,
+} from "@neoverse-ui/vue";
 import { computed } from "vue";
 import MemberEditor from "~/components/admin/MemberEditor.vue";
 import MemberReadState from "~/components/admin/MemberReadState.vue";
+import MemberStatus from "~/components/admin/MemberStatus.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { useAdmin } from "~/features/admin/context";
 import { adminIdentity } from "~/features/admin/identity";
@@ -32,10 +42,11 @@ const dates = computed(
 
 <template>
   <section class="admin-stack" data-testid="admin-member-detail">
-    <header>
-      <NuxtLink to="/admin/members">{{ t("adminMembers.back") }}</NuxtLink>
+    <header class="admin-heading">
+      <NuxtLink class="admin-back" to="/admin/members">
+        <SiteIcon name="chevron" aria-hidden="true" />{{ t("adminMembers.back") }}
+      </NuxtLink>
       <h2>{{ t("adminMembers.detail") }}</h2>
-      <p>{{ t("adminMembers.detailHint") }}</p>
     </header>
     <UiNotice v-if="!isUUID(id)" variant="warning" role="status">{{
       t("adminMembers.notFound")
@@ -48,20 +59,36 @@ const dates = computed(
           class="admin-panel admin-stack"
           data-testid="member-summary"
         >
-          <h2>{{ adminIdentity(member) }}</h2>
-          <dl class="admin-facts">
+          <header class="admin-heading">
+            <div class="admin-identity">
+              <UiAvatar :name="member.login_name" shape="circle" aria-hidden="true" />
+              <h2>{{ adminIdentity(member) }}</h2>
+            </div>
+            <UiButton type="button" variant="secondary" @click="refresh">
+              <template #leading><SiteIcon name="reload" aria-hidden="true" /></template>
+              {{ t("adminMembers.retryRead") }}
+            </UiButton>
+          </header>
+          <dl class="admin-facts member-facts">
             <div>
               <dt>{{ t("adminMembers.id") }}</dt>
               <dd>{{ member.user_id }}</dd>
             </div>
             <div>
               <dt>{{ t("adminMembers.accountStatus") }}</dt>
-              <dd>{{ t(`adminMembers.account.${member.account_status}`) }}</dd>
+              <dd>
+                <UiStatusIndicator
+                  :status="member.account_status === 'active' ? 'success' : 'danger'"
+                  >{{
+                    t(`adminMembers.account.${member.account_status}`)
+                  }}</UiStatusIndicator
+                >
+              </dd>
             </div>
             <div>
               <dt>{{ t("adminMembers.membershipStatus") }}</dt>
               <dd data-testid="member-current-status">
-                {{ t(`adminMembers.status.${member.membership_status}`) }}
+                <MemberStatus :status="member.membership_status" />
               </dd>
             </div>
             <div>
@@ -87,11 +114,7 @@ const dates = computed(
               <dd>{{ member.version }}</dd>
             </div>
           </dl>
-          <div class="admin-actions">
-            <UiButton type="button" variant="secondary" @click="refresh">{{
-              t("adminMembers.retryRead")
-            }}</UiButton>
-          </div>
+          <p>{{ t("adminMembers.detailHint") }}</p>
         </UiCard>
         <MemberEditor
           :key="`${admin.actor.value}:${member.user_id}:${member.version}`"
@@ -99,7 +122,9 @@ const dates = computed(
           @refresh="refresh"
         />
         <UiCard as="section" surface="auto" class="admin-panel admin-stack">
-          <h2>{{ t("adminMembers.history") }}</h2>
+          <h2 class="admin-title">
+            <SiteIcon name="clock" aria-hidden="true" />{{ t("adminMembers.history") }}
+          </h2>
           <p>{{ t("adminMembers.historyLimit") }}</p>
           <h3>{{ t("adminMembers.statusHistory") }}</h3>
           <UiTable
@@ -122,15 +147,15 @@ const dates = computed(
                   }}</time>
                 </td>
                 <td :data-label="t('adminMembers.before')">
-                  {{ t(`adminMembers.status.${row.previous_status ?? "none"}`) }}
+                  <MemberStatus :status="row.previous_status ?? 'none'" />
                 </td>
                 <td :data-label="t('adminMembers.after')">
-                  {{ t(`adminMembers.status.${row.status}`) }}
+                  <MemberStatus :status="row.status" />
                 </td>
               </tr>
             </tbody>
           </UiTable>
-          <p v-else>{{ t("adminMembers.noHistory") }}</p>
+          <UiEmptyState v-else variant="compact" :title="t('adminMembers.noHistory')" />
           <h3>{{ t("adminMembers.departmentHistory") }}</h3>
           <UiTable
             v-if="member.department_history.length"
@@ -162,7 +187,7 @@ const dates = computed(
               </tr>
             </tbody>
           </UiTable>
-          <p v-else>{{ t("adminMembers.noHistory") }}</p>
+          <UiEmptyState v-else variant="compact" :title="t('adminMembers.noHistory')" />
         </UiCard>
       </template>
     </MemberReadState>

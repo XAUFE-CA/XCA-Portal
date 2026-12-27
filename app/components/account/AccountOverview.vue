@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { UiBadge, UiCard, UiTag } from "@neoverse-ui/vue";
+import { UiCard, UiDivider, UiGrid } from "@neoverse-ui/vue";
 import { onMounted, watch } from "vue";
+import AccountMembership from "~/components/account/AccountMembership.vue";
 import AccountPermissions from "~/components/account/AccountPermissions.vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
@@ -36,13 +37,18 @@ function format(value: string) {
 </script>
 
 <template>
-  <!-- Each subject owns one panel, so the overview reads as a board instead of one long list.
-       每个主题各占一块面板，概览因此读作看板而不是一长串条目。 -->
-  <div class="account-overview" data-testid="account-overview">
+  <UiGrid
+    class="account-overview"
+    data-testid="account-overview"
+    responsive-to="container"
+    :columns="{ base: 1, md: 2 }"
+    :gap="4"
+  >
     <UiCard as="section" surface="auto" class="account-panel">
       <h2 class="account-panel__title">
         <SiteIcon name="profile" />{{ t("accountCenter.accountSection") }}
       </h2>
+      <UiDivider decorative />
       <dl class="account-facts">
         <div>
           <dt>{{ t("accountCenter.accountName") }}</dt>
@@ -61,50 +67,13 @@ function format(value: string) {
       </dl>
     </UiCard>
 
-    <UiCard as="section" surface="auto" class="account-panel">
-      <h2 class="account-panel__title">
-        <SiteIcon name="organization" />{{ t("accountCenter.organization") }}
-      </h2>
-      <template v-if="info.membership">
-        <dl class="account-facts">
-          <div>
-            <dt>{{ t("accountCenter.membershipStatus") }}</dt>
-            <dd>
-              <UiBadge :variant="info.membership.status === 'active' ? 'success' : 'warning'">
-                {{ t(`accountCenter.${info.membership.status}`) }}
-              </UiBadge>
-            </dd>
-          </div>
-          <div v-if="info.membership.joined_at">
-            <dt>{{ t("accountCenter.joined") }}</dt>
-            <dd>
-              <time :datetime="info.membership.joined_at">{{
-                format(info.membership.joined_at)
-              }}</time>
-            </dd>
-          </div>
-          <div>
-            <dt>{{ t("accountCenter.departments") }}</dt>
-            <dd>
-              <ul v-if="info.membership.departments.length" class="account-tags">
-                <li v-for="department in info.membership.departments" :key="department.slug">
-                  <UiTag variant="info" size="sm">
-                    {{ locale === "zh-CN" ? department.name_zh : department.name_en }}
-                  </UiTag>
-                </li>
-              </ul>
-              <span v-else>{{ t("accountCenter.departmentsNone") }}</span>
-            </dd>
-          </div>
-        </dl>
-      </template>
-      <p v-else class="account-panel__hint">{{ t("accountCenter.organizationNone") }}</p>
-    </UiCard>
+    <AccountMembership :membership="info.membership" overview />
 
     <UiCard as="section" surface="auto" class="account-panel account-panel--wide">
       <h2 class="account-panel__title">
         <SiteIcon name="security" />{{ t("accountCenter.security") }}
       </h2>
+      <UiDivider decorative />
       <dl class="account-facts">
         <div>
           <dt>{{ t("accountCenter.passkeyInventory") }}</dt>
@@ -132,5 +101,5 @@ function format(value: string) {
         <AccountPermissions :controller="permissions" />
       </dl>
     </UiCard>
-  </div>
+  </UiGrid>
 </template>

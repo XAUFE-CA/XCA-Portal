@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { UiButton, UiField, UiInput, UiTextarea } from "@neoverse-ui/vue";
 import { computed, ref } from "vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { type ActivitySpeaker, MAX_ACTIVITY_SPEAKERS } from "~/features/activity/types";
 import { useAdmin } from "~/features/admin/context";
 import type { MemberSummary } from "~/features/admin/member-records";
@@ -77,7 +78,9 @@ function move(index: number, delta: number) {
 <template>
   <div class="activity-section" data-testid="editor-speakers">
     <div class="activity-toolbar">
-      <h3>{{ t("activity.speakers") }}</h3>
+      <h3 class="admin-title">
+        <SiteIcon name="members" aria-hidden="true" />{{ t("activity.speakers") }}
+      </h3>
       <div class="activity-inline-actions">
         <UiButton
           v-if="canReadMembers"

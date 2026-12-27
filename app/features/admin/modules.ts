@@ -11,6 +11,10 @@ export const adminModules = [
 ] as const;
 export type AdminModule = (typeof adminModules)[number]["name"];
 
+export function adminModuleIcon(name: AdminModule) {
+  return name === "overview" ? "metrics" : name;
+}
+
 export function moduleAt(path: string): AdminModule | undefined {
   const base = path.replace(/\/$/, "");
   return adminModules.find(

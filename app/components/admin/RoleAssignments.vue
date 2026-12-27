@@ -4,6 +4,7 @@ import {
   UiButton,
   UiCard,
   UiCheckbox,
+  UiEmptyState,
   UiField,
   UiInput,
   UiSelect,
@@ -11,6 +12,7 @@ import {
 } from "@neoverse-ui/vue";
 import { computed, ref, watch } from "vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { useAdmin } from "~/features/admin/context";
 import type { RoleSelection } from "~/features/admin/role-change";
@@ -66,8 +68,10 @@ function filterAccount() {
 <template>
   <UiCard class="admin-panel" surface="auto">
     <section aria-labelledby="role-assignments" class="admin-stack">
-      <h2 id="role-assignments">{{ t("adminRoles.assignments") }}</h2>
-      <form class="admin-toolbar" @submit.prevent="filterAccount">
+      <h2 id="role-assignments" class="admin-title">
+        <SiteIcon name="roles" aria-hidden="true" />{{ t("adminRoles.assignments") }}
+      </h2>
+      <form class="admin-toolbar role-account" @submit.prevent="filterAccount">
         <UiField
           control-id="role-account-id"
           :label="t('adminRoles.filterAccount')"
@@ -113,8 +117,14 @@ function filterAccount() {
         :loading="state === 'loading'"
         :label="t('adminRoles.loading')"
         variant="table"
+        :columns="5"
+        action
       >
-        <UiTable v-if="rows?.length" class="admin-table" aria-labelledby="role-assignments">
+        <UiTable
+          v-if="rows?.length"
+          class="admin-table assignments"
+          aria-labelledby="role-assignments"
+        >
           <thead>
             <tr>
               <th scope="col">{{ t("adminRoles.record") }}</th>
@@ -127,34 +137,36 @@ function filterAccount() {
           <tbody>
             <tr v-for="row in rows" :key="row.id">
               <td :data-label="t('adminRoles.record')">
-                <strong>{{ t(`accountPermissions.${row.role}`) }}</strong><br>{{
-                  t("adminRoles.accountId")
-                }}:
-                {{ row.user_id }}<br>{{ t("adminRoles.assignmentId") }}: {{ row.id }}
+                <strong>{{ t(`accountPermissions.${row.role}`) }}</strong>
+                <dl class="assignment-ids">
+                  <dt>{{ t("adminRoles.accountId") }}</dt>
+                  <dd class="admin-id">{{ row.user_id }}</dd>
+                  <dt>{{ t("adminRoles.assignmentId") }}</dt>
+                  <dd class="admin-id">{{ row.id }}</dd>
+                </dl>
               </td>
               <td :data-label="t('adminRoles.state')">
-                {{ t(row.revoked_at ? "adminRoles.revoked" : "adminRoles.unrevoked") }}<br><UiBadge
-                  >{{
-                    t(row.effective ? "adminRoles.effective" : "adminRoles.ineffective")
-                  }}</UiBadge
-                >
+                <UiBadge :variant="row.effective ? 'success' : 'neutral'">{{
+                  t(row.effective ? "adminRoles.effective" : "adminRoles.ineffective")
+                }}</UiBadge>
+                <p>{{ t(row.revoked_at ? "adminRoles.revoked" : "adminRoles.unrevoked") }}</p>
               </td>
               <td :data-label="t('adminRoles.granted')">
                 <time :datetime="row.granted_at">{{
                   dates.format(Date.parse(row.granted_at))
-                }}</time><br>
+                }}</time>
                 {{
                   t("adminRoles.operator", {
                     actor: row.granted_by ?? row.grant_operator ?? t("adminRoles.notRecorded"),
                   })
-                }} · {{ t(`adminRoles.source.${row.grant_source}`) }}<br>
-                {{ t("adminRoles.recordReason", { reason: row.grant_reason }) }}
+                }} · {{ t(`adminRoles.source.${row.grant_source}`) }}
+                <p>{{ t("adminRoles.recordReason", { reason: row.grant_reason }) }}</p>
               </td>
               <td :data-label="t('adminRoles.revoked')">
                 <template v-if="row.revoked_at">
                   <time :datetime="row.revoked_at">{{
                     dates.format(Date.parse(row.revoked_at))
-                  }}</time><br>
+                  }}</time>
                   {{
                     t("adminRoles.operator", {
                       actor:
@@ -169,12 +181,14 @@ function filterAccount() {
                   }}
                   <template v-if="row.revoke_source">
                     · {{ t(`adminRoles.source.${row.revoke_source}`) }}</template
-                  ><br>
-                  {{
-                    t("adminRoles.recordReason", {
-                      reason: row.revoke_reason ?? t("adminRoles.unknownReason"),
-                    })
-                  }}
+                  >
+                  <p>
+                    {{
+                      t("adminRoles.recordReason", {
+                        reason: row.revoke_reason ?? t("adminRoles.unknownReason"),
+                      })
+                    }}
+                  </p>
                 </template>
                 <template v-else>{{ t("adminRoles.unrevoked") }}</template>
               </td>
@@ -206,7 +220,12 @@ function filterAccount() {
             </tr>
           </tbody>
         </UiTable>
-        <p v-else-if="data" role="status">{{ t("adminRoles.noAssignments") }}</p>
+        <UiEmptyState
+          v-else-if="data"
+          role="status"
+          variant="compact"
+          :title="t('adminRoles.noAssignments')"
+        />
         <p v-else role="status">
           {{ t(state === "denied" ? "accountPermissions.denied" : "adminRoles.readError") }}
         </p>
@@ -221,3 +240,39 @@ function filterAccount() {
     </section>
   </UiCard>
 </template>
+
+<style scoped>
+.role-account {
+  --neoverse-button-height-md: var(--neoverse-form-control-min-height);
+}
+@container admin (width >= 32rem) {
+  .role-account {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+@container admin (width >= 48rem) {
+  .assignments th:first-child {
+    width: 30%;
+  }
+  .assignments td {
+    vertical-align: top;
+  }
+}
+.assignment-ids {
+  margin: 0;
+  font-size: var(--neoverse-font-size-xs);
+}
+.assignment-ids dt,
+.assignments td p {
+  margin-block-start: var(--neoverse-space-2);
+}
+.assignment-ids dd {
+  margin: 0;
+}
+.assignments time {
+  display: block;
+  color: var(--neoverse-color-text-primary);
+  margin-block-end: var(--neoverse-space-2);
+  font-weight: var(--neoverse-font-weight-medium);
+}
+</style>

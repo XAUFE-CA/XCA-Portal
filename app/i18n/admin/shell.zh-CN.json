@@ -5,6 +5,7 @@
   "admin.roles": "角色管理",
   "admin.invitations": "邀请管理",
   "admin.activities": "活动管理",
+  "adminOverview.accounts": "门户账户总数",
   "adminOverview.activeInvitations": "有效待用邀请",
   "admin.audit": "操作审计",
   "admin.galleryAudit": "内容审计",

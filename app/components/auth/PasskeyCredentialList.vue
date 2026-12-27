@@ -1,6 +1,16 @@
 <script setup lang="ts">
-import { UiButton, UiTag } from "@neoverse-ui/vue";
+import {
+  UiAction,
+  UiBadge,
+  UiButton,
+  UiDivider,
+  UiEmptyState,
+  UiNotice,
+  UiStack,
+  UiStatusIndicator,
+} from "@neoverse-ui/vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import type { PasskeySummary } from "~/features/auth/passkey/workflow";
 
 defineProps<{
@@ -23,93 +33,89 @@ function backupLabel(credential: PasskeySummary): string {
 </script>
 
 <template>
-  <section class="auth-panel__section" aria-labelledby="auth-panel-credentials">
-    <div class="auth-panel__section-heading">
-      <h2 id="auth-panel-credentials">
-        {{ t("accountCenter.passkeyInventory") }}
-      </h2>
-      <UiButton
+  <UiStack as="section" :gap="3" aria-labelledby="auth-panel-credentials">
+    <UiDivider decorative />
+    <UiStack direction="row" align="center" justify="between" wrap="wrap" :gap="2">
+      <div class="account-actions">
+        <h3 id="auth-panel-credentials" class="account-panel__subtitle">
+          {{ t("accountCenter.passkeyInventory") }}
+        </h3>
+        <UiBadge v-if="credentials?.length" variant="info" size="sm">
+          {{ credentials.length }}
+        </UiBadge>
+      </div>
+      <UiAction
+        as="button"
         data-testid="qa-refresh"
         variant="ghost"
         size="sm"
         :disabled="running || state === 'loading'"
         @click="emit('refresh')"
       >
+        <template #leading><SiteIcon name="reload" aria-hidden="true" /></template>
         {{ t("passkey.refresh") }}
-      </UiButton>
-    </div>
+      </UiAction>
+    </UiStack>
     <AccountReveal
       :loading="state === 'idle' || state === 'loading'"
       :label="t('accountCenter.checkingPasskeys')"
-      variant="details"
+      variant="credential"
     >
-      <p v-if="!credentials" class="auth-panel__hint" role="status">
+      <UiNotice v-if="!credentials" variant="warning" role="status">
         {{ t("accountCenter.passkeysUnavailable") }}
-      </p>
-      <p v-else-if="credentials.length === 0" class="auth-panel__hint" data-testid="qa-empty">
-        {{ t("accountCenter.passkeyEmpty") }}
-      </p>
-      <ul v-else class="auth-panel__credentials">
+      </UiNotice>
+      <UiEmptyState
+        v-else-if="credentials.length === 0"
+        variant="compact"
+        :title="t('accountCenter.passkeyEmpty')"
+        data-testid="qa-empty"
+        role="status"
+      />
+      <UiStack v-else as="ul" :gap="3" class="auth-panel__credentials">
         <li
-          v-for="credential in credentials"
+          v-for="(credential, index) in credentials"
           :key="credential.id"
-          class="auth-panel__credential"
           data-testid="qa-credential"
         >
-          <div>
-            <code class="auth-panel__id">{{ credential.id }}</code>
-            <p class="auth-panel__meta">
-              <span>{{ t("passkey.created") }} {{ format(credential.created_at) }}</span>
-              <span>{{ t("passkey.lastUsed") }} {{ format(credential.last_used_at) }}</span>
-              <UiTag :variant="credential.backup_state ? 'success' : 'neutral'" size="sm">
-                {{ backupLabel(credential) }}
-              </UiTag>
-            </p>
-          </div>
-          <UiButton
-            data-testid="qa-revoke"
-            :data-credential="credential.id"
-            variant="secondary"
-            size="sm"
-            :disabled="running || readOnly"
-            @click="emit('revoke', credential.id)"
-          >
-            {{ t("passkey.revoke") }}
-          </UiButton>
+          <UiStack :gap="3">
+            <UiDivider v-if="index" decorative />
+            <UiStack direction="row" wrap="wrap" align="center" :gap="3">
+              <UiStack class="auth-panel__credential" :gap="2">
+                <code :id="`auth-credential-${index}`">{{ credential.id }}</code>
+                <div class="account-actions account-panel__hint">
+                  <span>{{ t("passkey.created") }} {{ format(credential.created_at) }}</span>
+                  <span>{{ t("passkey.lastUsed") }} {{ format(credential.last_used_at) }}</span>
+                  <UiStatusIndicator
+                    :status="credential.backup_state ? 'success' : 'neutral'"
+                    size="sm"
+                  >
+                    {{ backupLabel(credential) }}
+                  </UiStatusIndicator>
+                </div>
+              </UiStack>
+              <UiButton
+                data-testid="qa-revoke"
+                :data-credential="credential.id"
+                :aria-describedby="`auth-credential-${index}`"
+                variant="secondary"
+                size="sm"
+                :disabled="running || readOnly"
+                @click="emit('revoke', credential.id)"
+              >
+                {{ t("passkey.revoke") }}
+              </UiButton>
+            </UiStack>
+          </UiStack>
         </li>
-      </ul>
+      </UiStack>
     </AccountReveal>
-  </section>
+  </UiStack>
 </template>
 
 <style scoped>
-.auth-panel__hint,
-.auth-panel__meta {
-  color: var(--neoverse-color-text-muted);
-  font-size: var(--neoverse-font-size-sm);
-}
-.auth-panel__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--neoverse-space-1) var(--neoverse-space-3);
-}
 .auth-panel__credentials {
-  display: grid;
-  gap: var(--neoverse-space-3);
   margin: 0;
   padding: 0;
   list-style: none;
-}
-.auth-panel__credential {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--neoverse-space-4);
-  align-items: flex-start;
-  justify-content: space-between;
-  overflow-wrap: anywhere;
-  padding: var(--neoverse-space-3);
-  border: var(--neoverse-border-width-thin) solid var(--neoverse-color-border-default);
-  border-radius: var(--neoverse-radius-md);
 }
 </style>

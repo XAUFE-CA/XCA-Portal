@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { SITE } from "../../../app/config/site";
-import { installAccountFixture } from "../support/account-center";
+import { directory, installAccountFixture, overview } from "../support/account-center";
+import { roleSnapshot } from "../support/role-snapshot";
 
 const tabs = (page: Page) => page.locator(".site-navigation [role=tab]");
 
@@ -41,4 +42,59 @@ test("a signed-in visitor gains the account tab and loses it after signing out",
   fixture.account = null;
   await page.reload();
   await expect(tabs(page)).toHaveCount(SITE.navigation.length);
+});
+
+test("the admin header morphs to the active sidebar icon and respects reduced motion", async ({
+  page,
+  context,
+}) => {
+  await installAccountFixture(context);
+  await context.route("**/api/v1/account/permissions", (route) =>
+    route.fulfill({ json: roleSnapshot("membership_admin") }),
+  );
+  await context.route("**/api/v1/admin/overview", (route) => route.fulfill({ json: overview }));
+  await context.route("**/api/v1/admin/members?*", (route) => route.fulfill({ json: directory }));
+  await context.route("**/api/v1/admin/invitations**", (route) =>
+    route.fulfill({ json: { invitations: [], next_cursor: null } }),
+  );
+  await page.goto("/admin");
+
+  const icon = page.locator(".admin-circuit [data-icon] path");
+  const members = page.locator('.workspace-sidebar a[href="/admin/members"]');
+  const invitations = page.locator('.workspace-sidebar a[href="/admin/invitations"]');
+  await expect(icon).toBeVisible();
+  const overviewMark = await icon.evaluate((path) => {
+    const { width, height } = path.getBoundingClientRect();
+    return { width, height, ink: getComputedStyle(path).stroke };
+  });
+  expect(overviewMark.width).toBeGreaterThan(overviewMark.height);
+  for (const [link, reducedMotion] of [
+    [members, "no-preference"],
+    [invitations, "reduce"],
+  ] as const) {
+    await page.emulateMedia({ reducedMotion });
+    const target = await link.locator("[data-icon] path").getAttribute("d");
+    if (!target) throw new Error("Missing sidebar icon");
+    await expect(icon).not.toHaveAttribute("d", target);
+    const sample = await icon.evaluateHandle((path, end) => {
+      const start = path.getAttribute("d");
+      let interpolated = false;
+      const observer = new MutationObserver(() => {
+        const current = path.getAttribute("d");
+        if (current && current !== start && current !== end) interpolated = true;
+      });
+      observer.observe(path, { attributes: true, attributeFilter: ["d"] });
+      return () => {
+        observer.disconnect();
+        return { connected: path.isConnected, interpolated };
+      };
+    }, target);
+    await link.click();
+    await expect(icon).toHaveAttribute("d", target);
+    expect(await sample.evaluate((read) => read())).toEqual({
+      connected: true,
+      interpolated: reducedMotion === "no-preference",
+    });
+  }
+  await expect(icon).not.toHaveCSS("stroke", overviewMark.ink);
 });

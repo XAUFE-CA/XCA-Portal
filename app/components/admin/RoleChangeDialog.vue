@@ -131,14 +131,14 @@ async function submit() {
     @update:open="!$event && cancel()"
   >
     <form id="role-confirmation" class="admin-stack role-confirmation" @submit.prevent="submit">
-      <div>
+      <div class="admin-inset">
         <strong
           >{{ t(`accountPermissions.${preset}`) }} ·
           {{ t("accountPermissions.global") }}</strong
         >
         <p v-if="target.action === 'grant'"><bdi>{{ target.identity }}</bdi></p>
-        <p>{{ t("adminRoles.accountId") }}: {{ target.userId }}</p>
-        <p v-if="target.action === 'revoke'">
+        <p class="admin-id">{{ t("adminRoles.accountId") }}: {{ target.userId }}</p>
+        <p v-if="target.action === 'revoke'" class="admin-id">
           {{ t("adminRoles.assignmentId") }}: {{ target.assignmentId }}
         </p>
       </div>
@@ -159,7 +159,7 @@ async function submit() {
           /></template
         >
       </UiField>
-      <fieldset>
+      <fieldset class="admin-group">
         <legend>{{ t("adminRoles.method") }}</legend>
         <UiRadioGroup
           name="role-step-up-method"
@@ -211,5 +211,9 @@ async function submit() {
 <style scoped>
 .role-confirmation {
   overflow-wrap: anywhere;
+}
+.role-confirmation .admin-inset {
+  display: grid;
+  gap: var(--neoverse-space-1);
 }
 </style>

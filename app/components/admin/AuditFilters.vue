@@ -2,6 +2,7 @@
 import { UiButton, UiCard, UiField, UiInput, UiNotice, UiSelect } from "@neoverse-ui/vue";
 import { computed, reactive, ref, watch } from "vue";
 import AuditRange from "~/components/admin/AuditRange.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import {
   type AuditDomain,
@@ -95,10 +96,17 @@ watch(
 </script>
 
 <template>
-  <UiCard as="section" class="admin-panel admin-stack">
-    <h2 id="audit-filters-title">{{ t("adminAudit.filters") }}</h2>
-    <form class="admin-stack" aria-labelledby="audit-filters-title" @submit.prevent="apply">
-      <div class="admin-toolbar">
+  <UiCard as="section" surface="auto" class="admin-panel admin-stack">
+    <h2 id="audit-filters-title" class="admin-title">
+      <SiteIcon name="filter" aria-hidden="true" />
+      {{ t("adminAudit.filters") }}
+    </h2>
+    <form
+      class="admin-stack audit-filters"
+      aria-labelledby="audit-filters-title"
+      @submit.prevent="apply"
+    >
+      <div class="admin-toolbar audit-fields">
         <UiField
           v-for="field in selectFields"
           :key="field"
@@ -120,9 +128,10 @@ watch(
       <AuditRange
         v-model:from="draft.from"
         v-model:to="draft.to"
+        class="admin-inset"
         @update:invalid="invalidClock = $event"
       />
-      <div class="admin-toolbar">
+      <div class="admin-toolbar audit-fields">
         <UiField
           v-for="field in textFields"
           :key="field"
@@ -141,7 +150,7 @@ watch(
         </UiField>
       </div>
       <UiNotice v-if="error" variant="warning" role="alert">{{ t(error) }}</UiNotice>
-      <div class="admin-actions">
+      <div class="admin-actions admin-filter-actions">
         <UiButton type="submit">{{ t("adminAudit.apply") }}</UiButton>
         <UiButton type="button" variant="ghost" @click="reset">{{
           t("adminAudit.reset")
@@ -150,3 +159,23 @@ watch(
     </form>
   </UiCard>
 </template>
+
+<style scoped>
+.audit-filters {
+  container: audit-filters / inline-size;
+}
+.audit-fields {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--neoverse-space-3);
+}
+@container audit-filters (min-width: 24rem) {
+  .audit-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container audit-filters (min-width: 48rem) {
+  .audit-fields {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+</style>

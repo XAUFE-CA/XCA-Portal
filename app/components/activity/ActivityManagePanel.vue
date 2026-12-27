@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   UiAction,
+  UiAvatar,
   UiBadge,
   UiButton,
   UiCard,
@@ -10,6 +11,7 @@ import {
 } from "@neoverse-ui/vue";
 import { computed, ref } from "vue";
 import { NuxtLink } from "#components";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import {
   addActivityOrganizer,
   archiveAdminActivity,
@@ -71,6 +73,7 @@ const stepUp = ref<
   | { kind: "org_add"; userId: string }
   | { kind: "org_revoke"; userId: string }
 >();
+const sessionTone = { open: "success", paused: "warning", closed: "neutral" } as const;
 const panels = computed(() => [
   { value: "registrations", label: t("activity.admin.manageRegistrations") },
   { value: "attendance", label: t("activity.admin.manageAttendance") },
@@ -193,7 +196,7 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
   <section class="admin-stack" data-testid="admin-activity-detail">
     <UiCard class="activity-panel" surface="auto">
       <ContextMenuHost :menu="menu" />
-      <div :ref="menu.regionRef" class="activity-toolbar">
+      <div :ref="menu.regionRef" class="activity-toolbar activity-brief">
         <ActivityCover :activity="detail" />
         <div class="activity-heading">
           <div class="activity-inline-actions">
@@ -203,10 +206,17 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
             }}</UiBadge>
           </div>
           <div class="activity-meta">
-            <span>{{ categoryNames(detail.categories) }}</span>
-            <span>{{ formatDateRange(detail.starts_at, detail.ends_at, locale) }}</span>
+            <strong>{{ categoryNames(detail.categories) }}</strong>
             <span>{{ t(`activity.format.${detail.format}`) }}</span>
-            <span v-if="detail.format !== 'online' && detail.location">{{ detail.location }}</span>
+          </div>
+          <div class="activity-meta activity-when">
+            <span>
+              <SiteIcon name="clock" aria-hidden="true" />
+              {{ formatDateRange(detail.starts_at, detail.ends_at, locale) }}
+            </span>
+            <span v-if="detail.format !== 'online' && detail.location">
+              <SiteIcon name="location" aria-hidden="true" />{{ detail.location }}
+            </span>
           </div>
         </div>
         <UiAction
@@ -215,13 +225,14 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
           :to="`/activities/${detail.slug}/console`"
           variant="primary"
         >
+          <template #leading><SiteIcon name="pulse" aria-hidden="true" /></template>
           {{ t("activity.openConsole") }}
         </UiAction>
       </div>
-      <p v-if="detail.status !== 'published'" class="activity-muted">
+      <p v-if="detail.status !== 'published'" class="admin-inset activity-muted">
         {{ t(`activity.admin.lifecycle.${detail.status}`) }}
       </p>
-      <div v-if="detail.status !== 'archived'" class="activity-inline-actions">
+      <div v-if="detail.status !== 'archived'" class="admin-actions admin-filter-actions">
         <UiButton variant="secondary" :disabled="pending" @click="emit('edit')">{{
           t("activity.admin.edit")
         }}</UiButton>
@@ -245,9 +256,14 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
               t("activity.admin.complete")
             }}</UiButton
           >
-          <UiButton variant="danger" :disabled="pending" @click="stepUp = { kind: 'cancel' }">{{
-            t("activity.admin.cancel")
-          }}</UiButton>
+          <UiButton
+            class="activity-cancel"
+            variant="danger"
+            :disabled="pending"
+            @click="stepUp = { kind: 'cancel' }"
+          >
+            {{ t("activity.admin.cancel") }}
+          </UiButton>
         </template>
         <UiButton
           v-else-if="admin.can('activity.manage')"
@@ -303,9 +319,11 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
           :save="addCheckpoint"
         />
         <p v-else class="activity-muted">{{ t("activity.conflict.checkpoint") }}</p>
-        <div v-for="cp in detail.checkpoints" :key="cp.id" class="activity-section">
+        <div v-for="cp in detail.checkpoints" :key="cp.id" class="activity-section admin-inset">
           <div class="activity-toolbar">
-            <strong>{{ cp.title }}</strong>
+            <h3 class="admin-title">
+              <SiteIcon name="scan" aria-hidden="true" />{{ cp.title }}
+            </h3>
             <div v-if="editableCheckpoints" class="activity-inline-actions">
               <UiButton
                 size="sm"
@@ -334,7 +352,9 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
                   : "activity.checkpoint.optional",
               )
             }}</span>
-            <span>{{ t(`activity.console.session.${cp.session_status ?? "closed"}`) }}</span>
+            <UiBadge size="sm" :variant="sessionTone[cp.session_status ?? 'closed']">
+              {{ t(`activity.console.session.${cp.session_status ?? "closed"}`) }}
+            </UiBadge>
           </div>
           <template v-if="editableCheckpoints">
             <p v-if="deleteBlocker(cp) || checkpointHasHistory(cp)" class="activity-muted">
@@ -400,8 +420,16 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
         />
       </template>
       <p v-else class="activity-muted">{{ t("activity.admin.organizerPermission") }}</p>
-      <div v-for="org in detail.organizers" :key="org.id" class="activity-toolbar">
-        <bdi>{{ adminIdentity(org) }}</bdi>
+      <div v-for="org in detail.organizers" :key="org.id" class="activity-toolbar admin-inset">
+        <span class="admin-identity">
+          <UiAvatar
+            :name="org.real_name || org.login_name"
+            shape="circle"
+            size="sm"
+            aria-hidden="true"
+          />
+          <bdi>{{ adminIdentity(org) }}</bdi>
+        </span>
         <UiButton
           v-if="admin.can('activity.manage')"
           :disabled="pending"
@@ -431,3 +459,29 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
     />
   </section>
 </template>
+
+<style scoped>
+.activity-brief .activity-heading {
+  flex: 1 1 18rem;
+}
+.activity-brief h2 {
+  font-size: var(--neoverse-font-size-xl);
+}
+.activity-brief strong {
+  color: var(--neoverse-effect-status-info-text);
+}
+.activity-when span {
+  display: inline-flex;
+  gap: var(--neoverse-space-1);
+  font-variant-numeric: tabular-nums;
+}
+.activity-when [data-icon] {
+  flex: none;
+  inline-size: var(--neoverse-icon-size-md);
+  block-size: 1lh;
+  color: var(--neoverse-color-accent-primary);
+}
+.activity-cancel {
+  margin-inline-start: auto;
+}
+</style>

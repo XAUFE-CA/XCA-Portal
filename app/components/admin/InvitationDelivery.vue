@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { UiBadge, UiButton, UiNotice } from "@neoverse-ui/vue";
+import { UiBadge, UiButton, UiNotice, UiStack } from "@neoverse-ui/vue";
 import { onMounted, ref, useTemplateRef } from "vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useAuditDisplay } from "~/features/admin/audit-display";
 import { describePreset } from "~/features/admin/invitation-preset";
 import type { InvitationCreated } from "~/features/admin/invitation-records";
@@ -40,7 +41,8 @@ async function copy(id: string) {
 </script>
 
 <template>
-  <h2 ref="heading" tabindex="-1">
+  <h2 ref="heading" class="admin-title" tabindex="-1">
+    <SiteIcon name="check" aria-hidden="true" />
     {{
       rows.length > 1
         ? t("adminInvitations.batchSaved", { count: rows.length })
@@ -73,11 +75,10 @@ async function copy(id: string) {
     {{ t("adminInvitations.delivery", { time: time(rows[0].expires_at) }) }}
   </p>
   <ul class="invitation-deliveries">
-    <li v-for="row in rows" :key="row.id" data-testid="invitation-delivery">
+    <li v-for="row in rows" :key="row.id" class="admin-inset" data-testid="invitation-delivery">
       <div class="admin-actions">
         <strong>{{ row.login_name }}</strong>
-        <span>{{ row.masked_email }}</span>
-        <span>{{ describePreset(t, row) }}</span>
+        <span class="invitation-secondary">{{ row.masked_email }}</span>
         <UiBadge v-if="!row.link" variant="warning">{{
           t("adminInvitations.status.expired")
         }}</UiBadge>
@@ -85,11 +86,12 @@ async function copy(id: string) {
           t("adminInvitations.copiedLabel")
         }}</UiBadge>
       </div>
+      <p>{{ describePreset(t, row) }}</p>
       <template v-if="row.link">
         <small v-if="rows.length > 1"
           >{{ t("adminInvitations.expiresAt") }} · {{ time(row.expires_at) }}</small
         >
-        <div class="invitation-copy">
+        <UiStack direction="row" wrap="wrap" align="center" :gap="3" class="invitation-copy">
           <code data-testid="invitation-secret" dir="ltr" translate="no">{{ row.link }}</code>
           <UiButton
             type="button"
@@ -102,7 +104,7 @@ async function copy(id: string) {
               t("adminInvitations.copy")
             }}</UiButton
           >
-        </div>
+        </UiStack>
         <p v-if="feedback?.id === row.id" role="status" data-testid="invitation-copy-feedback">
           {{ t(`adminInvitations.${feedback.state}`) }}
         </p>
@@ -137,24 +139,15 @@ async function copy(id: string) {
   gap: var(--neoverse-space-2);
   grid-template-columns: minmax(0, 1fr);
 }
-.invitation-deliveries li + li {
-  border-block-start: var(--neoverse-border-width-thin) solid var(--neoverse-table-grid-line);
-  padding-block-start: var(--neoverse-space-4);
-}
-.invitation-deliveries :is(span, small) {
+.invitation-deliveries :is(.invitation-secondary, small) {
   font-size: var(--neoverse-font-size-sm);
   color: var(--neoverse-color-text-secondary);
-}
-.invitation-copy {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--neoverse-space-3);
 }
 .invitation-copy code {
   flex: 1 1 23rem;
   user-select: all;
   min-inline-size: 0;
+  font-family: var(--neoverse-font-family-mono);
   font-size: var(--neoverse-font-size-sm);
 }
 </style>

@@ -2,6 +2,7 @@
 import { UiButton, UiCard, UiCheckbox, UiField, UiInput, UiRadioGroup } from "@neoverse-ui/vue";
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from "vue";
 import MemberReview from "~/components/admin/MemberReview.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { useAdmin } from "~/features/admin/context";
 import { MemberChange } from "~/features/admin/member-change";
@@ -115,14 +116,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <p v-if="self">{{ t("adminMembers.self") }}</p>
+  <p v-if="self" class="admin-inset">{{ t("adminMembers.self") }}</p>
   <UiCard
     v-else-if="canStatus || canDepartments"
     as="section"
     surface="auto"
     class="admin-panel admin-stack"
   >
-    <h2 ref="editHeading" tabindex="-1">{{ t("adminMembers.actions") }}</h2>
+    <h2 ref="editHeading" class="admin-title" tabindex="-1">
+      <SiteIcon name="organization" aria-hidden="true" />{{ t("adminMembers.actions") }}
+    </h2>
     <MemberReview
       v-if="attempt"
       :intent="attempt.intent"
@@ -134,7 +137,7 @@ onBeforeUnmount(() => {
       <h3 ref="formHeading" tabindex="-1">
         {{ t(kind === "status" ? "adminMembers.changeStatus" : "adminMembers.changeDepartments") }}
       </h3>
-      <fieldset v-if="kind === 'status'">
+      <fieldset v-if="kind === 'status'" class="admin-group">
         <legend>{{ t("adminMembers.newStatus") }}</legend>
         <UiRadioGroup
           name="member-new-status"
@@ -148,7 +151,7 @@ onBeforeUnmount(() => {
           "
         />
       </fieldset>
-      <fieldset v-else>
+      <fieldset v-else class="admin-group">
         <legend>{{ t("adminMembers.newDepartments") }}</legend>
         <p>
           {{

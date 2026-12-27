@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { UiBadge, UiButton, UiCheckbox, UiField, UiNotice, UiTextarea } from "@neoverse-ui/vue";
+import {
+  UiBadge,
+  UiButton,
+  UiCheckbox,
+  UiDivider,
+  UiField,
+  UiNotice,
+  UiTextarea,
+} from "@neoverse-ui/vue";
 import { computed, nextTick } from "vue";
 import InvitationIdentity from "~/components/admin/InvitationIdentity.vue";
 import InvitationPresetInput from "~/components/admin/InvitationPresetInput.vue";
@@ -89,12 +97,14 @@ function customize(row: RecipientDraft, checked: boolean) {
       <section
         v-for="(row, index) in list"
         :key="row.key"
-        class="admin-stack invitation-row"
+        class="admin-stack admin-inset"
         :aria-label="t('adminInvitations.line', { line: index + 1 })"
         data-testid="invitation-editable-row"
       >
-        <header class="admin-actions">
-          <h3>{{ t("adminInvitations.line", { line: index + 1 }) }}</h3>
+        <header class="admin-heading">
+          <h3>
+            <UiBadge variant="info">{{ t("adminInvitations.line", { line: index + 1 }) }}</UiBadge>
+          </h3>
           <UiButton
             type="button"
             variant="ghost"
@@ -112,6 +122,7 @@ function customize(row: RecipientDraft, checked: boolean) {
           :problems="errors.get(index + 1) ?? []"
           @change="(field, value) => (row[field] = value)"
         />
+        <UiDivider decorative />
         <div class="admin-actions">
           <UiCheckbox
             :model-value="!!row.preset"
@@ -185,15 +196,9 @@ function customize(row: RecipientDraft, checked: boolean) {
 </template>
 
 <style scoped>
-.invitation-row {
-  padding-block-start: var(--neoverse-space-3);
-  border-block-start: var(--neoverse-border-width-thin) solid var(--neoverse-table-grid-line);
-  gap: var(--neoverse-space-3);
-}
-.invitation-row header {
-  justify-content: space-between;
-}
 .invitation-note {
+  flex: 1 1 18rem;
+  overflow-wrap: anywhere;
   color: var(--neoverse-color-text-secondary);
   font-size: var(--neoverse-font-size-sm);
 }

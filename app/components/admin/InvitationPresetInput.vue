@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { UiCheckbox, UiRadioGroup } from "@neoverse-ui/vue";
+import { UiCheckbox, UiNotice, UiRadioGroup, UiStack } from "@neoverse-ui/vue";
 import { computed } from "vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { useAdmin } from "~/features/admin/context";
 import {
@@ -50,8 +51,11 @@ function toggle(slug: Department, checked: boolean) {
 </script>
 
 <template>
-  <div class="invitation-preset" :data-testid="name">
-    <h3>{{ title }}</h3>
+  <UiStack direction="column" :gap="3" class="invitation-preset" :data-testid="name">
+    <h3 class="admin-title">
+      <SiteIcon name="roles" aria-hidden="true" />
+      {{ title }}
+    </h3>
     <UiRadioGroup
       :name="name"
       :aria-label="title"
@@ -60,10 +64,10 @@ function toggle(slug: Department, checked: boolean) {
       :options="choices"
       @update:model-value="select"
     />
-    <p v-if="preset.role_preset !== 'none'" role="status" class="invitation-grants">
+    <UiNotice v-if="preset.role_preset !== 'none'" role="status" variant="warning">
       {{ t("adminInvitations.grants", { roles: describeRoles(t, preset.role_preset) }) }}
-    </p>
-    <fieldset v-if="preset.account_type === 'member'">
+    </UiNotice>
+    <fieldset v-if="preset.account_type === 'member'" class="admin-group">
       <legend>{{ t("adminInvitations.departments") }}</legend>
       <div class="admin-actions">
         <UiCheckbox
@@ -78,25 +82,16 @@ function toggle(slug: Department, checked: boolean) {
         >
       </div>
     </fieldset>
-  </div>
+  </UiStack>
 </template>
 
 <style scoped>
 .invitation-preset {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--neoverse-space-2);
+  overflow-wrap: anywhere;
 }
 .invitation-choices {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-}
-.invitation-preset fieldset {
-  min-inline-size: 0;
-}
-.invitation-grants,
-.invitation-preset legend {
-  font-size: var(--neoverse-font-size-sm);
-  color: var(--neoverse-color-text-secondary);
+  gap: var(--neoverse-space-3);
 }
 </style>

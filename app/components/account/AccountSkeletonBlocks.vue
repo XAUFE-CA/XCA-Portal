@@ -1,80 +1,153 @@
 <script setup lang="ts">
-import { UiCard, UiSkeleton } from "@neoverse-ui/vue";
+import {
+  UiBadge,
+  UiCard,
+  UiDivider,
+  UiGrid,
+  UiSkeleton,
+  UiStack,
+  UiStatCard,
+  UiTable,
+  UiTag,
+} from "@neoverse-ui/vue";
+import AccountSkeletonHeading from "./AccountSkeletonHeading.vue";
 
-export type SkeletonLayout = "line" | "details" | "cards" | "table";
-defineProps<{ variant?: SkeletonLayout }>();
-const detailWidths = ["36%", "24%", "30%"];
+export type SkeletonLayout =
+  "line" | "details" | "permissions" | "passport" | "applications" | "table" | "credential";
+withDefaults(
+  defineProps<{
+    variant?: SkeletonLayout;
+    columns?: number;
+    action?: boolean;
+    access?: boolean;
+    membership?: boolean;
+  }>(),
+  { columns: 4 },
+);
 </script>
 
 <template>
   <UiSkeleton v-if="variant === 'line'" class="placeholder-line" :lines="1" />
-  <div v-else-if="variant === 'details'" class="placeholder-details">
-    <div v-for="width in detailWidths" :key="width" class="placeholder-row">
-      <UiSkeleton width="22%" />
-      <UiSkeleton :width="width" />
+  <dl v-else-if="variant === 'details'" class="account-facts">
+    <div v-for="row in access ? 2 : 3" :key="row">
+      <dt><UiSkeleton :width="access ? '13ch' : '8ch'" :lines="1" /></dt>
+      <dd>
+        <AccountSkeletonBlocks v-if="access && row === 2" variant="permissions" />
+        <UiBadge v-else-if="membership && row === 1"><UiSkeleton width="7ch" :lines="1" /></UiBadge>
+        <ul v-else-if="membership && row === 3" class="account-tags">
+          <li v-for="tag in 2" :key="tag">
+            <UiTag size="sm"><UiSkeleton width="5ch" :lines="1" /></UiTag>
+          </li>
+        </ul>
+        <UiSkeleton v-else :width="row === 2 ? '9ch' : '13ch'" :lines="1" />
+      </dd>
     </div>
-  </div>
-  <template v-else-if="variant === 'cards'">
-    <div class="placeholder-stats">
-      <UiCard v-for="item in 4" :key="item" surface="auto" class="placeholder-card">
-        <UiSkeleton width="56%" :lines="1" />
-        <UiSkeleton variant="rect" width="34%" height="1.5lh" />
-      </UiCard>
-    </div>
-    <UiCard surface="auto" class="placeholder-card">
-      <UiSkeleton variant="title" width="32%" />
-      <UiSkeleton :lines="2" width="65%" />
+  </dl>
+  <UiStack
+    v-else-if="variant === 'permissions'"
+    direction="row"
+    align="center"
+    wrap="wrap"
+    :gap="2"
+    class="permission-placeholder"
+  >
+    <UiBadge size="sm"><UiSkeleton width="9ch" :lines="1" /></UiBadge>
+    <UiSkeleton width="11ch" />
+    <UiSkeleton width="11ch" />
+  </UiStack>
+  <template v-else-if="variant === 'passport'">
+    <UiGrid :columns="{ base: 2, lg: 4 }" :gap="3">
+      <UiStatCard v-for="item in 4" :key="item" label="" value="">
+        <template #label><UiSkeleton width="70%" :lines="1" /></template>
+        <template #value><UiSkeleton width="40%" :lines="1" /></template>
+      </UiStatCard>
+    </UiGrid>
+    <UiCard surface="auto" class="account-panel">
+      <UiStack
+        :direction="{ base: 'column', md: 'row' }"
+        :align="{ base: 'stretch', md: 'center' }"
+        justify="between"
+        :gap="3"
+      >
+        <UiStack :gap="2">
+          <UiSkeleton width="12ch" :lines="1" />
+          <AccountSkeletonHeading />
+          <UiSkeleton width="min(30ch, 100%)" :lines="1" />
+        </UiStack>
+        <UiSkeleton variant="rect" width="9ch" height="var(--neoverse-button-height-md)" />
+      </UiStack>
     </UiCard>
   </template>
-  <div v-else class="placeholder-table">
-    <div v-for="row in 4" :key="row" class="placeholder-row">
-      <UiSkeleton :width="row % 2 ? '84%' : '68%'" :lines="1" />
-      <UiSkeleton width="74%" :lines="1" />
-      <UiSkeleton width="72%" :lines="1" />
-      <UiSkeleton variant="rect" height="var(--neoverse-button-height-sm)" />
-    </div>
-  </div>
+  <UiGrid v-else-if="variant === 'applications'" min-column-width="25rem" :gap="4">
+    <UiCard v-for="item in 2" :key="item" class="account-panel" surface="auto">
+      <UiStack direction="row" justify="between" align="center" wrap="wrap" :gap="3">
+        <AccountSkeletonHeading />
+        <UiSkeleton variant="rect" width="8ch" height="var(--neoverse-button-height-sm)" />
+      </UiStack>
+      <UiDivider decorative />
+      <AccountSkeletonBlocks variant="details" />
+      <UiDivider decorative />
+      <UiSkeleton width="32%" :lines="1" />
+      <UiSkeleton width="75%" :lines="2" />
+    </UiCard>
+  </UiGrid>
+  <UiStack v-else-if="variant === 'credential'" direction="row" wrap="wrap" align="center" :gap="3">
+    <UiStack class="auth-panel__credential" :gap="2">
+      <UiSkeleton width="64%" :lines="1" />
+      <UiSkeleton width="85%" :lines="1" />
+    </UiStack>
+    <UiSkeleton variant="rect" width="9ch" height="var(--neoverse-button-height-sm)" />
+  </UiStack>
+  <UiTable v-else class="admin-table placeholder-table" :hoverable="false">
+    <thead>
+      <tr>
+        <th v-for="column in columns" :key="column" scope="col">
+          <UiSkeleton width="56%" :lines="1" effect="none" />
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr v-for="row in 4" :key="row">
+        <td
+          v-for="column in columns"
+          :key="column"
+          :data-label="action && column === columns ? undefined : ''"
+        >
+          <UiSkeleton
+            v-if="action && column === columns"
+            variant="rect"
+            width="min(100%, 8ch)"
+            height="var(--neoverse-button-height-sm)"
+          />
+          <UiSkeleton v-else :width="(row + column) % 2 ? '72%' : '56%'" :lines="1" />
+        </td>
+      </tr>
+    </tbody>
+  </UiTable>
 </template>
 
 <style scoped>
 .placeholder-line {
-  inline-size: 9rem;
+  inline-size: 16ch;
   max-inline-size: 100%;
 }
-.placeholder-details,
-.placeholder-card,
-.placeholder-stats {
-  display: grid;
-  gap: var(--neoverse-space-3);
-  min-inline-size: 0;
+.permission-placeholder {
+  min-block-size: var(--neoverse-button-height-sm);
 }
-.placeholder-row {
-  display: flex;
-  min-block-size: 1lh;
-  justify-content: space-between;
-  align-items: center;
-}
-.placeholder-card {
-  padding: var(--neoverse-space-5);
-}
-.placeholder-stats {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.placeholder-table .placeholder-row {
-  display: grid;
-  grid-template-columns: 39% 26% 22% 13%;
-  padding: var(--neoverse-space-3);
-}
-@media (max-width: 54rem) {
-  .placeholder-table .placeholder-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--neoverse-space-2);
+@media (max-width: 38rem) {
+  .permission-placeholder {
+    min-block-size: var(--neoverse-space-11);
   }
-  .placeholder-table .placeholder-row > :last-child {
-    max-inline-size: 6rem;
-  }
-  .placeholder-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+}
+.placeholder-table {
+  table-layout: fixed;
+}
+/* The real table generates this label only in stacked mode.
+   只在表格自身切成堆叠布局时占用标签行。 */
+.placeholder-table td[data-label]::before {
+  inline-size: 6ch;
+  block-size: 1lh;
+  background:
+    linear-gradient(var(--neoverse-skeleton-fill) 0 0) left center / 100% 0.72em no-repeat;
 }
 </style>

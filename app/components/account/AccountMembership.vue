@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { UiBadge, UiCard, UiTag } from "@neoverse-ui/vue";
+import { UiBadge, UiCard, UiDivider, UiEmptyState, UiNotice, UiTag } from "@neoverse-ui/vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import type { AccountOverview } from "~/features/account/client";
 
-defineProps<{ membership: AccountOverview["membership"] }>();
+defineProps<{ membership: AccountOverview["membership"]; overview?: boolean }>();
 const { locale, t } = useSiteLocale();
 function format(value: string) {
   return new Intl.DateTimeFormat(locale.value, { dateStyle: "medium" }).format(new Date(value));
@@ -10,8 +11,19 @@ function format(value: string) {
 </script>
 
 <template>
-  <UiCard as="section" surface="auto" class="account-panel" data-testid="account-membership">
-    <p class="account-panel__hint">{{ t("accountCenter.organizationHint") }}</p>
+  <UiCard
+    as="section"
+    surface="auto"
+    class="account-panel"
+    :data-testid="overview ? undefined : 'account-membership'"
+  >
+    <template v-if="overview">
+      <h2 class="account-panel__title">
+        <SiteIcon name="organization" />{{ t("accountCenter.organization") }}
+      </h2>
+      <UiDivider decorative />
+    </template>
+    <UiNotice v-else variant="info">{{ t("accountCenter.organizationHint") }}</UiNotice>
     <template v-if="membership">
       <dl class="account-facts">
         <div>
@@ -26,17 +38,21 @@ function format(value: string) {
           <dt>{{ t("accountCenter.joined") }}</dt>
           <dd><time :datetime="membership.joined_at">{{ format(membership.joined_at) }}</time></dd>
         </div>
+        <div>
+          <dt>{{ t("accountCenter.departments") }}</dt>
+          <dd>
+            <ul v-if="membership.departments.length" class="account-tags">
+              <li v-for="department in membership.departments" :key="department.slug">
+                <UiTag variant="info" size="sm">
+                  {{ locale === "zh-CN" ? department.name_zh : department.name_en }}
+                </UiTag>
+              </li>
+            </ul>
+            <span v-else>{{ t("accountCenter.departmentsNone") }}</span>
+          </dd>
+        </div>
       </dl>
-      <h3 class="account-panel__subtitle">{{ t("accountCenter.departments") }}</h3>
-      <ul v-if="membership.departments.length" class="account-tags">
-        <li v-for="department in membership.departments" :key="department.slug">
-          <UiTag variant="info" size="sm">
-            {{ locale === "zh-CN" ? department.name_zh : department.name_en }}
-          </UiTag>
-        </li>
-      </ul>
-      <p v-else class="account-panel__hint">{{ t("accountCenter.departmentsNone") }}</p>
     </template>
-    <p v-else class="account-panel__hint">{{ t("accountCenter.organizationNone") }}</p>
+    <UiEmptyState v-else variant="compact" :title="t('accountCenter.organizationNone')" />
   </UiCard>
 </template>

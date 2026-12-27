@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiAction, UiButton, UiCard, UiNotice } from "@neoverse-ui/vue";
+import { UiAction, UiButton, UiCard, UiGrid, UiNotice } from "@neoverse-ui/vue";
 import { computed, ref, watch } from "vue";
 import { NuxtLink } from "#components";
 import AccountApplications from "~/components/account/AccountApplications.vue";
@@ -59,7 +59,12 @@ watch(status, (state) => {
         <UiNotice v-if="securityBusy" variant="info" role="status">
           {{ t("accountCenter.securityBusy") }}
         </UiNotice>
-        <template v-if="selected === 'overview'">
+        <UiGrid
+          v-if="selected === 'overview'"
+          responsive-to="container"
+          :columns="{ base: 1, lg: 3 }"
+          :gap="4"
+        >
           <AccountIdentity :info="info" />
           <AccountOverview
             v-if="!settings"
@@ -68,7 +73,7 @@ watch(status, (state) => {
             :checking-capabilities="checkingCapabilities"
             :permissions="permissions"
           />
-        </template>
+        </UiGrid>
         <AccountProfileForm
           v-else-if="selected === 'profile'"
           :account="account"

@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { UiAction, UiButton, UiNotice } from "@neoverse-ui/vue";
+import { UiAction, UiButton, UiCard, UiNotice } from "@neoverse-ui/vue";
 import { computed, watch } from "vue";
 import { NuxtLink } from "#components";
 import AccountReveal from "~/components/account/AccountReveal.vue";
+import AdminSectionSkeleton from "~/components/admin/AdminSectionSkeleton.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { TERMINAL_LOGIN_LINK } from "~/config/site";
 import type { AccountController } from "~/features/account/use-account";
 import { provideAdmin } from "~/features/admin/context";
@@ -42,15 +44,14 @@ watch(
 
 <template>
   <div class="admin-stack">
-    <AccountReveal
-      :loading="busy"
-      :label="t('admin.checking')"
-      :variant="selected === 'overview' ? 'cards' : 'table'"
-    >
-      <div v-if="status === 'guest'" class="admin-stack">
-        <p>{{ t("admin.signin") }}</p>
+    <AccountReveal :loading="busy" :label="t('admin.checking')">
+      <template #skeleton><AdminSectionSkeleton :module="selected" /></template>
+      <UiCard v-if="status === 'guest'" surface="auto" class="admin-panel admin-stack admin-gate">
+        <p class="admin-title">
+          <SiteIcon name="security" aria-hidden="true" />{{ t("admin.signin") }}
+        </p>
         <UiAction :as="NuxtLink" :to="TERMINAL_LOGIN_LINK">{{ t("account.signin") }}</UiAction>
-      </div>
+      </UiCard>
       <UiNotice v-else-if="denied" variant="warning" role="status">{{
         t("admin.denied")
       }}</UiNotice>
@@ -58,12 +59,14 @@ watch(
         <UiNotice v-if="notice" role="status">{{ t(notice) }}</UiNotice>
         <div :key="actor" class="admin-stack"><NuxtPage /></div>
       </template>
-      <div v-else class="admin-stack">
-        <p role="status">{{ t("admin.unavailable") }}</p>
+      <UiCard v-else surface="auto" class="admin-panel admin-stack admin-gate">
+        <p class="admin-title" role="status">
+          <SiteIcon name="security" aria-hidden="true" />{{ t("admin.unavailable") }}
+        </p>
         <UiButton variant="secondary" @click="actor ? ctx.refresh() : retry()">
           {{ t("accountCenter.retry") }}
         </UiButton>
-      </div>
+      </UiCard>
     </AccountReveal>
   </div>
 </template>

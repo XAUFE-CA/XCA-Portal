@@ -2,6 +2,7 @@
 import { UiButton, UiField, UiInput, UiTextarea } from "@neoverse-ui/vue";
 import { computed } from "vue";
 import AuditClock from "~/components/admin/AuditClock.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import {
   formatAgendaClock,
   isClockTime,
@@ -114,7 +115,9 @@ function move(index: number, delta: number) {
 <template>
   <div class="activity-section" data-testid="editor-agenda">
     <div class="activity-toolbar">
-      <h3>{{ t("activity.tabAgenda") }}</h3>
+      <h3 class="admin-title">
+        <SiteIcon name="clock" aria-hidden="true" />{{ t("activity.tabAgenda") }}
+      </h3>
       <UiButton
         type="button"
         size="sm"
@@ -243,7 +246,7 @@ function move(index: number, delta: number) {
           />
         </UiField>
       </div>
-      <div v-if="speakerChoices.length" class="activity-inline-actions">
+      <div v-if="speakerChoices.length" class="admin-actions speaker-choices">
         <span class="activity-muted">{{ t("activity.editor.quickPickSpeaker") }}</span>
         <UiButton
           v-for="name in speakerChoices"
@@ -283,5 +286,19 @@ function move(index: number, delta: number) {
     minmax(0, var(--neoverse-space-32));
   align-items: center;
   gap: var(--neoverse-space-2);
+}
+.speaker-choices > button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-block-size: var(--neoverse-button-height-sm);
+  block-size: auto;
+}
+@container admin (width < 21rem) {
+  .agenda-clock-range {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .agenda-clock-range > .activity-muted {
+    display: none;
+  }
 }
 </style>

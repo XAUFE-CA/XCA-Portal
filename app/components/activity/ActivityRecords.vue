@@ -1,7 +1,16 @@
 <script setup lang="ts">
-import { UiButton, UiCard, UiNotice, UiTable } from "@neoverse-ui/vue";
+import {
+  UiAvatar,
+  UiBadge,
+  UiButton,
+  UiCard,
+  UiEmptyState,
+  UiNotice,
+  UiTable,
+} from "@neoverse-ui/vue";
 import { ref, watch } from "vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import {
   adjustActivityRegistration,
   listActivityAudit,
@@ -14,9 +23,11 @@ import {
   type AdminActivityRegistration,
   activityErrorKey,
   formatDateTime,
+  registrationBadgeVariant,
 } from "~/features/activity/types";
 import { adminIdentity } from "~/features/admin/identity";
 import type { MessageKey } from "~/i18n";
+import ActivityCapacity from "./ActivityCapacity.vue";
 import ActivityManualRegisterDialog from "./ActivityManualRegisterDialog.vue";
 
 const props = defineProps<{ detail: ActivityDetail; actorId: string; audit: boolean }>();
@@ -70,7 +81,13 @@ watch([() => props.detail, () => props.audit], load, { immediate: true });
 
 <template>
   <UiCard class="admin-panel admin-stack" surface="auto">
-    <AccountReveal :loading="loading" :label="t('activity.loading')">
+    <AccountReveal
+      :loading="loading"
+      :label="t('activity.loading')"
+      variant="table"
+      :columns="audit ? 4 : 3"
+      :action="!audit"
+    >
       <div v-if="error" class="activity-toolbar">
         <UiNotice role="alert" variant="warning">{{ t(error) }}</UiNotice>
         <UiButton variant="secondary" @click="load">{{ t("activity.refreshStatus") }}</UiButton>
@@ -87,8 +104,12 @@ watch([() => props.detail, () => props.audit], load, { immediate: true });
           </thead>
           <tbody>
             <tr v-for="event in events" :key="event.id">
-              <td>{{ formatDateTime(event.occurred_at, locale) }}</td>
-              <td>
+              <td :data-label="t('adminAudit.time')">
+                <time :datetime="event.occurred_at">
+                  {{ formatDateTime(event.occurred_at, locale) }}
+                </time>
+              </td>
+              <td :data-label="t('adminAudit.operation')">
                 <details v-if="event.operation === 'activity.checkpoint.deleted'">
                   <summary>{{ t("activity.admin.deleteCheckpoint") }}</summary>
                   <div>{{ t("adminAudit.targetId") }}: {{ event.target_id }}</div>
@@ -96,17 +117,21 @@ watch([() => props.detail, () => props.audit], load, { immediate: true });
                 </details>
                 <template v-else>{{ event.operation }}</template>
               </td>
-              <td>
+              <td :data-label="t('adminRoles.state')">
                 {{ event.before_state ? `${event.before_state} → ` : "" }}{{ event.after_state }}
               </td>
-              <td>{{ event.reason ?? "—" }}</td>
+              <td :data-label="t('activity.admin.reason')">{{ event.reason ?? "—" }}</td>
             </tr>
           </tbody>
         </UiTable>
-        <p v-else class="activity-muted">{{ t("activity.admin.noAudit") }}</p>
+        <UiEmptyState v-else variant="compact" :title="t('activity.admin.noAudit')" />
       </template>
       <template v-else>
-        <div class="activity-inline-actions">
+        <div class="admin-heading">
+          <div class="activity-meta">
+            <ActivityCapacity :item="detail" block />
+            <span>{{ t("activity.waitlistCount", { count: detail.waitlisted_count }) }}</span>
+          </div>
           <UiButton
             size="sm"
             variant="secondary"
@@ -114,19 +139,9 @@ watch([() => props.detail, () => props.audit], load, { immediate: true });
             data-testid="admin-manual-register-btn"
             @click="registerOpen = true"
           >
+            <template #leading><SiteIcon name="ticket" aria-hidden="true" /></template>
             {{ t("activity.manual.register") }}
           </UiButton>
-        </div>
-        <div class="activity-meta">
-          <strong>{{
-            detail.capacity
-              ? t("activity.capacitySeats", {
-                  registered: detail.registered_count,
-                  capacity: detail.capacity,
-                })
-              : t("activity.capacityUnlimited", { registered: detail.registered_count })
-          }}</strong>
-          <span>{{ t("activity.waitlistCount", { count: detail.waitlisted_count }) }}</span>
         </div>
         <UiTable v-if="registrations.length" class="admin-table">
           <thead>
@@ -138,8 +153,22 @@ watch([() => props.detail, () => props.audit], load, { immediate: true });
           </thead>
           <tbody>
             <tr v-for="r in registrations" :key="r.id">
-              <td><bdi>{{ adminIdentity(r) }}</bdi></td>
-              <td>{{ t(`activity.reg.${r.status}`) }}</td>
+              <td>
+                <span class="admin-identity">
+                  <UiAvatar
+                    :name="r.real_name || r.login_name"
+                    shape="circle"
+                    size="sm"
+                    aria-hidden="true"
+                  />
+                  <bdi>{{ adminIdentity(r) }}</bdi>
+                </span>
+              </td>
+              <td :data-label="t('adminRoles.state')">
+                <UiBadge :variant="registrationBadgeVariant(r.status)">
+                  {{ t(`activity.reg.${r.status}`) }}
+                </UiBadge>
+              </td>
               <td class="admin-table-action">
                 <UiButton
                   v-if="
@@ -178,7 +207,7 @@ watch([() => props.detail, () => props.audit], load, { immediate: true });
             </tr>
           </tbody>
         </UiTable>
-        <p v-else class="activity-muted">{{ t("activity.admin.noRegistrations") }}</p>
+        <UiEmptyState v-else variant="compact" :title="t('activity.admin.noRegistrations')" />
       </template>
     </AccountReveal>
     <ActivityManualRegisterDialog

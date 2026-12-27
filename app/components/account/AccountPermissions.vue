@@ -41,28 +41,27 @@ const summary = computed(() => {
         :loading="state.status === 'loading'"
         :label="t('accountPermissions.loading')"
         :data-state="state.status"
-        variant="line"
+        variant="permissions"
       >
         <template v-if="roles">
-          <UiButton
-            v-if="roles.length"
-            class="role-details"
-            variant="ghost"
-            size="sm"
-            aria-haspopup="dialog"
-            @click="details = true"
-          >
-            <span class="role-summary">
-              <UiBadge v-if="summary" variant="info" size="sm">
-                {{ t(`accountPermissions.${summary}`) }}
-              </UiBadge>
-              <span v-if="roles.length > 1">{{
-                t("accountPermissions.included", { count: roles.length })
-              }}</span>
-              <span class="role-action">{{ t("accountPermissions.showDetails") }}</span>
-            </span>
-            <template #trailing><SiteIcon name="chevron" /></template>
-          </UiButton>
+          <span v-if="roles.length" class="role-summary">
+            <UiBadge v-if="summary" variant="info" size="sm">
+              {{ t(`accountPermissions.${summary}`) }}
+            </UiBadge>
+            <span v-if="roles.length > 1">{{
+              t("accountPermissions.included", { count: roles.length })
+            }}</span>
+            <UiButton
+              class="role-details"
+              variant="ghost"
+              size="sm"
+              aria-haspopup="dialog"
+              @click="details = true"
+            >
+              {{ t("accountPermissions.showDetails") }}
+              <template #trailing><SiteIcon name="chevron" /></template>
+            </UiButton>
+          </span>
           <template v-else>{{ t("accountPermissions.empty") }}</template>
         </template>
         <template v-else-if="state.status === 'denied' || state.status === 'unauthenticated'">{{
@@ -104,24 +103,11 @@ dd,
   gap: var(--neoverse-space-2);
 }
 .role-details {
-  max-inline-size: 100%;
-  block-size: auto;
-  padding-block: var(--neoverse-space-1);
-}
-.role-action {
-  color: var(--neoverse-color-accent-primary);
+  --neoverse-control-ghost-foreground: var(--neoverse-prose-link-foreground);
 }
 @media (max-width: 38rem) {
   .role-details {
     min-block-size: var(--neoverse-space-11);
-    padding-inline: 0;
-  }
-  .role-action {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 }
 </style>

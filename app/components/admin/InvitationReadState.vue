@@ -16,8 +16,11 @@ const { t } = useSiteLocale();
     :loading="state === 'loading'"
     :label="t('adminAudit.loading')"
     :variant="variant"
+    :columns="5"
   >
-    <template v-if="variant === 'details'" #skeleton><AdminFactsSkeleton /></template>
+    <template v-if="variant === 'details'" #skeleton
+      ><AdminFactsSkeleton variant="invitations" /></template
+    >
     <div v-if="state === 'error' || state === 'denied'" class="admin-stack">
       <UiNotice variant="warning" role="status">{{
         t(state === "denied" ? "admin.denied" : "adminInvitations.readError")

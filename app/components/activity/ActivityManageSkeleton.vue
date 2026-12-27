@@ -12,6 +12,7 @@ defineProps<{ cover: boolean }>();
       <CoverSkeleton v-if="cover" class="activity-cover" />
       <div class="activity-heading">
         <UiSkeleton variant="title" width="min(16rem, 100%)" effect="none" />
+        <UiSkeleton width="46%" effect="none" />
         <UiSkeleton width="78%" effect="none" />
       </div>
       <UiSkeleton
@@ -21,7 +22,7 @@ defineProps<{ cover: boolean }>();
         effect="none"
       />
     </div>
-    <div class="activity-inline-actions">
+    <div class="admin-actions admin-filter-actions">
       <UiSkeleton
         v-for="i in 2"
         :key="i"
@@ -34,6 +35,12 @@ defineProps<{ cover: boolean }>();
   </UiCard>
   <UiSkeleton variant="rect" height="var(--neoverse-form-control-min-height)" effect="none" />
   <UiCard class="admin-panel" surface="auto">
-    <AccountSkeletonBlocks variant="table" />
+    <AccountSkeletonBlocks variant="table" :columns="3" action />
   </UiCard>
 </template>
+
+<style scoped>
+.activity-heading {
+  flex: 1 1 18rem;
+}
+</style>

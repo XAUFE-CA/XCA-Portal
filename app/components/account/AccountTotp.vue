@@ -1,7 +1,19 @@
 <script setup lang="ts">
-import { UiBadge, UiButton, UiField, UiInput, UiNotice } from "@neoverse-ui/vue";
+import {
+  UiButton,
+  UiCard,
+  UiDivider,
+  UiField,
+  UiGrid,
+  UiInput,
+  UiNotice,
+  UiSkeleton,
+  UiStack,
+  UiStatusIndicator,
+} from "@neoverse-ui/vue";
 import { computed, watch } from "vue";
 import PulseQRCode from "~/components/activity/PulseQRCode.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useTotp } from "~/features/account/use-totp";
 
 const props = defineProps<{ disabled: boolean }>();
@@ -29,17 +41,24 @@ watch(busy, (value) => emit("busy", value), { flush: "sync" });
 </script>
 
 <template>
-  <section
-    v-if="status?.enabled || (!status && error)"
-    class="auth-panel__section account-totp"
+  <UiCard
+    v-if="status?.enabled || (!status && (error || pending === 'status'))"
+    as="section"
+    surface="auto"
+    class="account-panel account-totp"
     data-testid="account-totp"
     aria-labelledby="account-totp-title"
     :aria-busy="!!pending"
   >
-    <div class="auth-panel__section-heading">
-      <div class="auth-panel__actions">
-        <h2 id="account-totp-title">{{ t("accountTotp.title") }}</h2>
-        <UiBadge v-if="status?.bound" variant="success">{{ t("accountTotp.bound") }}</UiBadge>
+    <UiStack direction="row" align="center" justify="between" wrap="wrap" :gap="3">
+      <div class="account-actions">
+        <h2 id="account-totp-title" class="account-panel__title">
+          <SiteIcon name="security" aria-hidden="true" />
+          {{ t("accountTotp.title") }}
+        </h2>
+        <UiStatusIndicator v-if="status?.bound" status="success" size="sm">
+          {{ t("accountTotp.bound") }}
+        </UiStatusIndicator>
       </div>
       <template v-if="status && !editing && !recovery && error !== 'accountTotp.recentEmail'">
         <UiButton
@@ -64,15 +83,23 @@ watch(busy, (value) => emit("busy", value), { flush: "sync" });
           {{ t("accountTotp.setup") }}
         </UiButton>
       </template>
-    </div>
+    </UiStack>
 
-    <template v-if="recovery">
+    <UiSkeleton v-if="pending === 'status'" />
+    <template v-else-if="recovery">
+      <UiDivider decorative />
       <h3 class="account-panel__subtitle" role="status">{{ t("accountTotp.recovery") }}</h3>
-      <p class="auth-panel__hint">{{ t("accountTotp.save") }}</p>
-      <ul class="account-totp__codes" data-testid="totp-recovery">
+      <UiNotice variant="warning">{{ t("accountTotp.save") }}</UiNotice>
+      <UiGrid
+        as="ul"
+        min-column-width="14rem"
+        :gap="2"
+        class="account-totp__codes"
+        data-testid="totp-recovery"
+      >
         <li v-for="(item, index) in recovery" :key="index"><code>{{ item }}</code></li>
-      </ul>
-      <div class="auth-panel__actions">
+      </UiGrid>
+      <div class="account-actions">
         <UiButton data-testid="totp-saved" @click="dismiss">{{ t("accountTotp.saved") }}</UiButton>
       </div>
     </template>
@@ -82,15 +109,16 @@ watch(busy, (value) => emit("busy", value), { flush: "sync" });
       novalidate
       @submit.prevent="!blocked && submit()"
     >
-      <div v-if="setup" class="account-totp__setup">
+      <UiDivider decorative />
+      <UiGrid v-if="setup" min-column-width="16rem" align="center" :gap="4">
         <PulseQRCode class="account-totp__qr" :value="setup.uri" :label="t('accountTotp.qr')" />
-        <div class="account-totp__manual">
-          <p>{{ t("accountTotp.scan") }}</p>
-          <span class="auth-panel__hint">{{ t("accountTotp.key") }}</span>
+        <UiStack :gap="2">
+          <span>{{ t("accountTotp.scan") }}</span>
+          <span class="account-panel__hint">{{ t("accountTotp.key") }}</span>
           <code data-testid="totp-key">{{ setup.secret }}</code>
-        </div>
-      </div>
-      <p v-else>{{ t("accountTotp.removeHint") }}</p>
+        </UiStack>
+      </UiGrid>
+      <UiNotice v-else variant="warning">{{ t("accountTotp.removeHint") }}</UiNotice>
       <UiField
         v-slot="{ controlAttrs }"
         control-id="account-totp-code"
@@ -113,7 +141,7 @@ watch(busy, (value) => emit("busy", value), { flush: "sync" });
           @update:model-value="edit"
         />
       </UiField>
-      <div class="auth-panel__actions">
+      <div class="account-actions">
         <UiButton
           type="submit"
           :variant="removing ? 'danger' : 'primary'"
@@ -129,11 +157,11 @@ watch(busy, (value) => emit("busy", value), { flush: "sync" });
       </div>
     </form>
     <template v-else-if="status">
-      <p v-if="!status.bound" class="auth-panel__hint">{{ t("accountTotp.description") }}</p>
-      <p v-else class="auth-panel__hint" data-testid="totp-readiness">
+      <p v-if="!status.bound" class="account-panel__hint">{{ t("accountTotp.description") }}</p>
+      <p v-else class="account-panel__hint" data-testid="totp-readiness">
         {{ t(status.high_risk_ready ? "accountTotp.ready" : "accountTotp.wait") }}
       </p>
-      <p v-if="error !== 'accountTotp.recentEmail'" class="auth-panel__hint">
+      <p v-if="error !== 'accountTotp.recentEmail'" class="account-panel__hint">
         {{ t("accountTotp.recentEmail") }}
       </p>
       <UiNotice v-if="removed" variant="success" role="status">
@@ -143,41 +171,34 @@ watch(busy, (value) => emit("busy", value), { flush: "sync" });
     <UiNotice v-if="error && !(editing && fieldError)" variant="danger" role="alert">
       {{ t(error) }}
     </UiNotice>
-    <div v-if="error && !status" class="auth-panel__actions">
+    <div v-if="error && !status" class="account-actions">
       <UiButton variant="secondary" size="sm" @click="run({ action: 'status' })">
         {{ t("accountCenter.retry") }}
       </UiButton>
     </div>
-    <div v-else-if="error === 'accountTotp.recentEmail'" class="auth-panel__actions">
-      <UiButton variant="secondary" :disabled="blocked" @click="emit('recover')">
+    <div v-else-if="error === 'accountTotp.recentEmail'" class="account-actions">
+      <UiButton
+        class="auth-panel__recovery"
+        variant="secondary"
+        size="sm"
+        :disabled="blocked"
+        @click="emit('recover')"
+      >
         {{ t("account.otpRecovery") }}
       </UiButton>
     </div>
-  </section>
+  </UiCard>
 </template>
 
 <style scoped>
-.account-totp,
-.account-totp__form,
-.account-totp__setup,
-.account-totp__manual {
+.account-totp__form {
   display: grid;
-  min-inline-size: 0;
-  gap: var(--neoverse-space-3);
-  overflow-wrap: anywhere;
-}
-.account-totp__setup {
-  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--neoverse-space-4);
 }
 .account-totp__qr {
   inline-size: min(100%, 16rem);
   justify-self: center;
-}
-.account-totp__qr :deep(svg) {
-  display: block;
-  inline-size: 100%;
-  block-size: auto;
   shape-rendering: crispEdges;
 }
 .account-totp code {
@@ -185,9 +206,6 @@ watch(busy, (value) => emit("busy", value), { flush: "sync" });
   font-family: var(--neoverse-font-family-mono);
 }
 .account-totp__codes {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(23ch, 100%), 1fr));
-  gap: var(--neoverse-space-2);
   margin: 0;
   padding: 0;
   list-style: none;

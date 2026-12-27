@@ -1,15 +1,21 @@
 <script setup lang="ts">
 import {
+  UiAvatar,
+  UiBadge,
   UiButton,
   UiCard,
+  UiEmptyState,
   UiField,
   UiSearchBox,
   UiSelect,
-  UiSkeleton,
+  UiStatusIndicator,
   UiTable,
 } from "@neoverse-ui/vue";
 import { computed, ref, shallowRef, watch } from "vue";
 import MemberReadState from "~/components/admin/MemberReadState.vue";
+import MemberStatus from "~/components/admin/MemberStatus.vue";
+import MembershipStats from "~/components/admin/MembershipStats.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { useAdmin } from "~/features/admin/context";
 import { adminIdentity } from "~/features/admin/identity";
@@ -88,13 +94,19 @@ function page(next: boolean) {
 
 <template>
   <section class="admin-stack" data-testid="admin-members">
-    <header>
-      <h2>{{ t("adminMembers.directory") }}</h2>
-      <p>{{ t("adminMembers.directoryHint") }}</p>
-    </header>
-    <UiCard as="section" surface="auto" class="admin-panel">
+    <UiCard v-if="data || state === 'loading'" surface="auto" class="admin-panel admin-stack">
+      <MembershipStats :statuses="data?.statuses" />
+      <p>{{ t("adminMembers.statsHint") }}</p>
+    </UiCard>
+    <UiCard as="section" surface="auto" class="admin-panel admin-stack">
+      <header class="member-intro">
+        <h2 class="admin-title">
+          <SiteIcon name="filter" aria-hidden="true" />{{ t("adminMembers.directory") }}
+        </h2>
+        <p>{{ t("adminMembers.directoryHint") }}</p>
+      </header>
       <form class="admin-stack" @submit.prevent="apply">
-        <div class="admin-toolbar">
+        <div class="admin-toolbar member-filters">
           <UiField
             v-slot="{ controlAttrs }"
             control-id="member-search"
@@ -159,7 +171,7 @@ function page(next: boolean) {
             />
           </UiField>
         </div>
-        <div class="admin-actions">
+        <div class="admin-actions admin-filter-actions">
           <UiButton type="submit" :disabled="!queryValid">{{
             t("adminMembers.applyFilters")
           }}</UiButton>
@@ -170,27 +182,14 @@ function page(next: boolean) {
       </form>
     </UiCard>
     <UiCard as="section" surface="auto" class="admin-panel admin-stack">
-      <template v-if="data || state === 'loading'">
-        <dl class="admin-facts member-stats" :aria-label="t('adminMembers.stats')">
-          <div>
-            <dt>{{ t("adminMembers.total") }}</dt>
-            <dd v-if="data">{{ data.statuses.active + data.statuses.suspended }}</dd>
-            <dd v-else aria-hidden="true"><UiSkeleton width="3ch" :lines="1" /></dd>
-          </div>
-          <div v-for="key in directoryStatuses" :key="key">
-            <dt>{{ t(`adminMembers.status.${key}`) }}</dt>
-            <dd v-if="data">{{ data.statuses[key] }}</dd>
-            <dd v-else aria-hidden="true"><UiSkeleton width="3ch" :lines="1" /></dd>
-          </div>
-        </dl>
-        <p class="member-stats-hint">{{ t("adminMembers.statsHint") }}</p>
-        <div class="admin-actions">
-          <h2>{{ t("adminMembers.results") }}</h2>
-          <span v-if="data" role="status">{{
-            t("adminMembers.matches", { count: data.matched_accounts })
-          }}</span>
-        </div>
-      </template>
+      <header v-if="data || state === 'loading'" class="admin-heading member-results">
+        <h2 class="admin-title">
+          <SiteIcon name="members" aria-hidden="true" />{{ t("adminMembers.results") }}
+        </h2>
+        <UiBadge v-if="data" variant="info" role="status">{{
+          t("adminMembers.matches", { count: data.matched_accounts })
+        }}</UiBadge>
+      </header>
       <MemberReadState :state="state" variant="table" @refresh="refresh">
         <template v-if="data">
           <UiTable
@@ -209,15 +208,28 @@ function page(next: boolean) {
             <tbody>
               <tr v-for="member in data.members" :key="member.user_id">
                 <td :data-label="identityLabel">
-                  <NuxtLink :to="`/admin/members/${member.user_id}`" no-prefetch>{{
-                    adminIdentity(member)
-                  }}</NuxtLink>
+                  <div class="admin-identity">
+                    <UiAvatar
+                      :name="member.login_name"
+                      shape="circle"
+                      size="sm"
+                      aria-hidden="true"
+                    />
+                    <NuxtLink :to="`/admin/members/${member.user_id}`" no-prefetch>{{
+                      adminIdentity(member)
+                    }}</NuxtLink>
+                  </div>
                 </td>
                 <td :data-label="t('adminMembers.accountStatus')">
-                  {{ t(`adminMembers.account.${member.account_status}`) }}
+                  <UiStatusIndicator
+                    :status="member.account_status === 'active' ? 'success' : 'danger'"
+                    >{{
+                      t(`adminMembers.account.${member.account_status}`)
+                    }}</UiStatusIndicator
+                  >
                 </td>
                 <td :data-label="t('adminMembers.membershipStatus')">
-                  {{ t(`adminMembers.status.${member.membership_status}`) }}
+                  <MemberStatus :status="member.membership_status" />
                 </td>
                 <td :data-label="t('adminMembers.departments')">
                   {{
@@ -229,7 +241,12 @@ function page(next: boolean) {
               </tr>
             </tbody>
           </UiTable>
-          <p v-else role="status">{{ t("adminMembers.noMatches") }}</p>
+          <UiEmptyState
+            v-else
+            role="status"
+            variant="compact"
+            :title="t('adminMembers.noMatches')"
+          />
         </template>
       </MemberReadState>
       <nav class="admin-actions" :aria-label="t('adminMembers.pagination')">
@@ -260,16 +277,11 @@ function page(next: boolean) {
 </template>
 
 <style scoped>
-.member-stats {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+.member-intro {
+  display: grid;
+  gap: var(--neoverse-space-2);
 }
-.member-stats dd {
-  font-size: var(--neoverse-font-size-xl);
-  font-weight: var(--neoverse-font-weight-semibold);
-  font-variant-numeric: tabular-nums;
-}
-.member-stats-hint {
-  color: var(--neoverse-color-text-secondary);
-  font-size: var(--neoverse-font-size-sm);
+.member-results {
+  min-block-size: var(--neoverse-space-8);
 }
 </style>

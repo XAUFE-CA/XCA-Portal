@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiButton, UiDialog, UiNotice } from "@neoverse-ui/vue";
+import { UiButton, UiCard, UiDialog, UiNotice, UiSkeleton, UiStack } from "@neoverse-ui/vue";
 import { ref } from "vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
 import { getMyActivityPass } from "~/features/activity/api";
@@ -43,7 +43,22 @@ async function show() {
     :title="t('activity.pass.dialog')"
     @update:open="open = $event"
   >
-    <AccountReveal :loading="!pass && !error" :label="t('activity.loading')" variant="details">
+    <AccountReveal :loading="!pass && !error" :label="t('activity.loading')">
+      <template #skeleton>
+        <UiCard class="activity-pass" surface="auto">
+          <div class="pass-sheet">
+            <UiSkeleton width="34%" :lines="1" />
+            <UiSkeleton variant="title" width="70%" />
+            <UiSkeleton v-if="cover" variant="rect" class="pass-photo" height="auto" />
+            <UiSkeleton width="85%" :lines="2" />
+            <UiStack v-for="item in 2" :key="item" direction="row" align="center" justify="between">
+              <UiSkeleton width="25%" />
+              <UiSkeleton width="42%" />
+            </UiStack>
+            <UiSkeleton height="var(--neoverse-progress-track-size-sm)" variant="rect" />
+          </div>
+        </UiCard>
+      </template>
       <ActivityPassCard v-if="pass" :pass="pass" :cover="cover" />
       <div v-else-if="error" class="activity-stack">
         <UiNotice role="alert" variant="warning">{{ t(error) }}</UiNotice>

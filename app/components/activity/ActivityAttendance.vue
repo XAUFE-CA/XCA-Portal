@@ -1,7 +1,16 @@
 <script setup lang="ts">
-import { UiAction, UiButton, UiCard, UiField, UiNotice, UiSelect } from "@neoverse-ui/vue";
+import {
+  UiAction,
+  UiButton,
+  UiCard,
+  UiEmptyState,
+  UiField,
+  UiNotice,
+  UiSelect,
+} from "@neoverse-ui/vue";
 import { computed, ref, shallowRef, watch } from "vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { revokeActivityAttendance } from "~/features/activity/api";
 import {
   type ActivityDetail,
@@ -84,7 +93,7 @@ watch(
 
 <template>
   <UiCard class="admin-panel admin-stack" surface="auto">
-    <div class="activity-toolbar">
+    <div class="activity-toolbar attendance-tools">
       <UiField
         v-slot="{ controlAttrs }"
         control-id="attendance-checkpoint"
@@ -105,6 +114,7 @@ watch(
           data-testid="admin-manual-checkin-btn"
           @click="checkInOpen = true"
         >
+          <template #leading><SiteIcon name="scan" aria-hidden="true" /></template>
           {{ t("activity.console.manualCheckIn") }}
         </UiButton>
         <UiAction
@@ -116,7 +126,13 @@ watch(
       </div>
     </div>
     <UiNotice v-if="actionError" variant="warning" role="alert">{{ t(actionError) }}</UiNotice>
-    <AccountReveal :loading="state === 'loading'" :label="t('activity.loading')" variant="table">
+    <AccountReveal
+      :loading="state === 'loading'"
+      :label="t('activity.loading')"
+      variant="table"
+      :columns="5"
+      action
+    >
       <template v-if="data">
         <ActivityAttendanceTable
           v-if="data.attendance.length"
@@ -134,7 +150,12 @@ watch(
             </UiButton>
           </template>
         </ActivityAttendanceTable>
-        <p v-else class="activity-muted" role="status">{{ t("activity.admin.noAttendance") }}</p>
+        <UiEmptyState
+          v-else
+          variant="compact"
+          role="status"
+          :title="t('activity.admin.noAttendance')"
+        />
         <nav
           v-if="selection.cursors.length || data.next_cursor"
           class="admin-actions"
@@ -190,3 +211,12 @@ watch(
     />
   </UiCard>
 </template>
+
+<style scoped>
+.attendance-tools {
+  align-items: end;
+}
+.attendance-tools > :first-child {
+  flex: 1 1 13rem;
+}
+</style>

@@ -64,11 +64,18 @@ watch(
 <style scoped>
 .audit-range {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  container: audit-range / inline-size;
+  font-variant-numeric: tabular-nums;
 }
 .audit-bound {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--neoverse-space-28);
   align-items: center;
   gap: var(--neoverse-space-2);
+}
+@container audit-range (width < 18rem) {
+  .audit-bound {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

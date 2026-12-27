@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   UiButton,
+  UiDivider,
   UiField,
   UiInput,
   UiNotice,
@@ -11,6 +12,7 @@ import { computed, onMounted, reactive, ref, useTemplateRef, watch } from "vue";
 import InvitationIdentity from "~/components/admin/InvitationIdentity.vue";
 import InvitationPresetInput from "~/components/admin/InvitationPresetInput.vue";
 import InvitationRecipients from "~/components/admin/InvitationRecipients.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { useAdmin } from "~/features/admin/context";
 import {
@@ -107,8 +109,9 @@ function review() {
     aria-labelledby="invitation-heading"
     @submit.prevent="review"
   >
-    <div class="admin-actions invitation-form-header">
-      <h2 id="invitation-heading" ref="heading" tabindex="-1">
+    <header class="admin-heading">
+      <h2 id="invitation-heading" ref="heading" class="admin-title" tabindex="-1">
+        <SiteIcon :name="row ? 'close' : 'invitations'" aria-hidden="true" />
         {{ t(row ? "adminInvitations.revoke" : "adminInvitations.create") }}
       </h2>
       <UiSegmentedControl
@@ -118,7 +121,7 @@ function review() {
         :options="modes"
         :aria-label="t('adminInvitations.mode')"
       />
-    </div>
+    </header>
     <UiNotice v-if="failure" role="alert" variant="warning" data-testid="invitation-failure">{{
       t(failure.key, { line: failure.line ?? 0 })
     }}</UiNotice>
@@ -137,7 +140,6 @@ function review() {
       </div>
     </dl>
     <template v-else>
-      <p class="invitation-note">{{ t("adminInvitations.identityHint") }}</p>
       <InvitationIdentity
         v-if="mode === 'single'"
         :recipient="single"
@@ -145,22 +147,26 @@ function review() {
         :problems="problems"
         @change="(field, value) => (single[field] = value)"
       />
-      <InvitationPresetInput
-        v-model="draft.preset"
-        name="invitation-preset"
-        :defaults="mode === 'batch'"
-      />
-      <UiNotice v-if="!values.preset" variant="warning" role="alert">{{
-        t("adminInvitations.invalid.preset")
-      }}</UiNotice>
-      <p v-else class="invitation-note">{{ t("adminInvitations.hint") }}</p>
-      <InvitationRecipients
-        v-if="mode === 'batch'"
-        v-model="list"
-        :batch="batch"
-        :defaults="multiple.preset"
-      />
+      <p v-if="mode === 'single'" class="invitation-note">
+        {{ t("adminInvitations.identityHint") }}
+      </p>
+      <div class="admin-stack admin-inset">
+        <InvitationPresetInput
+          v-model="draft.preset"
+          name="invitation-preset"
+          :defaults="mode === 'batch'"
+        />
+        <UiNotice v-if="!values.preset" variant="warning" role="alert">{{
+          t("adminInvitations.invalid.preset")
+        }}</UiNotice>
+        <p v-else class="invitation-note">{{ t("adminInvitations.hint") }}</p>
+      </div>
+      <template v-if="mode === 'batch'">
+        <p class="invitation-note">{{ t("adminInvitations.identityHint") }}</p>
+        <InvitationRecipients v-model="list" :batch="batch" :defaults="multiple.preset" />
+      </template>
     </template>
+    <UiDivider decorative />
     <div class="invitation-policy">
       <div v-if="!row" class="invitation-settings">
         <UiField
@@ -233,9 +239,6 @@ function review() {
 </template>
 
 <style scoped>
-.invitation-form-header {
-  justify-content: space-between;
-}
 .invitation-policy {
   display: flex;
   gap: var(--neoverse-space-4);
@@ -247,10 +250,10 @@ function review() {
   flex: 2 1 22rem;
 }
 .invitation-settings {
-  flex: 1 1 18rem;
+  flex: 1 1 21rem;
   display: grid;
   gap: var(--neoverse-space-3);
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
   align-items: start;
 }
 .invitation-note {

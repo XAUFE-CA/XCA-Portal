@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiField, UiSelect } from "@neoverse-ui/vue";
+import { UiField, UiGridItem, UiNotice, UiSelect } from "@neoverse-ui/vue";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import {
   classNumbers,
@@ -55,6 +55,7 @@ function choose(year: unknown, number: unknown) {
   <UiField
     v-slot="{ controlAttrs }"
     control-id="profile-class-year"
+    :disabled="disabled"
     required
     :label="t('accountCenter.classYear')"
   >
@@ -65,13 +66,14 @@ function choose(year: unknown, number: unknown) {
       :options="years"
       :model-value="selection?.year"
       :placeholder="t('accountCenter.chooseYear')"
-      :disabled="disabled"
+      :aria-describedby="modelValue && !selection ? 'profile-previous-class' : undefined"
       @update:model-value="choose($event, selection?.number)"
     />
   </UiField>
   <UiField
     v-slot="{ controlAttrs }"
     control-id="profile-class-number"
+    :disabled="disabled || !selection?.year"
     :label="t('accountCenter.className')"
     required
     :validation="invalid && selection ? 'error' : 'none'"
@@ -86,17 +88,13 @@ function choose(year: unknown, number: unknown) {
       :placeholder="
         t(selection?.year ? 'accountCenter.chooseClass' : 'accountCenter.chooseYearFirst')
       "
-      :disabled="disabled || !selection?.year"
+      :validation="invalid && selection ? 'error' : 'none'"
       @update:model-value="choose(selection?.year, $event)"
     />
   </UiField>
-  <div v-if="modelValue && !selection" class="profile-class__previous account-panel__hint">
-    {{ t("accountCenter.previousClass", { value: modelValue }) }}
-  </div>
+  <UiGridItem v-if="modelValue && !selection" col-span="full">
+    <UiNotice id="profile-previous-class" variant="warning">
+      {{ t("accountCenter.previousClass", { value: modelValue }) }}
+    </UiNotice>
+  </UiGridItem>
 </template>
-
-<style scoped>
-.profile-class__previous {
-  grid-column: 1 / -1;
-}
-</style>

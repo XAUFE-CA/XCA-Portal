@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { UiButton, UiField, UiRadioGroup, UiTextarea } from "@neoverse-ui/vue";
+import { UiBadge, UiButton, UiField, UiRadioGroup, UiStack, UiTextarea } from "@neoverse-ui/vue";
 import { computed } from "vue";
 import AccountAvatar from "~/components/account/AccountAvatar.vue";
 import AccountEditPanel from "~/components/account/AccountEditPanel.vue";
 import AccountProfileDetails from "~/components/account/AccountProfileDetails.vue";
 import AccountProfileNames from "~/components/account/AccountProfileNames.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import {
   avatarStyle,
   avatarStyles,
@@ -73,7 +74,10 @@ function editStyle(value: unknown) {
     data-testid="account-profile"
   >
     <template #latest>
-      <h3 class="account-panel__subtitle">{{ t("accountCenter.latestProfile") }}</h3>
+      <h2 class="account-panel__title">
+        <SiteIcon name="profile" aria-hidden="true" />
+        {{ t("accountCenter.latestProfile") }}
+      </h2>
       <dl class="account-facts">
         <div>
           <dt>{{ t("accountCenter.realName") }}</dt>
@@ -121,12 +125,16 @@ function editStyle(value: unknown) {
         :blocked="blocked"
         @change="emit('change', $event)"
       />
-      <fieldset v-if="!setupRequired" class="account-profile__avatar">
+      <fieldset
+        v-if="!setupRequired"
+        class="account-profile__avatar"
+        :data-avatar-style="profile.avatar_style"
+      >
         <legend class="account-panel__subtitle">{{ t("accountCenter.avatar") }}</legend>
-        <AccountAvatar
-          :name="profile.real_name.trim() || profile.login_name"
-          :style-key="profile.avatar_style"
-        />
+        <UiStack direction="row" align="center" :gap="3">
+          <AccountAvatar :name="profile.real_name.trim() || profile.login_name" />
+          <UiBadge size="sm">{{ t(labels[profile.avatar_style]) }}</UiBadge>
+        </UiStack>
         <UiRadioGroup
           name="profile-avatar-style"
           data-testid="profile-avatar-style"
@@ -139,7 +147,9 @@ function editStyle(value: unknown) {
       </fieldset>
       <div v-if="!setupRequired" class="account-profile__fields">
         <UiField
+          v-slot="{ controlAttrs }"
           control-id="profile-bio"
+          :disabled="blocked"
           :label="t('accountCenter.bio')"
           :description="
             t('accountCenter.bioLength', {
@@ -152,23 +162,27 @@ function editStyle(value: unknown) {
           "
           :validation="issues.bio ? 'error' : 'none'"
         >
-          <template #default="{ controlAttrs }">
-            <UiTextarea
-              v-bind="controlAttrs"
-              id="profile-bio"
-              data-testid="profile-bio"
-              rows="4"
-              :model-value="profile.bio"
-              :disabled="blocked"
-              :validation="issues.bio ? 'error' : 'none'"
-              :aria-invalid="issues.bio ? true : undefined"
-              @update:model-value="editBio"
-            />
-          </template>
+          <UiTextarea
+            v-bind="controlAttrs"
+            data-testid="profile-bio"
+            rows="4"
+            :model-value="profile.bio"
+            :validation="issues.bio ? 'error' : 'none'"
+            @update:model-value="editBio"
+          />
         </UiField>
       </div>
-      <div class="account-actions account-profile__actions">
+      <UiStack
+        class="account-profile__actions"
+        :direction="{ base: 'column', sm: 'row' }"
+        :align="{ base: 'stretch', sm: 'center' }"
+        wrap="wrap"
+        :gap="3"
+      >
         <UiButton type="submit" :disabled="!canSave" :loading="saving" data-testid="profile-save">
+          <template v-if="!setupRequired" #leading>
+            <SiteIcon name="check" aria-hidden="true" />
+          </template>
           {{ t(setupRequired ? "accountCenter.finishSetup" : "accountCenter.save") }}
         </UiButton>
         <UiButton
@@ -178,9 +192,10 @@ function editStyle(value: unknown) {
           data-testid="profile-reset"
           @click="discard"
         >
+          <template #leading><SiteIcon name="reload" aria-hidden="true" /></template>
           {{ t("accountCenter.reset") }}
         </UiButton>
-      </div>
+      </UiStack>
     </form>
   </AccountEditPanel>
 </template>

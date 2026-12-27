@@ -36,8 +36,16 @@ test("the account panel hides incomplete role-management grants and displays all
     body: await panel.screenshot({ animations: "disabled" }),
     contentType: "image/png",
   });
-  await panel.getByRole("button", { name: /查看详情|View details/ }).click();
+  const details = panel.getByRole("button", { name: /查看详情|View details/ });
   const dialog = page.getByRole("dialog", { name: /我的管理权限|My management permissions/ });
+  for (const label of [/全局管理员|Global administrator/, /包含 4 个角色|Includes 4 roles/]) {
+    const summary = panel.getByText(label);
+    await summary.hover();
+    expect(await details.evaluate((button) => button.matches(":hover"))).toBe(false);
+    await summary.click();
+    await expect(dialog).not.toBeVisible();
+  }
+  await details.click();
   await expect(dialog.getByRole("listitem")).toHaveCount(4);
   await expect(dialog).toContainText(/成员管理员|Membership administrator/);
   await expect(dialog).toContainText(/角色管理员|Role administrator/);
@@ -171,11 +179,15 @@ test("the role catalog explains grant bundles without treating them as extra ass
   await context.route("**/api/v1/account/permissions", (route) =>
     route.fulfill({ json: permissions }),
   );
-  await context.route("**/api/v1/admin/overview", (route) =>
-    route.fulfill({ json: { rbac: { total: 4, effective: 4, revoked: 0, recent: [] } } }),
-  );
-  await context.route("**/api/v1/rbac/roles", (route) =>
-    route.fulfill({
+  const releaseOverview = Promise.withResolvers<void>();
+  let catalogReads = 0;
+  await context.route("**/api/v1/admin/overview", async (route) => {
+    await releaseOverview.promise;
+    await route.fulfill({ json: { rbac: { total: 4, effective: 4, revoked: 0, recent: [] } } });
+  });
+  await context.route("**/api/v1/rbac/roles", async (route) => {
+    catalogReads++;
+    await route.fulfill({
       json: {
         roles: Object.entries(rolePermissions).map(([role, permissions]) => ({
           role,
@@ -185,11 +197,21 @@ test("the role catalog explains grant bundles without treating them as extra ass
           requires_active_member: true,
         })),
       },
-    }),
-  );
-  await page.goto("/admin");
+    });
+  });
+  try {
+    await page.goto("/admin");
+    const loading = page.locator(".admin-overview[aria-busy=true]");
+    await expect(loading.locator(".management-roles li")).toHaveCount(fullRoles.length);
+    await expect(loading.locator(".role-bundles")).toBeVisible();
+    await expect(loading.locator("button, a")).toHaveCount(0);
+    expect(catalogReads).toBe(0);
+  } finally {
+    releaseOverview.resolve();
+  }
   const catalog = page.getByRole("region", { name: "角色目录" });
   await expect(catalog.getByRole("listitem")).toHaveCount(4);
+  expect(catalogReads).toBe(1);
   const combinations = catalog.getByRole("region", { name: "角色组合" });
   const operations = combinations.getByText("运营管理员", { exact: true }).locator("+ dd");
   await expect(operations).toContainText("活动管理员");

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiField, UiInput } from "@neoverse-ui/vue";
+import { UiField, UiGrid, UiInput } from "@neoverse-ui/vue";
 import { type ProfileFields, type ProfileIssues, profileLimits } from "~/features/account/profile";
 
 const props = defineProps<{
@@ -18,10 +18,11 @@ function edit(field: "real_name" | "login_name", value: unknown) {
 </script>
 
 <template>
-  <div class="account-profile__pair">
+  <UiGrid class="account-profile__pair" :columns="{ base: 1, md: 2 }" align="start" :gap="4">
     <UiField
       v-slot="{ controlAttrs }"
       control-id="profile-real-name"
+      :disabled="blocked"
       :label="t('accountCenter.realName')"
       :message="
         showErrors && issues.name
@@ -33,10 +34,8 @@ function edit(field: "real_name" | "login_name", value: unknown) {
     >
       <UiInput
         v-bind="controlAttrs"
-        id="profile-real-name"
         data-testid="profile-real-name"
         autocomplete="name"
-        :disabled="blocked"
         :validation="showErrors && issues.name ? 'error' : 'none'"
         :model-value="profile.real_name"
         @update:model-value="edit('real_name', $event)"
@@ -45,6 +44,7 @@ function edit(field: "real_name" | "login_name", value: unknown) {
     <UiField
       v-slot="{ controlAttrs }"
       control-id="profile-login-name"
+      :disabled="blocked"
       :label="t('accountCenter.accountName')"
       :message="
         unavailable
@@ -58,16 +58,14 @@ function edit(field: "real_name" | "login_name", value: unknown) {
     >
       <UiInput
         v-bind="controlAttrs"
-        id="profile-login-name"
         data-testid="profile-login-name"
         autocomplete="username"
         autocapitalize="none"
         :spellcheck="false"
-        :disabled="blocked"
         :validation="unavailable || issues.login ? 'error' : 'none'"
         :model-value="profile.login_name"
         @update:model-value="edit('login_name', $event)"
       />
     </UiField>
-  </div>
+  </UiGrid>
 </template>

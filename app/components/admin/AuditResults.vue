@@ -2,6 +2,7 @@
 import { UiButton, UiCard, UiNotice } from "@neoverse-ui/vue";
 import { computed } from "vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import type { ReadState } from "~/features/admin/query";
 
@@ -22,20 +23,29 @@ const message = computed(() => {
 </script>
 
 <template>
-  <UiCard as="section" class="admin-panel admin-stack" aria-labelledby="audit-results-title">
-    <h2 id="audit-results-title">{{ t("adminAudit.results") }}</h2>
+  <UiCard
+    as="section"
+    surface="auto"
+    class="admin-panel admin-stack"
+    aria-labelledby="audit-results-title"
+  >
+    <h2 id="audit-results-title" class="admin-title">
+      <SiteIcon name="audit" aria-hidden="true" />
+      {{ t("adminAudit.results") }}
+    </h2>
     <AccountReveal
       v-if="state !== 'idle'"
       :loading="state === 'loading'"
       :label="t('adminAudit.loading')"
       variant="table"
+      :columns="5"
     >
       <slot v-if="state === 'ready'" />
       <UiNotice v-else-if="state === 'denied' || state === 'error'" variant="warning" role="status">
         {{ message }}
       </UiNotice>
     </AccountReveal>
-    <div v-if="state !== 'denied'" class="admin-actions">
+    <nav v-if="state !== 'denied'" class="admin-actions" :aria-label="t('adminAudit.results')">
       <UiButton variant="ghost" :disabled="page === 1" @click="emit('previous')">{{
         t("adminAudit.previous")
       }}</UiButton>
@@ -46,6 +56,6 @@ const message = computed(() => {
       <UiButton v-if="state === 'error'" variant="secondary" @click="emit('refresh')">{{
         t("accountCenter.retry")
       }}</UiButton>
-    </div>
+    </nav>
   </UiCard>
 </template>

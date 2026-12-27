@@ -6,6 +6,7 @@ import AuditDetail from "~/components/admin/AuditDetail.vue";
 import AuditEvents from "~/components/admin/AuditEvents.vue";
 import AuditFilters from "~/components/admin/AuditFilters.vue";
 import AuditResults from "~/components/admin/AuditResults.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import {
   type AuditPage,
@@ -83,9 +84,12 @@ function group(id: string) {
 </script>
 
 <template>
-  <UiCard v-if="unavailable" class="admin-panel admin-stack">
+  <UiCard v-if="unavailable" surface="auto" class="admin-panel admin-stack">
     <UiNotice variant="warning" role="status">{{ t("adminAudit.detailError") }}</UiNotice>
-    <NuxtLink to="/admin/audit" :prefetch="false">{{ t("adminAudit.back") }}</NuxtLink>
+    <NuxtLink class="admin-back" to="/admin/audit" :prefetch="false">
+      <SiteIcon name="chevron" aria-hidden="true" />
+      {{ t("adminAudit.back") }}
+    </NuxtLink>
   </UiCard>
   <AuditDetail
     v-else-if="detail"

@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { UiButton, UiCard, UiNotice } from "@neoverse-ui/vue";
+import { UiAvatar, UiButton, UiCard, UiNotice } from "@neoverse-ui/vue";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import InvitationEditor from "~/components/admin/InvitationEditor.vue";
 import InvitationReadState from "~/components/admin/InvitationReadState.vue";
+import InvitationStatus from "~/components/admin/InvitationStatus.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useAuditDisplay } from "~/features/admin/audit-display";
 import { useAdmin } from "~/features/admin/context";
 import { type InvitationResult, invitationMessage } from "~/features/admin/invitation-change";
@@ -64,19 +66,25 @@ function finish(result?: InvitationResult) {
 
 <template>
   <InvitationEditor v-if="editing && row && canRevoke" :row="row" @finish="finish" />
-  <UiCard v-else as="section" class="admin-panel admin-stack" data-testid="invitation-summary">
-    <h2 ref="heading" tabindex="-1">{{ t("adminInvitations.detail") }}</h2>
+  <UiCard
+    v-else
+    as="section"
+    surface="auto"
+    class="admin-panel admin-stack"
+    data-testid="invitation-summary"
+  >
+    <h2 ref="heading" class="admin-title" tabindex="-1">
+      <SiteIcon name="ticket" aria-hidden="true" />
+      {{ t("adminInvitations.detail") }}
+    </h2>
     <UiNotice v-if="notice" role="status">{{ t(notice) }}</UiNotice>
     <InvitationReadState :state="state" variant="details" @refresh="refresh">
       <template v-if="row">
         <dl class="admin-facts">
           <div>
-            <dt>{{ t("adminInvitations.id") }}</dt>
-            <dd>{{ row.id }}</dd>
-          </div>
-          <div>
             <dt>{{ t("adminInvitations.login") }}</dt>
-            <dd>
+            <dd class="admin-identity">
+              <UiAvatar :name="row.login_name" shape="circle" size="sm" aria-hidden="true" />
               <NuxtLink
                 v-if="row.user_id && admin.can('membership.read')"
                 :to="`/admin/members/${row.user_id}`"
@@ -85,7 +93,7 @@ function finish(result?: InvitationResult) {
                   row.login_name
                 }}</NuxtLink
               >
-              <template v-else>{{ row.login_name }}</template>
+              <strong v-else>{{ row.login_name }}</strong>
             </dd>
           </div>
           <div>
@@ -93,15 +101,17 @@ function finish(result?: InvitationResult) {
             <dd>{{ row.masked_email }}</dd>
           </div>
           <div>
+            <dt>{{ t("adminInvitations.status") }}</dt>
+            <dd data-testid="invitation-current-status">
+              <InvitationStatus :status="row.status" />
+            </dd>
+          </div>
+          <div class="invitation-wide">
             <dt>{{ t("adminInvitations.preset") }}</dt>
             <dd data-testid="invitation-detail-preset">{{ describePreset(t, row) }}</dd>
           </div>
-          <div>
-            <dt>{{ t("adminInvitations.status") }}</dt>
-            <dd data-testid="invitation-current-status">
-              {{ t(`adminInvitations.status.${row.status}`) }}
-            </dd>
-          </div>
+        </dl>
+        <dl class="admin-facts">
           <div>
             <dt>{{ t("adminInvitations.createdAt") }}</dt>
             <dd>{{ time(row.created_at) }}</dd>
@@ -109,14 +119,6 @@ function finish(result?: InvitationResult) {
           <div>
             <dt>{{ t("adminInvitations.expiresAt") }}</dt>
             <dd>{{ time(row.expires_at) }}</dd>
-          </div>
-          <div>
-            <dt>{{ t(row.operator ? "adminAudit.operator" : "adminInvitations.creator") }}</dt>
-            <dd>{{ row.creator_login_name ?? row.operator ?? unknown() }}</dd>
-          </div>
-          <div>
-            <dt>{{ t("adminInvitations.reason") }}</dt>
-            <dd>{{ row.reason ?? unknown() }}</dd>
           </div>
           <div v-if="row.used_at">
             <dt>{{ t("adminInvitations.usedAt") }}</dt>
@@ -126,8 +128,22 @@ function finish(result?: InvitationResult) {
             <dt>{{ t("adminInvitations.revokedAt") }}</dt>
             <dd>{{ time(row.revoked_at) }}</dd>
           </div>
+          <div>
+            <dt>{{ t(row.operator ? "adminAudit.operator" : "adminInvitations.creator") }}</dt>
+            <dd>{{ row.creator_login_name ?? row.operator ?? unknown() }}</dd>
+          </div>
+          <div>
+            <dt>{{ t("adminInvitations.id") }}</dt>
+            <dd class="invitation-id">{{ row.id }}</dd>
+          </div>
+          <div class="invitation-wide">
+            <dt>{{ t("adminInvitations.reason") }}</dt>
+            <dd>{{ row.reason ?? unknown() }}</dd>
+          </div>
         </dl>
-        <p v-if="row.status !== 'active'">{{ t(`adminInvitations.note.${row.status}`) }}</p>
+        <UiNotice v-if="row.status !== 'active'">
+          {{ t(`adminInvitations.note.${row.status}`) }}
+        </UiNotice>
         <UiNotice v-else-if="isLegacyFull(row.roles)" variant="warning" role="status">{{
           t("adminInvitations.reissue")
         }}</UiNotice>
@@ -135,6 +151,7 @@ function finish(result?: InvitationResult) {
           <UiButton
             v-if="canRevoke"
             type="button"
+            variant="danger"
             data-testid="invitation-revoke"
             @click="editing = true"
             >{{
@@ -158,3 +175,13 @@ function finish(result?: InvitationResult) {
     </InvitationReadState>
   </UiCard>
 </template>
+
+<style scoped>
+.invitation-wide {
+  grid-column: 1 / -1;
+}
+.invitation-id {
+  font-family: var(--neoverse-font-family-mono);
+  font-size: var(--neoverse-font-size-sm);
+}
+</style>

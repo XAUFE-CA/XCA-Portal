@@ -1,11 +1,25 @@
 <script setup lang="ts">
-import { UiCard, UiField, UiSkeleton } from "@neoverse-ui/vue";
+import {
+  UiCard,
+  UiDivider,
+  UiField,
+  UiGrid,
+  UiNotice,
+  UiSkeleton,
+  UiStack,
+  UiStatusIndicator,
+} from "@neoverse-ui/vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { avatarStyles } from "~/features/account/profile";
-import { type AccountSection, accountSections } from "~/features/account/sections";
+import type { AccountSection } from "~/features/account/sections";
+import AccountNavigation from "./AccountNavigation.vue";
 import AccountSkeletonBlocks from "./AccountSkeletonBlocks.vue";
+import AccountSkeletonHeading from "./AccountSkeletonHeading.vue";
 
 defineProps<{ section: AccountSection; setup?: boolean; settings?: boolean }>();
 const { t } = useSiteLocale();
+const avatarSize = "calc(var(--neoverse-avatar-size-lg) + var(--neoverse-space-2))";
+const overviewPanels = ["profile", "organization", "security"] as const;
 const profileFields = [
   ["realName", "accountName"],
   ["college", "major", "classYear", "className"],
@@ -14,58 +28,63 @@ const profileFields = [
 
 <template>
   <template v-if="section === 'overview'">
-    <UiCard surface="auto" class="account-identity">
-      <UiSkeleton
-        variant="avatar"
-        width="calc(var(--neoverse-avatar-size-lg) + var(--neoverse-space-2))"
-      />
-      <div class="account-identity__body">
-        <div class="account-actions">
-          <UiSkeleton
-            class="account-identity__name"
-            variant="title"
-            width="min(9rem, 55%)"
-            height="1.2lh"
+    <UiGrid :columns="{ base: 1, lg: 3 }" responsive-to="container" :gap="4">
+      <UiCard as="section" surface="auto" class="account-identity">
+        <UiSkeleton variant="avatar" :width="avatarSize" />
+        <div class="account-identity__body">
+          <h2 class="account-identity__name"><UiSkeleton width="100%" :lines="1" /></h2>
+          <p class="account-identity__handle"><UiSkeleton :lines="1" /></p>
+          <UiStatusIndicator loading><UiSkeleton width="8ch" :lines="1" /></UiStatusIndicator>
+          <p class="account-identity__bio"><UiSkeleton :lines="1" /></p>
+        </div>
+        <UiSkeleton
+          v-if="!settings"
+          class="placeholder-edit"
+          variant="rect"
+          width="var(--neoverse-space-24)"
+          height="var(--neoverse-button-height-md)"
+        />
+      </UiCard>
+      <UiGrid
+        v-if="!settings"
+        class="account-overview"
+        :columns="{ base: 1, md: 2 }"
+        responsive-to="container"
+        :gap="4"
+      >
+        <UiCard
+          v-for="panel in overviewPanels"
+          :key="panel"
+          as="section"
+          class="account-panel"
+          :class="{ 'account-panel--wide': panel === 'security' }"
+          surface="auto"
+        >
+          <h2 class="account-panel__title">
+            <SiteIcon :name="panel" aria-hidden="true" />
+            <UiSkeleton width="8ch" :lines="1" />
+          </h2>
+          <UiDivider decorative />
+          <AccountSkeletonBlocks
+            variant="details"
+            :access="panel === 'security'"
+            :membership="panel === 'organization'"
           />
-          <UiSkeleton variant="rect" width="5.25rem" height="var(--neoverse-space-7)" />
-        </div>
-        <UiSkeleton width="min(9rem, 64%)" :lines="1" />
-        <UiSkeleton class="account-identity__bio" width="min(18rem, 92%)" :lines="1" />
-      </div>
-      <UiSkeleton
-        class="placeholder-edit"
-        variant="rect"
-        width="5rem"
-        height="var(--neoverse-button-height-md)"
-      />
-    </UiCard>
-    <UiCard v-if="settings" class="account-panel" surface="auto">
-      <UiSkeleton
-        v-for="item in accountSections"
-        :key="item"
-        width="52%"
-        height="var(--neoverse-space-9)"
-      />
-    </UiCard>
-    <div v-else class="account-overview">
-      <UiCard v-for="panel in 2" :key="panel" class="account-panel" surface="auto">
-        <UiSkeleton variant="title" width="35%" />
-        <AccountSkeletonBlocks variant="details" />
-      </UiCard>
-      <UiCard class="account-panel account-panel--wide" surface="auto">
-        <UiSkeleton variant="title" width="min(9rem, 40%)" />
-        <div class="account-facts">
-          <div v-for="item in 2" :key="item">
-            <UiSkeleton width="30%" />
-            <UiSkeleton width="42%" />
-          </div>
-        </div>
-      </UiCard>
-    </div>
+        </UiCard>
+      </UiGrid>
+    </UiGrid>
+    <AccountNavigation v-if="settings" settings loading />
   </template>
   <UiCard v-else-if="section === 'profile'" surface="auto" class="account-panel">
     <div class="account-profile__form">
-      <div v-for="group in profileFields" :key="group[0]" class="account-profile__pair">
+      <UiGrid
+        v-for="group in profileFields"
+        :key="group[0]"
+        class="account-profile__pair"
+        :columns="{ base: 1, md: 2 }"
+        align="start"
+        :gap="4"
+      >
         <UiField
           v-for="field in group"
           :key="field"
@@ -85,65 +104,108 @@ const profileFields = [
             radius="var(--neoverse-form-control-radius)"
           />
         </UiField>
-      </div>
+      </UiGrid>
       <fieldset v-if="!setup" class="account-profile__avatar">
         <legend class="account-panel__subtitle">{{ t("accountCenter.avatar") }}</legend>
-        <UiSkeleton
-          variant="avatar"
-          width="calc(var(--neoverse-avatar-size-lg) + var(--neoverse-space-2))"
-        />
-        <UiSkeleton v-for="style in avatarStyles" :key="style" width="58%" :lines="1" />
+        <UiStack direction="row" align="center" :gap="3">
+          <UiSkeleton variant="avatar" :width="avatarSize" />
+          <UiSkeleton
+            variant="rect"
+            width="6ch"
+            height="1lh"
+            radius="var(--neoverse-radius-pill)"
+          />
+        </UiStack>
+        <UiStack v-for="style in avatarStyles" :key="style" direction="row" align="center" :gap="2">
+          <UiSkeleton variant="circle" width="1em" />
+          <UiSkeleton width="8ch" :lines="1" />
+        </UiStack>
       </fieldset>
       <UiField v-if="!setup" :label="t('accountCenter.bio')">
-        <template #description><UiSkeleton width="6rem" :lines="1" /></template>
+        <template #description><UiSkeleton width="var(--neoverse-space-24)" :lines="1" /></template>
         <UiSkeleton
           variant="rect"
           height="calc(4lh + 2 * var(--neoverse-space-2))"
           radius="var(--neoverse-form-control-radius)"
         />
       </UiField>
-      <UiSkeleton
+      <UiStack
         class="account-profile__actions"
-        variant="rect"
-        width="40%"
-        height="var(--neoverse-button-height-md)"
-      />
+        :direction="{ base: 'column', sm: 'row' }"
+        :align="{ base: 'stretch', sm: 'center' }"
+        wrap="wrap"
+        :gap="3"
+      >
+        <UiSkeleton
+          v-for="action in 2"
+          :key="action"
+          variant="rect"
+          height="var(--neoverse-button-height-md)"
+        />
+      </UiStack>
     </div>
   </UiCard>
-  <template v-else-if="section === 'activities'">
-    <div class="account-actions placeholder-toolbar">
-      <UiSkeleton width="min(100%, 21rem)" :lines="2" />
-      <UiSkeleton variant="rect" width="7rem" height="var(--neoverse-button-height-md)" />
-    </div>
-    <AccountSkeletonBlocks variant="cards" />
+  <UiCard v-else-if="section === 'organization'" surface="auto" class="account-panel">
+    <UiNotice variant="info">{{ t("accountCenter.organizationHint") }}</UiNotice>
+    <AccountSkeletonBlocks variant="details" membership />
+  </UiCard>
+  <UiStack v-else-if="section === 'activities'" :gap="4">
+    <UiStack direction="row" align="center" justify="between" wrap="wrap" :gap="3">
+      <UiStack :gap="1">
+        <AccountSkeletonHeading />
+        <UiSkeleton width="min(100%, 36ch)" class="account-panel__hint" :lines="1" />
+      </UiStack>
+      <UiSkeleton
+        variant="rect"
+        width="var(--neoverse-space-28)"
+        height="var(--neoverse-button-height-md)"
+      />
+    </UiStack>
+    <AccountSkeletonBlocks variant="passport" />
+  </UiStack>
+  <template v-else-if="section === 'applications'">
+    <UiStack direction="row" align="center" justify="between" wrap="wrap" :gap="3">
+      <p class="account-panel__hint">{{ t("accountApps.hint") }}</p>
+      <UiSkeleton variant="rect" width="10ch" height="var(--neoverse-button-height-md)" />
+    </UiStack>
+    <AccountSkeletonBlocks variant="applications" />
   </template>
   <template v-else>
-    <UiSkeleton v-if="section === 'applications'" width="60%" :lines="1" />
-    <UiCard v-if="section === 'security'" surface="auto" class="account-panel">
-      <UiSkeleton variant="title" width="24%" />
-      <UiSkeleton width="40%" :lines="1" />
-    </UiCard>
-    <UiCard surface="auto" class="account-panel">
-      <UiSkeleton variant="title" width="min(12rem, 46%)" />
-      <AccountSkeletonBlocks variant="details" />
-      <template v-if="section === 'security'">
-        <UiSkeleton variant="title" width="26%" />
-        <UiSkeleton variant="rect" height="4lh" />
+    <UiCard
+      v-for="panel in ['email', 'session', 'totp', 'passkey']"
+      :key="panel"
+      surface="auto"
+      class="account-panel"
+    >
+      <AccountSkeletonHeading action />
+      <template v-if="panel === 'passkey'">
+        <UiDivider decorative />
+        <UiSkeleton width="12ch" :lines="1" />
+        <AccountSkeletonBlocks variant="credential" />
       </template>
+      <UiSkeleton v-else-if="panel !== 'totp'" width="min(60%, 26ch)" :lines="1" />
     </UiCard>
   </template>
 </template>
 
 <style scoped>
-.placeholder-edit {
-  align-self: start;
+.account-identity h2 {
+  inline-size: min(11ch, 75%);
 }
-.placeholder-toolbar {
-  justify-content: space-between;
+.account-identity p:first-of-type {
+  inline-size: min(16ch, 64%);
+}
+.account-identity p:last-of-type {
+  inline-size: min(24ch, 92%);
 }
 @media (max-width: 38rem) {
   .placeholder-edit {
     display: none;
+  }
+}
+@media (min-width: 40rem) {
+  .account-profile__actions > * {
+    width: var(--neoverse-space-24);
   }
 }
 </style>

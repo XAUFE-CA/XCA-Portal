@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { UiButton, UiCard, UiNotice } from "@neoverse-ui/vue";
+import { UiButton, UiCard, UiDivider, UiNotice, UiStack } from "@neoverse-ui/vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import type { AccountController } from "~/features/account/use-account";
 
 const props = defineProps<{ account: AccountController; savedLabel: string }>();
@@ -18,13 +19,19 @@ const { t } = useSiteLocale();
         {{ t("accountCenter.profileConflict") }}
       </UiNotice>
       <slot v-if="conflictReady" name="latest" />
-      <div class="account-actions">
+      <UiStack
+        :direction="{ base: 'column', sm: 'row' }"
+        :align="{ base: 'stretch', sm: 'center' }"
+        wrap="wrap"
+        :gap="3"
+      >
         <UiButton
           variant="secondary"
           :disabled="!conflictReady"
           data-testid="profile-conflict-keep"
           @click="keepDraft"
         >
+          <template #leading><SiteIcon name="check" aria-hidden="true" /></template>
           {{ t("accountCenter.keepDraft") }}
         </UiButton>
         <UiButton
@@ -36,9 +43,11 @@ const { t } = useSiteLocale();
           {{ t("accountCenter.useLatest") }}
         </UiButton>
         <UiButton v-if="!conflictReady" variant="ghost" :loading="refreshing" @click="retry">
+          <template #leading><SiteIcon name="reload" aria-hidden="true" /></template>
           {{ t("accountCenter.retry") }}
         </UiButton>
-      </div>
+      </UiStack>
+      <UiDivider decorative />
     </template>
     <slot />
     <UiNotice

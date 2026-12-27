@@ -93,9 +93,15 @@ function finish(result?: InvitationResult, requestIds?: string[]) {
 <template>
   <section v-if="readable" class="admin-stack" data-testid="admin-invitations">
     <template v-if="id !== undefined">
-      <NuxtLink to="/admin/invitations" data-testid="invitation-back" no-prefetch>{{
-        t("adminInvitations.back")
-      }}</NuxtLink>
+      <NuxtLink
+        to="/admin/invitations"
+        class="admin-back"
+        data-testid="invitation-back"
+        no-prefetch
+      >
+        <SiteIcon name="chevron" aria-hidden="true" />
+        {{ t("adminInvitations.back") }}
+      </NuxtLink>
       <InvitationDetail v-if="isUUID(id)" :id="id" />
       <UiNotice v-else variant="warning" role="status">{{
         t("adminInvitations.notFound")
@@ -103,7 +109,7 @@ function finish(result?: InvitationResult, requestIds?: string[]) {
     </template>
     <InvitationEditor v-else-if="creating" :mode="creating" @finish="finish" />
     <template v-else>
-      <header ref="heading" class="invitation-header admin-actions" tabindex="-1">
+      <header ref="heading" class="admin-heading" tabindex="-1">
         <p class="invitation-intro">{{ t("adminInvitations.hint") }}</p>
         <div v-if="admin.can('invitation.create')" class="admin-actions">
           <UiButton
@@ -112,19 +118,13 @@ function finish(result?: InvitationResult, requestIds?: string[]) {
             data-testid="invitation-batch-create"
             @click="creating = 'batch'"
           >
-            <span class="invitation-action"
-              ><SiteIcon name="members" aria-hidden="true" />{{
-                t("adminInvitations.batchCreate")
-              }}</span
-            >
+            <template #leading><SiteIcon name="members" aria-hidden="true" /></template>
+            {{ t("adminInvitations.batchCreate") }}
           </UiButton>
-          <UiButton type="button" data-testid="invitation-create" @click="creating = 'single'"
-            ><span class="invitation-action"
-              ><SiteIcon name="invitations" aria-hidden="true" />{{
-                t("adminInvitations.create")
-              }}</span
-            ></UiButton
-          >
+          <UiButton type="button" data-testid="invitation-create" @click="creating = 'single'">
+            <template #leading><SiteIcon name="invitations" aria-hidden="true" /></template>
+            {{ t("adminInvitations.create") }}
+          </UiButton>
         </div>
       </header>
       <UiNotice v-if="notice" role="status">{{ t(notice) }}</UiNotice>
@@ -135,19 +135,8 @@ function finish(result?: InvitationResult, requestIds?: string[]) {
 </template>
 
 <style scoped>
-.invitation-header {
-  justify-content: space-between;
-}
 .invitation-intro {
-  flex: 1 1 20rem;
-}
-.invitation-action {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--neoverse-space-2);
-}
-.invitation-action svg {
-  inline-size: var(--neoverse-space-4);
-  block-size: var(--neoverse-space-4);
+  flex: 1 1 25rem;
+  max-inline-size: 75ch;
 }
 </style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiGrid, UiSkeleton } from "@neoverse-ui/vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import type { Role } from "~/features/authorization/client";
 
@@ -9,29 +10,37 @@ const icons = {
   membership_admin: "members",
 } as const satisfies Record<Role, string>;
 
-defineProps<{ roles: readonly { role: Role }[] }>();
+defineProps<{ roles?: readonly { role: Role }[]; loading?: boolean }>();
 const { t } = useSiteLocale();
 </script>
 
 <template>
-  <ul class="management-roles">
+  <UiGrid as="ul" class="management-roles" min-column-width="13rem" :gap="4">
     <template v-for="(icon, role) in icons" :key="role">
-      <li v-if="roles.some((entry) => entry.role === role)">
-        <span aria-hidden="true"><SiteIcon :name="icon" /></span>
+      <li v-if="loading">
+        <UiSkeleton
+          variant="rect"
+          width="var(--neoverse-icon-size-lg)"
+          height="var(--neoverse-icon-size-lg)"
+        />
+        <div>
+          <UiSkeleton width="60%" :lines="1" />
+          <p><UiSkeleton :lines="2" /></p>
+        </div>
+      </li>
+      <li v-else-if="roles?.some((entry) => entry.role === role)">
+        <SiteIcon :name="icon" aria-hidden="true" />
         <div>
           <strong>{{ t(`accountPermissions.${role}`) }}</strong>
           <p>{{ t(`accountPermissions.${role}Description`) }}</p>
         </div>
       </li>
     </template>
-  </ul>
+  </UiGrid>
 </template>
 
 <style scoped>
 .management-roles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: var(--neoverse-space-4) var(--neoverse-space-6);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -46,17 +55,8 @@ li {
   overflow-wrap: anywhere;
 }
 
-span {
-  display: grid;
-  place-items: center;
-  inline-size: var(--neoverse-space-9);
-  aspect-ratio: 1;
-  border-radius: var(--neoverse-radius-md);
-  background: var(--neoverse-color-accent-soft);
-  color: var(--neoverse-color-accent-primary);
-}
-
 svg {
+  color: var(--neoverse-color-accent-primary);
   inline-size: var(--neoverse-icon-size-lg);
   block-size: var(--neoverse-icon-size-lg);
 }

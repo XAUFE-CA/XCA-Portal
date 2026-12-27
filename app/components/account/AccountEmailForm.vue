@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { UiButton, UiField, UiInput } from "@neoverse-ui/vue";
+import { UiButton, UiDivider, UiField, UiGrid, UiInput, UiStack } from "@neoverse-ui/vue";
 import { computed, ref, watch } from "vue";
 import AccountEditPanel from "~/components/account/AccountEditPanel.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { normalizedEmail } from "~/features/account/profile";
 import type { AccountController } from "~/features/account/use-account";
 
@@ -50,11 +51,14 @@ function close() {
     :saved-label="t('accountCenter.emailChanged')"
     data-testid="account-email"
   >
-    <div class="account-email__header">
-      <div class="account-email__identity">
-        <h2 class="account-panel__title">{{ t("accountCenter.email") }}</h2>
-        <p class="account-panel__hint" data-testid="account-current-email">{{ currentEmail }}</p>
-      </div>
+    <UiStack direction="row" align="center" justify="between" wrap="wrap" :gap="3">
+      <UiStack :gap="1" class="account-email__identity">
+        <h2 class="account-panel__title">
+          <SiteIcon name="invitations" aria-hidden="true" />
+          {{ t("accountCenter.email") }}
+        </h2>
+        <bdi data-testid="account-current-email">{{ currentEmail }}</bdi>
+      </UiStack>
       <UiButton
         v-if="!editing"
         variant="secondary"
@@ -64,13 +68,14 @@ function close() {
       >
         {{ t("accountCenter.changeEmail") }}
       </UiButton>
-    </div>
+    </UiStack>
     <form v-if="editing" class="account-email__form" novalidate @submit.prevent="canSave && save()">
-      <p class="account-panel__hint">{{ t("accountCenter.verifyBoth") }}</p>
+      <UiDivider decorative />
       <UiField
         v-slot="{ controlAttrs }"
         control-id="profile-email"
         :label="t('accountCenter.newEmail')"
+        :description="t('accountCenter.verifyBoth')"
         :validation="error ? 'error' : 'none'"
         :message="error"
         required
@@ -85,7 +90,7 @@ function close() {
           :validation="error ? 'error' : 'none'"
         />
       </UiField>
-      <div v-if="!conflict" class="account-email__codes">
+      <UiGrid v-if="!conflict" min-column-width="20rem" align="start" :gap="4">
         <UiField
           v-for="{ target, field } in targets"
           :key="target"
@@ -96,9 +101,10 @@ function close() {
           :message="field.error ? t(field.error) : undefined"
           required
         >
-          <div class="account-email__code">
+          <UiStack direction="row" wrap="wrap" align="center" :gap="2">
             <UiInput
               v-bind="controlAttrs"
+              class="account-email__code"
               :data-testid="`profile-${target}-code`"
               autocomplete="one-time-code"
               inputmode="numeric"
@@ -123,12 +129,12 @@ function close() {
                   : t(field.flowId ? "accountCenter.resendCode" : "accountCenter.sendCode")
               }}
             </UiButton>
-          </div>
+          </UiStack>
           <p v-if="!field.error && field.flowId" class="account-panel__hint" role="status">
             {{ t("accountCenter.codeSent") }}
           </p>
         </UiField>
-      </div>
+      </UiGrid>
       <div class="account-actions">
         <UiButton type="submit" :disabled="!canSave" :loading="saving" data-testid="email-save">
           {{
@@ -146,32 +152,16 @@ function close() {
 </template>
 
 <style scoped>
-.account-email__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--neoverse-space-3);
-}
 .account-email__identity {
-  display: grid;
-  gap: var(--neoverse-space-1);
   overflow-wrap: anywhere;
 }
-.account-email__form,
-.account-email__codes {
+.account-email__form {
   display: grid;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--neoverse-space-4);
-  min-inline-size: 0;
-}
-.account-email__codes {
-  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
 }
 .account-email__code {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--neoverse-space-2);
+  flex: 1 1 10rem;
+  min-inline-size: 0;
 }
 </style>

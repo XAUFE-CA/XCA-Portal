@@ -4,6 +4,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { NuxtLink } from "#components";
 import AccountReveal from "~/components/account/AccountReveal.vue";
 import AdminFactsSkeleton from "~/components/admin/AdminFactsSkeleton.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { type AuditDomain, type AuditEvent, auditDetailLink } from "~/features/admin/audit";
 import { useAuditDisplay } from "~/features/admin/audit-display";
 import { useAdmin } from "~/features/admin/context";
@@ -26,17 +27,11 @@ const facts = computed(() => {
   const e = event.value;
   if (!e) return [];
   const rows: [string, string][] = [
-    [t("adminAudit.event_id"), e.id],
     [t("adminAudit.domain"), t(`adminAudit.domain.${e.domain}`)],
-    [t("adminAudit.operation"), operation(e)],
-    [t("adminAudit.time"), time(e.occurred_at)],
+    [t("adminAudit.target_type"), target(e)],
     [t("adminAudit.source"), source(e.actor_source)],
     [t("adminAudit.actor_id"), e.actor_id ?? unknown()],
     [t("adminAudit.operator"), e.operator ?? unknown()],
-    [t("adminAudit.target_type"), target(e)],
-    [t("adminAudit.before"), status(e.before_state, e.target_type)],
-    [t("adminAudit.after"), status(e.after_state, e.target_type)],
-    [t("adminAudit.reason"), e.reason ?? unknown()],
   ];
   if (e.target_type === "invitation")
     rows.push([t("adminAudit.invitation_id"), e.invitation_id ?? unknown()]);
@@ -51,7 +46,6 @@ const facts = computed(() => {
       [t("adminAudit.role_assignment_id"), e.role_assignment_id ?? unknown()],
       [t("adminAudit.roleId"), e.role_id ?? unknown()],
     );
-  rows.push([t("adminAudit.correlation_id"), e.correlation_id ?? unknown()]);
   return rows;
 });
 onMounted(() => title.value?.focus());
@@ -65,18 +59,64 @@ watch(
 <template>
   <UiCard
     as="section"
+    surface="auto"
     class="admin-panel admin-stack audit-detail"
     aria-labelledby="audit-detail-title"
   >
-    <h2 id="audit-detail-title" ref="title" tabindex="-1">{{ t("adminAudit.detail") }}</h2>
-    <NuxtLink to="/admin/audit" :prefetch="false">{{ t("adminAudit.back") }}</NuxtLink>
+    <header class="admin-heading">
+      <h2 id="audit-detail-title" ref="title" class="admin-title" tabindex="-1">
+        <SiteIcon name="audit" aria-hidden="true" />
+        {{ t("adminAudit.detail") }}
+      </h2>
+      <NuxtLink class="admin-back" to="/admin/audit" :prefetch="false">
+        <SiteIcon name="chevron" aria-hidden="true" />
+        {{ t("adminAudit.back") }}
+      </NuxtLink>
+    </header>
     <AccountReveal :loading="state === 'loading'" :label="t('adminAudit.loading')">
-      <template #skeleton><AdminFactsSkeleton /></template>
+      <template #skeleton><AdminFactsSkeleton variant="audit" /></template>
       <template v-if="event">
+        <dl class="admin-facts audit-change">
+          <div>
+            <dt>{{ t("adminAudit.operation") }}</dt>
+            <dd class="audit-operation">{{ operation(event) }}</dd>
+          </div>
+          <div>
+            <dt>{{ t("adminAudit.time") }}</dt>
+            <dd>
+              <time :datetime="event.occurred_at">{{ time(event.occurred_at) }}</time>
+            </dd>
+          </div>
+          <div class="audit-before">
+            <dt>{{ t("adminAudit.before") }}</dt>
+            <dd>
+              {{ status(event.before_state, event.target_type) }}
+              <SiteIcon name="arrow" aria-hidden="true" />
+            </dd>
+          </div>
+          <div>
+            <dt>{{ t("adminAudit.after") }}</dt>
+            <dd class="audit-after">{{ status(event.after_state, event.target_type) }}</dd>
+          </div>
+          <div class="audit-reason">
+            <dt>{{ t("adminAudit.reason") }}</dt>
+            <dd>{{ event.reason ?? unknown() }}</dd>
+          </div>
+        </dl>
         <dl class="admin-facts">
           <div v-for="[ label, value ] in facts" :key="label">
             <dt>{{ label }}</dt>
             <dd>{{ value }}</dd>
+          </div>
+        </dl>
+        <dl class="admin-facts audit-references">
+          <div>
+            <dt>{{ t("adminAudit.event_id") }}</dt>
+            <dd>{{ event.id }}</dd>
+          </div>
+          <div>
+            <dt>{{ t("adminAudit.correlation_id") }}</dt>
+            <dd>{{ event.correlation_id ?? unknown() }}</dd>
           </div>
           <div>
             <dt>{{ t("adminAudit.upstream") }}</dt>
@@ -111,9 +151,9 @@ watch(
               }}</NuxtLink
             >
           </template>
-          <UiButton variant="secondary" @click="emit('group', event.correlation_id)">{{
-            t("adminAudit.group")
-          }}</UiButton>
+          <UiButton variant="secondary" @click="emit('group', event.correlation_id)">
+            <span class="audit-group">{{ t("adminAudit.group") }}</span>
+          </UiButton>
         </div>
       </template>
       <template v-else>
@@ -130,11 +170,36 @@ watch(
 
 <style scoped>
 .audit-detail dd {
-  margin-inline-start: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.audit-detail .admin-facts > div {
-  min-inline-size: 0;
+.audit-operation,
+.audit-after {
+  font-weight: var(--neoverse-font-weight-semibold);
+}
+.audit-change time {
+  font-variant-numeric: tabular-nums;
+}
+.audit-before {
+  position: relative;
+}
+.audit-before svg {
+  position: absolute;
+  inset-inline-start: calc(100% + var(--neoverse-space-4));
+  inset-block-start: 50%;
+  transform: translate(-50%, -50%);
+  inline-size: var(--neoverse-icon-size-md);
+  block-size: var(--neoverse-icon-size-md);
+}
+.audit-reason {
+  grid-column: 1 / -1;
+}
+.audit-references dd {
+  font-family: var(--neoverse-font-family-mono);
+  font-size: var(--neoverse-font-size-sm);
+}
+.audit-group {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 </style>

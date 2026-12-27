@@ -1,6 +1,15 @@
 <script setup lang="ts">
-import { UiBadge, UiButton, UiCard, UiField, UiNotice, UiTextarea } from "@neoverse-ui/vue";
+import {
+  UiBadge,
+  UiButton,
+  UiCard,
+  UiEmptyState,
+  UiField,
+  UiNotice,
+  UiTextarea,
+} from "@neoverse-ui/vue";
 import { computed, onScopeDispose, ref, watch } from "vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { getAdminActivity } from "~/features/activity/api";
 import {
   activityContentDraft,
@@ -105,15 +114,12 @@ async function save() {
     @submit.prevent="save"
     @input="clearFeedback"
   >
-    <UiCard class="activity-panel" surface="auto">
+    <UiCard class="admin-panel admin-stack activity-program" surface="auto">
       <ActivitySpeakersFields
         v-model="draft.speakers"
         :disabled="locked"
         @update:model-value="clearFeedback"
       />
-    </UiCard>
-
-    <UiCard class="activity-panel" surface="auto">
       <ActivityAgendaFields
         v-model="draft.agenda"
         :disabled="locked"
@@ -122,11 +128,10 @@ async function save() {
         @update:model-value="clearFeedback"
         @change="clearFeedback"
       />
-    </UiCard>
-
-    <UiCard class="activity-panel" surface="auto">
       <section class="activity-section">
-        <h3>{{ t("activity.tabRecap") }}</h3>
+        <h3 class="admin-title">
+          <SiteIcon name="audit" aria-hidden="true" />{{ t("activity.tabRecap") }}
+        </h3>
         <ActivityResourcesFields
           v-model="draft.resources"
           :disabled="locked"
@@ -147,14 +152,11 @@ async function save() {
           />
         </UiField>
       </section>
-    </UiCard>
-
-    <UiCard class="activity-panel" surface="auto">
       <UiNotice v-if="error" role="alert" variant="warning">{{ t(error) }}</UiNotice>
       <UiNotice v-else-if="savedNotice" role="status" variant="success">{{
         t("activity.admin.contentSaved")
       }}</UiNotice>
-      <div class="activity-toolbar">
+      <div class="admin-actions admin-filter-actions">
         <UiButton
           type="button"
           variant="secondary"
@@ -176,9 +178,11 @@ async function save() {
     </UiCard>
   </form>
 
-  <UiCard v-else class="activity-panel" surface="auto" data-testid="admin-activity-content">
+  <div v-else class="admin-stack activity-program" data-testid="admin-activity-content">
     <section class="activity-section">
-      <h3>{{ t("activity.tabAgenda") }}</h3>
+      <h3 class="admin-title">
+        <SiteIcon name="clock" aria-hidden="true" />{{ t("activity.tabAgenda") }}
+      </h3>
       <div v-if="detail.agenda.length" class="activity-agenda-list">
         <div v-for="(item, idx) in detail.agenda" :key="idx" class="activity-agenda-row">
           <span class="activity-agenda-time">{{ item.time }}</span>
@@ -191,11 +195,13 @@ async function save() {
           </div>
         </div>
       </div>
-      <p v-else class="activity-muted">{{ t("activity.noAgenda") }}</p>
+      <UiEmptyState v-else variant="compact" :title="t('activity.noAgenda')" />
     </section>
 
     <section class="activity-section">
-      <h3>{{ t("activity.tabRecap") }}</h3>
+      <h3 class="admin-title">
+        <SiteIcon name="audit" aria-hidden="true" />{{ t("activity.tabRecap") }}
+      </h3>
       <template v-if="detail.resources.length">
         <h4>{{ t("activity.resources") }}</h4>
         <ActivityResourceList :items="detail.resources" />
@@ -204,17 +210,30 @@ async function save() {
         <h4>{{ t("activity.recap") }}</h4>
         <ActivityMarkdown :content="detail.recap_md" />
       </template>
-      <p v-if="!detail.resources.length && !detail.recap_md" class="activity-muted">
-        {{ t("activity.noResources") }}
-      </p>
+      <UiEmptyState
+        v-if="!detail.resources.length && !detail.recap_md"
+        variant="compact"
+        :title="t('activity.noResources')"
+      />
     </section>
 
     <section class="activity-section">
-      <h3>{{ t("activity.speakers") }}</h3>
+      <h3 class="admin-title">
+        <SiteIcon name="members" aria-hidden="true" />{{ t("activity.speakers") }}
+      </h3>
       <ActivitySpeakerList v-if="detail.speakers.length" :speakers="detail.speakers" />
-      <p v-else class="activity-muted">
-        {{ t("activity.admin.noSpeakers") }}
-      </p>
+      <UiEmptyState v-else variant="compact" :title="t('activity.admin.noSpeakers')" />
     </section>
-  </UiCard>
+  </div>
 </template>
+
+<style scoped>
+.activity-program > .activity-section + .activity-section {
+  border-block-start: var(--neoverse-border-width-thin) solid var(--neoverse-color-border-subtle);
+}
+.activity-agenda-time {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-inline-size: 16ch;
+}
+</style>

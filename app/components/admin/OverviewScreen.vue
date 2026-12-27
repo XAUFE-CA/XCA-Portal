@@ -4,22 +4,25 @@ import {
   UiAvatar,
   UiButton,
   UiCard,
+  UiEmptyState,
+  UiGrid,
   UiNotice,
-  UiProgress,
   UiStatCard,
 } from "@neoverse-ui/vue";
 import { computed } from "vue";
 import { NuxtLink } from "#components";
 import AccountReveal from "~/components/account/AccountReveal.vue";
 import AuditEvents from "~/components/admin/AuditEvents.vue";
+import OverviewCharts from "~/components/admin/OverviewCharts.vue";
 import RoleCatalog from "~/components/admin/RoleCatalog.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { useAdmin } from "~/features/admin/context";
 import { adminIdentity } from "~/features/admin/identity";
-import { departments, directoryStatuses } from "~/features/admin/member-records";
 import { useAdminQuery } from "~/features/admin/query";
 import { isUUID } from "~/utils/uuid";
 import type { components } from "../../../backend/api/openapi.generated";
+import OverviewSkeleton from "./OverviewSkeleton.vue";
 
 const { t } = useSiteLocale();
 const { can } = useAdmin();
@@ -28,12 +31,7 @@ const { data, state, refresh } = useAdminQuery<components["schemas"]["AdminOverv
 );
 const membership = computed(() => (can("membership.read") ? data.value?.membership : undefined));
 const rbac = computed(() => (can("rbac.assignment.read") ? data.value?.rbac : undefined));
-const assignmentCounts = ["total", "effective", "revoked"] as const;
-// Department memberships may overlap; scale each count to the largest department, not a total.
-// 同一人可加入多个部门；条形长度相对人数最多的部门，不表示占总人数的比例。
-const largest = computed(() =>
-  Math.max(1, ...departments.map((key) => membership.value?.departments[key] ?? 0)),
-);
+const assignmentIcons = { total: "roles", effective: "security", revoked: "close" } as const;
 </script>
 
 <template>
@@ -41,62 +39,36 @@ const largest = computed(() =>
     class="admin-stack admin-overview"
     :loading="state === 'loading'"
     :label="t('adminAudit.loading')"
-    variant="cards"
   >
+    <template #skeleton><OverviewSkeleton /></template>
     <section v-if="membership" aria-labelledby="membership-overview" class="admin-stack">
-      <header class="admin-actions">
+      <header class="admin-heading">
         <h2 id="membership-overview">{{ t("adminOverview.membership") }}</h2>
         <UiAction :as="NuxtLink" to="/admin/members" :prefetch="false" variant="secondary">
           {{ t("adminOverview.allMembers") }}
-        </UiAction>
-        <UiAction
-          v-if="can('invitation.read')"
-          :as="NuxtLink"
-          to="/admin/invitations"
-          :prefetch="false"
-          variant="secondary"
-        >
-          {{ t("admin.invitations") }}
+          <template #trailing><SiteIcon name="arrow" aria-hidden="true" /></template>
         </UiAction>
       </header>
-      <section class="overview-stats" :aria-label="t('adminOverview.statuses')">
-        <UiStatCard
-          v-for="status in directoryStatuses"
-          :key="status"
-          surface="auto"
-          :label="t(status === 'none' ? 'adminOverview.none' : `adminMembers.status.${status}`)"
-          :value="membership.statuses[status]"
-        />
-        <UiStatCard
-          v-if="can('invitation.read') && membership.active_invitations != null"
-          surface="auto"
-          :label="t('adminOverview.activeInvitations')"
-          :value="membership.active_invitations"
-        />
-      </section>
-      <div class="overview-pair">
+      <OverviewCharts :membership="membership" />
+      <UiGrid
+        responsive-to="container"
+        :columns="can('invitation.read') ? { base: 1, md: 2 } : 1"
+        :gap="4"
+      >
         <UiCard as="section" surface="auto" class="admin-panel admin-stack">
-          <h3>{{ t("adminOverview.departments") }}</h3>
-          <dl class="overview-bars">
-            <div v-for="department in departments" :key="department">
-              <dt>{{ t(`adminOverview.department.${department}`) }}</dt>
-              <dd>
-                <UiProgress
-                  aria-hidden="true"
-                  :value="membership.departments[department]"
-                  :max="largest"
-                  :show-value="false"
-                />
-                {{ membership.departments[department] }}
-              </dd>
-            </div>
-          </dl>
-        </UiCard>
-        <UiCard as="section" surface="auto" class="admin-panel admin-stack">
-          <h3>{{ t("adminOverview.pending") }}</h3>
-          <ul v-if="membership.pending.length" class="admin-stack overview-pending">
-            <li v-for="member in membership.pending" :key="member.user_id">
-              <UiAvatar :name="member.real_name || member.login_name" shape="circle" size="sm" />
+          <h3 class="admin-title">
+            <SiteIcon name="clock" aria-hidden="true" />{{ t("adminOverview.pending") }}
+          </h3>
+          <UiGrid
+            v-if="membership.pending.length"
+            as="ul"
+            class="overview-pending"
+            :gap="3"
+            :columns="{ base: 1, lg: 2 }"
+            responsive-to="container"
+          >
+            <li v-for="member in membership.pending" :key="member.user_id" class="admin-identity">
+              <UiAvatar :name="member.login_name" shape="circle" size="sm" aria-hidden="true" />
               <NuxtLink
                 v-if="isUUID(member.user_id)"
                 :to="`/admin/members/${member.user_id}`"
@@ -107,26 +79,50 @@ const largest = computed(() =>
               >
               <span v-else>{{ adminIdentity(member) }}</span>
             </li>
-          </ul>
-          <p v-else>{{ t("adminOverview.noPending") }}</p>
+          </UiGrid>
+          <UiEmptyState v-else variant="compact" :title="t('adminOverview.noPending')">
+            <template #icon><SiteIcon name="check" /></template>
+          </UiEmptyState>
         </UiCard>
-      </div>
+        <UiCard v-if="can('invitation.read')" surface="auto" class="admin-panel admin-heading">
+          <div v-if="membership.active_invitations != null">
+            <h3 class="admin-title">
+              <SiteIcon name="invitations" aria-hidden="true" />{{
+                t("adminOverview.activeInvitations")
+              }}
+            </h3>
+            <strong class="overview-count">{{ membership.active_invitations }}</strong>
+          </div>
+          <UiAction :as="NuxtLink" to="/admin/invitations" :prefetch="false" variant="secondary">
+            {{ t("admin.invitations") }}
+            <template #trailing><SiteIcon name="arrow" aria-hidden="true" /></template>
+          </UiAction>
+        </UiCard>
+      </UiGrid>
     </section>
     <section v-if="rbac" aria-labelledby="rbac-overview" class="admin-stack">
-      <header class="admin-actions">
+      <header class="admin-heading">
         <h2 id="rbac-overview">{{ t("adminOverview.rbac") }}</h2>
         <UiAction :as="NuxtLink" to="/admin/roles" :prefetch="false" variant="secondary">
           {{ t("adminOverview.allRoles") }}
+          <template #trailing><SiteIcon name="arrow" aria-hidden="true" /></template>
         </UiAction>
       </header>
-      <div class="overview-stats">
+      <div class="ui-stat-grid">
         <UiStatCard
-          v-for="key in assignmentCounts"
+          v-for="(icon, key) in assignmentIcons"
           :key="key"
-          surface="auto"
+          :data-metric="key"
           :label="t(`adminOverview.${key}`)"
           :value="rbac[key]"
-        />
+        >
+          <template #label>
+            <span class="admin-title">
+              <SiteIcon :name="icon" aria-hidden="true" />
+              {{ t(`adminOverview.${key}`) }}
+            </span>
+          </template>
+        </UiStatCard>
       </div>
       <RoleCatalog v-if="can('rbac.catalog.read')" />
     </section>
@@ -136,7 +132,9 @@ const largest = computed(() =>
       surface="auto"
       class="admin-panel admin-stack"
     >
-      <h2>{{ t("adminOverview.membershipRecent") }}</h2>
+      <h2 class="admin-title">
+        <SiteIcon name="audit" aria-hidden="true" />{{ t("adminOverview.membershipRecent") }}
+      </h2>
       <AuditEvents
         :events="membership.recent.filter((event) => event.domain === 'membership')"
         :label="t('adminOverview.membershipRecent')"
@@ -148,7 +146,9 @@ const largest = computed(() =>
       surface="auto"
       class="admin-panel admin-stack"
     >
-      <h2>{{ t("adminOverview.rbacRecent") }}</h2>
+      <h2 class="admin-title">
+        <SiteIcon name="security" aria-hidden="true" />{{ t("adminOverview.rbacRecent") }}
+      </h2>
       <AuditEvents
         :events="rbac.recent.filter((event) => event.domain === 'rbac')"
         :label="t('adminOverview.rbacRecent')"
@@ -167,57 +167,25 @@ const largest = computed(() =>
 .admin-overview {
   gap: var(--neoverse-space-6);
 }
-.admin-actions {
-  justify-content: space-between;
+[data-metric="effective"] svg {
+  color: var(--neoverse-badge-success-foreground);
+  background: var(--neoverse-badge-success-background);
 }
-.overview-stats,
-.overview-pair {
-  display: grid;
-  gap: var(--neoverse-space-4);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-}
-.overview-stats {
-  --neoverse-typography-display-md-size: var(--neoverse-font-size-3xl);
-  --neoverse-typography-label-lg-size: var(--neoverse-font-size-sm);
-}
-.overview-pair {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-}
-@media (max-width: 31rem) {
-  .overview-stats > :last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
-}
-.overview-bars {
-  display: grid;
-  gap: var(--neoverse-space-3);
-  grid-template-columns: auto minmax(0, 1fr);
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-.overview-bars > div,
-.overview-bars dd,
-.overview-pending li {
-  display: grid;
-  align-items: center;
-  gap: var(--neoverse-space-3);
-  min-inline-size: 0;
-  margin: 0;
-}
-.overview-bars > div {
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-}
-.overview-bars dd {
-  grid-template-columns: minmax(0, 1fr) minmax(3ch, auto);
+[data-metric="revoked"] svg {
+  color: var(--neoverse-badge-foreground);
+  background: var(--neoverse-badge-background);
 }
 .overview-pending {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.overview-pending li {
-  grid-template-columns: auto minmax(0, 1fr);
-  overflow-wrap: anywhere;
+.overview-count {
+  display: block;
+  margin-block-start: var(--neoverse-space-2);
+  font-size: var(--neoverse-typography-display-md-size);
+  font-weight: var(--neoverse-typography-display-md-weight);
+  line-height: var(--neoverse-typography-display-md-line-height);
+  font-variant-numeric: tabular-nums;
 }
 </style>

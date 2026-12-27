@@ -1,7 +1,17 @@
 <script setup lang="ts">
-import { UiButton, UiCard, UiField, UiSearchBox, UiSelect, UiTable } from "@neoverse-ui/vue";
+import {
+  UiAvatar,
+  UiButton,
+  UiCard,
+  UiEmptyState,
+  UiField,
+  UiSearchBox,
+  UiSelect,
+  UiTable,
+} from "@neoverse-ui/vue";
 import { computed, ref, watch } from "vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { useAdmin } from "~/features/admin/context";
 import { adminIdentity } from "~/features/admin/identity";
@@ -47,8 +57,10 @@ function applySearch() {
 <template>
   <UiCard class="admin-panel" surface="auto">
     <section aria-labelledby="role-candidates" class="admin-stack">
-      <h2 id="role-candidates">{{ t("adminRoles.candidates") }}</h2>
-      <form class="admin-toolbar" @submit.prevent="applySearch">
+      <h2 id="role-candidates" class="admin-title">
+        <SiteIcon name="members" aria-hidden="true" />{{ t("adminRoles.candidates") }}
+      </h2>
+      <form class="admin-toolbar role-search" @submit.prevent="applySearch">
         <UiField control-id="role-candidate-target" :label="t('adminRoles.preset')">
           <template #default="{ controlAttrs }">
             <UiSelect
@@ -76,16 +88,19 @@ function applySearch() {
             />
           </template>
         </UiField>
-        <UiButton type="submit" variant="secondary" :disabled="!valid">{{
-          t("adminRoles.search")
-        }}</UiButton>
+        <UiButton type="submit" :disabled="!valid">{{ t("adminRoles.search") }}</UiButton>
       </form>
-      <p>{{ t(`accountPermissions.${preset}Description`) }}</p>
+      <p class="admin-inset role-scope">
+        <SiteIcon name="roles" aria-hidden="true" />
+        {{ t(`accountPermissions.${preset}Description`) }}
+      </p>
       <AccountReveal
         v-if="state !== 'idle'"
         :loading="state === 'loading'"
         :label="t('adminRoles.loading')"
         variant="table"
+        :columns="3"
+        action
       >
         <UiTable
           v-if="data?.candidates.length"
@@ -102,9 +117,12 @@ function applySearch() {
           <tbody>
             <tr v-for="row in data.candidates" :key="row.user_id">
               <td :data-label="t('adminRoles.account')">
-                <bdi>{{ adminIdentity(row) }}</bdi>
+                <div class="admin-identity">
+                  <UiAvatar :name="row.login_name" shape="circle" size="sm" aria-hidden="true" />
+                  <bdi>{{ adminIdentity(row) }}</bdi>
+                </div>
               </td>
-              <td :data-label="t('adminRoles.accountId')">{{ row.user_id }}</td>
+              <td class="admin-id" :data-label="t('adminRoles.accountId')">{{ row.user_id }}</td>
               <td :data-label="t('adminRoles.action')" class="admin-table-action">
                 <UiButton
                   v-if="row.user_id !== admin.actor.value"
@@ -126,7 +144,12 @@ function applySearch() {
             </tr>
           </tbody>
         </UiTable>
-        <p v-else-if="data" role="status">{{ t("adminRoles.noCandidates") }}</p>
+        <UiEmptyState
+          v-else-if="data"
+          role="status"
+          variant="compact"
+          :title="t('adminRoles.noCandidates')"
+        />
         <p v-else role="status">
           {{ t(state === "denied" ? "accountPermissions.denied" : "adminRoles.readError") }}
         </p>
@@ -141,3 +164,21 @@ function applySearch() {
     </section>
   </UiCard>
 </template>
+
+<style scoped>
+.role-search {
+  --neoverse-button-height-md: var(--neoverse-form-control-min-height);
+}
+.role-scope {
+  display: flex;
+  align-items: center;
+  gap: var(--neoverse-space-3);
+  color: var(--neoverse-color-text-secondary);
+}
+.role-scope svg {
+  flex: none;
+  inline-size: var(--neoverse-icon-size-lg);
+  block-size: var(--neoverse-icon-size-lg);
+  color: var(--neoverse-color-accent-primary);
+}
+</style>

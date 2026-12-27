@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { UiButton, UiNotice } from "@neoverse-ui/vue";
 import { onMounted, useTemplateRef } from "vue";
+import MemberStatus from "~/components/admin/MemberStatus.vue";
 import ReviewProof from "~/components/admin/ReviewProof.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { useAdmin } from "~/features/admin/context";
@@ -29,7 +30,7 @@ function names(values: readonly Department[]) {
 <template>
   <section class="admin-stack" aria-labelledby="member-review" data-testid="member-review">
     <h3 id="member-review" ref="heading" tabindex="-1">{{ t("adminMembers.reviewHeading") }}</h3>
-    <dl class="admin-facts">
+    <dl class="admin-facts member-change">
       <div>
         <dt>{{ t("adminMembers.target") }}</dt>
         <dd>{{ intent.name }}</dd>
@@ -46,21 +47,15 @@ function names(values: readonly Department[]) {
       <div>
         <dt>{{ t("adminMembers.before") }}</dt>
         <dd>
-          {{
-            intent.kind === "status"
-              ? t(`adminMembers.status.${intent.previousStatus}`)
-              : names(intent.previousDepartments)
-          }}
+          <MemberStatus v-if="intent.kind === 'status'" :status="intent.previousStatus" />
+          <template v-else>{{ names(intent.previousDepartments) }}</template>
         </dd>
       </div>
       <div>
         <dt>{{ t("adminMembers.after") }}</dt>
         <dd>
-          {{
-            intent.kind === "status"
-              ? t(`adminMembers.status.${intent.status}`)
-              : names(intent.departments)
-          }}
+          <MemberStatus v-if="intent.kind === 'status'" :status="intent.status" />
+          <template v-else>{{ names(intent.departments) }}</template>
         </dd>
       </div>
       <div>
@@ -104,3 +99,11 @@ function names(values: readonly Department[]) {
     </template>
   </section>
 </template>
+
+<style scoped>
+@container admin (width >= 46rem) {
+  .member-change {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+</style>

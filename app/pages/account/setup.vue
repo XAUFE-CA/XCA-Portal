@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { UiAction, UiButton, UiNotice } from "@neoverse-ui/vue";
+import { UiAction, UiButton, UiNotice, UiStack } from "@neoverse-ui/vue";
 import { computed, watch } from "vue";
 import { NuxtLink } from "#components";
 import AccountDraftGuard from "~/components/account/AccountDraftGuard.vue";
 import AccountProfileForm from "~/components/account/AccountProfileForm.vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
 import AccountSectionSkeleton from "~/components/account/AccountSectionSkeleton.vue";
-import AccountWave from "~/components/account/AccountWave.vue";
 import { ACCOUNT_ROUTE } from "~/config/site";
 import { accountLink } from "~/features/account/sections";
 import type { AccountController } from "~/features/account/use-account";
@@ -36,11 +35,10 @@ watch(
 
 <template>
   <section class="profile-setup" aria-labelledby="setup-title" data-testid="profile-setup">
-    <header class="profile-setup__intro">
-      <AccountWave class="profile-setup__wave" />
+    <UiStack as="header" :gap="2">
       <h1 id="setup-title">{{ t("accountCenter.setupTitle") }}</h1>
       <p class="account-panel__hint">{{ t("accountCenter.setupHint") }}</p>
-    </header>
+    </UiStack>
     <AccountReveal
       :loading="!showForm && status !== 'unavailable'"
       :label="t('accountCenter.checking')"
@@ -71,24 +69,9 @@ watch(
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--neoverse-space-5);
-  inline-size: min(48rem, 100% - 2 * var(--neoverse-space-4));
+  inline-size: min(var(--neoverse-layout-reading-width), 100% - 2 * var(--neoverse-space-4));
   margin-inline: auto;
-  padding-block: clamp(var(--neoverse-space-5), 5vw, var(--neoverse-space-12));
-}
-.profile-setup__intro {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  gap: var(--neoverse-space-2);
-  padding-block: var(--neoverse-space-3);
-}
-.profile-setup__wave {
-  position: absolute;
-  z-index: -1;
-  inset-inline-end: 0;
-  inline-size: 44%;
-  block-size: 100%;
-  opacity: 0.24;
+  padding-block: var(--neoverse-layout-page-padding-block);
 }
 .profile-setup h1 {
   margin: 0;

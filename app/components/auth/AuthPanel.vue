@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { UiButton, UiCard, UiNotice } from "@neoverse-ui/vue";
+import { UiButton, UiCard, UiNotice, UiStack } from "@neoverse-ui/vue";
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
 import AccountTotp from "~/components/account/AccountTotp.vue";
 import AuthSessionStatus from "~/components/auth/AuthSessionStatus.vue";
 import PasskeyCredentialList from "~/components/auth/PasskeyCredentialList.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { usePasskeyInventory } from "~/composables/usePasskeyInventory";
 import {
   getPasskeyWorkflow,
@@ -213,69 +214,96 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section
-    class="auth-panel"
+  <article
+    class="auth-panel account-content"
+    aria-labelledby="workspace-title"
     :data-web-authn="supported === undefined ? 'checking' : supported ? 'supported' : 'unsupported'"
   >
-    <UiCard as="article" surface="auto" class="auth-panel__card" aria-labelledby="workspace-title">
-      <UiNotice
-        v-if="supported === false && (capabilities?.authentication || capabilities?.management)"
-        class="auth-panel__unsupported"
-        variant="danger"
-        role="alert"
+    <AuthSessionStatus
+      :snapshot="snapshot"
+      :signed-in-with="signedInWith"
+      :running="Boolean(running)"
+      :writes-ready="writesReady"
+      @refresh="getAuthClient().getSession()"
+      @logout="logout()"
+    />
+
+    <AccountTotp
+      v-if="snapshot.status === 'authenticated'"
+      :disabled="writesReady !== true || (running !== '' && running !== 'totp')"
+      @busy="running = $event ? 'totp' : ''"
+      @read-only="writesReady = false"
+      @recover="logout(true)"
+    />
+
+    <UiNotice
+      v-if="supported === false && (capabilities?.authentication || capabilities?.management)"
+      variant="danger"
+      role="alert"
+    >
+      {{ t("passkey.error.unsupported") }}
+    </UiNotice>
+    <UiNotice
+      v-if="notice"
+      data-testid="qa-message"
+      :data-code="notice.code"
+      :data-tone="notice.tone"
+      :variant="notice.tone === 'error' ? 'danger' : notice.tone"
+      :role="notice.tone === 'error' ? 'alert' : 'status'"
+      aria-live="polite"
+    >
+      {{ t(notice.key) }}
+    </UiNotice>
+    <div
+      v-if="
+        snapshot.status === 'authenticated' &&
+        (notice?.code === 'recent_otp_required' || notice?.code === 'recovery_otp_required')
+      "
+      class="account-actions"
+    >
+      <UiButton
+        class="auth-panel__recovery"
+        variant="secondary"
+        size="sm"
+        :disabled="Boolean(running) || writesReady !== true"
+        @click="logout(true)"
       >
-        {{ t("passkey.error.unsupported") }}
-      </UiNotice>
+        {{ t("account.otpRecovery") }}
+      </UiButton>
+    </div>
+    <div v-if="running && cancelable && cancelController" class="account-actions">
+      <UiButton data-testid="qa-cancel" variant="ghost" @click="cancel">
+        {{ t("passkey.cancel") }}
+      </UiButton>
+    </div>
 
-      <AuthSessionStatus
-        :snapshot="snapshot"
-        :signed-in-with="signedInWith"
-        :running="Boolean(running)"
-        :writes-ready="writesReady"
-        @refresh="getAuthClient().getSession()"
-        @logout="logout()"
-      />
-
-      <AccountTotp
-        v-if="snapshot.status === 'authenticated'"
-        :disabled="writesReady !== true || (running !== '' && running !== 'totp')"
-        @busy="running = $event ? 'totp' : ''"
-        @read-only="writesReady = false"
-        @recover="logout(true)"
-      />
-
+    <UiCard
+      v-if="snapshot.status === 'authenticated'"
+      as="section"
+      surface="auto"
+      class="account-panel"
+      aria-labelledby="auth-panel-passkey"
+    >
+      <UiStack direction="row" align="center" justify="between" wrap="wrap" :gap="3">
+        <h2 id="auth-panel-passkey" class="account-panel__title">
+          <SiteIcon name="roles" aria-hidden="true" />
+          {{ t("accountCenter.passkey") }}
+        </h2>
+        <UiButton
+          v-if="!checkingCapabilities && capabilities?.management"
+          data-testid="qa-register"
+          :disabled="!supported || writesReady !== true || Boolean(running)"
+          :loading="running === 'register'"
+          @click="register"
+        >
+          {{ t("accountCenter.passkeyRegister") }}
+        </UiButton>
+      </UiStack>
       <AccountReveal
-        v-if="snapshot.status === 'authenticated'"
         :loading="!!checkingCapabilities"
         :label="t('accountCenter.checkingPasskeys')"
-        variant="details"
+        variant="credential"
       >
-        <section class="auth-panel__section" aria-labelledby="auth-panel-passkey">
-          <div class="auth-panel__section-heading">
-            <h2 id="auth-panel-passkey">
-              {{ t("accountCenter.passkey") }}
-            </h2>
-            <UiButton
-              v-if="capabilities?.management"
-              data-testid="qa-register"
-              :disabled="!supported || writesReady !== true || Boolean(running)"
-              :loading="running === 'register'"
-              @click="register"
-            >
-              {{ t("accountCenter.passkeyRegister") }}
-            </UiButton>
-          </div>
-          <p v-if="capabilities?.management === false" class="auth-panel__hint" role="status">
-            {{ t("accountCenter.passkeyManagementOff") }}
-          </p>
-          <div v-else-if="!capabilities?.management" class="auth-panel__actions">
-            <span role="status">{{ t("accountCenter.passkeyCheckFailed") }}</span>
-            <UiButton variant="secondary" size="sm" @click="emit('retry')">
-              {{ t("accountCenter.retry") }}
-            </UiButton>
-          </div>
-        </section>
-
         <PasskeyCredentialList
           v-if="capabilities?.management"
           :credentials="credentials"
@@ -285,41 +313,18 @@ onBeforeUnmount(() => {
           @refresh="loadCredentials(true)"
           @revoke="revoke"
         />
+        <UiNotice v-else-if="capabilities?.management === false" variant="info" role="status">
+          {{ t("accountCenter.passkeyManagementOff") }}
+        </UiNotice>
+        <UiNotice v-else variant="warning" role="status">
+          {{ t("accountCenter.passkeyCheckFailed") }}
+          <template #action>
+            <UiButton variant="secondary" size="sm" @click="emit('retry')">
+              {{ t("accountCenter.retry") }}
+            </UiButton>
+          </template>
+        </UiNotice>
       </AccountReveal>
-
-      <UiButton
-        v-if="
-          snapshot.status === 'authenticated' &&
-          (notice?.code === 'recent_otp_required' || notice?.code === 'recovery_otp_required')
-        "
-        variant="secondary"
-        :disabled="Boolean(running) || writesReady !== true"
-        @click="logout(true)"
-      >
-        {{ t("account.otpRecovery") }}
-      </UiButton>
-
-      <UiButton
-        v-if="running && cancelable && cancelController"
-        data-testid="qa-cancel"
-        variant="ghost"
-        @click="cancel"
-      >
-        {{ t("passkey.cancel") }}
-      </UiButton>
-
-      <UiNotice
-        v-if="notice"
-        class="auth-panel__notice"
-        data-testid="qa-message"
-        :data-code="notice.code"
-        :data-tone="notice.tone"
-        :variant="notice.tone === 'error' ? 'danger' : notice.tone"
-        :role="notice.tone === 'error' ? 'alert' : 'status'"
-        aria-live="polite"
-      >
-        {{ t(notice.key) }}
-      </UiNotice>
     </UiCard>
-  </section>
+  </article>
 </template>

@@ -122,7 +122,7 @@ function dismiss() {
 </script>
 
 <template>
-  <UiCard as="section" class="admin-panel admin-stack">
+  <UiCard as="section" surface="auto" class="admin-panel admin-stack">
     <InvitationDelivery
       v-if="deliveries"
       :items="deliveries"

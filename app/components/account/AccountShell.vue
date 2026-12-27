@@ -5,14 +5,23 @@ import {
   resolveMotionDuration,
   resolveMotionEasing,
 } from "@neoverse-ui/motion";
-import { UiAvatar, UiButton, UiCard, UiSidebar, UiSkeleton } from "@neoverse-ui/vue";
+import {
+  UiAvatar,
+  UiBreadcrumb,
+  UiCard,
+  UiIconButton,
+  UiSidebar,
+  UiSkeleton,
+  UiStack,
+} from "@neoverse-ui/vue";
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from "vue";
 import type { RouteLocationNormalized } from "vue-router";
 import AccountNavigation from "~/components/account/AccountNavigation.vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
+import AdminCircuit from "~/components/admin/AdminCircuit.vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import { ACCOUNT_ROUTE, PROFILE_SETUP_ROUTE } from "~/config/site";
-import { type AccountSection, accountSection, accountSections } from "~/features/account/sections";
+import { type AccountSection, accountSection } from "~/features/account/sections";
 import type { AdminModule } from "~/features/admin/modules";
 import type { Permission } from "~/features/authorization/client";
 import "./account-shell.css";
@@ -133,20 +142,23 @@ watch(
 </script>
 
 <template>
-  <div class="account-shell" :class="{ 'account-shell--single': !identity && !checking }">
+  <div
+    class="account-shell"
+    :class="{ 'account-shell--single': !identity && !checking }"
+    :data-admin-module="module"
+  >
     <UiCard v-if="!mobile && (checking || identity)" class="workspace-sidebar" surface="auto">
       <AccountReveal :loading="checking" :label="t('accountCenter.navigation')">
         <template #skeleton>
-          <div class="workspace-rail workspace-placeholder" :data-collapsed="compact || undefined">
-            <div class="workspace-user">
-              <UiSkeleton variant="avatar" width="var(--neoverse-avatar-size-sm)" />
-              <UiSkeleton v-if="!compact" width="55%" :lines="2" />
-            </div>
-            <div v-for="item in accountSections" :key="item" class="workspace-placeholder__item">
-              <UiSkeleton variant="rect" width="1.2em" height="1.2em" />
-              <UiSkeleton v-if="!compact" width="54%" />
-            </div>
-          </div>
+          <UiSidebar class="workspace-rail" :collapsed="compact" :navigation-indicator="false">
+            <template #header>
+              <div class="workspace-user">
+                <UiSkeleton variant="avatar" width="var(--neoverse-avatar-size-sm)" />
+                <UiSkeleton v-if="!compact" width="55%" :lines="2" />
+              </div>
+            </template>
+            <AccountNavigation :compact="compact" loading />
+          </UiSidebar>
         </template>
         <UiSidebar
           v-if="identity"
@@ -177,17 +189,37 @@ watch(
       aria-labelledby="workspace-title"
     >
       <header class="workspace-heading">
-        <UiButton
+        <UiIconButton
           v-if="mobile && !settings && (identity || checking)"
           class="workspace-back"
           variant="ghost"
-          :aria-label="t('accountCenter.back')"
-          :title="t('accountCenter.back')"
+          size="lg"
+          :label="t('accountCenter.back')"
           @click="returnToSettings"
         >
           <SiteIcon name="chevron" />
-        </UiButton>
-        <h1 id="workspace-title">{{ title }}</h1>
+        </UiIconButton>
+        <UiStack :gap="2" class="workspace-heading__title">
+          <UiBreadcrumb
+            v-if="module && !mobile"
+            :aria-label="t('admin.title')"
+            :items="[
+              { label: t('accountCenter.heading'), href: identity ? ACCOUNT_ROUTE : undefined },
+              { label: t('admin.title') },
+            ]"
+          >
+            <template #item="{ item, current }">
+              <NuxtLink v-if="item.href" class="ui-breadcrumb__link" :to="item.href" no-prefetch>
+                {{ item.label }}
+              </NuxtLink>
+              <span v-else :class="current ? 'ui-breadcrumb__current' : 'ui-breadcrumb__label'">
+                {{ item.label }}
+              </span>
+            </template>
+          </UiBreadcrumb>
+          <h1 id="workspace-title">{{ title }}</h1>
+        </UiStack>
+        <AdminCircuit v-if="module && !mobile" :module="module" />
       </header>
       <slot :settings="settings" />
       <AccountNavigation v-if="settings && identity" :can="can" settings />

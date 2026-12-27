@@ -2,6 +2,7 @@
 import { UiButton, UiField, UiInput, UiNotice, UiSelect } from "@neoverse-ui/vue";
 import { computed, reactive, ref } from "vue";
 import AuditRange from "~/components/admin/AuditRange.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import {
   type InvitationFilters,
@@ -43,7 +44,7 @@ function reset() {
 <template>
   <form
     autocomplete="off"
-    class="admin-stack"
+    class="admin-stack admin-inset"
     :aria-label="t('adminInvitations.filters')"
     @submit.prevent="apply"
   >
@@ -79,9 +80,10 @@ function reset() {
       </div>
 
       <div class="admin-actions">
-        <UiButton type="submit" data-testid="invitation-apply">{{
-          t("adminInvitations.apply")
-        }}</UiButton>
+        <UiButton type="submit" data-testid="invitation-apply">
+          <template #leading><SiteIcon name="filter" aria-hidden="true" /></template>
+          {{ t("adminInvitations.apply") }}
+        </UiButton>
         <UiButton
           type="button"
           variant="secondary"
@@ -123,17 +125,22 @@ function reset() {
 </template>
 
 <style scoped>
-.invitation-filter-bar {
+.invitation-filter-bar,
+.invitation-quick {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
   gap: var(--neoverse-space-3);
 }
 .invitation-quick {
-  flex: 1 1 17rem;
+  flex: 1 1 19rem;
   min-inline-size: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: var(--neoverse-space-3);
+}
+.invitation-quick > * {
+  flex: 1 1 7rem;
+  min-inline-size: 0;
+}
+.invitation-quick > :first-child {
+  flex: 2 1 9rem;
 }
 </style>

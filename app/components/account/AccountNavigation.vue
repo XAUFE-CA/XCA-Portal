@@ -1,11 +1,16 @@
 <script setup lang="ts">
-import { UiAction, UiCard, UiNavigationItem } from "@neoverse-ui/vue";
+import { UiAction, UiCard, UiDivider, UiNavigationItem, UiSkeleton } from "@neoverse-ui/vue";
 import { computed, onBeforeUnmount, onMounted, onUpdated, ref } from "vue";
 import { NuxtLink } from "#components";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import { ACCOUNT_ROUTE, SITE } from "~/config/site";
 import { type AccountSection, accountLink, accountSections } from "~/features/account/sections";
-import { type AdminModule, adminModules, allowsModule } from "~/features/admin/modules";
+import {
+  type AdminModule,
+  adminModuleIcon,
+  adminModules,
+  allowsModule,
+} from "~/features/admin/modules";
 import type { Permission } from "~/features/authorization/client";
 
 type Entry = {
@@ -18,6 +23,7 @@ type Entry = {
 const props = defineProps<{
   compact?: boolean;
   settings?: boolean;
+  loading?: boolean;
   section?: AccountSection;
   module?: AdminModule;
   can?: (permission: Permission) => boolean;
@@ -47,7 +53,7 @@ const groups = computed(() => {
     .map(({ name, path }) => ({
       to: path,
       label: t(`admin.${name}`),
-      icon: name === "overview" ? "metrics" : name,
+      icon: adminModuleIcon(name),
       active: props.module === name,
       testId: name === "overview" ? "account-admin-entry" : undefined,
     }));
@@ -70,7 +76,7 @@ function revealCurrent() {
     ?.querySelector<HTMLElement>('a[aria-current="page"]')
     ?.scrollIntoView({ block: "nearest" });
 }
-if (!props.settings) {
+if (!props.settings && !props.loading) {
   onMounted(() => {
     revealCurrent();
     window.addEventListener("resize", revealCurrent);
@@ -83,17 +89,30 @@ if (!props.settings) {
 <template>
   <template v-if="settings">
     <div v-for="group in groups" :key="group.label" class="workspace-settings">
-      <h2>{{ group.title }}</h2>
+      <h2>
+        <UiSkeleton v-if="loading" width="8ch" :lines="1" /><template v-else>{{
+          group.title
+        }}</template>
+      </h2>
       <UiCard as="nav" surface="auto" :aria-label="group.label" class="workspace-options">
         <ul>
-          <li v-for="entry in group.entries" :key="entry.to">
+          <li v-for="(entry, index) in group.entries" :key="entry.to">
+            <UiDivider v-if="index" decorative class="workspace-separator" />
+            <div v-if="loading" class="workspace-option workspace-option--loading">
+              <UiSkeleton variant="rect" width="1.2em" height="1.2em" />
+              <UiSkeleton width="45%" :lines="1" />
+              <UiSkeleton variant="rect" width="0.6em" height="1em" />
+            </div>
             <UiAction
+              v-else
               :as="NuxtLink"
               :to="entry.to"
               :prefetch="false"
               :data-testid="entry.testId"
               class="workspace-option"
               variant="ghost"
+              size="lg"
+              stretch
               aria-current="false"
             >
               <template #leading><SiteIcon :name="entry.icon" /></template>
@@ -114,24 +133,35 @@ if (!props.settings) {
       :aria-label="group.label"
       data-neoverse-selection-group
     >
-      <p v-if="!compact">{{ group.title }}</p>
-      <UiNavigationItem
-        v-for="entry in group.entries"
-        :key="entry.to"
-        :as="NuxtLink"
-        :to="entry.to"
-        :label="entry.label"
-        :title="compact ? entry.label : undefined"
-        :active="entry.active"
-        :aria-current="entry.active ? 'page' : 'false'"
-        :data-testid="entry.testId"
-        :compact="compact"
-        :stretch="!compact"
-        :prefetch="false"
-        indicator-placement="start"
-      >
-        <template #icon><SiteIcon :name="entry.icon" /></template>
-      </UiNavigationItem>
+      <p v-if="!compact">
+        <UiSkeleton v-if="loading" width="48%" :lines="1" />
+        <template v-else>{{ group.title }}</template>
+      </p>
+      <template v-if="loading">
+        <div v-for="entry in group.entries" :key="entry.to" class="workspace-placeholder__item">
+          <UiSkeleton variant="rect" width="1.2em" height="1.2em" />
+          <UiSkeleton v-if="!compact" width="54%" />
+        </div>
+      </template>
+      <template v-else>
+        <UiNavigationItem
+          v-for="entry in group.entries"
+          :key="entry.to"
+          :as="NuxtLink"
+          :to="entry.to"
+          :label="entry.label"
+          :title="compact ? entry.label : undefined"
+          :active="entry.active"
+          :aria-current="entry.active ? 'page' : 'false'"
+          :data-testid="entry.testId"
+          :compact="compact"
+          :stretch="!compact"
+          :prefetch="false"
+          indicator-placement="start"
+        >
+          <template #icon><SiteIcon :name="entry.icon" /></template>
+        </UiNavigationItem>
+      </template>
     </nav>
   </div>
 </template>
@@ -146,30 +176,24 @@ if (!props.settings) {
 .workspace-options {
   padding: var(--neoverse-space-1);
 }
+.workspace-separator {
+  margin: var(--neoverse-space-1) var(--neoverse-space-3);
+}
 .workspace-options ul {
   list-style: none;
   padding: 0;
   margin: 0;
-}
-.workspace-options li {
-  position: relative;
 }
 .workspace-option {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   justify-items: start;
   gap: var(--neoverse-space-3);
-  min-block-size: var(--neoverse-space-12);
-  padding-inline: var(--neoverse-space-3);
-  font-size: var(--neoverse-font-size-md);
-  font-weight: var(--neoverse-font-weight-medium);
 }
-.workspace-options li + li::before {
-  content: "";
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline: var(--neoverse-space-11) var(--neoverse-space-3);
-  border-block-start: var(--neoverse-border-width-thin) solid var(--neoverse-color-border-subtle);
+.workspace-option--loading {
+  block-size: var(--neoverse-button-height-lg);
+  padding-inline: var(--neoverse-space-4);
+  align-items: center;
 }
 .workspace-option svg {
   color: var(--neoverse-color-accent-primary);

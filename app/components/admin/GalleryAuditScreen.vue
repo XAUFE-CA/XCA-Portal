@@ -1,8 +1,21 @@
 <script setup lang="ts">
-import { UiButton, UiCard, UiField, UiInput, UiNotice, UiSelect, UiTable } from "@neoverse-ui/vue";
+import {
+  type BadgeVariant,
+  UiBadge,
+  UiButton,
+  UiCard,
+  UiEmptyState,
+  UiField,
+  UiInput,
+  UiNotice,
+  UiSelect,
+  UiStack,
+  UiTable,
+} from "@neoverse-ui/vue";
 import { computed, reactive, ref, watch } from "vue";
 import AuditRange from "~/components/admin/AuditRange.vue";
 import AuditResults from "~/components/admin/AuditResults.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useAuditDisplay } from "~/features/admin/audit-display";
 import { useAuditPage } from "~/features/admin/audit-page";
 import { useAdmin } from "~/features/admin/context";
@@ -23,6 +36,20 @@ const idLabels = {
   project_id: "galleryAudit.project_id",
   actor_id: "adminAudit.actor_id",
 } as const;
+const operationTone = {
+  approved: "success",
+  rejected: "warning",
+  withdrawn: "warning",
+  author_withdrawn: "neutral",
+  superseded: "info",
+  publication_withdrawn: "warning",
+  cancel_submission: "neutral",
+  trash: "warning",
+  restore: "success",
+  purge: "danger",
+  admin_purge: "danger",
+  auto_purge: "danger",
+} satisfies Record<(typeof galleryOperations)[number], BadgeVariant>;
 const options = computed(() => [
   { value: "", label: t("adminAudit.any") },
   ...galleryOperations.map((value) => ({ value, label: t(`galleryAudit.operation.${value}`) })),
@@ -50,7 +77,7 @@ function submit() {
   const result = galleryAuditSearch(draft);
   if (result.error) {
     if (result.error === "adminAudit.invalidId") invalidId.value = result.field;
-    else error.value = result.error;
+    error.value = result.error;
     return;
   }
   apply(result.query);
@@ -65,21 +92,27 @@ function reset() {
 
 <template>
   <div v-if="allowed" class="admin-stack">
-    <UiCard as="section" class="admin-panel admin-stack">
-      <h2 id="gallery-audit-filters">{{ t("adminAudit.filters") }}</h2>
-      <p id="gallery-project-hint">{{ t("galleryAudit.hint") }}</p>
+    <UiCard as="section" surface="auto" class="admin-panel admin-stack">
+      <UiStack as="header" direction="column" :gap="2">
+        <h2 id="gallery-audit-filters" class="admin-title">
+          <SiteIcon name="filter" aria-hidden="true" />
+          {{ t("adminAudit.filters") }}
+        </h2>
+        <p id="gallery-project-hint">{{ t("galleryAudit.hint") }}</p>
+      </UiStack>
       <form
         class="admin-stack"
         aria-labelledby="gallery-audit-filters"
         autocomplete="off"
         @submit.prevent="submit"
       >
-        <div class="admin-toolbar">
+        <div class="admin-toolbar gallery-fields">
           <UiField
             v-for="(label, field) in idLabels"
             :key="field"
             :control-id="`gallery-audit-${field}`"
             :label="t(label)"
+            :validation="invalidId === field ? 'error' : 'none'"
           >
             <template #default="{ controlAttrs }">
               <UiInput
@@ -88,6 +121,7 @@ function reset() {
                 :name="field"
                 autocomplete="off"
                 :spellcheck="false"
+                :validation="invalidId === field ? 'error' : 'none'"
                 :aria-invalid="invalidId === field"
                 :aria-describedby="
                   invalidId === field
@@ -97,9 +131,6 @@ function reset() {
                       : undefined
                 "
               />
-              <p v-if="invalidId === field" id="gallery-id-error" role="alert">
-                {{ t("adminAudit.invalidId") }}
-              </p>
             </template>
           </UiField>
           <UiField control-id="gallery-audit-operation" :label="t('adminAudit.operation')">
@@ -118,10 +149,18 @@ function reset() {
         <AuditRange
           v-model:from="draft.from"
           v-model:to="draft.to"
+          class="admin-inset"
           @update:invalid="invalidClock = $event"
         />
-        <UiNotice v-if="error" variant="warning" role="alert">{{ t(error) }}</UiNotice>
-        <div class="admin-actions">
+        <UiNotice
+          v-if="error"
+          :id="invalidId ? 'gallery-id-error' : undefined"
+          variant="warning"
+          role="alert"
+        >
+          {{ t(error) }}
+        </UiNotice>
+        <div class="admin-actions admin-filter-actions">
           <UiButton type="submit">{{ t("adminAudit.apply") }}</UiButton>
           <UiButton type="button" variant="ghost" @click="reset">{{
             t("adminAudit.reset")
@@ -158,39 +197,79 @@ function reset() {
               <time :datetime="event.occurred_at">{{ time(event.occurred_at) }}</time>
             </td>
             <td :data-label="t('adminAudit.operation')">
-              {{ t(`galleryAudit.operation.${event.operation}`) }}
+              <UiBadge class="gallery-operation" :variant="operationTone[event.operation]">
+                <span>{{ t(`galleryAudit.operation.${event.operation}`) }}</span>
+              </UiBadge>
             </td>
             <td :data-label="t('galleryAudit.project_id')">
-              <bdi>{{ event.project_id }}</bdi>
+              <bdi class="gallery-id">{{ event.project_id }}</bdi>
               <p v-if="event.root_id !== event.project_id" class="gallery-root">
-                {{ t("galleryAudit.rootId") }} <bdi>{{ event.root_id }}</bdi>
+                {{ t("galleryAudit.rootId") }}
+                <bdi class="gallery-id">{{ event.root_id }}</bdi>
               </p>
             </td>
             <td :data-label="t('adminAudit.actor_id')">
-              {{ event.actor_id ?? t("adminAudit.source.system") }}
+              <bdi v-if="event.actor_id" class="gallery-id">{{ event.actor_id }}</bdi>
+              <UiBadge v-else variant="neutral">{{ t("adminAudit.source.system") }}</UiBadge>
             </td>
             <td :data-label="t('adminAudit.reason')">
-              <bdi class="gallery-reason">{{ event.reason ?? t("galleryAudit.noReason") }}</bdi>
+              <bdi v-if="event.reason !== null" class="gallery-reason">{{ event.reason }}</bdi>
+              <span v-else class="gallery-no-reason">{{ t("galleryAudit.noReason") }}</span>
             </td>
           </tr>
         </tbody>
       </UiTable>
-      <p v-else role="status">{{ t("adminAudit.empty") }}</p>
+      <UiEmptyState v-else role="status" :title="t('adminAudit.empty')">
+        <template #icon><SiteIcon name="galleryAudit" aria-hidden="true" /></template>
+      </UiEmptyState>
     </AuditResults>
   </div>
 </template>
 
 <style scoped>
-.gallery-audit {
-  table-layout: fixed;
-}
-.gallery-audit th:last-child {
-  width: 28%;
-}
+#gallery-project-hint,
+.gallery-no-reason,
 .gallery-root {
   color: var(--neoverse-color-text-secondary);
   font-size: var(--neoverse-font-size-sm);
-  padding-block-start: var(--neoverse-space-1);
+}
+.gallery-fields {
+  align-items: start;
+}
+.gallery-audit {
+  table-layout: fixed;
+}
+.gallery-audit th:first-child {
+  width: 17%;
+}
+.gallery-audit th:nth-child(3) {
+  width: 23%;
+}
+.gallery-audit th:last-child {
+  width: 24%;
+}
+.gallery-audit time {
+  display: inline-block;
+  max-inline-size: 100%;
+  font-variant-numeric: tabular-nums;
+  text-wrap: balance;
+  color: var(--neoverse-color-text-secondary);
+}
+.gallery-operation {
+  max-inline-size: 100%;
+}
+.gallery-operation span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.gallery-id {
+  font-family: var(--neoverse-font-family-mono);
+  font-size: var(--neoverse-font-size-sm);
+}
+.gallery-root {
+  display: grid;
+  gap: var(--neoverse-space-1);
+  margin-block-start: var(--neoverse-space-2);
 }
 .gallery-reason {
   white-space: pre-wrap;

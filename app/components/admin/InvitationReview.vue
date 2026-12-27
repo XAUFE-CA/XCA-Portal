@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { UiButton, UiNotice, UiTable } from "@neoverse-ui/vue";
+import { UiBadge, UiButton, UiNotice, UiTable } from "@neoverse-ui/vue";
 import { computed, onMounted, useTemplateRef } from "vue";
 import ReviewProof from "~/components/admin/ReviewProof.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { useAdmin } from "~/features/admin/context";
 import { type InvitationIntent, invitationScope } from "~/features/admin/invitation-intent";
@@ -29,7 +30,8 @@ onMounted(() => heading.value?.focus());
 </script>
 
 <template>
-  <h2 ref="heading" tabindex="-1">
+  <h2 ref="heading" class="admin-title" tabindex="-1">
+    <SiteIcon name="security" aria-hidden="true" />
     {{
       intent.kind === "batch"
         ? t("adminInvitations.confirmBatch", { count: intent.target.recipients.length })
@@ -63,9 +65,13 @@ onMounted(() => heading.value?.focus());
     </thead>
     <tbody>
       <tr v-for="(recipient, index) in intent.target.recipients" :key="recipient.request_id">
-        <td :data-label="t('adminInvitations.row')">{{ intent.lines[index] }}</td>
+        <td :data-label="t('adminInvitations.row')">
+          <UiBadge variant="info" size="sm">{{ intent.lines[index] }}</UiBadge>
+        </td>
         <td :data-label="t('adminInvitations.email')">{{ recipient.email }}</td>
-        <td :data-label="t('adminInvitations.login')">{{ recipient.login_name }}</td>
+        <td :data-label="t('adminInvitations.login')">
+          <strong>{{ recipient.login_name }}</strong>
+        </td>
         <td :data-label="t('adminInvitations.display')">
           <bdi>{{ recipient.display_name }}</bdi>
         </td>
@@ -91,10 +97,6 @@ onMounted(() => heading.value?.focus());
         <dt>{{ t("adminInvitations.display") }}</dt>
         <dd>{{ intent.target.display_name }}</dd>
       </div>
-      <div>
-        <dt>{{ t("adminInvitations.preset") }}</dt>
-        <dd data-testid="invitation-preview-preset">{{ describePreset(t, intent.target) }}</dd>
-      </div>
     </template>
     <div v-if="intent.kind !== 'revoke'">
       <dt>{{ t("adminInvitations.ttl") }}</dt>
@@ -109,12 +111,14 @@ onMounted(() => heading.value?.focus());
         <dt>{{ t("adminInvitations.recipient") }}</dt>
         <dd>{{ intent.login }} · {{ intent.masked }}</dd>
       </div>
-      <div>
-        <dt>{{ t("adminInvitations.preset") }}</dt>
-        <dd data-testid="invitation-preview-preset">{{ describePreset(t, intent.preset) }}</dd>
-      </div>
     </template>
-    <div>
+    <div v-if="intent.kind !== 'batch'" class="invitation-wide">
+      <dt>{{ t("adminInvitations.preset") }}</dt>
+      <dd data-testid="invitation-preview-preset">
+        {{ describePreset(t, intent.kind === "create" ? intent.target : intent.preset) }}
+      </dd>
+    </div>
+    <div class="invitation-wide">
       <dt>
         {{
           t(intent.kind === "revoke" ? "adminInvitations.revokeReason" : "adminInvitations.reason")
@@ -123,7 +127,7 @@ onMounted(() => heading.value?.focus());
       <dd>{{ intent.target.reason }}</dd>
     </div>
   </dl>
-  <p v-if="intent.kind !== 'revoke'">{{ t("adminInvitations.hint") }}</p>
+  <p v-if="intent.kind !== 'revoke'" class="invitation-note">{{ t("adminInvitations.hint") }}</p>
   <UiNotice variant="warning">{{
     t(intent.kind === "revoke" ? "adminInvitations.revokeRisk" : "adminInvitations.oneTime")
   }}</UiNotice>
@@ -151,15 +155,25 @@ onMounted(() => heading.value?.focus());
 </template>
 
 <style scoped>
+.invitation-wide {
+  grid-column: 1 / -1;
+}
+.invitation-note {
+  font-size: var(--neoverse-font-size-sm);
+}
 @media (width > 54rem) {
-  :deep(.invitation-preview) {
+  .invitation-preview {
     table-layout: fixed;
   }
   th:first-child {
-    inline-size: 4rem;
+    inline-size: 10%;
+    white-space: nowrap;
   }
   th:nth-child(2) {
-    inline-size: 28%;
+    inline-size: 25%;
+  }
+  th:last-child {
+    inline-size: 31%;
   }
 }
 </style>

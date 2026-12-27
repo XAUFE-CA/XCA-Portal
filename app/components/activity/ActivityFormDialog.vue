@@ -11,6 +11,7 @@ import {
 } from "@neoverse-ui/vue";
 import { computed, onScopeDispose, reactive, ref, shallowRef, toRef } from "vue";
 import AuditRange from "~/components/admin/AuditRange.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { getAdminActivity } from "~/features/activity/api";
 import { activityEditor, activityPayload, mergeActivityDraft } from "~/features/activity/editor";
 import { activityCoverSource } from "~/features/activity/presentation";
@@ -229,29 +230,26 @@ async function save() {
       @input="error = undefined"
     >
       <section class="activity-section">
-        <h3>{{ t("activity.editor.basics") }}</h3>
+        <h3 class="admin-title">
+          <SiteIcon name="audit" aria-hidden="true" />{{ t("activity.editor.basics") }}
+        </h3>
         <div class="activity-form-grid">
           <UiField
-            v-slot="{ controlAttrs }"
+            v-slot="field"
             control-id="act-title"
             :label="t('activity.admin.title')"
             required
           >
             <UiInput
-              v-bind="controlAttrs"
+              v-bind="field.controlAttrs"
               v-model="form.title"
               maxlength="160"
               data-testid="admin-act-title"
             />
           </UiField>
-          <UiField
-            v-slot="{ controlAttrs }"
-            control-id="act-slug"
-            :label="t('activity.admin.slug')"
-            required
-          >
+          <UiField v-slot="field" control-id="act-slug" :label="t('activity.admin.slug')" required>
             <UiInput
-              v-bind="controlAttrs"
+              v-bind="field.controlAttrs"
               v-model="form.slug"
               maxlength="80"
               :disabled="Boolean(editing && editing.status !== 'draft')"
@@ -270,18 +268,14 @@ async function save() {
         />
         <div class="activity-form-grid">
           <UiField
-            v-slot="{ controlAttrs }"
+            v-slot="field"
             control-id="act-organizer"
             :label="t('activity.admin.organizerLabel')"
           >
-            <UiInput v-bind="controlAttrs" v-model="form.organizer_label" maxlength="120" />
+            <UiInput v-bind="field.controlAttrs" v-model="form.organizer_label" maxlength="120" />
           </UiField>
-          <UiField
-            v-slot="{ controlAttrs }"
-            control-id="act-summary"
-            :label="t('activity.admin.summary')"
-          >
-            <UiInput v-bind="controlAttrs" v-model="form.summary" maxlength="400" />
+          <UiField v-slot="field" control-id="act-summary" :label="t('activity.admin.summary')">
+            <UiInput v-bind="field.controlAttrs" v-model="form.summary" maxlength="400" />
           </UiField>
         </div>
         <UiCheckbox v-model="form.featured">{{ t("activity.admin.featured") }}</UiCheckbox>
@@ -330,7 +324,9 @@ async function save() {
       </section>
 
       <section class="activity-section">
-        <h3>{{ t("activity.editor.schedule") }}</h3>
+        <h3 class="admin-title">
+          <SiteIcon name="activities" aria-hidden="true" />{{ t("activity.editor.schedule") }}
+        </h3>
         <AuditRange
           v-model:from="form.starts_at"
           v-model:to="form.ends_at"
@@ -341,13 +337,9 @@ async function save() {
           @update:to="error = undefined"
         />
         <div class="activity-form-grid">
-          <UiField
-            v-slot="{ controlAttrs }"
-            control-id="act-fmt"
-            :label="t('activity.admin.format')"
-          >
+          <UiField v-slot="field" control-id="act-fmt" :label="t('activity.admin.format')">
             <UiSelect
-              v-bind="controlAttrs"
+              v-bind="field.controlAttrs"
               v-model="form.format"
               :options="formats"
               :aria-label="t('activity.admin.format')"
@@ -356,33 +348,25 @@ async function save() {
           </UiField>
           <UiField
             v-if="form.format !== 'online'"
-            v-slot="{ controlAttrs }"
+            v-slot="field"
             control-id="act-loc"
             :label="t('activity.admin.location')"
           >
-            <UiInput v-bind="controlAttrs" v-model="form.location" maxlength="240" />
+            <UiInput v-bind="field.controlAttrs" v-model="form.location" maxlength="240" />
           </UiField>
         </div>
         <div v-if="form.format !== 'offline'" class="activity-form-grid">
-          <UiField
-            v-slot="{ controlAttrs }"
-            control-id="act-online"
-            :label="t('activity.admin.onlineUrl')"
-          >
+          <UiField v-slot="field" control-id="act-online" :label="t('activity.admin.onlineUrl')">
             <UiInput
-              v-bind="controlAttrs"
+              v-bind="field.controlAttrs"
               v-model="form.online_url"
               inputmode="url"
               maxlength="500"
             />
           </UiField>
-          <UiField
-            v-slot="{ controlAttrs }"
-            control-id="act-policy"
-            :label="t('activity.admin.onlinePolicy')"
-          >
+          <UiField v-slot="field" control-id="act-policy" :label="t('activity.admin.onlinePolicy')">
             <UiSelect
-              v-bind="controlAttrs"
+              v-bind="field.controlAttrs"
               v-model="form.online_access_policy"
               :options="policies"
               :aria-label="t('activity.admin.onlinePolicy')"
@@ -392,27 +376,21 @@ async function save() {
       </section>
 
       <section class="activity-section">
-        <h3>{{ t("activity.editor.registration") }}</h3>
+        <h3 class="admin-title">
+          <SiteIcon name="ticket" aria-hidden="true" />{{ t("activity.editor.registration") }}
+        </h3>
         <div class="activity-form-grid">
-          <UiField
-            v-slot="{ controlAttrs }"
-            control-id="act-vis"
-            :label="t('activity.admin.visibility')"
-          >
+          <UiField v-slot="field" control-id="act-vis" :label="t('activity.admin.visibility')">
             <UiSelect
-              v-bind="controlAttrs"
+              v-bind="field.controlAttrs"
               v-model="form.visibility"
               :options="visibility"
               :aria-label="t('activity.admin.visibility')"
             />
           </UiField>
-          <UiField
-            v-slot="{ controlAttrs }"
-            control-id="act-elig"
-            :label="t('activity.admin.eligibility')"
-          >
+          <UiField v-slot="field" control-id="act-elig" :label="t('activity.admin.eligibility')">
             <UiSelect
-              v-bind="controlAttrs"
+              v-bind="field.controlAttrs"
               v-model="form.eligibility"
               :options="eligibility"
               :aria-label="t('activity.admin.eligibility')"
@@ -420,12 +398,8 @@ async function save() {
           </UiField>
         </div>
         <div class="activity-form-grid">
-          <UiField
-            v-slot="{ controlAttrs }"
-            control-id="act-cap"
-            :label="t('activity.admin.capacity')"
-          >
-            <UiInput v-bind="controlAttrs" v-model="form.capacity" inputmode="numeric" />
+          <UiField v-slot="field" control-id="act-cap" :label="t('activity.admin.capacity')">
+            <UiInput v-bind="field.controlAttrs" v-model="form.capacity" inputmode="numeric" />
           </UiField>
           <UiCheckbox v-model="form.waitlist_enabled">{{
             t("activity.admin.waitlist")
@@ -433,13 +407,9 @@ async function save() {
         </div>
       </section>
       <section class="activity-section">
-        <UiField
-          v-slot="{ controlAttrs }"
-          control-id="act-desc"
-          :label="t('activity.admin.descriptionMd')"
-        >
+        <UiField v-slot="field" control-id="act-desc" :label="t('activity.admin.descriptionMd')">
           <UiTextarea
-            v-bind="controlAttrs"
+            v-bind="field.controlAttrs"
             v-model="form.description_md"
             :rows="4"
             maxlength="32000"
@@ -492,6 +462,10 @@ async function save() {
 </template>
 
 <style scoped>
+.activity-section + .activity-section {
+  padding-block-start: var(--neoverse-space-4);
+  border-block-start: var(--neoverse-border-width-thin) solid var(--neoverse-color-border-subtle);
+}
 .activity-save-status {
   align-self: center;
   text-align: end;

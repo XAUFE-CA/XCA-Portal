@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { UiButton, UiPagination } from "@neoverse-ui/vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import type { ReadState } from "~/features/admin/query";
 
@@ -9,7 +10,7 @@ const { t } = useSiteLocale();
 </script>
 
 <template>
-  <div class="admin-actions">
+  <div class="admin-actions" :class="{ 'role-paging': page }">
     <span v-if="state === 'ready' && page" role="status">
       {{ t("adminRoles.page", { page }) }}
     </span>
@@ -27,9 +28,18 @@ const { t } = useSiteLocale();
       variant="secondary"
       :disabled="state === 'idle' || state === 'loading'"
       @click="emit('refresh')"
-      >{{
-        t("adminRoles.refresh")
-      }}</UiButton
     >
+      <template #leading><SiteIcon name="reload" aria-hidden="true" /></template>
+      {{ t("adminRoles.refresh") }}
+    </UiButton>
   </div>
 </template>
+
+<style scoped>
+.role-paging {
+  font-variant-numeric: tabular-nums;
+}
+.role-paging > button {
+  margin-inline-start: auto;
+}
+</style>

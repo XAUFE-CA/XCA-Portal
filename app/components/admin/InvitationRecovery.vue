@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { UiButton, UiCard } from "@neoverse-ui/vue";
+import { UiButton, UiCard, UiEmptyState } from "@neoverse-ui/vue";
 import { computed } from "vue";
 import InvitationReadState from "~/components/admin/InvitationReadState.vue";
+import InvitationStatus from "~/components/admin/InvitationStatus.vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { useAdmin } from "~/features/admin/context";
 import { describePreset } from "~/features/admin/invitation-preset";
@@ -25,25 +27,33 @@ const active = computed(() => data.value?.invitations.some((row) => row.status =
 <template>
   <UiCard
     as="section"
+    surface="auto"
     class="admin-panel admin-stack"
     data-testid="invitation-recovery"
     aria-live="polite"
   >
-    <h3>{{ t("adminInvitations.recovery") }}</h3>
+    <h3 class="admin-title">
+      <SiteIcon name="reload" aria-hidden="true" />
+      {{ t("adminInvitations.recovery") }}
+    </h3>
     <InvitationReadState :state="state" variant="line" @refresh="refresh">
       <template v-if="data?.invitations.length">
-        <p v-for="row in data.invitations" :key="row.id" class="invitation-match">
-          <NuxtLink :to="{ path: '/admin/invitations', query: { id: row.id } }" no-prefetch
-            >{{ row.login_name }} · {{ row.masked_email }}</NuxtLink
-          >
-          · {{ t(`adminInvitations.status.${row.status}`) }}
-          · {{ describePreset(t, row) }}
-        </p>
+        <div v-for="row in data.invitations" :key="row.id" class="admin-inset invitation-match">
+          <div class="admin-heading">
+            <NuxtLink :to="{ path: '/admin/invitations', query: { id: row.id } }" no-prefetch
+              >{{ row.login_name }} · {{ row.masked_email }}</NuxtLink
+            >
+            <InvitationStatus :status="row.status" />
+          </div>
+          <p>{{ describePreset(t, row) }}</p>
+        </div>
         <p>
           {{ t(active ? "adminInvitations.recovered" : "adminInvitations.inactive") }}
         </p>
       </template>
-      <p v-else-if="data">{{ t("adminInvitations.notConfirmed") }}</p>
+      <UiEmptyState v-else-if="data" variant="compact" :title="t('adminInvitations.notConfirmed')">
+        <template #icon><SiteIcon name="invitations" aria-hidden="true" /></template>
+      </UiEmptyState>
     </InvitationReadState>
     <div class="admin-actions">
       <UiButton v-if="data" type="button" variant="secondary" @click="refresh()">{{
@@ -59,5 +69,10 @@ const active = computed(() => data.value?.invitations.some((row) => row.status =
 <style scoped>
 .invitation-match {
   overflow-wrap: anywhere;
+}
+.invitation-match p {
+  margin-block-start: var(--neoverse-space-2);
+  color: var(--neoverse-color-text-secondary);
+  font-size: var(--neoverse-font-size-sm);
 }
 </style>
