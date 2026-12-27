@@ -162,23 +162,16 @@
 /* Composite changing details separately so Chromium doesn't repaint bands across the glass.
    动态账号信息单独合成，避免 Chromium 重绘时在玻璃上留下横纹。 */
 .account-panel--wide > .account-facts {
+  min-inline-size: 0;
   will-change: transform;
 }
 
-@media (min-width: 48rem) {
-  .account-panel--wide .account-facts {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    gap: var(--neoverse-space-6);
-  }
-  .account-panel--wide .account-facts > div {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-  }
-  .account-panel--wide .account-facts > div + div {
-    border-inline-start: var(--neoverse-border-width-thin) solid var(--neoverse-color-border-subtle);
-    padding-inline-start: var(--neoverse-space-6);
-  }
+.account-panel--wide .account-facts > div {
+  align-items: center;
+}
+.account-panel--wide .account-facts > div + div {
+  padding-block-start: var(--neoverse-space-3);
+  border-block-start: var(--neoverse-border-width-thin) solid var(--neoverse-color-border-subtle);
 }
 
 /* The avatar picker stays beside the fields, so the preview never leaves the viewport
@@ -284,6 +277,7 @@
 
 @media (max-width: 38rem) {
   .account-identity {
+    padding: var(--neoverse-space-4);
     --neoverse-avatar-size-lg: var(--neoverse-space-12);
     grid-template-columns: auto minmax(0, 1fr);
     gap: var(--neoverse-space-3);

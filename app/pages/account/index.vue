@@ -19,7 +19,11 @@ import type { AccountController } from "~/features/account/use-account";
 import type { PermissionController } from "~/features/authorization/controller";
 import "~/components/account/account-center.css";
 
-const props = defineProps<{ account: AccountController; permissions: PermissionController }>();
+const props = defineProps<{
+  account: AccountController;
+  permissions: PermissionController;
+  settings?: boolean;
+}>();
 
 const { t } = useSiteLocale();
 const { status, info, draft, notice, retry } = props.account;
@@ -48,7 +52,9 @@ watch(status, (state) => {
 <template>
   <div class="account-content">
     <AccountReveal :loading="status === 'checking'" :label="t('accountCenter.checking')">
-      <template #skeleton><AccountSectionSkeleton :section="selected" /></template>
+      <template #skeleton
+        ><AccountSectionSkeleton :section="selected" :settings="settings" /></template
+      >
       <template v-if="status === 'ready' && info && draft">
         <UiNotice v-if="securityBusy" variant="info" role="status">
           {{ t("accountCenter.securityBusy") }}
@@ -56,6 +62,7 @@ watch(status, (state) => {
         <template v-if="selected === 'overview'">
           <AccountIdentity :info="info" />
           <AccountOverview
+            v-if="!settings"
             :info="info"
             :management="capabilities?.management"
             :checking-capabilities="checkingCapabilities"

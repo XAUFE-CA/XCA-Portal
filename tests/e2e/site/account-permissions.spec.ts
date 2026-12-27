@@ -27,22 +27,72 @@ test("the account panel hides incomplete role-management grants and displays all
   await expect(page.getByTestId("account-admin-entry")).toHaveCount(0);
   complete = true;
   await panel.getByRole("button", { name: /重试|Try again/ }).click();
-  await expect(panel.getByRole("listitem")).toHaveCount(4);
-  await expect(panel).toContainText(/成员管理员|Membership administrator/);
   await expect(panel).toContainText(/全局管理员|Global administrator/);
+  await expect(panel).toContainText(/包含 4 个角色|Includes 4 roles/);
   await expect(panel).not.toContainText(/运营管理员|Operations administrator/);
-  await expect(panel).toContainText(/角色管理员|Role administrator/);
-  await expect(panel).toContainText(/内容管理员|Content administrator/);
-  await expect(panel).toContainText(/活动管理员|Activity administrator/);
+  await expect(panel).not.toContainText(/管理角色分配|Manages role assignments/);
   await expect(page.getByTestId("account-admin-entry")).toHaveCount(1);
   await test.info().attach("global-permissions", {
     body: await panel.screenshot({ animations: "disabled" }),
     contentType: "image/png",
   });
+  await panel.getByRole("button", { name: /查看详情|View details/ }).click();
+  const dialog = page.getByRole("dialog", { name: /我的管理权限|My management permissions/ });
+  await expect(dialog.getByRole("listitem")).toHaveCount(4);
+  await expect(dialog).toContainText(/成员管理员|Membership administrator/);
+  await expect(dialog).toContainText(/角色管理员|Role administrator/);
+  await expect(dialog).toContainText(/内容管理员|Content administrator/);
+  await expect(dialog).toContainText(/活动管理员|Activity administrator/);
   complete = false;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(dialog).toHaveCount(0);
   await expect(panel.getByRole("status")).toHaveAttribute("data-state", "unavailable");
   await expect(page.getByTestId("account-admin-entry")).toHaveCount(0);
+});
+
+test("a deep-linked admin page returns to grouped settings and survives resize and history", async ({
+  page,
+  context,
+}) => {
+  await installAccountFixture(context);
+  await context.route("**/api/v1/account/permissions", (route) =>
+    route.fulfill({ json: roleSnapshot(...fullRoles) }),
+  );
+  await context.route("**/api/v1/admin/audit*", (route) =>
+    route.fulfill({ json: { events: [], next_cursor: null } }),
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/admin/audit");
+  const nav = page.getByRole("navigation", { name: /后台导航|Administration navigation/ });
+  const audit = nav.getByRole("link", { name: /操作审计|Audit log/ });
+  const back = page.getByRole("button", { name: /返回个人中心|Back to account/ });
+  const title = page.getByRole("heading", { name: /^(操作审计|Audit log)$/, level: 1 });
+  await expect(title).toBeVisible();
+  await expect(nav).toHaveCount(0);
+  await back.click();
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(audit).toBeVisible();
+  expect(
+    await audit.evaluate((el) => el.getBoundingClientRect().width / innerWidth),
+  ).toBeGreaterThan(0.8);
+  await audit.click();
+  await expect(title).toBeInViewport();
+  await page.goBack();
+  await expect(audit).toBeInViewport();
+  await page.goForward();
+  await expect(title).toBeVisible();
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await expect(audit).toHaveAttribute("aria-current", "page");
+  await expect(audit).toBeInViewport({ ratio: 1 });
+  for (const width of [768, 375, 320]) {
+    await page.setViewportSize({ width, height: 640 });
+    await expect(back).toBeInViewport({ ratio: 1 });
+    await expect(nav).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  }
 });
 
 test("effective roles form one summary regardless of grant order, separate from membership", async ({
@@ -60,10 +110,25 @@ test("effective roles form one summary regardless of grant order, separate from 
   await openAccount(page);
   const panel = page.getByTestId("account-permissions");
   await expect(page.getByTestId("account-identity")).toContainText("账号已启用");
+  await page.getByRole("link", { name: "概览", exact: true }).click();
   await expect(page.getByTestId("account-overview")).toContainText("在籍成员");
   await expect(panel).toContainText("运营管理员");
   await expect(panel).not.toContainText(/全局管理员|角色管理员/);
-  await expect(panel.getByRole("listitem")).toHaveCount(3);
+  await expect(panel).toContainText("包含 3 个角色");
+  const details = panel.getByRole("button", { name: "查看详情" });
+  await details.click();
+  const dialog = page.getByRole("dialog", { name: "我的管理权限" });
+  await expect(dialog.getByRole("listitem")).toHaveCount(3);
+  await expect(dialog.getByText(/管理活动、报名与签到/)).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 360 });
+  const last = dialog.getByRole("listitem").last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  const close = dialog.getByRole("button", { name: "关闭", exact: true });
+  await expect(close).toBeInViewport();
+  await close.click();
+  await expect(dialog).not.toBeVisible();
+  await page.setViewportSize({ width: 375, height: 812 });
   expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await test.info().attach("operations-permissions", {
     body: await panel.screenshot({ animations: "disabled" }),
@@ -86,10 +151,14 @@ test("membership and activity grants alone do not confer operations or gallery a
   );
   await openAccount(page);
   const panel = page.getByTestId("account-permissions");
-  await expect(panel).toContainText("成员管理员");
-  await expect(panel).toContainText("活动管理员");
-  await expect(panel).not.toContainText(/内容管理员|运营管理员|全局管理员/);
+  await expect(panel).toContainText("包含 2 个角色");
+  await expect(panel).not.toContainText(/运营管理员|全局管理员/);
   await expect(page.getByRole("link", { name: "作品审核" })).toHaveCount(0);
+  await panel.getByRole("button", { name: "查看详情" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("成员管理员");
+  await expect(dialog).toContainText("活动管理员");
+  await expect(dialog).not.toContainText("内容管理员");
 });
 
 test("the role catalog explains grant bundles without treating them as extra assignments", async ({
@@ -259,21 +328,26 @@ test("account center reloads effective roles after an invalidation event without
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });
   await openAccount(page);
+  await page.getByRole("link", { name: /^(概览|Overview)$/ }).click();
   const panel = page.getByTestId("account-permissions");
   await expect(panel).toContainText(/成员管理员|Membership administrator/);
-  await expect(panel).toContainText(/成员审计记录|membership audit records/);
+  await panel.getByRole("button", { name: /查看详情|View details/ }).press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(/成员审计记录|membership audit records/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).not.toBeVisible();
   await expect(panel).not.toContainText(/内容管理员|Content administrator/);
   await expect(panel).not.toContainText(
     /运营管理员|全局管理员|Operations administrator|Global administrator/,
   );
-  const admin = page.getByTestId("account-admin-entry");
-  await expect(admin).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
 
   const another = await context.newPage();
   await another.goto("/account");
+  const admin = another.getByTestId("account-admin-entry");
+  await expect(admin).toHaveCount(1);
   const signal = () =>
     another.evaluate(() => {
       const channel = new BroadcastChannel("xca-auth");
@@ -283,7 +357,9 @@ test("account center reloads effective roles after an invalidation event without
   role = false;
   await signal();
   await expect(panel).toContainText(/没有管理角色|No management roles/);
-  await expect(admin).toHaveCount(0);
+  await page.getByRole("button", { name: /返回个人中心|Back to account/ }).click();
+  await expect(page.getByTestId("account-admin-entry")).toHaveCount(0);
+  await page.getByRole("link", { name: /^(概览|Overview)$/ }).click();
   status = 403;
   await signal();
   await expect(panel.getByRole("status")).toHaveAttribute("data-state", "denied");
@@ -298,7 +374,8 @@ test("account center reloads effective roles after an invalidation event without
   role = true;
   await signal();
   await expect(panel).toContainText(/成员管理员|Membership administrator/);
-  await expect(admin).toHaveCount(1);
+  await page.getByRole("button", { name: /返回个人中心|Back to account/ }).click();
+  await expect(page.getByTestId("account-admin-entry")).toHaveCount(1);
   await securityLink(another).click();
   await another.getByTestId("qa-logout").click();
   await expect(page.getByTestId("account-center")).toHaveAttribute("data-status", "guest");

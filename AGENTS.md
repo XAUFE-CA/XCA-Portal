@@ -41,7 +41,7 @@ app/                    门户应用（Nuxt 4 srcDir）
   layouts/              门户布局
   pages/                路由，只做组合
     activities/         公开活动中心、详情、XCA Pulse 签到、控制台与全屏投影路由
-    account/admin/      个人中心内的 /admin 路由，共用侧栏、窄屏抽屉与移动端 Dock
+    account/admin/      个人中心内的 /admin 路由，桌面侧栏、窄屏分组设置与移动端 Dock
   plugins/              客户端插件
   utils/                共享工具函数
 server/                 Nitro 服务端路由：`/api/v1/`、两个标准发现地址的代理与构建期正文只读接口

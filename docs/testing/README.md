@@ -38,7 +38,7 @@ Passkey 服务端测试使用受控认证器数据，由正式 WebAuthn 库解�
 
 [带角色的邀请](../architecture/admin.md#邀请和激活) 须验证越权、CLI 撤销和 OTP 降级均被拒绝，以及目标篡改、混合批量、四项原始分配中任一项撤销后重授、重复与并发激活以及任一步失败后的事务回滚。核对历史邀请可查询和撤销，旧单项与旧运营邀请按原集合激活，旧全局邀请不能激活。全局管理员邀请另一位全局管理员需走浏览器 Passkey 确认、受邀人激活和生效权限读取，不能只检查界面选项。
 
-管理后台的导航、成员与邀请确认、记录校验和审计筛选归入 `app/features/admin/*.test.ts`。首页链接清理归入会话和终端模块。`tests/e2e/site/admin-access.spec.ts` 覆盖私人页面、抽屉导航、权限变化和过期响应。`tests/e2e/passkey/admin-*.spec.ts` 通过真实认证验证角色委派、邀请创建与激活、成员确认、部门归属和分域审计。含一次性链接的用例关闭自动录屏、截图与 Trace，不保留明文凭据。Go 集成测试覆盖 v5 至 v7 的迁移与回退、运行角色限制、并发邀请消费、目标绑定和审计故障回滚。
+管理后台的导航、成员与邀请确认、记录校验和审计筛选归入 `app/features/admin/*.test.ts`。首页链接清理归入会话和终端模块。`tests/e2e/site/admin-access.spec.ts` 覆盖私人页面、窄屏导航、权限变化和过期响应。`tests/e2e/passkey/admin-*.spec.ts` 通过真实认证验证角色委派、邀请创建与激活、成员确认、部门归属和分域审计。含一次性链接的用例关闭自动录屏、截图与 Trace，不保留明文凭据。Go 集成测试覆盖 v5 至 v7 的迁移与回退、运行角色限制、并发邀请消费、目标绑定和审计故障回滚。
 
 个人中心的角色展示、跨标签页通知和错误恢复由 `tests/e2e/site/account-permissions.spec.ts` 覆盖。`tests/e2e/passkey/permission-subject.spec.ts` 在隔离套件中使用两个经 Go 认证的账户，控制会话响应的交付时机，验证浏览器拒绝属于另一 Cookie 的成功权限响应。角色授予、撤销与不确定结果读取由 `app/features/authorization/` 的模块测试覆盖。
 

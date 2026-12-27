@@ -1,6 +1,6 @@
 import type { RouterConfig } from "@nuxt/schema";
 import { START_LOCATION } from "vue-router";
-import { TERMINAL_ANCHOR } from "~/config/site";
+import { ACCOUNT_ROUTE, TERMINAL_ANCHOR } from "~/config/site";
 
 // Interaction handles are not element IDs and must not appear in selector warnings.
 // 交互请求标识不是元素 ID，不能出现在选择器警告中。
@@ -34,6 +34,16 @@ export default {
         "navigation",
       ) as PerformanceNavigationTiming[];
       if (navigation?.type === "reload") return false;
+    }
+    // The account shell stays mounted, so restore its position before the incoming pane paints.
+    // 个人中心外壳常驻，进入的面板绘制前就应恢复滚动位置。
+    if (
+      !hash &&
+      to.matched[0] === from.matched[0] &&
+      (to.path === ACCOUNT_ROUTE || from.path === ACCOUNT_ROUTE) &&
+      (to.path !== from.path || to.query.section !== from.query.section)
+    ) {
+      return { ...(savedPosition ?? { left: 0, top: 0 }), behavior: "instant" };
     }
     if (to.path.replace(/\/$/, "") === from.path.replace(/\/$/, "")) {
       if (!hash && !from.hash) return false;

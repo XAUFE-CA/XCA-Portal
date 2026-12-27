@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import {
-  UiAvatar,
-  UiButton,
-  UiCard,
-  UiDrawer,
-  UiIconButton,
-  UiSidebar,
-  UiSkeleton,
-} from "@neoverse-ui/vue";
+  motionRoles,
+  prefersReducedMotion,
+  resolveMotionDuration,
+  resolveMotionEasing,
+} from "@neoverse-ui/motion";
+import { UiAvatar, UiButton, UiCard, UiSidebar, UiSkeleton } from "@neoverse-ui/vue";
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from "vue";
+import type { RouteLocationNormalized } from "vue-router";
 import AccountNavigation from "~/components/account/AccountNavigation.vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
-import { type AccountSection, accountSections } from "~/features/account/sections";
+import { ACCOUNT_ROUTE, PROFILE_SETUP_ROUTE } from "~/config/site";
+import { type AccountSection, accountSection, accountSections } from "~/features/account/sections";
 import type { AdminModule } from "~/features/admin/modules";
 import type { Permission } from "~/features/authorization/client";
 import "./account-shell.css";
@@ -25,20 +25,96 @@ const props = defineProps<{
   can?: (permission: Permission) => boolean;
 }>();
 const { t } = useSiteLocale();
-const { currentRoute } = useRouter();
+const router = useRouter();
+const { currentRoute } = router;
+const mobile = ref(false);
+function isSettings(route: RouteLocationNormalized) {
+  return (
+    route.path.replace(/\/$/, "") === ACCOUNT_ROUTE &&
+    accountSection(route.query.section) === "overview" &&
+    route.query.section !== "overview"
+  );
+}
+const settings = computed(() => mobile.value && !!props.section && isSettings(currentRoute.value));
+function returnToSettings() {
+  if (window.history.state?.back === ACCOUNT_ROUTE) router.back();
+  else void router.replace(ACCOUNT_ROUTE);
+}
 const title = computed(() => {
+  if (settings.value) return t("accountCenter.heading");
   if (props.module) return t(`admin.${props.module}`);
   return props.section ? t(`accountCenter.${props.section}`) : t("accountCenter.heading");
 });
 const compact = useState("account-sidebar-compact", () => false);
 const accountSidebar = useState("xca-account-sidebar", () => true);
-const mobile = ref(false);
-const open = ref(false);
 const content = ref<HTMLElement>();
+let movement: Animation | undefined;
+
+// Hand off at the same opacity without a blank frame or a snapshot of private content.
+// 两个页面以相同透明度交接，避免空白帧，也不为私人内容保留快照。
+function glide(pane: HTMLElement, list: boolean, phase: "enter" | "exit") {
+  const timing = motionRoles[phase];
+  const edge = {
+    opacity: "var(--neoverse-motion-page-backdrop-opacity)",
+    translate: list
+      ? "calc(-1 * var(--neoverse-motion-page-glide-distance))"
+      : "var(--neoverse-motion-page-glide-distance)",
+  };
+  const start: Keyframe = {};
+  if (phase === "exit" && movement?.playState === "running") {
+    const style = getComputedStyle(pane);
+    start.opacity = style.opacity;
+    start.translate = style.translate;
+  }
+  movement?.cancel();
+  movement = pane.animate(phase === "enter" ? [edge, {}] : [start, edge], {
+    duration: resolveMotionDuration(timing.duration, pane),
+    easing: resolveMotionEasing(timing.easing, pane),
+    fill: phase === "exit" ? "forwards" : "none",
+  });
+  return movement;
+}
+if (import.meta.client) {
+  let leaving: RouteLocationNormalized | undefined;
+  onBeforeUnmount(
+    router.beforeResolve(async (to, from) => {
+      if (
+        !mobile.value ||
+        !props.identity ||
+        to.matched[0] !== from.matched[0] ||
+        to.matched.at(-1)?.path === PROFILE_SETUP_ROUTE ||
+        isSettings(to) === isSettings(from) ||
+        !content.value?.animate ||
+        document.hidden ||
+        prefersReducedMotion()
+      )
+        return;
+      leaving = to;
+      const exit = glide(content.value, isSettings(from), "exit");
+      try {
+        await exit.finished;
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) throw error;
+      }
+    }),
+  );
+  onBeforeUnmount(
+    router.afterEach((to, _from, failure) => {
+      if (leaving !== to) return;
+      leaving = undefined;
+      if (failure || !mobile.value || !props.identity || !content.value || prefersReducedMotion()) {
+        movement?.cancel();
+        return;
+      }
+      glide(content.value, isSettings(to), "enter");
+    }),
+  );
+  onBeforeUnmount(() => movement?.cancel());
+}
 let media: MediaQueryList | undefined;
 function updateLayout() {
   mobile.value = !!media?.matches;
-  open.value = false;
+  movement?.cancel();
 }
 watchEffect(() => {
   accountSidebar.value = !mobile.value && Boolean(props.checking || props.identity);
@@ -51,17 +127,8 @@ onMounted(() => {
 onBeforeUnmount(() => media?.removeEventListener("change", updateLayout));
 watch(
   () => currentRoute.value.fullPath,
-  () => {
-    open.value = false;
-    content.value?.focus();
-  },
+  () => content.value?.focus({ preventScroll: mobile.value }),
   { flush: "post" },
-);
-watch(
-  () => props.identity?.user,
-  () => {
-    open.value = false;
-  },
 );
 </script>
 
@@ -102,57 +169,28 @@ watch(
         </UiSidebar>
       </AccountReveal>
     </UiCard>
-    <UiDrawer
-      v-if="mobile && identity"
-      v-model:open="open"
-      id="account-drawer"
-      :aria-label="t('accountCenter.navigation')"
+    <section
+      ref="content"
+      class="workspace-main"
+      :class="{ 'workspace-main--settings': settings }"
+      tabindex="-1"
+      aria-labelledby="workspace-title"
     >
-      <div class="workspace-drawer">
-        <div class="workspace-heading">
-          <div class="workspace-user">
-            <UiAvatar :name="identity.label" size="sm" shape="circle" />
-            <div>
-              <strong>{{ identity.label }}</strong>
-              <small>@{{ identity.user }}</small>
-            </div>
-          </div>
-          <UiIconButton variant="ghost" :label="t('accountCenter.close')" @click="open = false">
-            <SiteIcon name="close" />
-          </UiIconButton>
-        </div>
-        <AccountNavigation
-          :section="section"
-          :module="module"
-          :can="can"
-          @navigate="open = false"
-        />
-      </div>
-    </UiDrawer>
-    <section ref="content" class="workspace-main" tabindex="-1" aria-labelledby="workspace-title">
       <header class="workspace-heading">
-        <h1 id="workspace-title">{{ title }}</h1>
-        <AccountReveal
-          v-if="mobile && (checking || identity)"
-          :loading="checking"
-          :label="t('accountCenter.navigation')"
+        <UiButton
+          v-if="mobile && !settings && (identity || checking)"
+          class="workspace-back"
+          variant="ghost"
+          :aria-label="t('accountCenter.back')"
+          :title="t('accountCenter.back')"
+          @click="returnToSettings"
         >
-          <template #skeleton>
-            <UiSkeleton variant="rect" width="5rem" height="var(--neoverse-button-height-md)" />
-          </template>
-          <UiButton
-            variant="secondary"
-            aria-controls="account-drawer"
-            aria-haspopup="dialog"
-            :aria-expanded="open"
-            @click="open = true"
-          >
-            <template #leading><SiteIcon name="sidebar" /></template>
-            {{ t("accountCenter.navigation") }}
-          </UiButton>
-        </AccountReveal>
+          <SiteIcon name="chevron" />
+        </UiButton>
+        <h1 id="workspace-title">{{ title }}</h1>
       </header>
-      <slot />
+      <slot :settings="settings" />
+      <AccountNavigation v-if="settings && identity" :can="can" settings />
     </section>
   </div>
 </template>

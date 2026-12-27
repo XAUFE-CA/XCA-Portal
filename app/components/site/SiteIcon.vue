@@ -33,7 +33,6 @@ const icons = {
   arrow: "M4 12h16m-7-7 7 7-7 7",
   check: "m4 12 5 5L20 6",
   pulse: "M2 12h5l3-8 4 16 3-8h5",
-  sidebar: "M3 4h18v16H3zM9 4v16",
   menu: "M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5",
   close: "M6 18 18 6M6 6l12 12",
   system:

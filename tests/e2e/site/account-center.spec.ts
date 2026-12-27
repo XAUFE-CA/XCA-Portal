@@ -14,7 +14,6 @@ import {
   profileLink,
   returnFocus,
   save,
-  sectionsButton,
   securityLink,
 } from "../support/account-center";
 
@@ -27,7 +26,12 @@ test("account center renders member departments in a narrow dark viewport and pr
   await page.emulateMedia({ colorScheme: "dark" });
   await openAccount(page);
   await expect(page.getByTestId("account-identity")).toContainText("Portal Member");
-  await sectionsButton(page).click();
+  const back = page.getByRole("button", { name: /返回个人中心|Back to account/ });
+  await expect(profileLink(page)).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole("navigation", { name: /后台导航|Administration navigation/ }),
+  ).toHaveCount(0);
+  await expect(page.getByTestId("account-overview")).toHaveCount(0);
   await organizationLink(page).focus();
   await page.keyboard.press("Enter");
   const panel = page.getByTestId("account-membership");
@@ -37,15 +41,18 @@ test("account center renders member departments in a narrow dark viewport and pr
     true,
   );
 
-  await sectionsButton(page).click();
+  await expect(accountNavigation(page)).toHaveCount(0);
+  await back.click();
   await profileLink(page).click();
   await bio(page).fill("Unsaved draft");
-  await sectionsButton(page).click();
-  await organizationLink(page).click();
+  await back.click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: /继续编辑|Keep editing/ }).click();
   await expect(bio(page)).toHaveValue("Unsaved draft");
+  await back.click();
+  await dialog.getByRole("button", { name: /放弃改动|Discard changes/ }).click();
+  await expect(organizationLink(page)).toBeVisible();
 });
 
 test("the floating sidebar stays in place while the page and footer scroll beside it", async ({

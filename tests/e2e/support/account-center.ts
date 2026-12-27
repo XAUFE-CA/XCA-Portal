@@ -229,9 +229,6 @@ export function center(page: Page) {
 export function accountNavigation(page: Page) {
   return page.getByRole("navigation", { name: /个人中心|Account center/ });
 }
-export function sectionsButton(page: Page) {
-  return page.getByRole("button", { name: /^(栏目|Sections)$/ });
-}
 export function profileLink(page: Page) {
   return accountNavigation(page).getByRole("link", { name: /个人资料|Profile/ });
 }

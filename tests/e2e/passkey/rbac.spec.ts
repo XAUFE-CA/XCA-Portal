@@ -69,12 +69,13 @@ test("@live-passkey account role delegation verifies a browser Passkey through N
   seedGlobal(me.account.id);
 
   await page.goto("/account");
-  await expect(page.getByTestId("account-permissions")).toContainText(
-    /角色管理员|Role administrator/,
-  );
-  await expect(page.getByTestId("account-permissions")).toContainText(
-    /权限审计记录|access audit records/,
-  );
+  const permissions = page.getByTestId("account-permissions");
+  await expect(permissions).toContainText(/全局管理员|Global administrator/);
+  await permissions.getByRole("button", { name: /查看详情|View details/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(/角色管理员|Role administrator/);
+  await expect(dialog.getByText(/权限审计记录|access audit records/)).toBeVisible();
+  await page.keyboard.press("Escape");
   await installWorkflow(page);
   const [applied, outcome] = await Promise.all([
     page.waitForResponse(

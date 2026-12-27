@@ -7,7 +7,6 @@ import {
   profileLink,
   returnFocus,
   save,
-  sectionsButton,
   securityLink,
 } from "../support/account-center";
 
@@ -208,7 +207,6 @@ test("mobile profile requires all four academic fields and a new major after swi
   const codes = await interceptCodes(page);
   await page.setViewportSize({ width: 375, height: 812 });
   await openAccount(page);
-  await sectionsButton(page).click();
   await profileLink(page).click();
   const send = page.getByTestId("profile-current-send");
   const major = page.getByRole("combobox", { name: "专业" });
@@ -418,7 +416,6 @@ test("rate-limited profile requests can be retried, but retaining a draft requir
   );
   await openAccount(page);
   await page.setViewportSize({ width: 375, height: 812 });
-  await sectionsButton(page).click();
   await securityLink(page).click();
   await page.getByTestId("email-change").click();
   const email = page.getByTestId("profile-email");
@@ -459,7 +456,7 @@ test("rate-limited profile requests can be retried, but retaining a draft requir
   expect(fixture.writes).toHaveLength(0);
   await page.getByRole("button", { name: "取消", exact: true }).click();
   await expect(email).toHaveCount(0);
-  await sectionsButton(page).click();
+  await page.getByRole("button", { name: "返回个人中心" }).click();
   await profileLink(page).click();
   await expect(page.getByTestId("profile-major")).toContainText("软件工程");
   await expect(page.getByTestId("profile-current-send")).toHaveCount(0);

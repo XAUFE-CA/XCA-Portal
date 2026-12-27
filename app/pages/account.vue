@@ -54,6 +54,7 @@ useSeoMeta({
   <NuxtPage v-if="setup" :account="account" />
   <Transition v-else :name="presenceTransitionName" :appear="clientEntry">
     <AccountShell
+      v-slot="{ settings }"
       v-bind="presence('rise')"
       data-testid="account-center"
       :data-status="status"
@@ -63,7 +64,11 @@ useSeoMeta({
       :identity="identity"
       :can="can"
     >
-      <NuxtPage :account="account" :permissions="permissions" />
+      <NuxtPage
+        :account="account"
+        :permissions="permissions"
+        v-bind="settings ? { settings } : {}"
+      />
     </AccountShell>
   </Transition>
 </template>

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { UiCard, UiField, UiSkeleton } from "@neoverse-ui/vue";
 import { avatarStyles } from "~/features/account/profile";
-import type { AccountSection } from "~/features/account/sections";
+import { type AccountSection, accountSections } from "~/features/account/sections";
 import AccountSkeletonBlocks from "./AccountSkeletonBlocks.vue";
 
-defineProps<{ section: AccountSection; setup?: boolean }>();
+defineProps<{ section: AccountSection; setup?: boolean; settings?: boolean }>();
 const { t } = useSiteLocale();
 const profileFields = [
   ["realName", "accountName"],
@@ -39,7 +39,15 @@ const profileFields = [
         height="var(--neoverse-button-height-md)"
       />
     </UiCard>
-    <div class="account-overview">
+    <UiCard v-if="settings" class="account-panel" surface="auto">
+      <UiSkeleton
+        v-for="item in accountSections"
+        :key="item"
+        width="52%"
+        height="var(--neoverse-space-9)"
+      />
+    </UiCard>
+    <div v-else class="account-overview">
       <UiCard v-for="panel in 2" :key="panel" class="account-panel" surface="auto">
         <UiSkeleton variant="title" width="35%" />
         <AccountSkeletonBlocks variant="details" />
@@ -47,7 +55,10 @@ const profileFields = [
       <UiCard class="account-panel account-panel--wide" surface="auto">
         <UiSkeleton variant="title" width="min(9rem, 40%)" />
         <div class="account-facts">
-          <div v-for="item in 2" :key="item"><UiSkeleton width="70%" :lines="2" /></div>
+          <div v-for="item in 2" :key="item">
+            <UiSkeleton width="30%" />
+            <UiSkeleton width="42%" />
+          </div>
         </div>
       </UiCard>
     </div>

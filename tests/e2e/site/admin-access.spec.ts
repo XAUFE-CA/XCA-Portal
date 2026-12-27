@@ -6,7 +6,6 @@ import {
   member,
   overview,
   profileLink,
-  sectionsButton,
 } from "../support/account-center";
 import { sampleRegionBrightness } from "../support/paint";
 import { setThemePreference } from "../support/preferences";
@@ -412,7 +411,7 @@ test("account security keeps passkey and role details clear over a changing back
 
   const status = page.getByTestId("account-passkey-status");
   await expect(status).toContainText(/本站未启用通行密钥管理|Passkey management is disabled/);
-  const role = page.getByTestId("account-permissions").getByRole("listitem");
+  const role = page.getByTestId("account-permissions").getByRole("status");
   await expect(role).toContainText(/成员管理员|Membership administrator/);
   const panel = page.getByTestId("account-overview").locator("section").filter({ has: status });
   await expect(panel).toHaveCSS("backdrop-filter", /blur\(/);
@@ -660,21 +659,20 @@ test("mobile admin navigation follows effective permissions and ignores a late r
     }
   });
   await page.goto("/account");
-  const button = sectionsButton(page);
-  await button.click();
-  await page.getByTestId("account-admin-entry").click();
+  const entry = page.getByTestId("account-admin-entry");
+  const nav = page.getByRole("navigation", { name: "Administration navigation" });
+  await expect(entry).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Members" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Invitations" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Roles" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Review projects" })).toHaveCount(0);
+  await entry.press("Enter");
   await entered.promise;
   try {
-    await button.focus();
-    await page.keyboard.press("Enter");
-    const nav = page.getByRole("navigation", { name: "Administration navigation" });
-    await expect(nav.getByRole("link", { name: "Members" })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Invitations" })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Roles" })).toHaveCount(0);
-    await expect(nav.getByRole("link", { name: "Review projects" })).toHaveCount(0);
-    await expect(page.getByRole("dialog").getByRole("radiogroup")).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await expect(button).toBeFocused();
+    await expect(nav).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Back to account" })).toBeInViewport();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("radiogroup")).toHaveCount(0);
     await expect(page.getByRole("tab", { name: "Account" })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -695,5 +693,7 @@ test("mobile admin navigation follows effective permissions and ignores a late r
   await delivered.promise;
   await expect(page.getByRole("main")).not.toContainText("Private Pending Applicant");
   await expect(page.locator(".site-header-wrap")).toHaveCount(1);
-  await expect(page.getByTestId("account-admin-entry")).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to account" }).click();
+  await expect(page.getByTestId("account-identity")).toContainText(alternate.profile.real_name);
+  await expect(nav).toHaveCount(0);
 });

@@ -243,12 +243,15 @@ export async function activateAndAdmit(
       expect(roles.map((entry: { role: string }) => entry.role)).toEqual(expected.roles);
       expect(granted).toContain("gallery.audit.read");
       await expect(permissions).toContainText(expected.label);
-      await expect(permissions).toContainText("Content administrator");
+      await permissions.getByRole("button", { name: "View details" }).click();
+      const dialog = guest.getByRole("dialog", { name: "My management permissions" });
+      await expect(dialog).toContainText("Content administrator");
       if (managesMembers) {
-        await expect(permissions).toContainText("Membership administrator");
-        await expect(permissions).toContainText("Activity administrator");
+        await expect(dialog).toContainText("Membership administrator");
+        await expect(dialog).toContainText("Activity administrator");
       }
-      if (full) await expect(permissions).toContainText("Role administrator");
+      if (full) await expect(dialog).toContainText("Role administrator");
+      await dialog.getByRole("button", { name: "Close", exact: true }).click();
       await expect(guest.getByRole("link", { name: "Review projects" })).toBeVisible();
       await expect(guest.getByRole("link", { name: "Content audit" })).toHaveAttribute(
         "href",

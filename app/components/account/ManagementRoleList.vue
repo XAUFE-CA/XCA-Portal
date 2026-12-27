@@ -29,9 +29,8 @@ const { t } = useSiteLocale();
 
 <style scoped>
 .management-roles {
-  container-type: inline-size;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   gap: var(--neoverse-space-4) var(--neoverse-space-6);
   margin: 0;
   padding: 0;
@@ -43,15 +42,8 @@ li {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
   gap: var(--neoverse-space-3);
-  flex: 1 1 100%;
   min-inline-size: 0;
   overflow-wrap: anywhere;
-}
-
-@container (min-width: 48rem) {
-  li {
-    flex-basis: 0;
-  }
 }
 
 span {

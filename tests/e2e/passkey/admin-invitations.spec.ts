@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, type Response, test } from "@playwright/test";
 import type { components } from "../../../backend/api/openapi.generated";
-import { sectionsButton } from "../support/account-center";
 import { startAdmin } from "./admin-session";
 import {
   activateAndAdmit,
@@ -35,9 +34,12 @@ async function directory(page: Page, narrow = false, global = false) {
   if (narrow) {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/account");
-    await sectionsButton(page).press("Enter");
-    await page.getByRole("dialog").locator(`a[href="${path}"]`).press("Enter");
-    await expect(page.getByRole("dialog")).not.toBeVisible();
+    const invitations = page
+      .getByRole("navigation", { name: "后台导航" })
+      .locator(`a[href="${path}"]`);
+    await invitations.press("Enter");
+    await expect(page).toHaveURL(new URL(path, origin).href);
+    await expect(page.getByRole("button", { name: "返回个人中心" })).toBeVisible();
   } else {
     const document = await page.goto(path);
     expect(document?.headers()["cache-control"]).toContain("no-store");
