@@ -1,6 +1,7 @@
 package mail
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/tls"
@@ -151,7 +152,7 @@ func (s *SMTP) Send(ctx context.Context, message Message) error {
 	domain := s.from[strings.LastIndexByte(s.from, '@')+1:]
 	from := stdmail.Address{Name: senderName, Address: s.from}
 	boundary := multipartBoundary()
-	var content strings.Builder
+	var content bytes.Buffer
 	content.WriteString("Date: " + time.Now().UTC().Format(time.RFC1123Z) +
 		"\r\nMessage-ID: <" + rand.Text() + "@" + domain + ">" +
 		"\r\nFrom: " + from.String() + "\r\nTo: " + message.To +
@@ -159,9 +160,9 @@ func (s *SMTP) Send(ctx context.Context, message Message) error {
 		"\r\nMIME-Version: 1.0" +
 		"\r\nContent-Type: multipart/alternative; boundary=\"" + boundary + "\"\r\n\r\n")
 	writePart(&content, boundary, "text/plain", plain)
-	writePart(&content, boundary, "text/html", html)
+	writeHTMLPart(&content, boundary, html)
 	content.WriteString("--" + boundary + "--\r\n")
-	if _, err = writer.Write([]byte(content.String())); err != nil {
+	if _, err = writer.Write(content.Bytes()); err != nil {
 		return sendError(ctx, "submission", err)
 	}
 	if err = writer.Close(); err != nil {
@@ -184,6 +185,25 @@ func sendError(ctx context.Context, stage string, err error) error {
 	return &smtpError{stage: stage, reason: "failed"}
 }
 
+var encodedMark = wrapBase64(base64.StdEncoding.EncodeToString(caMark))
+
+// Keep the inline image with the HTML alternative, not the plain-text fallback.
+// 内嵌图片只随 HTML 正文提供，不作为纯文本邮件的附件。
+func writeHTMLPart(b *bytes.Buffer, boundary, html string) {
+	related := multipartBoundary()
+	b.WriteString("--" + boundary + "\r\n" +
+		"Content-Type: multipart/related; type=\"text/html\";\r\n" +
+		" boundary=\"" + related + "\"\r\n\r\n")
+	writePart(b, related, "text/html", html)
+	b.WriteString("--" + related + "\r\n" +
+		"Content-Type: image/png\r\n" +
+		"Content-ID: <ca-mark@xca-portal>\r\n" +
+		"Content-Disposition: inline\r\n" +
+		"Content-Transfer-Encoding: base64\r\n\r\n")
+	b.WriteString(encodedMark)
+	b.WriteString("--" + related + "--\r\n")
+}
+
 func wrapBase64(s string) string {
 	var b strings.Builder
 	for len(s) > 76 {
@@ -202,7 +222,7 @@ func multipartBoundary() string {
 	return "xca-" + rand.Text() + "-" + rand.Text()
 }
 
-func writePart(b *strings.Builder, boundary, mediaType, body string) {
+func writePart(b *bytes.Buffer, boundary, mediaType, body string) {
 	b.WriteString("--" + boundary + "\r\n")
 	b.WriteString("Content-Type: " + mediaType + "; charset=UTF-8\r\n")
 	b.WriteString("Content-Transfer-Encoding: base64\r\n\r\n")

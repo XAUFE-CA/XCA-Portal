@@ -12,6 +12,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"image/png"
 	"io"
 	"math/big"
 	"mime"
@@ -253,46 +254,67 @@ func TestSMTPDeliversBilingualCode(t *testing.T) {
 	if err != nil || mediaType != "multipart/alternative" || params["boundary"] == "" {
 		t.Fatal("mail is not multipart/alternative")
 	}
-	reader := multipart.NewReader(message.Body, params["boundary"])
-	var types []string
-	bodies := make(map[string]string)
-	for {
-		part, err := reader.NextPart()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		partType, partParams, err := mime.ParseMediaType(part.Header.Get("Content-Type"))
-		if err != nil || partParams["charset"] != "UTF-8" {
-			t.Fatalf("invalid part content type for %s", partType)
-		}
-		if part.Header.Get("Content-Transfer-Encoding") != "base64" {
-			t.Fatalf("%s part is not base64 encoded", partType)
-		}
-		data, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, part))
-		if err != nil {
-			t.Fatal(err)
-		}
-		types = append(types, partType)
-		bodies[partType] = string(data)
+	alternatives := multipart.NewReader(message.Body, params["boundary"])
+	readMailText(t, alternatives, "text/plain")
+	related, params := nextMailPart(t, alternatives, "multipart/related")
+	if params["type"] != "text/html" || params["boundary"] == "" {
+		t.Fatal("missing HTML root or boundary for inline resources")
 	}
-	if len(types) != 2 || types[0] != "text/plain" || types[1] != "text/html" {
-		t.Fatalf("unexpected alternative order: %v", types)
-	}
-	for _, partType := range []string{"text/plain", "text/html"} {
-		for _, want := range []string{"验证码", "verification code", "123456", "5 分钟", "5 minutes"} {
-			if !strings.Contains(bodies[partType], want) {
-				t.Fatalf("%s mail body missing required content", partType)
-			}
-		}
-	}
-	for _, forbidden := range []string{"http://", "https://", "<a ", "<img", "<link", "<script", "url("} {
-		if strings.Contains(bodies["text/html"], forbidden) {
+	resources := multipart.NewReader(related, params["boundary"])
+	html := readMailText(t, resources, "text/html")
+	for _, forbidden := range []string{"http://", "https://", "<a ", "<link", "<script", "url("} {
+		if strings.Contains(html, forbidden) {
 			t.Fatalf("HTML mail body contains forbidden markup: %s", forbidden)
 		}
 	}
+	mark, _ := nextMailPart(t, resources, "image/png")
+	cid := strings.Trim(mark.Header.Get("Content-ID"), "<>")
+	if cid == "" || !strings.Contains(html, `src="cid:`+cid+`"`) || mark.Header.Get("Content-Disposition") != "inline" {
+		t.Fatal("HTML mail must reference the inline CA mark")
+	}
+	if _, err := png.Decode(base64.NewDecoder(base64.StdEncoding, mark)); err != nil {
+		t.Fatalf("invalid CA mark: %v", err)
+	}
+	for _, reader := range []*multipart.Reader{resources, alternatives} {
+		if _, err := reader.NextPart(); !errors.Is(err, io.EOF) {
+			t.Fatalf("expected end of multipart, got %v", err)
+		}
+	}
+}
+
+func nextMailPart(t *testing.T, reader *multipart.Reader, want string) (*multipart.Part, map[string]string) {
+	t.Helper()
+	part, err := reader.NextPart()
+	if err != nil {
+		t.Fatal(err)
+	}
+	kind, params, err := mime.ParseMediaType(part.Header.Get("Content-Type"))
+	if err != nil || kind != want {
+		t.Fatalf("expected %s, got %q: %v", want, kind, err)
+	}
+	if kind != "multipart/related" && part.Header.Get("Content-Transfer-Encoding") != "base64" {
+		t.Fatalf("%s part is not base64 encoded", kind)
+	}
+	return part, params
+}
+
+func readMailText(t *testing.T, reader *multipart.Reader, kind string) string {
+	t.Helper()
+	part, params := nextMailPart(t, reader, kind)
+	if params["charset"] != "UTF-8" {
+		t.Fatalf("%s part is not UTF-8", kind)
+	}
+	data, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, part))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(data)
+	for _, want := range []string{"验证码", "verification code", "123456", "5 分钟", "5 minutes"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("%s mail body missing required content", kind)
+		}
+	}
+	return body
 }
 
 func errorStage(err error) string {

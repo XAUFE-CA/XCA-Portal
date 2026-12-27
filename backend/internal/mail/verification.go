@@ -27,6 +27,9 @@ var verificationTextSource string
 //go:embed templates/verification.html.tmpl
 var verificationHTMLSource string
 
+//go:embed templates/ca-mark.png
+var caMark []byte
+
 var verificationText = template.Must(template.New("verification.txt").Parse(verificationTextSource))
 var verificationHTML = htmltemplate.Must(htmltemplate.New("verification.html").Parse(verificationHTMLSource))
 
