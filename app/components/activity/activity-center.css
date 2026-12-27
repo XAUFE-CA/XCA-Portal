@@ -40,6 +40,12 @@
   display: grid;
   justify-items: start;
 }
+.activity-center-tools [role="tablist"] {
+  scrollbar-width: none;
+}
+.activity-center-tools [role="tablist"]::-webkit-scrollbar {
+  display: none;
+}
 .activity-center-tools [aria-selected="true"] {
   font-weight: var(--neoverse-font-weight-medium);
 }
@@ -91,6 +97,24 @@
   .activity-mine-label {
     display: none;
   }
+  .activity-center-heading .ui-action:not(:has(.ui-badge)) {
+    inline-size: var(--neoverse-space-11);
+    padding-inline: 0;
+    gap: 0;
+  }
+  .activity-center-heading [data-icon="ticket"] {
+    inline-size: var(--neoverse-space-5);
+    block-size: var(--neoverse-space-5);
+  }
+  .activity-center-tools {
+    --neoverse-tabs-tab-padding: var(--neoverse-space-1);
+  }
+  .activity-center-tools [role="tablist"] {
+    inline-size: 100%;
+  }
+  .activity-center-tools [role="tab"] {
+    flex: 1 1 auto;
+  }
   .activity-search input {
     font-size: 1rem;
   }
@@ -104,13 +128,6 @@
     --neoverse-button-padding-inline-md: var(--neoverse-space-2);
   }
   .activity-center-tools {
-    --neoverse-tabs-tab-padding: var(--neoverse-space-1);
     --neoverse-tabs-tab-font-size: clamp(0.75rem, 3.6vw, var(--neoverse-font-size-sm));
-  }
-  .activity-center-tools [role="tablist"] {
-    inline-size: 100%;
-  }
-  .activity-center-tools [role="tab"] {
-    flex: 1 1 auto;
   }
 }

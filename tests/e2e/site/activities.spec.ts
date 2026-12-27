@@ -391,6 +391,18 @@ test("phone filters and calendar controls fit without scrolling sideways", async
     .locator('[aria-busy="true"] [inert] .activity-row');
   try {
     await expect(skeleton).toHaveCount(3);
+    const ticket = page.getByTestId("activity-center").locator('[data-icon="ticket"]');
+    await expect(ticket).toBeVisible();
+    await expect
+      .poll(() =>
+        ticket.evaluate((icon) => {
+          const button = icon.closest("button, a")?.getBoundingClientRect();
+          if (!button) throw new Error("Missing registration action");
+          const rect = icon.getBoundingClientRect();
+          return Math.abs(rect.x + rect.width / 2 - button.x - button.width / 2);
+        }),
+      )
+      .toBeLessThan(1);
     await fits(page);
   } finally {
     gate.resolve();
@@ -402,6 +414,9 @@ test("phone filters and calendar controls fit without scrolling sideways", async
   await expect(past).toBeInViewport({ ratio: 1 });
   await past.click();
   await expect(past).toHaveAttribute("aria-selected", "true");
+  const scopes = page.getByTestId("activity-center").getByRole("tablist");
+  await expect(scopes).toHaveCSS("scrollbar-width", "none");
+  expect(await scopes.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   await page.getByRole("button", { name: "日历", exact: true }).click();
   const calendar = page.getByTestId("activity-calendar");
   await calendar.scrollIntoViewIfNeeded();
