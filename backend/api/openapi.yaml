@@ -2469,8 +2469,7 @@ paths:
   /api/v1/activities/step-up/options:
     post:
       operationId: activityStepUpOptions
-      summary: Issue target-bound proofs for activity operations or enhanced check-in
-      description: Enhanced check-in requires Passkey or recent email verification plus a fresh TOTP from a credential enrolled at least 24 hours ago.
+      summary: Issue target-bound proofs for activity management operations
       security:
         - sessionCookie: []
       parameters:
@@ -5826,7 +5825,6 @@ components:
           required_for_completion,
           allow_qr,
           allow_code,
-          require_passkey,
           require_registration,
           rotation_seconds,
           grace_seconds,
@@ -5844,7 +5842,6 @@ components:
         required_for_completion: { type: boolean }
         allow_qr: { type: boolean }
         allow_code: { type: boolean }
-        require_passkey: { type: boolean }
         require_registration: { type: boolean }
         rotation_seconds: { type: integer, minimum: 8, maximum: 120 }
         grace_seconds: { type: integer }
@@ -5866,7 +5863,6 @@ components:
         required_for_completion: { type: boolean }
         allow_qr: { type: boolean }
         allow_code: { type: boolean }
-        require_passkey: { type: boolean }
         require_registration: { type: boolean }
         rotation_seconds: { type: integer, minimum: 8, maximum: 120 }
         grace_seconds: { type: integer, minimum: 0, maximum: 30 }
@@ -6472,7 +6468,6 @@ components:
           session_status,
           allow_qr,
           allow_code,
-          require_passkey,
           require_registration,
           authenticated,
           user_display_name,
@@ -6499,7 +6494,6 @@ components:
         session_status: { $ref: "#/components/schemas/PulseSessionStatus" }
         allow_qr: { type: boolean }
         allow_code: { type: boolean }
-        require_passkey: { type: boolean }
         require_registration: { type: boolean }
         authenticated: { type: boolean }
         user_display_name: { type: [string, "null"] }
@@ -6519,7 +6513,6 @@ components:
         checkpoint_id: { type: string, format: uuid }
         qr_token: { type: string }
         code: { type: string }
-        step_up_id: { type: string }
     ActivityStepUpTarget:
       type: object
       additionalProperties: false
@@ -6540,8 +6533,6 @@ components:
         is_late: { type: boolean }
         register: { type: boolean }
         reason: { type: string }
-        qr_token: { type: string }
-        code: { type: string }
     ActivityStepUpRequest:
       type: object
       additionalProperties: false
@@ -6550,13 +6541,7 @@ components:
         purpose:
           type: string
           enum:
-            [
-              activity_cancel,
-              activity_archive,
-              activity_organizer,
-              activity_attendance_override,
-              activity_checkin,
-            ]
+            [activity_cancel, activity_archive, activity_organizer, activity_attendance_override]
         method: { type: string, enum: [passkey, email_otp, totp] }
         code: { $ref: "#/components/schemas/TOTPCode" }
         target: { $ref: "#/components/schemas/ActivityStepUpTarget" }
@@ -6568,13 +6553,7 @@ components:
         purpose:
           type: string
           enum:
-            [
-              activity_cancel,
-              activity_archive,
-              activity_organizer,
-              activity_attendance_override,
-              activity_checkin,
-            ]
+            [activity_cancel, activity_archive, activity_organizer, activity_attendance_override]
         flow_id: { $ref: "#/components/schemas/PasskeyBase64url" }
         target: { $ref: "#/components/schemas/ActivityStepUpTarget" }
         credential: { $ref: "#/components/schemas/PasskeyAssertionCredential" }
@@ -6743,7 +6722,6 @@ components:
                   last_checkpoint,
                   activity_conflict,
                   invalid_or_expired_challenge,
-                  passkey_required,
                   invalid_or_expired_step_up,
                   rate_limited,
                   service_unavailable,

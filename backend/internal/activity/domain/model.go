@@ -59,13 +59,9 @@ const (
 	PulsePaused = "paused"
 	PulseClosed = "closed"
 
-	MethodQR          = "qr"
-	MethodCode        = "code"
-	MethodQRPasskey   = "qr_passkey"
-	MethodCodePasskey = "code_passkey"
-	MethodQRTOTP      = "qr_totp"
-	MethodCodeTOTP    = "code_totp"
-	MethodManual      = "manual"
+	MethodQR     = "qr"
+	MethodCode   = "code"
+	MethodManual = "manual"
 
 	DefaultProjectionTokenTTL = 8 * time.Hour
 )
@@ -84,7 +80,6 @@ var (
 	ErrRegistrationClosed   = errors.New("registration_closed")
 	ErrCapacityFull         = errors.New("activity_full")
 	ErrChallengeInvalid     = errors.New("invalid_or_expired_challenge")
-	ErrPasskeyRequired      = errors.New("passkey_required")
 	ErrAlreadyCheckedIn     = errors.New("already_checked_in")
 	ErrCheckpointHistory    = errors.New("checkpoint_has_history")
 	ErrCheckpointActive     = errors.New("checkpoint_session_active")
@@ -216,7 +211,6 @@ type Checkpoint struct {
 	RequiredForCompletion bool       `json:"required_for_completion"`
 	AllowQR               bool       `json:"allow_qr"`
 	AllowCode             bool       `json:"allow_code"`
-	RequirePasskey        bool       `json:"require_passkey"`
 	RequireRegistration   bool       `json:"require_registration"`
 	RotationSeconds       int        `json:"rotation_seconds"`
 	GraceSeconds          int        `json:"grace_seconds"`
@@ -234,7 +228,6 @@ type CheckpointInput struct {
 	RequiredForCompletion bool       `json:"required_for_completion"`
 	AllowQR               bool       `json:"allow_qr"`
 	AllowCode             bool       `json:"allow_code"`
-	RequirePasskey        bool       `json:"require_passkey"`
 	RequireRegistration   bool       `json:"require_registration"`
 	RotationSeconds       int        `json:"rotation_seconds"`
 	GraceSeconds          int        `json:"grace_seconds"`
@@ -450,7 +443,6 @@ type PulseScanContext struct {
 	SessionStatus        string     `json:"session_status"`
 	AllowQR              bool       `json:"allow_qr"`
 	AllowCode            bool       `json:"allow_code"`
-	RequirePasskey       bool       `json:"require_passkey"`
 	RequireRegistration  bool       `json:"require_registration"`
 	Authenticated        bool       `json:"authenticated"`
 	UserDisplayName      *string    `json:"user_display_name"`
@@ -468,7 +460,6 @@ type CheckInRequest struct {
 	CheckpointID string `json:"checkpoint_id"`
 	QRToken      string `json:"qr_token"`
 	Code         string `json:"code"`
-	StepUpID     string `json:"step_up_id"`
 }
 
 type ActivityPass struct {
@@ -558,8 +549,6 @@ type StepUpIntent struct {
 	IsLate       *bool    `json:"is_late,omitempty"`
 	Register     *bool    `json:"register,omitempty"`
 	Reason       string   `json:"reason,omitempty"`
-	QRToken      string   `json:"qr_token,omitempty"`
-	Code         string   `json:"code,omitempty"`
 }
 
 type ProjectionTokenIssued struct {
@@ -966,16 +955,6 @@ func BindAttendanceOverrideBatch(activityID, checkpointID string, userIDs []stri
 		return "", ErrInvalid
 	}
 	return hashBinding(string(target)), nil
-}
-
-func BindPulseCheckIn(activityID, checkpointID, challengeID string) (string, error) {
-	aid, ok1 := CanonicalUUID(activityID)
-	cid, ok2 := CanonicalUUID(checkpointID)
-	chid, ok3 := CanonicalUUID(challengeID)
-	if !ok1 || !ok2 || !ok3 {
-		return "", ErrInvalid
-	}
-	return hashBinding("activity_checkin", aid, cid, chid), nil
 }
 
 func int64ToString(v int64) string {

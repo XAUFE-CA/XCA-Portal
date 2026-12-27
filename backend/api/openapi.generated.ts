@@ -1107,10 +1107,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /**
-     * Issue target-bound proofs for activity operations or enhanced check-in
-     * @description Enhanced check-in requires Passkey or recent email verification plus a fresh TOTP from a credential enrolled at least 24 hours ago.
-     */
+    /** Issue target-bound proofs for activity management operations */
     post: operations["activityStepUpOptions"];
     delete?: never;
     options?: never;
@@ -3056,7 +3053,6 @@ export interface components {
       required_for_completion: boolean;
       allow_qr: boolean;
       allow_code: boolean;
-      require_passkey: boolean;
       require_registration: boolean;
       rotation_seconds: number;
       grace_seconds: number;
@@ -3078,7 +3074,6 @@ export interface components {
       required_for_completion?: boolean;
       allow_qr: boolean;
       allow_code: boolean;
-      require_passkey?: boolean;
       require_registration?: boolean;
       rotation_seconds?: number;
       grace_seconds?: number;
@@ -3469,7 +3464,6 @@ export interface components {
       session_status: components["schemas"]["PulseSessionStatus"];
       allow_qr: boolean;
       allow_code: boolean;
-      require_passkey: boolean;
       require_registration: boolean;
       authenticated: boolean;
       user_display_name: string | null;
@@ -3490,7 +3484,6 @@ export interface components {
       checkpoint_id: string;
       qr_token?: string;
       code?: string;
-      step_up_id?: string;
     };
     ActivityStepUpTarget: {
       /** Format: uuid */
@@ -3508,8 +3501,6 @@ export interface components {
       is_late?: boolean;
       register?: boolean;
       reason?: string;
-      qr_token?: string;
-      code?: string;
     };
     ActivityStepUpRequest: {
       /** @enum {string} */
@@ -3517,8 +3508,7 @@ export interface components {
         | "activity_cancel"
         | "activity_archive"
         | "activity_organizer"
-        | "activity_attendance_override"
-        | "activity_checkin";
+        | "activity_attendance_override";
       /** @enum {string} */
       method: "passkey" | "email_otp" | "totp";
       code?: components["schemas"]["TOTPCode"];
@@ -3530,8 +3520,7 @@ export interface components {
         | "activity_cancel"
         | "activity_archive"
         | "activity_organizer"
-        | "activity_attendance_override"
-        | "activity_checkin";
+        | "activity_attendance_override";
       flow_id: components["schemas"]["PasskeyBase64url"];
       target: components["schemas"]["ActivityStepUpTarget"];
       credential: components["schemas"]["PasskeyAssertionCredential"];
@@ -3639,7 +3628,6 @@ export interface components {
           | "last_checkpoint"
           | "activity_conflict"
           | "invalid_or_expired_challenge"
-          | "passkey_required"
           | "invalid_or_expired_step_up"
           | "rate_limited"
           | "service_unavailable";

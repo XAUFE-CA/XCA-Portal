@@ -25,7 +25,7 @@ export type ActivityCheckpoint = Schemas["ActivityCheckpoint"];
 export type ActivityCheckpointInput = Schemas["ActivityCheckpointInput"];
 export type CheckpointSettings = Pick<
   ActivityCheckpoint,
-  "kind" | "title" | "required_for_completion" | "require_passkey" | "rotation_seconds"
+  "kind" | "title" | "required_for_completion" | "rotation_seconds"
 >;
 
 export function checkpointHasHistory(checkpoint: ActivityCheckpoint) {
@@ -46,6 +46,7 @@ export type PulseStats = Schemas["PulseStats"];
 export type PulseConsoleState = Schemas["PulseConsoleState"];
 export type PulseDisplayState = Schemas["PulseDisplayState"];
 export type PulseScanContext = Schemas["PulseScanContext"];
+export type PulseCheckInRequest = Schemas["PulseCheckInRequest"];
 export type ActivityPass = Schemas["ActivityPass"];
 export type PassportItem = Schemas["PassportItem"];
 export type PassportSummary = Schemas["PassportSummary"];
@@ -100,7 +101,6 @@ export const ACTIVITY_ERROR_KEYS = {
   checkpoint_session_active: "activity.error.checkpoint_session_active",
   last_checkpoint: "activity.error.last_checkpoint",
   invalid_or_expired_challenge: "activity.error.invalid_or_expired_challenge",
-  passkey_required: "activity.error.passkey_required",
   passkey_unsupported: "activity.error.passkey_unsupported",
   invalid_or_expired_code: "activity.error.invalid_or_expired_code",
   totp_not_ready: "activity.error.totp_not_ready",

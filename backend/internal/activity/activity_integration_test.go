@@ -21,7 +21,6 @@ import (
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/authorization"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/config"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/testdb"
-	"github.com/XAUFE-CA/XCA-Portal/backend/internal/testpasskey"
 	"github.com/XAUFE-CA/XCA-Portal/backend/migrations"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -105,7 +104,7 @@ func (f *fixture) createUser(t *testing.T, login string, activeMember bool, role
 
 func (f *fixture) otpProof(t *testing.T, token string, intent activity.StepUpIntent) string {
 	t.Helper()
-	binding, _, err := f.service.CheckStepUpIntent(f.ctx, token, netip.MustParseAddr("198.51.100.1"), intent)
+	binding, err := f.service.CheckStepUpIntent(f.ctx, token, intent)
 	if err != nil {
 		t.Fatalf("CheckStepUpIntent(%s): %v", intent.Purpose, err)
 	}
@@ -318,7 +317,7 @@ func TestConcurrentLastSeatAndWaitlistPromotion(t *testing.T) {
 	}
 }
 
-func TestPulseConcurrencyPasskeyManualOverrideAndExport(t *testing.T) {
+func TestPulseConcurrencyManualOverrideAndExport(t *testing.T) {
 	f := setupFixture(t)
 	_, adminTok := f.createUser(t, "pulse-admin", true, authorization.ActivityAdmin)
 	u1ID, u1Tok := f.createUser(t, "pulse-u1", true, "")
@@ -329,17 +328,14 @@ func TestPulseConcurrencyPasskeyManualOverrideAndExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Update default checkpoint to allow QR + Code, plus add a Passkey-required checkout node.
-	// 保留默认入场节点，并新增一个要求 Passkey 增强验证的签退节点。
 	cp1 := act.Checkpoints[0]
 	cp2, err := f.service.UpsertCheckpoint(f.ctx, adminTok, act.ID, "", activity.CheckpointInput{
 		Kind:                  activity.CheckpointCheckOut,
-		Title:                 "Passkey Check-out",
+		Title:                 "Check-out",
 		SortOrder:             1,
 		RequiredForCompletion: true,
 		AllowQR:               true,
 		AllowCode:             true,
-		RequirePasskey:        true,
 		RequireRegistration:   true,
 		RotationSeconds:       30,
 		GraceSeconds:          15,
@@ -437,9 +433,6 @@ func TestPulseConcurrencyPasskeyManualOverrideAndExport(t *testing.T) {
 		t.Fatalf("expected revoked projection token denied with ErrProjectionRevoked, got %v", err)
 	}
 
-	// Passkey-required checkpoint cp2: register a virtual Passkey for u1, verify check-in rejects without Passkey,
-	// rejects OTP proof, and succeeds only with bound Passkey assertion!
-	// 要求 Passkey 的节点二：验证无 Passkey 拒绝、OTP 拒绝，仅绑定该挑战的 Passkey 断言可通过。
 	if _, err := f.service.OpenPulseSession(f.ctx, adminTok, act.ID, cp2.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -448,48 +441,11 @@ func TestPulseConcurrencyPasskeyManualOverrideAndExport(t *testing.T) {
 		t.Fatalf("console cp2: %v", err)
 	}
 	_, qr2, _ := strings.Cut(console2.Challenge.QRURL, "#pulse=")
-	if _, _, err := f.service.CheckIn(f.ctx, u1Tok, ip, activity.CheckInRequest{
-		ActivityID: act.ID, CheckpointID: cp2.ID, QRToken: qr2,
-	}); !errors.Is(err, activity.ErrPasskeyRequired) {
-		t.Fatalf("expected ErrPasskeyRequired on cp2, got %v", err)
-	}
-
-	regOpts, err := f.passkeys.Options(f.ctx, u1Tok)
-	if err != nil {
-		t.Fatalf("Options: %v", err)
-	}
-	authnr := testpasskey.NewAuthenticator(t)
-	credID := []byte("activity-pulse-cred-1")
-	creation := authnr.Registration(t, regOpts.PublicKey.Challenge.String(), "localhost", "http://localhost:4112", credID, testpasskey.Options{})
-	if _, err := f.passkeys.Verify(f.ctx, u1Tok, regOpts.FlowID, "11111111-1111-4111-8111-111111111111", creation); err != nil {
-		t.Fatalf("Verify: %v", err)
-	}
-	var userHandle []byte
-	if err := f.pool.QueryRow(f.ctx, `SELECT webauthn_user_handle FROM users WHERE id = $1`, u1ID).Scan(&userHandle); err != nil {
-		t.Fatalf("read webauthn_user_handle: %v", err)
-	}
-	binding, _, err := f.service.CheckStepUpIntent(f.ctx, u1Tok, ip, activity.StepUpIntent{
-		Purpose: "activity_checkin", ActivityID: act.ID, CheckpointID: cp2.ID, QRToken: qr2,
-	})
-	if err != nil {
-		t.Fatalf("CheckStepUpIntent activity_checkin: %v", err)
-	}
-	if _, err := f.passkeys.BoundOTPProof(f.ctx, u1Tok, "activity_checkin", binding); err == nil {
-		t.Fatal("expected OTP proof rejected for Passkey-only activity_checkin")
-	}
-	stepOpts, err := f.passkeys.BoundStepUpOptions(f.ctx, u1Tok, "activity_checkin", binding)
-	if err != nil {
-		t.Fatalf("BoundStepUpOptions: %v", err)
-	}
-	assertion := authnr.Assertion(t, stepOpts.PublicKey.Challenge.String(), "localhost", "http://localhost:4112", credID, userHandle, testpasskey.AssertionOptions{SignCount: 1})
-	if err := f.passkeys.VerifyBoundStepUp(f.ctx, u1Tok, "activity_checkin", binding, stepOpts.FlowID, assertion); err != nil {
-		t.Fatalf("VerifyBoundStepUp: %v", err)
-	}
 	pass, _, err := f.service.CheckIn(f.ctx, u1Tok, ip, activity.CheckInRequest{
-		ActivityID: act.ID, CheckpointID: cp2.ID, QRToken: qr2, StepUpID: stepOpts.FlowID,
+		ActivityID: act.ID, CheckpointID: cp2.ID, QRToken: qr2,
 	})
 	if err != nil || !pass.Completed || pass.CompletedCount != 2 {
-		t.Fatalf("Passkey check-in failed: %+v %v", pass, err)
+		t.Fatalf("QR check-in failed: %+v %v", pass, err)
 	}
 
 	// Audited manual check-in for u2 on cp2, then soft revocation reflected immediately in Activity Pass.

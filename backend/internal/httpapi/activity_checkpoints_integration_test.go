@@ -30,9 +30,9 @@ func TestActivityCheckpointHTTP(t *testing.T) {
 		t.Fatalf("missing created checkpoint: %v", err)
 	}
 	item := collection + "/" + cp.ID
-	const edit = `{"kind":"check_out","title":"Exit","allow_qr":true,"allow_code":false,"require_passkey":true,"rotation_seconds":12}`
+	const edit = `{"kind":"check_out","title":"Exit","allow_qr":true,"allow_code":false,"rotation_seconds":12}`
 	body = f.request(t, admin, "", "PUT", item, edit, adminOrigin, 200)
-	if err := json.Unmarshal([]byte(body), &cp); err != nil || cp.Kind != "check_out" || cp.Title != "Exit" || !cp.RequirePasskey || cp.RotationSeconds != 12 {
+	if err := json.Unmarshal([]byte(body), &cp); err != nil || cp.Kind != "check_out" || cp.Title != "Exit" || cp.RotationSeconds != 12 {
 		t.Fatalf("checkpoint update: %s %v", body, err)
 	}
 	f.request(t, nil, "", "DELETE", item, "", adminOrigin, 401)

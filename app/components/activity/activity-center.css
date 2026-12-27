@@ -17,15 +17,6 @@
   inline-size: 1.15rem;
   block-size: 1.15rem;
 }
-.activity-scan-dialog .ui-dialog__header {
-  padding-inline-end: var(--neoverse-space-11);
-}
-.activity-scan-dialog .ui-dialog__footer {
-  position: absolute;
-  inset-block-start: var(--neoverse-space-4);
-  inset-inline-end: var(--neoverse-space-4);
-  margin: 0;
-}
 .activity-center-tools {
   --neoverse-tabs-panel-padding-block: var(--neoverse-space-0);
   display: grid;

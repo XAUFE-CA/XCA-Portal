@@ -631,8 +631,8 @@ func (s *Service) ResolveScanContext(ctx context.Context, token string, ip netip
 	return out, 0, mapAuthzErr(err)
 }
 
-// CheckIn validates rate budgets and performs single-transaction eligibility, challenge, and Passkey check-in.
-// CheckIn 执行统一限流并在单事务内完成资格、挑战与 Passkey 绑定核验及唯一签到写入。
+// CheckIn validates rate budgets and performs single-transaction eligibility and challenge checks.
+// CheckIn 执行统一限流并在单事务内完成资格与挑战核验及唯一签到写入。
 func (s *Service) CheckIn(ctx context.Context, token string, ip netip.Addr, req CheckInRequest) (ActivityPass, int, error) {
 	var pass ActivityPass
 	aid, ok1 := domain.CanonicalUUID(req.ActivityID)
@@ -851,48 +851,48 @@ func (s *Service) ListAudit(ctx context.Context, token string, f AuditFilter) (A
 }
 
 // CheckStepUpIntent validates authority and returns the bound 64-hex target digest for step-up ceremonies.
-// CheckStepUpIntent 核验操作权限或统一限流下的签到挑战并返回用于二次认证的目标绑定摘要。
-func (s *Service) CheckStepUpIntent(ctx context.Context, token string, ip netip.Addr, intent StepUpIntent) (string, int, error) {
+// CheckStepUpIntent 核验管理操作权限并返回用于二次认证的目标绑定摘要。
+func (s *Service) CheckStepUpIntent(ctx context.Context, token string, intent StepUpIntent) (string, error) {
 	if intent.UserIDs != nil && (intent.Purpose != "activity_attendance_override" || intent.Action != "manual_batch") {
-		return "", 0, ErrInvalid
+		return "", ErrInvalid
 	}
 	if intent.Purpose != "activity_attendance_override" && (intent.IsLate != nil || intent.Register != nil) {
-		return "", 0, ErrInvalid
+		return "", ErrInvalid
 	}
 	switch intent.Purpose {
 	case "activity_cancel":
 		binding, err := BindCancel(intent.ActivityID, intent.Version, intent.Reason)
 		if err != nil {
-			return "", 0, err
+			return "", err
 		}
 		if _, err := s.authz.CheckActivityAccess(ctx, token, intent.ActivityID, authorization.ActivityPublish, true); err != nil {
-			return "", 0, mapAuthzErr(err)
+			return "", mapAuthzErr(err)
 		}
-		return binding, 0, nil
+		return binding, nil
 	case "activity_archive":
 		binding, err := BindArchive(intent.ActivityID, intent.Version, intent.Reason)
 		if err != nil {
-			return "", 0, err
+			return "", err
 		}
 		if _, err := s.authz.CheckActivityAccess(ctx, token, intent.ActivityID, authorization.ActivityManage, false); err != nil {
-			return "", 0, mapAuthzErr(err)
+			return "", mapAuthzErr(err)
 		}
-		return binding, 0, nil
+		return binding, nil
 	case "activity_organizer":
 		binding, err := BindOrganizer(intent.Action, intent.ActivityID, intent.UserID, intent.Reason)
 		if err != nil {
-			return "", 0, err
+			return "", err
 		}
 		if _, err := s.authz.CheckActivityAccess(ctx, token, intent.ActivityID, authorization.ActivityManage, false); err != nil {
-			return "", 0, mapAuthzErr(err)
+			return "", mapAuthzErr(err)
 		}
-		return binding, 0, nil
+		return binding, nil
 	case "activity_attendance_override":
 		var binding string
 		var err error
 		if intent.Action == "manual_batch" {
 			if intent.UserID != "" || intent.AttendanceID != "" {
-				return "", 0, ErrInvalid
+				return "", ErrInvalid
 			}
 			binding, err = BindAttendanceOverrideBatch(intent.ActivityID, intent.CheckpointID, intent.UserIDs, intent.IsLate, intent.Register, intent.Reason)
 		} else {
@@ -903,45 +903,13 @@ func (s *Service) CheckStepUpIntent(ctx context.Context, token string, ip netip.
 			binding, err = BindAttendanceOverride(intent.Action, intent.ActivityID, intent.CheckpointID, target, intent.IsLate, intent.Register, intent.Reason)
 		}
 		if err != nil {
-			return "", 0, err
+			return "", err
 		}
 		if _, err := s.authz.CheckActivityAccess(ctx, token, intent.ActivityID, authorization.ActivityAttendanceManage, true); err != nil {
-			return "", 0, mapAuthzErr(err)
+			return "", mapAuthzErr(err)
 		}
-		return binding, 0, nil
-	case "activity_checkin":
-		aid, ok1 := domain.CanonicalUUID(intent.ActivityID)
-		cid, ok2 := domain.CanonicalUUID(intent.CheckpointID)
-		rules, retry, limitErr := s.admitPulse(ctx, token, pulseAttemptSpec{
-			ActivityRef:  aid,
-			CheckpointID: cid,
-			IP:           ip,
-			HasChallenge: true,
-			IsCode:       intent.Code != "",
-		})
-		if limitErr != nil {
-			return "", retry, limitErr
-		}
-		if !ok1 || !ok2 || (intent.QRToken == "" && intent.Code == "") || (intent.QRToken != "" && intent.Code != "") {
-			s.authz.RecordPulseFailure(ctx, s.pulseKey, rules)
-			return "", 0, ErrInvalid
-		}
-		var chID string
-		var challengeFailed bool
-		err := s.authz.RunMemberWrite(ctx, token, aid, func(tx authorization.ActivityMemberWriteTx) error {
-			var err error
-			chID, challengeFailed, err = tx.ResolveCheckInChallenge(s.pulseKey, s.publicOrigin, aid, cid, intent.QRToken, intent.Code)
-			return err
-		})
-		if challengeFailed {
-			s.authz.RecordPulseFailure(ctx, s.pulseKey, rules)
-		}
-		if err != nil {
-			return "", 0, mapAuthzErr(err)
-		}
-		binding, err := BindPulseCheckIn(aid, cid, chID)
-		return binding, 0, err
+		return binding, nil
 	default:
-		return "", 0, ErrInvalid
+		return "", ErrInvalid
 	}
 }

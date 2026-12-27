@@ -18,7 +18,6 @@ const emit = defineEmits<{ cancel: [] }>();
 const { t } = useSiteLocale();
 const title = ref(props.checkpoint?.title ?? "");
 const kind = ref<CheckpointKind>(props.checkpoint?.kind ?? "checkpoint");
-const passkey = ref(props.checkpoint?.require_passkey ?? false);
 const required = ref(props.checkpoint?.required_for_completion ?? true);
 const rotation = ref<number | null>(props.checkpoint?.rotation_seconds ?? 30);
 const locked = computed(() => !!props.checkpoint && checkpointHasHistory(props.checkpoint));
@@ -41,7 +40,6 @@ async function submit() {
   const saved = await props.save({
     title: title.value.trim(),
     kind: kind.value,
-    require_passkey: passkey.value,
     required_for_completion: required.value,
     rotation_seconds: rotation.value,
   });
@@ -87,14 +85,9 @@ async function submit() {
       {{ t("activity.rotation.activeHint") }}
     </p>
     <div class="activity-toolbar">
-      <div class="activity-inline-actions">
-        <UiCheckbox v-model="passkey" :disabled="disabled || locked">{{
-          t("activity.checkpoint.passkey")
-        }}</UiCheckbox>
-        <UiCheckbox v-model="required" :disabled="disabled || locked">{{
-          t("activity.checkpoint.required")
-        }}</UiCheckbox>
-      </div>
+      <UiCheckbox v-model="required" :disabled="disabled || locked">{{
+        t("activity.checkpoint.required")
+      }}</UiCheckbox>
       <div class="activity-inline-actions">
         <UiButton
           v-if="checkpoint"

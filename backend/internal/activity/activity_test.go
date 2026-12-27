@@ -19,12 +19,11 @@ func TestStepUpRejectsUserListsOutsideManualBatch(t *testing.T) {
 		{Purpose: "activity_organizer", Action: "add", UserID: id},
 		{Purpose: "activity_attendance_override", Action: "revoke", AttendanceID: id},
 		{Purpose: "activity_attendance_override", Action: "manual", UserID: id, CheckpointID: id, IsLate: new(bool)},
-		{Purpose: "activity_checkin", CheckpointID: id, Code: "123456"},
 	} {
 		intent.ActivityID, intent.Reason = id, "Door check"
 		for _, ids := range [][]string{{id}, {}} {
 			intent.UserIDs = ids
-			if _, _, err := s.CheckStepUpIntent(t.Context(), "", netip.Addr{}, intent); err != ErrInvalid {
+			if _, err := s.CheckStepUpIntent(t.Context(), "", intent); err != ErrInvalid {
 				t.Errorf("%s/%s with user_ids=%v: got %v, want ErrInvalid", intent.Purpose, intent.Action, ids, err)
 			}
 		}

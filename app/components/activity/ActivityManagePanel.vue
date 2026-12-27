@@ -334,7 +334,6 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
                   : "activity.checkpoint.optional",
               )
             }}</span>
-            <span v-if="cp.require_passkey">{{ t("activity.checkpoint.passkey") }}</span>
             <span>{{ t(`activity.console.session.${cp.session_status ?? "closed"}`) }}</span>
           </div>
           <template v-if="editableCheckpoints">

@@ -48,11 +48,9 @@ const (
 	PulsePaused = domain.PulsePaused
 	PulseClosed = domain.PulseClosed
 
-	MethodQR          = domain.MethodQR
-	MethodCode        = domain.MethodCode
-	MethodQRPasskey   = domain.MethodQRPasskey
-	MethodCodePasskey = domain.MethodCodePasskey
-	MethodManual      = domain.MethodManual
+	MethodQR     = domain.MethodQR
+	MethodCode   = domain.MethodCode
+	MethodManual = domain.MethodManual
 
 	DefaultProjectionTokenTTL = domain.DefaultProjectionTokenTTL
 )
@@ -71,7 +69,6 @@ var (
 	ErrRegistrationClosed   = domain.ErrRegistrationClosed
 	ErrCapacityFull         = domain.ErrCapacityFull
 	ErrChallengeInvalid     = domain.ErrChallengeInvalid
-	ErrPasskeyRequired      = domain.ErrPasskeyRequired
 	ErrAlreadyCheckedIn     = domain.ErrAlreadyCheckedIn
 	ErrCheckpointHistory    = domain.ErrCheckpointHistory
 	ErrCheckpointActive     = domain.ErrCheckpointActive
@@ -144,7 +141,6 @@ var (
 	BindOrganizer               = domain.BindOrganizer
 	BindAttendanceOverride      = domain.BindAttendanceOverride
 	BindAttendanceOverrideBatch = domain.BindAttendanceOverrideBatch
-	BindPulseCheckIn            = domain.BindPulseCheckIn
 	NormalizeManualCode         = domain.NormalizeManualCode
 	SanitizeCSVCell             = domain.SanitizeCSVCell
 )

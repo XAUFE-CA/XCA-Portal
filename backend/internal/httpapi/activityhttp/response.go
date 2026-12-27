@@ -173,8 +173,6 @@ func writeErr(w http.ResponseWriter, err error) {
 		transport.WriteError(w, http.StatusConflict, "activity_conflict")
 	case errors.Is(err, activity.ErrChallengeInvalid):
 		transport.WriteError(w, http.StatusBadRequest, "invalid_or_expired_challenge")
-	case errors.Is(err, activity.ErrPasskeyRequired):
-		transport.WriteError(w, http.StatusForbidden, "passkey_required")
 	case errors.Is(err, activity.ErrStepUp), errors.Is(err, passkey.ErrPasskeyInvalidStepUp):
 		transport.WriteError(w, http.StatusBadRequest, "invalid_or_expired_step_up")
 	case errors.Is(err, activity.ErrRateLimited):

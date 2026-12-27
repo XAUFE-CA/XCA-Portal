@@ -105,7 +105,7 @@ type pulseAttemptSpec struct {
 
 // AdmitAttempt enforces unified cross-endpoint limits so switching routes, omitting checkpoints,
 // or probing unknown targets cannot bypass throttling while preserving shared campus-NAT check-in capacity.
-// AdmitAttempt 在上下文查询、口令校验、Passkey 证明与签到提交间共享统一配额，同时保障校园网共享出口的正常签到吞吐。
+// AdmitAttempt 在上下文查询、口令校验与签到提交间共享统一配额，同时保障校园网共享出口的正常签到吞吐。
 func (l *pulseLimiter) AdmitAttempt(spec pulseAttemptSpec, now time.Time) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()

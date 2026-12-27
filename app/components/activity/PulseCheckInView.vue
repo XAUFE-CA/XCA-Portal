@@ -14,7 +14,6 @@ import { TERMINAL_LOGIN_LINK } from "~/config/site";
 import {
   getPublicActivity,
   resolvePulseContext,
-  runActivityStepUp,
   submitPulseCheckIn,
 } from "~/features/activity/api";
 import { useActivityCategories } from "~/features/activity/categories";
@@ -24,12 +23,10 @@ import {
   activityErrorKey,
   formatDateRange,
   type PulseScanContext,
-  validActivityTotp,
 } from "~/features/activity/types";
 import { useActivityViewer } from "~/features/activity/viewer";
 import type { MessageKey } from "~/i18n";
 import ActivityPassCard from "./ActivityPassCard.vue";
-import ActivityTotpField from "./ActivityTotpField.vue";
 import PulseScanner from "./PulseScanner.vue";
 import "./activity.css";
 
@@ -40,7 +37,6 @@ const { categoryNames } = useActivityCategories();
 const loading = ref(true);
 const submitting = ref(false);
 const codeInput = ref("");
-const totp = ref<string>();
 const context = ref<PulseScanContext>();
 const verified = ref<Challenge>();
 const blocked = ref<MessageKey>();
@@ -76,7 +72,6 @@ const actorId = useActivityViewer(() => {
 function resetChallenge() {
   window.clearTimeout(expires);
   verified.value = undefined;
-  totp.value = undefined;
   error.value = undefined;
   codeInput.value = "";
 }
@@ -146,18 +141,11 @@ function verifyCode() {
   void load({ code });
 }
 
-function selectTotp(selected: boolean) {
-  totp.value = selected ? "" : undefined;
-  error.value = undefined;
-}
-
-async function handleCheckIn(method: "standard" | "passkey" | "totp") {
+async function handleCheckIn() {
   const scan = context.value;
   const challenge = verified.value;
   const owner = actorId.value;
   if (!scan || !challenge || !owner || submitting.value || blocked.value) return;
-  if (method === "standard" && scan.require_passkey) return;
-  if (method === "totp" && !validActivityTotp(totp.value ?? "")) return;
   submitting.value = true;
   error.value = undefined;
   const seq = sequence;
@@ -166,39 +154,7 @@ async function handleCheckIn(method: "standard" | "passkey" | "totp") {
     checkpoint_id: scan.checkpoint_id,
     ...challenge,
   };
-  let stepUpId: string | undefined;
-  if (method !== "standard") {
-    const proof = runActivityStepUp(
-      {
-        purpose: "activity_checkin",
-        method,
-        code: method === "totp" ? totp.value : undefined,
-        target: payload,
-      },
-      owner,
-    );
-    if (method === "totp") totp.value = "";
-    const step = await proof;
-    if (seq !== sequence) return;
-    if (!verified.value) {
-      submitting.value = false;
-      return;
-    }
-    if (!step.ok) {
-      submitting.value = false;
-      if (step.code === "invalid_or_expired_challenge") {
-        await load(undefined, "activity.pulse.challengeExpired");
-      } else {
-        error.value =
-          step.code === "recent_otp_required"
-            ? "activity.pulse.recentOtpRequired"
-            : activityErrorKey(step.code);
-      }
-      return;
-    }
-    stepUpId = step.data;
-  }
-  const res = await submitPulseCheckIn({ ...payload, step_up_id: stepUpId }, owner);
+  const res = await submitPulseCheckIn(payload, owner);
   if (seq !== sequence) return;
   submitting.value = false;
   resetChallenge();
@@ -250,12 +206,8 @@ onBeforeUnmount(() => {
               >({{ context.user_login_name }})</template
             >
           </span>
-          <span v-if="context.require_passkey">{{ t("activity.checkpoint.passkey") }}</span>
         </div>
       </header>
-      <p v-if="context?.require_passkey || totp !== undefined" class="activity-muted">
-        {{ t("activity.pulse.enhancedHint") }}
-      </p>
       <UiNotice v-if="error" variant="warning" role="alert" data-testid="pulse-checkin-error">{{
         t(error)
       }}</UiNotice>
@@ -290,57 +242,10 @@ onBeforeUnmount(() => {
         <UiNotice variant="success" role="status">{{
           t("activity.pulse.challengeReady")
         }}</UiNotice>
-        <form
-          v-if="totp !== undefined"
-          class="activity-stack"
-          @submit.prevent="handleCheckIn('totp')"
-        >
-          <ActivityTotpField
-            v-model="totp"
-            :disabled="submitting"
-            @update:model-value="error = undefined"
-          />
-          <div class="activity-inline-actions">
-            <UiButton
-              type="submit"
-              :disabled="!validActivityTotp(totp)"
-              :loading="submitting"
-              data-testid="pulse-confirm-totp-btn"
-            >
-              {{ t("activity.pulse.confirmCheckIn") }}
-            </UiButton>
-            <UiButton
-              type="button"
-              variant="ghost"
-              :disabled="submitting"
-              @click="selectTotp(false)"
-            >
-              {{ t("activity.pulse.changeMethod") }}
-            </UiButton>
-          </div>
-        </form>
-        <div v-else class="activity-inline-actions">
-          <UiButton
-            v-if="!context.require_passkey"
-            :loading="submitting"
-            data-testid="pulse-confirm-btn"
-            @click="handleCheckIn('standard')"
-            >{{
-              t("activity.pulse.confirmCheckIn")
-            }}</UiButton
-          >
-          <UiButton
-            :variant="context.require_passkey ? 'primary' : 'secondary'"
-            :loading="submitting"
-            data-testid="pulse-confirm-passkey-btn"
-            @click="handleCheckIn('passkey')"
-            >{{
-              t("activity.pulse.confirmPasskey")
-            }}</UiButton
-          >
-          <UiButton variant="secondary" :disabled="submitting" @click="selectTotp(true)">
-            {{ t("activity.pulse.useTotp") }}
-          </UiButton>
+        <div class="activity-inline-actions">
+          <UiButton :loading="submitting" data-testid="pulse-confirm-btn" @click="handleCheckIn">{{
+            t("activity.pulse.confirmCheckIn")
+          }}</UiButton>
           <UiButton variant="ghost" :disabled="submitting" @click="resetChallenge">{{
             t("activity.pulse.startOver")
           }}</UiButton>

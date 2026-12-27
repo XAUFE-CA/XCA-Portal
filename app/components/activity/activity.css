@@ -336,14 +336,6 @@ form.activity-stack:has(> .activity-section) {
   max-inline-size: 42rem;
 }
 
-.pulse-preview {
-  width: 100%;
-  max-height: 45dvh;
-  border-radius: var(--neoverse-radius-lg);
-  background: var(--neoverse-color-black);
-  object-fit: contain;
-}
-
 .pulse-live {
   display: flex;
   gap: var(--neoverse-space-6);

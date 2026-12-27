@@ -25,7 +25,7 @@ var ErrPasskeyRequired = errors.New("passkey_required")
 const totpProof = "totp_proof"
 
 func highRisk(purpose string) bool {
-	return purpose == "invitation_full_admin" || purpose == "rbac_full_admin" || purpose == "activity_checkin" || purpose == "gallery_purge"
+	return purpose == "invitation_full_admin" || purpose == "rbac_full_admin" || purpose == "gallery_purge"
 }
 
 func validBoundIntent(purpose, target string) bool {
@@ -35,7 +35,7 @@ func validBoundIntent(purpose, target string) bool {
 	switch purpose {
 	case "rbac_grant", "rbac_revoke", "membership_status", "invitation_create", "invitation_revoke",
 		"activity_cancel", "activity_archive", "activity_organizer", "activity_attendance_override",
-		"activity_checkin", "invitation_full_admin", "rbac_full_admin", "gallery_purge":
+		"invitation_full_admin", "rbac_full_admin", "gallery_purge":
 		var digest [32]byte
 		_, err := hex.Decode(digest[:], []byte(target))
 		return err == nil
@@ -183,8 +183,8 @@ func (p *Passkeys) ConsumeBoundStepUp(ctx context.Context, tx pgx.Tx, digest []b
 	       AND s.otp_verified_at>clock_timestamp()-make_interval(secs => $8))
 	    OR ($11 AND EXISTS (SELECT 1 FROM totp_proof) AND (NOT $9 OR (s.authentication_method='email_otp'
 	       AND s.otp_verified_at<=clock_timestamp() AND s.otp_verified_at>clock_timestamp()-make_interval(secs => $8)))))
-	RETURNING g.expires_at,g.totp_id IS NOT NULL`, flow, actor.sessionID, actor.userID, purpose, target,
-		p.rpID, p.origin, p.recentOTP.Seconds(), highRisk(purpose), p.ManagementEnabled(), len(p.totpKey) == 32).Scan(&result.ExpiresAt, &result.TOTP)
+	RETURNING g.expires_at`, flow, actor.sessionID, actor.userID, purpose, target,
+		p.rpID, p.origin, p.recentOTP.Seconds(), highRisk(purpose), p.ManagementEnabled(), len(p.totpKey) == 32).Scan(&result.ExpiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return result, ErrPasskeyInvalidStepUp
 	}

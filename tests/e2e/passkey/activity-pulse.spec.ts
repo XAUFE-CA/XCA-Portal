@@ -1,14 +1,6 @@
 import { type APIRequestContext, type Browser, expect, type Page, test } from "@playwright/test";
 import { startAdmin } from "./admin-session";
-import {
-  account,
-  dbExec,
-  dbScalar,
-  installVirtualAuthenticator,
-  openSecurity,
-  otpLogin,
-  registerPasskey,
-} from "./support";
+import { account, dbExec, dbScalar, openSecurity, otpLogin } from "./support";
 
 async function setRotation(page: Page, seconds: number) {
   await page.getByTestId("pulse-rotation-edit").click();
@@ -55,11 +47,9 @@ async function runMemberJourney(
 ) {
   const memberCtx = await browser.newContext({ baseURL: origin });
   await memberCtx.addCookies([{ name: "xca-locale", value: "en", url: origin }]);
-  await installVirtualAuthenticator(memberCtx);
   const memberPage = await memberCtx.newPage();
   await openSecurity(memberPage);
   await otpLogin(memberPage, request, account("primary"), true);
-  await registerPasskey(memberPage);
   const memberId = dbScalar(`SELECT id FROM users WHERE login_name='${account("primary").login}'`);
   dbExec(
     `INSERT INTO memberships(user_id,status,joined_at) VALUES('${memberId}','active',now()) ON CONFLICT(user_id) DO UPDATE SET status='active'`,
@@ -78,10 +68,9 @@ async function runMemberJourney(
   expect(freshCode).toMatch(/^[2-9A-HJ-NP-Z]{3}-[2-9A-HJ-NP-Z]{3}$/);
   await memberPage.getByTestId("pulse-code-input").fill(freshCode);
   await memberPage.getByTestId("pulse-verify-code-btn").click();
-  await expect(memberPage.getByTestId("pulse-confirm-passkey-btn")).toBeVisible();
-  await memberPage.getByTestId("pulse-confirm-passkey-btn").click();
+  await memberPage.getByTestId("pulse-confirm-btn").click();
   await expect(memberPage.getByTestId("pulse-checkin-success")).toBeVisible();
-  await expect(memberPage.getByTestId("activity-pass-card")).toContainText("Code + Passkey");
+  await expect(memberPage.getByTestId("activity-pass-checkpoint")).toContainText("Manual Code");
 
   await memberPage.goto("/account?section=activities");
   await expect(memberPage.getByTestId("account-activity-passport")).toContainText(title);
@@ -90,7 +79,7 @@ async function runMemberJourney(
   await memberCtx.close();
 }
 
-test("@live-passkey activity lifecycle, registration, XCA Pulse QR/code/Passkey check-in, projection, pass and export", async ({
+test("@live-passkey activity lifecycle, registration, XCA Pulse code check-in, projection, pass and export", async ({
   page,
   context,
   browser,
@@ -151,7 +140,7 @@ test("@live-passkey activity lifecycle, registration, XCA Pulse QR/code/Passkey 
     expect(csvResp.status()).toBe(200);
     expect(csvResp.headers()["content-disposition"]).toContain("attachment;");
     const csvText = await csvResp.text();
-    expect(csvText).toContain("code_passkey");
+    expect(csvText).toContain(",valid,code,");
     expect(csvText).not.toContain("@example.invalid");
 
     await projContext.close();

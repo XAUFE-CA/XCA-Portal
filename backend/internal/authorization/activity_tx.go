@@ -80,22 +80,22 @@ func (l *activityLease) close() error {
 	return l.failed
 }
 
-func (l *activityLease) confirmStepUp(proof, purpose, binding string) (usedTOTP bool, err error) {
+func (l *activityLease) confirmStepUp(proof, purpose, binding string) error {
 	if proof == "" || l.consume == nil || len(l.digest) == 0 {
-		return false, ErrStepUp
+		return ErrStepUp
 	}
 	verified, err := l.consume(l.ctx, l.tx, l.digest, proof, purpose, binding)
 	if err != nil {
-		return false, err
+		return err
 	}
 	expires := verified.ExpiresAt
 	if expires.IsZero() {
-		return false, ErrStepUp
+		return ErrStepUp
 	}
 	if l.proofExpires.IsZero() || expires.Before(l.proofExpires) {
 		l.proofExpires = expires
 	}
-	return verified.TOTP, nil
+	return nil
 }
 
 // confirmBound atomically consumes a target-bound step-up proof and attributes the audit reason inside the transaction.
@@ -105,7 +105,7 @@ func (l *activityLease) confirmBound(proof, purpose, binding, reason string) err
 	if !ok {
 		return ErrInvalid
 	}
-	if _, err := l.confirmStepUp(proof, purpose, binding); err != nil {
+	if err := l.confirmStepUp(proof, purpose, binding); err != nil {
 		return err
 	}
 	if err := audit.AttributeWeb(l.ctx, l.tx, l.actor, trimmed); err != nil {
@@ -455,7 +455,7 @@ func (s *Service) RunMemberRead(ctx context.Context, token string, work func(Act
 }
 
 // RunMemberWrite runs a lock-ordered transaction for participant self-service writes (registration, cancellation, check-in).
-// RunMemberWrite 为参与者自助写入（报名、取消、签到）执行固定锁顺序受限事务，并在提交前复核会话与证明。
+// RunMemberWrite 为参与者自助写入（报名、取消、签到）执行固定锁顺序受限事务，并在提交前复核会话。
 func (s *Service) RunMemberWrite(ctx context.Context, token, activityID string, work func(ActivityMemberWriteTx) error) error {
 	if work == nil {
 		return ErrInvalid
@@ -494,14 +494,9 @@ func (s *Service) RunMemberWrite(ctx context.Context, token, activityID string, 
 			activityID: activityID,
 			actor:      actor.UserID,
 			principal:  ActivityPrincipal{UserID: actor.UserID, IsActiveMember: isMember},
-			digest:     digest,
-			consume:    s.consume,
 		}
 		if err := runActivityWork(lease, ActivityMemberWriteTx(activityMemberWrite{lease}), work); err != nil {
 			return err
-		}
-		if !lease.proofExpires.IsZero() {
-			return recheckWrite(ctx, tx, digest, lease.proofExpires)
 		}
 		_, err = currentActor(ctx, tx, digest)
 		return err

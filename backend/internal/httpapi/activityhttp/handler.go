@@ -229,7 +229,7 @@ func (h *handler) servePublic(w http.ResponseWriter, r *http.Request, token stri
 			writeErr(w, activity.ErrUnauthenticated)
 			return
 		}
-		h.stepUp(w, r, token, ip, rest == "step-up/verify")
+		h.stepUp(w, r, token, rest == "step-up/verify")
 		return
 	}
 

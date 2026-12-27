@@ -279,7 +279,7 @@ func LoadPulseConsole(ctx context.Context, tx pgx.Tx, pulseKey []byte, publicOri
 	out.Checkpoints = []domain.Checkpoint{}
 	cpRows, err := tx.Query(ctx, `SELECT
 		c.id::text, c.activity_id::text, c.kind, c.title, c.sort_order, c.required_for_completion,
-		c.allow_qr, c.allow_code, c.require_passkey, c.require_registration,
+		c.allow_qr, c.allow_code, c.require_registration,
 		c.rotation_seconds, c.grace_seconds, c.opens_at, c.closes_at, c.late_after,
 		(SELECT s.status FROM activity_checkin_sessions s WHERE s.checkpoint_id = c.id AND s.status IN ('open', 'paused') LIMIT 1)
 	FROM activity_current_checkpoints c WHERE c.activity_id = $1 ORDER BY c.sort_order ASC, c.created_at ASC, c.id ASC`, aid)
@@ -290,7 +290,7 @@ func LoadPulseConsole(ctx context.Context, tx pgx.Tx, pulseKey []byte, publicOri
 	for cpRows.Next() {
 		var cp domain.Checkpoint
 		if err := cpRows.Scan(&cp.ID, &cp.ActivityID, &cp.Kind, &cp.Title, &cp.SortOrder, &cp.RequiredForCompletion,
-			&cp.AllowQR, &cp.AllowCode, &cp.RequirePasskey, &cp.RequireRegistration,
+			&cp.AllowQR, &cp.AllowCode, &cp.RequireRegistration,
 			&cp.RotationSeconds, &cp.GraceSeconds, &cp.OpensAt, &cp.ClosesAt, &cp.LateAfter, &cp.SessionStatus); err != nil {
 			return out, domain.ErrUnavailable
 		}
@@ -638,10 +638,10 @@ func ResolveScanContext(ctx context.Context, tx pgx.Tx, pulseKey []byte, viewer 
 		return out, qrToken != "" || code != "", domain.ErrNotFound
 	}
 	var opensAt, closesAt *time.Time
-	if err := tx.QueryRow(ctx, `SELECT id::text, title, kind, allow_qr, allow_code, require_passkey, require_registration, opens_at, closes_at
+	if err := tx.QueryRow(ctx, `SELECT id::text, title, kind, allow_qr, allow_code, require_registration, opens_at, closes_at
 		FROM activity_current_checkpoints WHERE id = $1 AND activity_id = $2`, checkpointID, out.ActivityID).Scan(
 		&out.CheckpointID, &out.CheckpointTitle, &out.CheckpointKind, &out.AllowQR, &out.AllowCode,
-		&out.RequirePasskey, &out.RequireRegistration, &opensAt, &closesAt); err != nil {
+		&out.RequireRegistration, &opensAt, &closesAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return out, qrToken != "" || code != "", domain.ErrNotFound
 		}
@@ -706,78 +706,8 @@ func ResolveScanContext(ctx context.Context, tx pgx.Tx, pulseKey []byte, viewer 
 	return out, challengeFailed, nil
 }
 
-// ResolveCheckInChallenge verifies eligibility and challenge validity before issuing a Passkey step-up ceremony.
-// ResolveCheckInChallenge 在签发 Passkey 增强签到证明前完整核验活动可见性、参与资格与挑战有效性。
-func ResolveCheckInChallenge(ctx context.Context, tx pgx.Tx, pulseKey []byte, publicOrigin string, viewer domain.Viewer, userID, activityID, checkpointID, qrToken, code string) (string, bool, error) {
-	var slug, actStatus, visibility, eligibility string
-	var now time.Time
-	if err := tx.QueryRow(ctx, `SELECT slug, status, visibility, eligibility, clock_timestamp() FROM activities WHERE id = $1`, activityID).Scan(
-		&slug, &actStatus, &visibility, &eligibility, &now); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return "", true, domain.ErrNotFound
-		}
-		return "", false, domain.ErrUnavailable
-	}
-	var allowQR, allowCode, requireReg bool
-	var opensAt, closesAt *time.Time
-	if err := tx.QueryRow(ctx, `SELECT allow_qr, allow_code, require_registration, opens_at, closes_at
-		FROM activity_current_checkpoints WHERE id = $1 AND activity_id = $2 FOR SHARE`, checkpointID, activityID).Scan(
-		&allowQR, &allowCode, &requireReg, &opensAt, &closesAt); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return "", true, domain.ErrNotFound
-		}
-		return "", false, domain.ErrUnavailable
-	}
-	var regStatus *string
-	var rawStatus string
-	if err := tx.QueryRow(ctx, `SELECT status FROM activity_registrations WHERE activity_id = $1 AND user_id = $2 FOR SHARE`, activityID, userID).Scan(&rawStatus); err == nil {
-		regStatus = &rawStatus
-	} else if !errors.Is(err, pgx.ErrNoRows) {
-		return "", false, domain.ErrUnavailable
-	}
-	if err := domain.EvaluateCheckInAccess(domain.CheckInPolicyInput{
-		ActivityStatus:      actStatus,
-		Visibility:          visibility,
-		Eligibility:         eligibility,
-		AllowQR:             allowQR,
-		AllowCode:           allowCode,
-		RequireRegistration: requireReg,
-		OpensAt:             opensAt,
-		ClosesAt:            closesAt,
-		Now:                 now,
-		Viewer:              domain.Viewer{Authenticated: true, IsActiveMember: viewer.IsActiveMember},
-		RegistrationStatus:  regStatus,
-		HasQR:               qrToken != "",
-		HasCode:             code != "",
-	}); err != nil {
-		return "", true, err
-	}
-
-	row, err := loadLatestCheckpointSession(ctx, tx, activityID, checkpointID)
-	if err != nil {
-		return "", false, err
-	}
-	if row == nil || row.crypto.Status != domain.PulseOpen {
-		return "", true, domain.ErrChallengeInvalid
-	}
-	seq, issuedAt, expiresAt, graceUntil, ok := domain.MatchDerivedChallenge(pulseKey, row.crypto, qrToken, code, now)
-	if !ok {
-		return "", true, domain.ErrChallengeInvalid
-	}
-	chID, _, err := ensureChallengeSlot(ctx, tx, pulseKey, publicOrigin, *row, slug, seq, issuedAt, expiresAt, graceUntil)
-	if err != nil {
-		return "", false, err
-	}
-	var chValid bool
-	if err := tx.QueryRow(ctx, `SELECT revoked_at IS NULL AND grace_until >= clock_timestamp()
-		FROM activity_checkin_challenges WHERE id = $1`, chID).Scan(&chValid); err != nil || !chValid {
-		return "", true, domain.ErrChallengeInvalid
-	}
-	return chID, false, nil
-}
-
-// ExecuteCheckIn validates eligibility, challenge, and bound proof atomically in one transaction.
-// ExecuteCheckIn 在单事务内原子校验可见性、资格、实时挑战与绑定证明并写入唯一签到记录。
+// ExecuteCheckIn validates eligibility and the challenge in the attendance transaction.
+// ExecuteCheckIn 在单事务内校验可见性、资格与实时挑战并写入唯一签到记录。
 func ExecuteCheckIn(
 	ctx context.Context,
 	tx pgx.Tx,
@@ -786,7 +716,6 @@ func ExecuteCheckIn(
 	viewer domain.Viewer,
 	userID string,
 	req domain.CheckInRequest,
-	confirmStepUp func(proof, purpose, binding string) (usedTOTP bool, err error),
 ) (domain.ActivityPass, bool, error) {
 	var pass domain.ActivityPass
 	var slug, actStatus, visibility, eligibility string
@@ -798,11 +727,11 @@ func ExecuteCheckIn(
 		}
 		return pass, false, domain.ErrUnavailable
 	}
-	var allowQR, allowCode, requirePasskey, requireReg bool
+	var allowQR, allowCode, requireReg bool
 	var opensAt, closesAt, lateAfter *time.Time
-	if err := tx.QueryRow(ctx, `SELECT allow_qr, allow_code, require_passkey, require_registration, opens_at, closes_at, late_after
+	if err := tx.QueryRow(ctx, `SELECT allow_qr, allow_code, require_registration, opens_at, closes_at, late_after
 		FROM activity_current_checkpoints WHERE id = $1 AND activity_id = $2 FOR SHARE`, req.CheckpointID, req.ActivityID).Scan(
-		&allowQR, &allowCode, &requirePasskey, &requireReg, &opensAt, &closesAt, &lateAfter); err != nil {
+		&allowQR, &allowCode, &requireReg, &opensAt, &closesAt, &lateAfter); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return pass, true, domain.ErrNotFound
 		}
@@ -837,9 +766,6 @@ func ExecuteCheckIn(
 	}); err != nil {
 		return pass, true, err
 	}
-	if requirePasskey && req.StepUpID == "" {
-		return pass, false, domain.ErrPasskeyRequired
-	}
 
 	var row pulseSessionRow
 	err = tx.QueryRow(ctx, `SELECT id::text, activity_id::text, checkpoint_id::text, status, epoch_salt,
@@ -869,25 +795,9 @@ func ExecuteCheckIn(
 		return pass, true, domain.ErrChallengeInvalid
 	}
 
-	qrMethod, codeMethod := domain.MethodQR, domain.MethodCode
-	if req.StepUpID != "" {
-		binding, err := domain.BindPulseCheckIn(req.ActivityID, req.CheckpointID, challengeID)
-		if err != nil {
-			return pass, false, err
-		}
-		usedTOTP, err := confirmStepUp(req.StepUpID, "activity_checkin", binding)
-		if err != nil {
-			return pass, true, err
-		}
-		if usedTOTP {
-			qrMethod, codeMethod = domain.MethodQRTOTP, domain.MethodCodeTOTP
-		} else {
-			qrMethod, codeMethod = domain.MethodQRPasskey, domain.MethodCodePasskey
-		}
-	}
-	method := qrMethod
+	method := domain.MethodQR
 	if req.Code != "" {
-		method = codeMethod
+		method = domain.MethodCode
 	}
 	isLate := lateAfter != nil && now.After(*lateAfter)
 

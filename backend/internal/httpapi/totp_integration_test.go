@@ -188,7 +188,7 @@ func TestTOTPHighRiskWithoutWebAuthn(t *testing.T) {
 	a.activateRoleInvitation(t, created.Invitation, nil)
 }
 
-func TestTOTPCheckInProofRequiresCurrentBinding(t *testing.T) {
+func TestTOTPActivityArchiveProofRequiresCurrentBinding(t *testing.T) {
 	a := enrolled(t)
 	a.mature(t)
 	keys, err := passkey.NewPasskeys(a.pool, a.cfg)
@@ -198,7 +198,7 @@ func TestTOTPCheckInProofRequiresCurrentBinding(t *testing.T) {
 	ctx := t.Context()
 	binding := strings.Repeat("a", 64)
 	issue := func(delta int64) string {
-		proof, err := keys.BoundTOTPProof(ctx, a.access.Value, "activity_checkin", binding, a.code(t, delta))
+		proof, err := keys.BoundTOTPProof(ctx, a.access.Value, "activity_archive", binding, a.code(t, delta))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -211,10 +211,10 @@ func TestTOTPCheckInProofRequiresCurrentBinding(t *testing.T) {
 		}
 		defer tx.Rollback(ctx)
 		digest, _ := session.Digest(a.access.Value)
-		result, err := keys.ConsumeBoundStepUp(ctx, tx, digest, proof, "activity_checkin", target)
+		result, err := keys.ConsumeBoundStepUp(ctx, tx, digest, proof, "activity_archive", target)
 		if want {
-			if err != nil || !result.TOTP || tx.Commit(ctx) != nil {
-				t.Fatal("check-in proof not accepted")
+			if err != nil || result.ExpiresAt.IsZero() || tx.Commit(ctx) != nil {
+				t.Fatal("archive proof not accepted")
 			}
 		} else if err != passkey.ErrPasskeyInvalidStepUp {
 			t.Fatal("invalid proof did not fail closed")

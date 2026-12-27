@@ -19,6 +19,7 @@ import type {
   AdminActivityRegistration,
   AttendanceRecord,
   PassportSummary,
+  PulseCheckInRequest,
   PulseConsoleState,
   PulseDisplayState,
   PulseScanContext,
@@ -131,16 +132,7 @@ export function resolvePulseContext(payload: {
   });
 }
 
-export function submitPulseCheckIn(
-  payload: {
-    activity_id: string;
-    checkpoint_id: string;
-    qr_token?: string;
-    code?: string;
-    step_up_id?: string;
-  },
-  expectedUser?: string,
-) {
+export function submitPulseCheckIn(payload: PulseCheckInRequest, expectedUser?: string) {
   return requestJSON<ActivityPass>(
     "/api/v1/activities/pulse/checkin",
     { method: "POST", body: JSON.stringify(payload) },
@@ -448,9 +440,6 @@ export async function runActivityStepUp(
   expectedUser?: string,
 ): Promise<ApiResult<string>> {
   const { purpose, method, target } = request;
-  if (purpose === "activity_checkin" && method === "email_otp") {
-    return { ok: false, status: 400, code: "passkey_required" };
-  }
   const browser = method === "passkey" ? createPasskeyBrowser() : undefined;
   if (browser && !browser.supported()) {
     return { ok: false, status: 400, code: "passkey_unsupported" };

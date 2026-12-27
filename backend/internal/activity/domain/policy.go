@@ -158,8 +158,8 @@ type CheckInPolicyInput struct {
 	HasCode             bool
 }
 
-// EvaluateCheckInAccess applies identical eligibility, visibility, registration, and window checks across check-in and step-up.
-// EvaluateCheckInAccess 在签到提交与 Passkey 证明申请间执行一致的可见性、资格、报名与节点窗口校验。
+// EvaluateCheckInAccess checks visibility, eligibility, registration and the checkpoint window.
+// EvaluateCheckInAccess 校验签到时的可见性、参与资格、报名状态与节点开放时间。
 func EvaluateCheckInAccess(in CheckInPolicyInput) error {
 	if in.ActivityStatus == StatusDraft {
 		return ErrNotFound

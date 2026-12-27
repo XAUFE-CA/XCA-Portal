@@ -1,6 +1,4 @@
-import { writeFile } from "node:fs/promises";
-import { chromium, expect, type Locator, type Page, test } from "@playwright/test";
-import { encodeQRCode } from "../../../app/features/activity/qr";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { ActivityPass, CheckpointMark } from "../../../app/features/activity/types";
 import { installAccountFixture, member } from "../support/account-center";
 
@@ -546,6 +544,7 @@ test("Activity Pass separates optional, revoked and pending marks from required 
   const rows = card.getByTestId("activity-pass-checkpoint");
   await expect(rows.filter({ hasText: "项目交流" })).toContainText("可选");
   await expect(rows.filter({ hasText: "项目交流" })).toContainText("迟到");
+  await expect(rows.filter({ hasText: "项目交流" })).toContainText("口令 + Passkey");
   await expect(rows.filter({ hasText: "实践验收" })).toContainText("已撤销");
   await expect(rows.filter({ hasText: "离场签退" })).toContainText("未签到");
   await capturePass(card);
@@ -628,59 +627,6 @@ test("closed and waitlisted check-ins explain why; invalid QR still permits a fr
   await page.getByTestId("pulse-verify-code-btn").click();
   await expect(page.getByTestId("pulse-confirm-btn")).toBeVisible();
   await expect(page.getByTestId("pulse-checkin-error")).toHaveCount(0);
-});
-
-test("camera verifies the live QR and releases the preview before confirmation", async ({
-  baseURL,
-}, info) => {
-  const token = "a".repeat(43);
-  const matrix = encodeQRCode(`${baseURL}/activities/${slug}/checkin#pulse=${token}`);
-  const file = info.outputPath("camera.y4m");
-  const frame = Buffer.alloc(640 * 480 * 1.5, 128);
-  frame.fill(235, 0, 640 * 480);
-  const scale = 6;
-  const inset = (480 - scale * matrix.size) / 2;
-  for (const [row, modules] of matrix.modules.entries()) {
-    for (const [col, dark] of modules.entries()) {
-      if (!dark) continue;
-      for (let y = 0; y < scale; y++) {
-        const start = (inset + row * scale + y) * 640 + 80 + inset + col * scale;
-        frame.fill(16, start, start + scale);
-      }
-    }
-  }
-  await writeFile(
-    file,
-    Buffer.concat([Buffer.from("YUV4MPEG2 W640 H480 F10:1 Ip A1:1 C420jpeg\nFRAME\n"), frame]),
-  );
-  const browser = await chromium.launch({
-    args: [
-      "--use-fake-device-for-media-stream",
-      "--use-fake-ui-for-media-stream",
-      `--use-file-for-fake-video-capture=${file}`,
-    ],
-  });
-  try {
-    const context = await browser.newContext({ baseURL });
-    await installAccountFixture(context);
-    const page = await context.newPage();
-    await page.route("**/pulse/context", (route) =>
-      route.fulfill({
-        json: {
-          ...scan,
-          require_passkey: true,
-          challenge_valid: route.request().postDataJSON().qr_token === token,
-        },
-      }),
-    );
-    await page.goto(`/activities/${slug}/checkin`);
-    await page.getByTestId("pulse-camera").click();
-    await expect(page.getByTestId("pulse-confirm-passkey-btn")).toBeVisible();
-    await expect(page.getByTestId("pulse-confirm-btn")).toHaveCount(0);
-    await expect(page.locator("video")).toHaveCount(0);
-  } finally {
-    await browser.close();
-  }
 });
 
 test("activity detail explains closed registration and prevents an impossible cancellation", async ({

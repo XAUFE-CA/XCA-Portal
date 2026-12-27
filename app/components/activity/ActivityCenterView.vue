@@ -7,7 +7,6 @@ import {
   UiDialog,
   UiEmptyState,
   UiField,
-  UiIconButton,
   UiNotice,
   UiSearchBox,
   UiSelect,
@@ -153,20 +152,7 @@ onBeforeUnmount(() => request?.abort());
         </UiButton>
       </div>
     </header>
-    <UiDialog
-      v-if="scanning"
-      open
-      class="activity-scan-dialog"
-      :title="t('activity.scan.title')"
-      @update:open="scanning = $event"
-    >
-      <PulseScanner @scanned="openCheckIn" />
-      <template #footer>
-        <UiIconButton variant="ghost" :label="t('activity.scan.close')" @click="scanning = false">
-          <SiteIcon name="close" />
-        </UiIconButton>
-      </template>
-    </UiDialog>
+    <PulseScanner v-if="scanning" dialog @close="scanning = false" @scanned="openCheckIn" />
     <div class="activity-center-tools">
       <UiTabs
         v-model="scope"

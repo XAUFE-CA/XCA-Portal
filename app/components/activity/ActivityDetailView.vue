@@ -212,7 +212,6 @@ onBeforeUnmount(() => {
                     <span v-if="cp.require_registration">{{
                       t("activity.checkpoint.registration")
                     }}</span>
-                    <span v-if="cp.require_passkey">{{ t("activity.checkpoint.passkey") }}</span>
                   </div>
                 </div>
               </template>

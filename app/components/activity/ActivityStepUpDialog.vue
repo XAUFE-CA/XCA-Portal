@@ -13,7 +13,7 @@ import ActivityTotpField from "./ActivityTotpField.vue";
 
 const props = defineProps<{
   open: boolean;
-  purpose: Exclude<ActivityStepUpRequest["purpose"], "activity_checkin">;
+  purpose: ActivityStepUpRequest["purpose"];
   title?: string;
   defaultReason?: string;
   target: Omit<ActivityStepUpTarget, "reason">;

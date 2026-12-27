@@ -7,7 +7,6 @@ import (
 
 type BoundProof struct {
 	ExpiresAt time.Time
-	TOTP      bool
 }
 
 var (

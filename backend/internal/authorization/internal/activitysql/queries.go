@@ -184,7 +184,7 @@ func LoadDetail(ctx context.Context, tx pgx.Tx, whereClause, arg string, viewer 
 	out.Checkpoints = []domain.Checkpoint{}
 	cpRows, err := tx.Query(ctx, `SELECT
 		c.id::text, c.activity_id::text, c.kind, c.title, c.sort_order, c.required_for_completion,
-		c.allow_qr, c.allow_code, c.require_passkey, c.require_registration,
+		c.allow_qr, c.allow_code, c.require_registration,
 		c.rotation_seconds, c.grace_seconds, c.opens_at, c.closes_at, c.late_after,
 		(SELECT s.status FROM activity_checkin_sessions s WHERE s.checkpoint_id = c.id AND s.status IN ('open', 'paused') LIMIT 1),
 		$2::boolean AND `+checkpointHasHistory+`
@@ -196,7 +196,7 @@ func LoadDetail(ctx context.Context, tx pgx.Tx, whereClause, arg string, viewer 
 	for cpRows.Next() {
 		var cp domain.Checkpoint
 		if err := cpRows.Scan(&cp.ID, &cp.ActivityID, &cp.Kind, &cp.Title, &cp.SortOrder, &cp.RequiredForCompletion,
-			&cp.AllowQR, &cp.AllowCode, &cp.RequirePasskey, &cp.RequireRegistration,
+			&cp.AllowQR, &cp.AllowCode, &cp.RequireRegistration,
 			&cp.RotationSeconds, &cp.GraceSeconds, &cp.OpensAt, &cp.ClosesAt, &cp.LateAfter, &cp.SessionStatus, &cp.HasHistory); err != nil {
 			return out, domain.ErrUnavailable
 		}

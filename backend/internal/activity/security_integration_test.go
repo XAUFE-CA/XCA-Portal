@@ -69,17 +69,12 @@ func TestP1UnifiedAccessVisibilityAndEligibilityMatrix(t *testing.T) {
 	if _, _, err := f.service.ResolveScanContext(f.ctx, normalTok, ip, act.Slug, "", qrToken, ""); !errors.Is(err, activity.ErrNotFound) {
 		t.Fatalf("expected non-member denied on member activity scan context, got %v", err)
 	}
-	// Possessing a valid QR token MUST NOT let a non-member bypass visibility in CheckIn or CheckStepUpIntent.
+	// Possessing a valid QR token MUST NOT let a non-member bypass visibility in CheckIn.
 	// 持有有效二维码或口令也不能绕过活动可见性与参与资格检查。
 	if _, _, err := f.service.CheckIn(f.ctx, normalTok, ip, activity.CheckInRequest{
 		ActivityID: act.ID, CheckpointID: cp.ID, QRToken: qrToken,
 	}); !errors.Is(err, activity.ErrNotFound) {
 		t.Fatalf("expected non-member denied in CheckIn on member-visibility activity, got %v", err)
-	}
-	if _, _, err := f.service.CheckStepUpIntent(f.ctx, normalTok, ip, activity.StepUpIntent{
-		Purpose: "activity_checkin", ActivityID: act.ID, CheckpointID: cp.ID, QRToken: qrToken,
-	}); !errors.Is(err, activity.ErrNotFound) {
-		t.Fatalf("expected non-member denied in CheckStepUpIntent, got %v", err)
 	}
 
 	// Active member CAN view scan context and check in cleanly.
@@ -169,8 +164,8 @@ func TestP1UnifiedPulseRateLimitCrossEndpointAndRestartPersistence(t *testing.T)
 		t.Fatalf("expected unauthenticated manual code oracle blocked, got valid=%v err=%v", guestCtx.ChallengeValid, err)
 	}
 
-	// Attacker alternates invalid manual codes across ResolveScanContext, CheckStepUpIntent, and CheckIn (including omitted checkpoint).
-	// 攻击者在上下文查询、Passkey 意图与签到接口间轮换无效口令（含省略节点）仍受统一限流并持久化至 PostgreSQL。
+	// Attacker alternates invalid manual codes across ResolveScanContext and CheckIn (including omitted checkpoint).
+	// 攻击者在上下文查询与签到接口间轮换无效口令（含省略节点）仍受统一限流并持久化至 PostgreSQL。
 	wrongCode := "222-222"
 	if console.Challenge.ManualCode == wrongCode {
 		wrongCode = "333-333"
@@ -178,14 +173,9 @@ func TestP1UnifiedPulseRateLimitCrossEndpointAndRestartPersistence(t *testing.T)
 	hitLimit := false
 	for i := range 8 {
 		var rErr error
-		switch i % 3 {
-		case 0:
+		if i%2 == 0 {
 			_, _, rErr = f.service.ResolveScanContext(f.ctx, attackerTok, campusIP, act.Slug, "", "", wrongCode)
-		case 1:
-			_, _, rErr = f.service.CheckStepUpIntent(f.ctx, attackerTok, campusIP, activity.StepUpIntent{
-				Purpose: "activity_checkin", ActivityID: act.ID, CheckpointID: cp.ID, Code: wrongCode,
-			})
-		default:
+		} else {
 			_, _, rErr = f.service.CheckIn(f.ctx, attackerTok, campusIP, activity.CheckInRequest{
 				ActivityID: act.ID, CheckpointID: cp.ID, Code: wrongCode,
 			})

@@ -45,9 +45,9 @@ func TestCheckpointOwnershipHistoryAndRotation(t *testing.T) {
 	if err := f.service.DeleteCheckpoint(f.ctx, admin, other.ID, cp.ID); !errors.Is(err, activity.ErrNotFound) {
 		t.Fatalf("unrelated checkpoint must not be found: %v", err)
 	}
-	in.Kind, in.Title, in.RequirePasskey, in.RequiredForCompletion = activity.CheckpointCheckOut, "Exit", true, true
+	in.Kind, in.Title, in.RequiredForCompletion = activity.CheckpointCheckOut, "Exit", true
 	updated, err := f.service.UpsertCheckpoint(f.ctx, host, act.ID, cp.ID, in)
-	if err != nil || updated.ID != cp.ID || updated.Kind != in.Kind || !updated.RequiredForCompletion || !updated.RequirePasskey || updated.Title != in.Title {
+	if err != nil || updated.ID != cp.ID || updated.Kind != in.Kind || !updated.RequiredForCompletion || updated.Title != in.Title {
 		t.Fatalf("edit unused checkpoint: %+v %v", updated, err)
 	}
 	if err := f.service.DeleteCheckpoint(f.ctx, host, act.ID, cp.ID); err != nil {
@@ -73,11 +73,11 @@ func TestCheckpointOwnershipHistoryAndRotation(t *testing.T) {
 	if _, err := f.service.TransitionPulseSession(f.ctx, host, act.ID, cp.ID, "close"); err != nil {
 		t.Fatal(err)
 	}
-	in.RequirePasskey = false
+	in.RequireRegistration = false
 	if _, err := f.service.UpsertCheckpoint(f.ctx, host, act.ID, cp.ID, in); !errors.Is(err, activity.ErrCheckpointHistory) {
 		t.Fatalf("closed sessions must preserve access rules: %v", err)
 	}
-	in.RequirePasskey, in.RotationSeconds = true, 12
+	in.RequireRegistration, in.RotationSeconds = true, 12
 	updated, err = f.service.UpsertCheckpoint(f.ctx, host, act.ID, cp.ID, in)
 	if err != nil || updated.RotationSeconds != 12 || !updated.HasHistory {
 		t.Fatalf("rotation of used checkpoint: %+v %v", updated, err)

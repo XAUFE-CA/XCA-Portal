@@ -141,13 +141,10 @@ test("admin activity management supports picker-based manual registration withou
   await expect(dialog).toBeHidden();
 });
 
-test("enhanced check-in keeps the live code separate from TOTP without WebAuthn", async ({
+test("a verified live code is submitted only after confirmation, without step-up", async ({
   page,
 }) => {
   await installAccountFixture(page.context());
-  await page.addInitScript(() => {
-    Object.defineProperty(window, "PublicKeyCredential", { value: undefined });
-  });
   const target = { activity_id: id, checkpoint_id: checkpoint.id, code: "2AB-3CD" };
   await page.route("**/api/v1/activity-categories", (route) =>
     route.fulfill({ json: { categories: [] } }),
@@ -167,20 +164,15 @@ test("enhanced check-in keeps the live code separate from TOTP without WebAuthn"
         authenticated: true,
         eligible: true,
         my_registration_status: "registered",
-        require_passkey: true,
+        user_login_name: member.profile.login_name,
         challenge_valid: route.request().postDataJSON().code === target.code,
       },
     }),
   );
-  const proofs: unknown[] = [];
   const submissions: unknown[] = [];
-  await page.route("**/api/v1/activities/step-up/options", (route) => {
-    expect(route.request().headers()["x-xca-expected-user"]).toBe(member.account.id);
-    proofs.push(route.request().postDataJSON());
-    if (proofs.length === 1) {
-      return route.fulfill({ status: 403, json: { error: { code: "recent_otp_required" } } });
-    }
-    return route.fulfill({ json: { step_up_id: "checkin-proof" } });
+  const proofs: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/activities/step-up/")) proofs.push(request.url());
   });
   await page.route("**/pulse/checkin", (route) => {
     expect(route.request().headers()["x-xca-expected-user"]).toBe(member.account.id);
@@ -194,7 +186,7 @@ test("enhanced check-in keeps the live code separate from TOTP without WebAuthn"
             ...checkpoint,
             checkpoint_id: checkpoint.id,
             status: "valid",
-            verification_method: "code_totp",
+            verification_method: "code",
           },
         ],
       },
@@ -203,30 +195,16 @@ test("enhanced check-in keeps the live code separate from TOTP without WebAuthn"
   await page.goto(`/activities/${slug}/checkin`);
   await page.getByTestId("pulse-code-input").fill(target.code);
   await page.getByTestId("pulse-verify-code-btn").click();
-  await page.getByTestId("pulse-confirm-passkey-btn").click();
-  await expect(page.getByTestId("pulse-checkin-error")).toContainText("不支持 Passkey");
-  await expect(page.getByTestId("pulse-confirm-btn")).toHaveCount(0);
-  await expect(page.getByTestId("pulse-checkin-page")).toContainText("24 小时");
-  await page.getByRole("button", { name: "使用近期邮箱 OTP + TOTP" }).click();
-  const code = page.getByLabel("验证器中的 6 位 TOTP");
-  const submit = page.getByTestId("pulse-confirm-totp-btn");
-  await code.fill("12345A");
-  await expect(submit).toBeDisabled();
-  await code.fill("012345");
-  await submit.click();
-  await expect(page.getByTestId("pulse-checkin-error")).toContainText("邮箱 OTP 重新登录");
-  await expect(code).toHaveValue("");
+  const checkIn = page.getByTestId("pulse-checkin-page");
+  const confirm = checkIn.getByRole("button", { name: "确认签到", exact: true });
+  await expect(confirm).toBeVisible();
+  await expect(checkIn).toContainText(member.profile.login_name);
+  await expect(checkIn.getByRole("button", { name: /Passkey|TOTP/ })).toHaveCount(0);
   expect(submissions).toEqual([]);
-  const proof = { purpose: "activity_checkin", method: "totp", target };
-  expect(proofs).toEqual([{ ...proof, code: "012345" }]);
-  await code.fill("123456");
-  await submit.click();
-  await expect(page.getByTestId("activity-pass-card")).toContainText("口令 + 邮箱 OTP + TOTP");
-  expect(proofs).toEqual([
-    { ...proof, code: "012345" },
-    { ...proof, code: "123456" },
-  ]);
-  expect(submissions).toEqual([{ ...target, step_up_id: "checkin-proof" }]);
+  await confirm.click();
+  await expect(page.getByTestId("activity-pass-checkpoint")).toContainText("签到口令");
+  expect(submissions).toEqual([target]);
+  expect(proofs).toEqual([]);
 });
 
 test("admin attendance manual check-in binds register flag into step-up and submit", async ({

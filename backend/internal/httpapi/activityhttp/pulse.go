@@ -50,10 +50,6 @@ func (h *handler) pulseCheckIn(w http.ResponseWriter, r *http.Request, token str
 	if !decodeJSON(w, r, h.maxBody, &req) {
 		return
 	}
-	if req.StepUpID != "" && !passkey.ValidStepUpID(req.StepUpID) {
-		writeErr(w, activity.ErrStepUp)
-		return
-	}
 	pass, retryAfter, err := h.service.CheckIn(r.Context(), token, ip, req)
 	if retryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
@@ -97,7 +93,7 @@ func (h *handler) serveAttendanceRevoke(w http.ResponseWriter, r *http.Request, 
 	respond(w, http.StatusOK, rec, err)
 }
 
-func (h *handler) stepUp(w http.ResponseWriter, r *http.Request, token string, ip netip.Addr, verify bool) {
+func (h *handler) stepUp(w http.ResponseWriter, r *http.Request, token string, verify bool) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
 		transport.WriteError(w, http.StatusMethodNotAllowed, "invalid_request")
@@ -130,15 +126,8 @@ func (h *handler) stepUp(w http.ResponseWriter, r *http.Request, token string, i
 			writeErr(w, activity.ErrInvalid)
 			return
 		}
-		if req.Purpose == "activity_checkin" && req.Method == "email_otp" {
-			writeErr(w, activity.ErrInvalid)
-			return
-		}
 	}
-	binding, retryAfter, err := h.service.CheckStepUpIntent(r.Context(), token, ip, req.Target)
-	if retryAfter > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
-	}
+	binding, err := h.service.CheckStepUpIntent(r.Context(), token, req.Target)
 	if err != nil {
 		writeErr(w, err)
 		return

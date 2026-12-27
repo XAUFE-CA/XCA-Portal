@@ -11,7 +11,6 @@ const original: ActivityCheckpoint = {
   kind: "check_in",
   sort_order: 0,
   required_for_completion: true,
-  require_passkey: false,
   allow_qr: true,
   allow_code: true,
   require_registration: true,
@@ -114,7 +113,6 @@ test("a checkpoint can be edited after creation and deleted only after confirmat
   await title.fill("签退确认");
   await dialog.getByRole("combobox").click();
   await page.getByRole("option", { name: "离场签退" }).click();
-  await dialog.getByRole("checkbox", { name: "需增强签到验证" }).check();
   await dialog.getByRole("checkbox", { name: "完成必需" }).uncheck();
   await dialog.getByTestId("pulse-rotation-seconds").fill("12");
   const update = page.waitForRequest(endpoint);
@@ -124,7 +122,6 @@ test("a checkpoint can be edited after creation and deleted only after confirmat
     title: "签退确认",
     kind: "check_out",
     required_for_completion: false,
-    require_passkey: true,
     rotation_seconds: 12,
   });
   await expect(page.getByText("签退确认", { exact: true })).toBeVisible();
@@ -267,7 +264,12 @@ test("attendance pages stay in management, reset on checkpoint changes and do no
     }
     if (query.get("cursor") === mark.id)
       return route.fulfill({
-        json: { attendance: [{ ...mark, real_name: "", status: "revoked" }], next_cursor: null },
+        json: {
+          attendance: [
+            { ...mark, real_name: "", status: "revoked", verification_method: "code_totp" },
+          ],
+          next_cursor: null,
+        },
       });
     return route.fulfill({ json: { attendance: [mark], next_cursor: mark.id } });
   });
@@ -284,6 +286,7 @@ test("attendance pages stay in management, reset on checkpoint changes and do no
     .attach("attendance", { body: await page.screenshot(), contentType: "image/png" });
   await page.getByRole("button", { name: "下一页" }).click();
   await expect(table).toContainText("已撤销");
+  await expect(table).toContainText("口令 + 邮箱 OTP + TOTP");
   await expect(table.getByRole("cell").first()).toHaveText("LinMing");
   await expect(table.getByRole("button", { name: "撤销签到" })).toHaveCount(0);
   await page.getByRole("combobox", { name: "签到节点" }).click();

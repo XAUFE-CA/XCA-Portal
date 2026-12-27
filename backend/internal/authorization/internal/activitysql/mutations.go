@@ -405,17 +405,17 @@ func UpsertCheckpoint(ctx context.Context, tx pgx.Tx, activityID, checkpointID s
 	if checkpointID == "" {
 		err := tx.QueryRow(ctx, `INSERT INTO activity_checkpoints (
 			activity_id, kind, title, sort_order, required_for_completion,
-			allow_qr, allow_code, require_passkey, require_registration,
+			allow_qr, allow_code, require_registration,
 			rotation_seconds, grace_seconds, opens_at, closes_at, late_after
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
 		RETURNING id::text, activity_id::text, kind, title, sort_order, required_for_completion,
-			allow_qr, allow_code, require_passkey, require_registration,
+			allow_qr, allow_code, require_registration,
 			rotation_seconds, grace_seconds, opens_at, closes_at, late_after`,
 			activityID, in.Kind, in.Title, in.SortOrder, in.RequiredForCompletion,
-			in.AllowQR, in.AllowCode, in.RequirePasskey, in.RequireRegistration,
+			in.AllowQR, in.AllowCode, in.RequireRegistration,
 			in.RotationSeconds, in.GraceSeconds, in.OpensAt, in.ClosesAt, in.LateAfter,
 		).Scan(&cp.ID, &cp.ActivityID, &cp.Kind, &cp.Title, &cp.SortOrder, &cp.RequiredForCompletion,
-			&cp.AllowQR, &cp.AllowCode, &cp.RequirePasskey, &cp.RequireRegistration,
+			&cp.AllowQR, &cp.AllowCode, &cp.RequireRegistration,
 			&cp.RotationSeconds, &cp.GraceSeconds, &cp.OpensAt, &cp.ClosesAt, &cp.LateAfter)
 		if err != nil {
 			return cp, domain.ErrUnavailable
@@ -424,21 +424,21 @@ func UpsertCheckpoint(ctx context.Context, tx pgx.Tx, activityID, checkpointID s
 	}
 	err = tx.QueryRow(ctx, `UPDATE activity_checkpoints SET
 		kind = $3, title = $4, sort_order = $5, required_for_completion = $6,
-		allow_qr = $7, allow_code = $8, require_passkey = $9, require_registration = $10,
-		rotation_seconds = $11, grace_seconds = $12, opens_at = $13, closes_at = $14, late_after = $15,
+		allow_qr = $7, allow_code = $8, require_registration = $9,
+		rotation_seconds = $10, grace_seconds = $11, opens_at = $12, closes_at = $13, late_after = $14,
 		updated_at = clock_timestamp()
-	WHERE id = $1 AND activity_id = $2 AND (NOT $16 OR
-		(kind, title, sort_order, required_for_completion, allow_qr, allow_code, require_passkey,
+	WHERE id = $1 AND activity_id = $2 AND (NOT $15 OR
+		(kind, title, sort_order, required_for_completion, allow_qr, allow_code,
 			require_registration, grace_seconds, opens_at, closes_at, late_after)
-		IS NOT DISTINCT FROM ($3, $4, $5, $6, $7, $8, $9, $10, $12, $13, $14, $15))
+		IS NOT DISTINCT FROM ($3, $4, $5, $6, $7, $8, $9, $11, $12, $13, $14))
 	RETURNING id::text, activity_id::text, kind, title, sort_order, required_for_completion,
-		allow_qr, allow_code, require_passkey, require_registration,
+		allow_qr, allow_code, require_registration,
 		rotation_seconds, grace_seconds, opens_at, closes_at, late_after`,
 		checkpointID, activityID, in.Kind, in.Title, in.SortOrder, in.RequiredForCompletion,
-		in.AllowQR, in.AllowCode, in.RequirePasskey, in.RequireRegistration,
+		in.AllowQR, in.AllowCode, in.RequireRegistration,
 		in.RotationSeconds, in.GraceSeconds, in.OpensAt, in.ClosesAt, in.LateAfter, history,
 	).Scan(&cp.ID, &cp.ActivityID, &cp.Kind, &cp.Title, &cp.SortOrder, &cp.RequiredForCompletion,
-		&cp.AllowQR, &cp.AllowCode, &cp.RequirePasskey, &cp.RequireRegistration,
+		&cp.AllowQR, &cp.AllowCode, &cp.RequireRegistration,
 		&cp.RotationSeconds, &cp.GraceSeconds, &cp.OpensAt, &cp.ClosesAt, &cp.LateAfter)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return cp, domain.ErrCheckpointHistory

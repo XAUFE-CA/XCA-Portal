@@ -38,7 +38,6 @@ type ActivityMemberReadTx interface {
 type ActivityMemberWriteTx interface {
 	Register(activityID string) (domain.Registration, error)
 	CancelRegistration(activityID string) (domain.Registration, error)
-	ResolveCheckInChallenge(pulseKey []byte, publicOrigin, activityID, checkpointID, qrToken, code string) (string, bool, error)
 	CheckIn(pulseKey []byte, publicOrigin string, req domain.CheckInRequest) (domain.ActivityPass, bool, error)
 }
 
@@ -188,23 +187,12 @@ func (h activityMemberWrite) CancelRegistration(activityID string) (domain.Regis
 	return out, err
 }
 
-func (h activityMemberWrite) ResolveCheckInChallenge(pulseKey []byte, publicOrigin, activityID, checkpointID, qrToken, code string) (string, bool, error) {
-	var id string
-	var failed bool
-	err := h.lease.runMember(true, activityID, func(ctx context.Context, tx pgx.Tx, p ActivityPrincipal) error {
-		var err error
-		id, failed, err = activitysql.ResolveCheckInChallenge(ctx, tx, pulseKey, publicOrigin, p.viewer(), p.UserID, activityID, checkpointID, qrToken, code)
-		return err
-	})
-	return id, failed, err
-}
-
 func (h activityMemberWrite) CheckIn(pulseKey []byte, publicOrigin string, req domain.CheckInRequest) (domain.ActivityPass, bool, error) {
 	var pass domain.ActivityPass
 	var failed bool
 	err := h.lease.runMember(true, req.ActivityID, func(ctx context.Context, tx pgx.Tx, p ActivityPrincipal) error {
 		var err error
-		pass, failed, err = activitysql.ExecuteCheckIn(ctx, tx, pulseKey, publicOrigin, p.viewer(), p.UserID, req, h.lease.confirmStepUp)
+		pass, failed, err = activitysql.ExecuteCheckIn(ctx, tx, pulseKey, publicOrigin, p.viewer(), p.UserID, req)
 		return err
 	})
 	return pass, failed, err
