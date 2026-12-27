@@ -7,7 +7,7 @@ updated: "2026-12-26"
 status: effective
 ---
 
-::ui-card{as="section" surface="solid" data-testid="legal-summary"}
+::ui-card{as="section" surface="auto" data-testid="legal-summary"}
 
 ## TL;DR · At a Glance
 

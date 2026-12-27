@@ -30,7 +30,7 @@ Status: adopted
 
 ## 主题、语言与共享 UI
 
-导航复用共享 `UiTabs` 胶囊列表，主题与语言复用 `UiSegmentedControl`。偏好控件外壳由共享 `UiControlSurface` 提供 `auto` 材质和本地边缘绘制；内层分段控件使用 `surface="none"`，不叠加独立背景与阴影。Dock 保留列表的共享折射边缘，只提高材质底色的浓度，确保滚动内容经过时仍能读清标签。语言与主题外壳沿用共享 `UiControlSurface` 的默认内边距，横向与纵向都取 `--neoverse-control-surface-padding`；承载分段控件的外壳通过公开 `--neoverse-control-surface-corner-radius` 采用 `--neoverse-radius-pill`，两个分段控件声明 `shape="pill"`，与外壳保持同一胶囊几何，不再混用圆角矩形托盘。主题分段控件采用 `variant="icon"` 显示等宽图标并附双语无障碍名称，语言分段控件采用 `variant="language"` 并显示短标签「中文」「EN」，无障碍名称保留完整语言名；门户不覆盖字号、点击区域、材质、滑块、悬浮底色或焦点样式，静默与选中交互 feedback 均由共享库统一提供。
+导航复用共享 `UiTabs` 胶囊列表，主题与语言复用 `UiSegmentedControl`。偏好控件外壳由共享 `UiControlSurface` 提供 `auto` 材质和本地边缘绘制；内层分段控件使用 `surface="none"`，不叠加独立背景与阴影。Dock 与桌面导航使用相同的自动材质。语言与主题外壳沿用共享 `UiControlSurface` 的默认内边距，横向与纵向都取 `--neoverse-control-surface-padding`；承载分段控件的外壳通过公开 `--neoverse-control-surface-corner-radius` 采用 `--neoverse-radius-pill`，两个分段控件声明 `shape="pill"`，与外壳保持同一胶囊几何，不再混用圆角矩形托盘。主题分段控件采用 `variant="icon"` 显示等宽图标并附双语无障碍名称，语言分段控件采用 `variant="language"` 并显示短标签「中文」「EN」，无障碍名称保留完整语言名；门户不覆盖字号、点击区域、材质、滑块、悬浮底色或焦点样式，静默与选中交互 feedback 均由共享库统一提供。
 
 主题控件与 `xca theme` 共用 `useSiteTheme`，语言控件与终端服务共用 `useSiteLocale`。切换不重建会话。
 

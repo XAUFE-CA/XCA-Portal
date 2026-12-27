@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiBadge } from "@neoverse-ui/vue";
+import { UiBadge, UiSurface } from "@neoverse-ui/vue";
 import { type ActivityResourceLink, isActivityResourceKind } from "~/features/activity/types";
 
 defineProps<{ items: readonly ActivityResourceLink[] }>();
@@ -35,7 +35,9 @@ function displayHost(raw: string) {
 <template>
   <ul class="resource-list" data-testid="activity-resource-list">
     <li v-for="(res, idx) in items" :key="idx">
-      <a
+      <UiSurface
+        as="a"
+        surface="auto"
         :href="res.url"
         target="_blank"
         rel="noopener noreferrer"
@@ -52,7 +54,7 @@ function displayHost(raw: string) {
           <span class="resource-host">{{ displayHost(res.url) }}</span>
         </div>
         <span class="resource-arrow" aria-hidden="true">↗</span>
-      </a>
+      </UiSurface>
     </li>
   </ul>
 </template>
@@ -73,7 +75,6 @@ function displayHost(raw: string) {
   align-items: center;
   gap: var(--neoverse-space-3);
   padding: var(--neoverse-space-3) var(--neoverse-space-4);
-  background: var(--neoverse-color-surface-subtle);
   border-radius: var(--neoverse-radius-lg);
   color: inherit;
   text-decoration: none;

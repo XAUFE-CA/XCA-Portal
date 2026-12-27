@@ -22,21 +22,6 @@
   padding-block-start: clamp(var(--neoverse-space-5), 2.5vw, var(--neoverse-space-8));
 }
 
-@media (forced-colors: none) {
-  .activity-public :is(.ui-card, .ui-surface, [role="tablist"]) {
-    --neoverse-material-border-width: var(--neoverse-border-width-none);
-  }
-
-  .activity-public .ui-badge {
-    border: 0;
-    box-shadow: var(--neoverse-shadow-none);
-  }
-
-  .activity-public .ui-progress__track {
-    --neoverse-progress-track-shadow: var(--neoverse-shadow-none);
-  }
-}
-
 .activity-public .ui-badge {
   padding: calc(var(--neoverse-space-1) / 2) var(--neoverse-space-2);
 }
@@ -180,7 +165,6 @@ form.activity-stack:has(> .activity-section) {
   align-items: start;
   gap: var(--neoverse-space-3);
   padding: var(--neoverse-space-3);
-  background: var(--neoverse-color-surface-subtle);
   border-radius: var(--neoverse-radius-lg);
 }
 
@@ -303,7 +287,6 @@ form.activity-stack:has(> .activity-section) {
 .activity-calendar-cell {
   min-block-size: var(--neoverse-space-14);
   padding: var(--neoverse-space-2);
-  background: var(--neoverse-color-surface-glass);
   border-radius: var(--neoverse-radius-md);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -325,7 +308,6 @@ form.activity-stack:has(> .activity-section) {
   padding-inline: var(--neoverse-space-2);
   border-radius: var(--neoverse-radius-md);
   color: var(--neoverse-effect-status-info-text);
-  background: var(--neoverse-color-surface-glass);
 }
 
 .activity-calendar-cell--muted .activity-calendar-day {
@@ -339,7 +321,6 @@ form.activity-stack:has(> .activity-section) {
 .activity-calendar-link {
   padding: var(--neoverse-space-2);
   border-radius: var(--neoverse-radius-sm);
-  background: var(--neoverse-color-surface-glass);
   color: var(--neoverse-color-text-primary);
   line-height: 1.35;
   text-decoration: none;

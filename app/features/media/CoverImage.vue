@@ -76,7 +76,7 @@ watch(image, (node, _, cleanup) => {
       height="9"
       :class="{ 'cover-image__full': full, 'skeleton-swap-enter-active': ready && slow }"
     >
-    <UiSurface v-else as="span" class="cover-image__failure" surface="subtle">
+    <UiSurface v-else as="span" class="cover-image__failure" surface="auto">
       <span role="status">{{ unavailable }}</span>
       <UiButton v-if="src && retryLabel" type="button" size="sm" variant="ghost" @click="reset">
         {{ retryLabel }}

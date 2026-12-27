@@ -148,8 +148,6 @@ function input(value: string | number) {
   background: var(--neoverse-select-option-selected-background);
   border-radius: var(--neoverse-select-option-radius);
 }
-/* Keep the selected row sharp even when only three rows fit.
-   只显示三行时，渐隐和模糊也不覆盖选中行。 */
 @media (forced-colors: none) {
   .clock-wheels {
     --edge: min(var(--neoverse-space-12), 50% - var(--neoverse-button-height-md) / 2);
@@ -161,22 +159,6 @@ function input(value: string | number) {
     );
     -webkit-mask-image: var(--fade);
     mask-image: var(--fade);
-  }
-  .clock-wheels::after {
-    --blur: linear-gradient(
-      var(--neoverse-color-black),
-      transparent var(--edge),
-      transparent calc(100% - var(--edge)),
-      var(--neoverse-color-black)
-    );
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    -webkit-backdrop-filter: blur(0.2em);
-    backdrop-filter: blur(0.2em);
-    -webkit-mask-image: var(--blur);
-    mask-image: var(--blur);
   }
 }
 .clock-actions {

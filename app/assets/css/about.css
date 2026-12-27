@@ -4,10 +4,6 @@ html[data-xca-about-page] body {
   background-image: none;
 }
 .about-page {
-  /* Let the Aurora washes and drafting motifs read more clearly through About's glass cards.
-     适当降低关于学社玻璃卡片的着色占比与模糊半径，让背后的极光光晕与制图元素更通透。 */
-  --neoverse-material-glass-elevated-transparency: var(--neoverse-material-transparency-subtle);
-  --neoverse-material-glass-elevated-blur: var(--neoverse-material-blur-sm);
   --about-hero-overlap: clamp(var(--neoverse-space-6), 4.2vw, var(--neoverse-space-14));
   --about-copy-inset: clamp(var(--neoverse-space-5), 3.6vw, var(--neoverse-space-12));
   --about-values-overhang: clamp(var(--neoverse-space-4), 5.5vw, var(--neoverse-space-18));
@@ -73,10 +69,6 @@ html[data-xca-about-page] body {
   min-inline-size: 0;
 }
 .about-rail__panel {
-  /* The rail card already blurs the backdrop; skip nested selection blur and shadow to avoid Chromium repaint strips.
-     目录卡片本身已承载背景模糊，关闭内部选中底板的嵌套模糊与阴影以避免 Chromium 重绘条带。 */
-  --neoverse-navigation-item-filter: none;
-  --neoverse-navigation-item-active-shadow: var(--neoverse-shadow-none);
   position: sticky;
   top: calc(var(--xca-site-header-height, var(--neoverse-space-22)) + var(--neoverse-space-8));
   z-index: 2;

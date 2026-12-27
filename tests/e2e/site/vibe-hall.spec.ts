@@ -327,7 +327,7 @@ test("custom tags fade and reflow when edited", async ({ page }) => {
   await expect(field.getByText("Beta", { exact: true })).toHaveCount(0);
 });
 
-test("pixel artwork avoids backdrop sampling on header hover", async ({ page }) => {
+test("pixel artwork keeps automatic surfaces on header hover", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "no-preference" });
   await page.goto("/showcase");
   await waitForPortal(page);
@@ -345,7 +345,7 @@ test("pixel artwork avoids backdrop sampling on header hover", async ({ page }) 
     await control.hover();
     await expect(showcase).toHaveCSS("backdrop-filter", "none");
     for (const frame of await frames.all()) {
-      await expect(frame).toHaveCSS("backdrop-filter", "none");
+      await expect(frame).toHaveAttribute("data-surface", "auto");
     }
   }
 });

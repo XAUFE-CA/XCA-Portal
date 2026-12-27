@@ -72,9 +72,6 @@
   color: var(--neoverse-effect-status-info-text);
   white-space: normal;
 }
-.activity-detail-reading :is(.activity-speaker-card, .resource-card:not(:hover, :focus-visible)) {
-  background: var(--neoverse-color-surface-glass);
-}
 .activity-detail-reading .activity-tabs {
   --neoverse-control-segmented-rounded-corner-radius: var(--neoverse-radius-card);
   --neoverse-control-segmented-rounded-option-radius: calc(

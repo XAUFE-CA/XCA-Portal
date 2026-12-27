@@ -109,7 +109,6 @@
        横向触摸交给共享滑块，保留纵向滚动与双指缩放。 */
     touch-action: pan-y pinch-zoom;
     --neoverse-tabs-list-padding: var(--neoverse-space-1);
-    --neoverse-material-glass-subtle-transparency: 55%;
   }
 
   .site-header-wrap > .site-navigation .ui-tabs__tab {

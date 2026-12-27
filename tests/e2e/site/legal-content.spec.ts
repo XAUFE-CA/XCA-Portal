@@ -18,7 +18,7 @@ for (const [path, zhTitle, enTitle, enHeading] of [
     await expect(page.locator(".legal-page")).toContainText("创意大厅");
     const summary = page.getByTestId("legal-summary");
     await expect(summary).toHaveClass(/\bui-card\b/);
-    await expect(summary).toHaveAttribute("data-surface", "solid");
+    await expect(summary).toHaveAttribute("data-surface", "auto");
     await expect(summary.locator("blockquote")).toHaveCount(0);
     await expect(summary.getByRole("heading", { name: "TL;DR · 简明摘要" })).toBeVisible();
     await expect(summary.getByRole("listitem")).toHaveCount(path === "/privacy" ? 6 : 7);
@@ -33,6 +33,7 @@ for (const [path, zhTitle, enTitle, enHeading] of [
     await expect(page.locator(".legal-page")).toContainText(/real name/i);
     await expect(page.locator(".legal-page")).toContainText("Showcase");
     await expect(summary.getByRole("heading", { name: "TL;DR · At a Glance" })).toBeVisible();
+    await expect(summary).toHaveAttribute("data-surface", "auto");
     await expect(summary.getByRole("listitem")).toHaveCount(path === "/privacy" ? 6 : 7);
     await expect(page.getByRole("heading", { name: "TL;DR · 简明摘要" })).toHaveCount(0);
     await expect(page.locator(".legal-page").getByRole("note")).toHaveCount(0);

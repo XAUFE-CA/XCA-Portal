@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { UiSurface } from "@neoverse-ui/vue";
+
 defineProps<{ expanded: boolean; shadeActive: boolean }>();
 defineEmits<{ dismiss: [] }>();
 </script>
 
 <template>
-  <div
+  <UiSurface
+    surface="auto"
     class="xca-terminal-hero__focus-backdrop"
     :class="{ 'xca-terminal-hero__focus-backdrop--active': expanded }"
     aria-hidden="true"
@@ -28,7 +31,10 @@ defineEmits<{ dismiss: [] }>();
 }
 .xca-terminal-hero__focus-backdrop {
   z-index: 0;
-  backdrop-filter: var(--neoverse-material-glass-subtle-filter);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
   transition:
     opacity var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-standard),
     visibility var(--neoverse-motion-duration-standard);

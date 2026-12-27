@@ -13,9 +13,7 @@ const { t } = useSiteLocale();
 
 <template>
   <header class="vibe-hall__intro">
-    <!-- Frosted keeps the placard's edge behind the overlapping artwork.
-         磨砂材质让标题卡片的边缘留在重叠插画下方。 -->
-    <UiCard as="div" class="vibe-hall__placard" surface="frosted">
+    <UiCard as="div" class="vibe-hall__placard" surface="auto" data-neoverse-glass-edge-pass="css">
       <SkeletonReveal class="vibe-hall__heading" :loading="!title">
         <template #skeleton>
           <div class="vibe-hall__title">
@@ -54,10 +52,10 @@ const { t } = useSiteLocale();
       <UiCard
         v-for="artwork in SITE.vibeArtwork"
         :key="artwork.dark"
-        surface="elevated"
+        surface="auto"
         class="vibe-hall__cover"
       >
-        <UiSurface surface="subtle" content-overflow="clip" class="vibe-hall__cover-frame">
+        <UiSurface surface="auto" content-overflow="clip" class="vibe-hall__cover-frame">
           <SkeletonReveal class="vibe-hall__artwork" :loading="!title">
             <template #skeleton>
               <UiSkeleton variant="rect" height="100%" effect="none" />

@@ -89,8 +89,6 @@ function preferenceSurfaces(page: Page) {
       return radius >= element.getBoundingClientRect().height / 2 - 0.5;
     };
     const expected = appearance(navigation);
-    const docked = navigation.closest(".site-navigation--dock") !== null;
-    const navStyle = getComputedStyle(navigation);
     const surfaces = document.querySelectorAll(".site-preference-group > [data-surface]");
     const groups = document.querySelectorAll(".site-controls [role=radiogroup]");
     const balanced = [...surfaces].every((surface) => {
@@ -114,11 +112,7 @@ function preferenceSurfaces(page: Page) {
           surface.getAttribute("data-surface") === "auto" &&
           surface.getAttribute("data-neoverse-glass-edge-pass") === "css" &&
           surface.classList.contains("material-role-group") &&
-          (docked
-            ? getComputedStyle(surface).backdropFilter === navStyle.backdropFilter &&
-              navStyle.getPropertyValue("--neoverse-material-glass-subtle-transparency").trim() ===
-                "55%"
-            : appearance(surface) === expected),
+          appearance(surface) === expected,
       ),
       pill: [...surfaces].every(isPill) && isPill(navigation),
       embedded: [...groups].filter((group) => {

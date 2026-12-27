@@ -41,7 +41,7 @@ const src = computed(() => {
     :full="full"
     @available="emit('available', $event)"
   />
-  <UiSurface v-else as="span" class="project-thumbnail" surface="subtle" aria-hidden="true" />
+  <UiSurface v-else as="span" class="project-thumbnail" surface="auto" aria-hidden="true" />
 </template>
 
 <style scoped>
