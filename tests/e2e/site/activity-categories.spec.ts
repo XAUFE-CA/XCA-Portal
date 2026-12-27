@@ -202,6 +202,53 @@ test("the public filter sends a secondary category code and localized names surv
   await expect(page.getByTestId("activity-pass-card")).toContainText("Lecture · Open Source");
 });
 
+test("a custom-category pass stays readable when the activity cover is no longer available", async ({
+  page,
+}) => {
+  const url = `/api/v1/media/images/${id}`;
+  const item = {
+    ...base,
+    categories: [custom],
+    my_registration_status: "registered",
+    cover_image: { image_id: id, url, width: 16, height: 9, content_type: "image/png" },
+  };
+  await page.route("**/api/v1/activity-categories", (route) =>
+    route.fulfill({ json: { categories } }),
+  );
+  await page.route(`**/api/v1/activities/${slug}`, (route) => route.fulfill({ json: item }));
+  await page.route(`**/api/v1/account/activities/${id}/pass`, (route) =>
+    route.fulfill({
+      json: {
+        ...base,
+        activity_id: id,
+        activity_title: title,
+        categories: item.categories,
+        display_name: member.profile.login_name,
+        login_name: member.profile.login_name,
+      },
+    }),
+  );
+  await page.route(`**${url}`, (route) =>
+    route.fulfill({ path: "tests/e2e/support/project-thumbnail.png" }),
+  );
+  await page.goto(`/activities/${slug}`);
+  const open = page.getByTestId("activity-view-pass-btn");
+  const card = page.getByTestId("activity-pass-card");
+  await open.click();
+  await expect(card.locator("img")).toHaveJSProperty("naturalWidth", 16);
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+
+  await page.route(`**${url}`, (route) => route.fulfill({ status: 404 }));
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.reload();
+  await open.click();
+  await expect(card.getByRole("heading", { name: title })).toBeVisible();
+  await expect(card).toContainText("开源交流");
+  await expect(card.locator("img")).toHaveCount(0);
+  expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+});
+
 test("the passport and check-in context use the same ordered bilingual directory", async ({
   page,
 }) => {

@@ -5,6 +5,7 @@ import { NuxtLink } from "#components";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import { TERMINAL_LOGIN_LINK } from "~/config/site";
 import { registrationAction } from "~/features/activity/participation";
+import { activityCoverSource } from "~/features/activity/presentation";
 import {
   type ActivityDetail,
   formatDateTime,
@@ -159,6 +160,7 @@ const paused = computed(() =>
         <ActivityPassButton
           :activity-id="detail.id"
           :actor-id="actorId"
+          :cover="activityCoverSource(detail)"
           test-id="activity-view-pass-btn"
         />
         <UiButton

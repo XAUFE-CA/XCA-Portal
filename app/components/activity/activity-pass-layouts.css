@@ -1,0 +1,311 @@
+/* The workshop folds a poster around a separate check-in sheet.
+   工作坊用折页分开活动海报和签到清单。 */
+.pass-sheet[data-layout="workshop"] {
+  --spot: light-dark(var(--neoverse-color-amber-800), var(--neoverse-color-amber-300));
+  --stock: light-dark(
+    var(--neoverse-color-amber-100),
+    color-mix(in srgb, var(--neoverse-color-neutral-950) 62%, var(--neoverse-color-amber-900))
+  );
+  --title-size: clamp(1.375rem, 4.6cqi, 1.875rem);
+  grid-template-columns: minmax(0, 37fr) minmax(0, 63fr);
+  grid-template-areas: "face holder" "face progress" "face marks" "face notice";
+  column-gap: var(--pad);
+  align-items: center;
+}
+[data-layout="workshop"] .pass-face {
+  --paper: var(--stock);
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--neoverse-space-2);
+  margin: calc(-1 * var(--pad)) 0 calc(-1 * var(--pad)) calc(-1 * var(--pad));
+  padding: var(--pad);
+  background: var(--paper);
+  border-inline-end: var(--rule);
+  border-inline-end-style: dashed;
+}
+[data-layout="workshop"] .pass-genre {
+  margin-block-start: var(--gap);
+}
+[data-layout="workshop"] .pass-art {
+  width: 100%;
+  max-width: 12rem;
+  margin-block: auto;
+}
+[data-layout="workshop"] .pass-event {
+  order: 1;
+  font-size: var(--neoverse-font-size-xs);
+}
+[data-layout="workshop"] .pass-holder {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--neoverse-space-3);
+}
+[data-layout="workshop"] .pass-progress {
+  padding-block-start: var(--gap);
+  border-block-start: var(--rule);
+}
+[data-layout="workshop"] .pass-marks li {
+  position: relative;
+  padding-inline-start: var(--neoverse-space-6);
+}
+[data-layout="workshop"] .pass-marks li::before {
+  position: absolute;
+  inset: 0.3em auto auto 0;
+  content: "";
+  width: 0.68em;
+  height: 0.68em;
+  border: 1px solid var(--mark, var(--muted));
+  border-radius: var(--neoverse-radius-xs);
+  background: var(--mark, transparent);
+  background-clip: content-box;
+  padding: 1px;
+}
+
+/* The talk pairs a lecture programme with a narrow attendee column.
+   技术分享把讲题与场次排在一起，左栏留给听众信息。 */
+.pass-sheet[data-layout="tech_talk"] {
+  --paper: light-dark(
+    var(--neoverse-color-blue-50),
+    color-mix(in srgb, var(--neoverse-color-blue-950), var(--neoverse-color-neutral-950))
+  );
+  --spot: light-dark(var(--neoverse-color-blue-700), var(--neoverse-color-cyan-300));
+  grid-template-columns: minmax(0, 31fr) minmax(0, 69fr);
+  grid-template-areas: "art genre" "art title" "art event" "holder progress" "holder marks" "brand notice";
+  align-items: center;
+  column-gap: var(--pad);
+}
+[data-layout="tech_talk"] .pass-art {
+  color: var(--spot);
+}
+[data-layout="tech_talk"] .pass-holder {
+  display: flex;
+  align-self: stretch;
+  flex-direction: column;
+  gap: var(--gap);
+  padding-inline-end: var(--gap);
+  border-inline-end: var(--rule);
+}
+[data-layout="tech_talk"] .pass-event {
+  padding-block-end: var(--gap);
+  border-block-end: var(--rule);
+}
+[data-layout="tech_talk"] .pass-notice {
+  padding: 0;
+  border: 0;
+}
+
+/* A race bib places the participant and the required count on the same baseline.
+   竞赛号码布并排突出参赛者与必签进度。 */
+.pass-sheet[data-layout="competition"] {
+  --spot: light-dark(var(--neoverse-color-red-700), var(--neoverse-color-red-300));
+  --title-size: clamp(1.5rem, 6cqi, 2.5rem);
+  --name-size: clamp(1.25rem, 4.5cqi, 1.75rem);
+  grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
+  grid-template-areas: "brand art" "genre art" "title title" "event event" "person progress" "first progress" "marks marks" "notice notice";
+  row-gap: var(--neoverse-space-3);
+}
+[data-layout="competition"] .pass-art:has(svg) {
+  align-self: stretch;
+  position: relative;
+  margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0 0;
+}
+[data-layout="competition"] .pass-art svg {
+  position: absolute;
+  height: 100%;
+}
+[data-layout="competition"] .pass-event {
+  border-block-end: var(--neoverse-border-width-strong) solid var(--ink);
+  padding-block-end: var(--gap);
+  margin-block-end: var(--neoverse-space-1);
+}
+[data-layout="competition"] .pass-progress {
+  flex-direction: column-reverse;
+  align-items: end;
+  justify-content: center;
+  text-align: end;
+}
+[data-layout="competition"] .pass-count {
+  flex-direction: column-reverse;
+  align-items: end;
+  gap: var(--neoverse-space-2);
+  font-size: clamp(1.75rem, 8cqi, 3.25rem);
+  font-weight: var(--neoverse-font-weight-bold);
+  line-height: 1;
+}
+[data-layout="competition"] .pass-marks {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: start;
+  gap: var(--neoverse-space-3) var(--pad);
+}
+[data-layout="competition"] .pass-marks li {
+  border-block-start: var(--rule);
+  padding-block-start: var(--neoverse-space-2);
+}
+
+/* The meeting keeps the invitation and its signature on a central axis.
+   学社会议沿中线排列请柬与署名。 */
+.pass-sheet[data-layout="club_meeting"] {
+  --ink: light-dark(var(--neoverse-color-mint-950), var(--neoverse-color-mint-100));
+  --paper: light-dark(
+    color-mix(in srgb, var(--neoverse-color-amber-50), var(--neoverse-color-white)),
+    color-mix(in srgb, var(--neoverse-color-mint-950) 58%, var(--neoverse-color-neutral-950))
+  );
+  --spot: light-dark(var(--neoverse-color-mint-700), var(--neoverse-color-mint-300));
+  --name-size: clamp(1.375rem, 4.8cqi, 2rem);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "face" "person" "progress" "marks" "first" "notice";
+  text-align: center;
+  outline: var(--rule);
+  outline-offset: calc(-1 * var(--neoverse-space-2));
+}
+[data-layout="club_meeting"] .pass-face {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: var(--neoverse-space-2);
+  position: relative;
+  padding: var(--neoverse-space-3) 15%;
+}
+[data-layout="club_meeting"] .pass-art:has(svg) {
+  position: absolute;
+  inset: 0;
+  align-self: stretch;
+  opacity: 0.48;
+}
+[data-layout="club_meeting"] .pass-art svg {
+  height: 100%;
+}
+[data-layout="club_meeting"] .pass-art:has(img) {
+  max-inline-size: 13rem;
+}
+[data-layout="club_meeting"]
+  :where(.pass-event, .pass-holder dd, .pass-progress, .pass-marks li, .pass-notice) {
+  justify-content: center;
+}
+[data-layout="club_meeting"] .pass-title {
+  font-weight: var(--neoverse-font-weight-semibold);
+  letter-spacing: 0.04em;
+}
+[data-layout="club_meeting"] .pass-first {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--neoverse-space-2);
+}
+[data-layout="club_meeting"] .pass-state,
+[data-layout="club_meeting"] .pass-evidence time {
+  margin: 0;
+}
+[data-layout="club_meeting"] .pass-evidence {
+  flex-basis: auto;
+  justify-content: center;
+}
+
+/* The link sits between the host's event and the participant's record.
+   联合活动的两侧分别是场次和参与者，中间以交环相连。 */
+.pass-sheet[data-layout="joint_event"] {
+  --paper: light-dark(var(--neoverse-color-violet-50), var(--neoverse-color-violet-950));
+  --spot: light-dark(var(--neoverse-color-violet-700), var(--neoverse-color-violet-300));
+  --name-size: clamp(1.375rem, 4.8cqi, 2rem);
+  --title-size: clamp(1.25rem, 4.1cqi, 1.625rem);
+  grid-template-columns: minmax(0, 44fr) 18% minmax(0, 34fr);
+  grid-template-areas: "brand brand genre" "title art person" "event art first" "progress progress progress" "marks marks marks" "notice notice notice";
+  align-items: center;
+}
+[data-layout="joint_event"] :is(.pass-genre, .pass-person, .pass-first) {
+  text-align: end;
+}
+[data-layout="joint_event"] .pass-holder dd {
+  justify-content: end;
+}
+[data-layout="joint_event"] .pass-progress {
+  border-block-start: var(--rule);
+  padding-block-start: var(--gap);
+}
+[data-layout="joint_event"] .pass-marks {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+[data-layout="joint_event"] .pass-marks li {
+  padding-inline-start: var(--neoverse-space-3);
+  border-inline-start: var(--neoverse-border-width-strong) solid var(--mark, var(--muted));
+}
+
+/* The postcard ends with a landscape and the holder's imprint, after the visit log.
+   明信片先展示到访记录，末尾是风景与持有人落款。 */
+.pass-sheet[data-layout="landscape"] {
+  --paper: light-dark(var(--neoverse-color-amber-50), var(--neoverse-color-neutral-950));
+  --ink: light-dark(var(--neoverse-color-cyan-950), var(--neoverse-color-blue-100));
+  --spot: light-dark(var(--neoverse-color-amber-800), var(--neoverse-color-amber-200));
+  --title-size: clamp(1.625rem, 6.2cqi, 2.5rem);
+  grid-template-columns: minmax(0, 56fr) minmax(0, 44fr);
+  grid-template-areas: "genre genre" "title title" "event event" "progress progress" "marks marks" "person art" "first art" "brand art" "notice notice";
+}
+[data-layout="landscape"] .pass-art:has(svg) {
+  align-self: end;
+  margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--gap)) 0;
+}
+[data-layout="landscape"] .pass-marks {
+  border-block-end: var(--rule);
+  padding-block-end: var(--gap);
+}
+[data-layout="landscape"] .pass-progress {
+  padding-block-start: var(--gap);
+  border-block-start: var(--rule);
+}
+
+@container (width >= 29rem) {
+  .pass-sheet[data-layout="joint_event"]:has(.pass-photo) {
+    grid-template-columns: minmax(0, 1fr) 42%;
+    grid-template-areas: "brand genre" "title art" "event art" "person first" "progress progress" "marks marks" "notice notice";
+  }
+  [data-layout="joint_event"]:has(.pass-photo) .pass-person {
+    text-align: start;
+  }
+  [data-layout="joint_event"]:has(.pass-photo) .pass-person dd {
+    justify-content: start;
+  }
+}
+
+@container (width < 29rem) {
+  .pass-sheet[data-layout="workshop"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "face" "holder" "progress" "marks" "notice";
+  }
+  [data-layout="workshop"] .pass-face {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 31%;
+    grid-template-areas: "brand art" "genre art" "title title" "event event";
+    margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0;
+    border: 0;
+    border-block-end: var(--rule);
+    border-block-end-style: dashed;
+  }
+  [data-layout="workshop"] .pass-genre {
+    margin: 0;
+  }
+  .pass-sheet[data-layout="tech_talk"] {
+    --title-size: clamp(1.25rem, 6.5cqi, 1.625rem);
+    grid-template-columns: minmax(0, 27fr) minmax(0, 73fr);
+    grid-template-areas: "art genre" "art title" "event event" "holder holder" "progress progress" "marks marks" "brand brand" "notice notice";
+  }
+  [data-layout="tech_talk"] .pass-holder {
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 0;
+    border: 0;
+    justify-content: space-between;
+  }
+  [data-layout="club_meeting"] .pass-art:has(svg) {
+    opacity: 0.3;
+  }
+  .pass-sheet[data-layout="joint_event"] {
+    grid-template-columns: 27% minmax(0, 1fr) 30%;
+    grid-template-areas: "brand brand genre" "title title title" "event event event" "art person person" "art first first" "progress progress progress" "marks marks marks" "notice notice notice";
+  }
+  .pass-sheet[data-layout="landscape"] {
+    grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
+  }
+}

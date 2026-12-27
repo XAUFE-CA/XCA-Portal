@@ -7,7 +7,12 @@ import { type ActivityPass, activityErrorKey } from "~/features/activity/types";
 import type { MessageKey } from "~/i18n";
 import ActivityPassCard from "./ActivityPassCard.vue";
 
-const props = defineProps<{ activityId: string; actorId: string; testId: string }>();
+const props = defineProps<{
+  activityId: string;
+  actorId: string;
+  testId: string;
+  cover?: string;
+}>();
 const { t } = useSiteLocale();
 const open = ref(false);
 const pass = ref<ActivityPass>();
@@ -39,7 +44,7 @@ async function show() {
     @update:open="open = $event"
   >
     <AccountReveal :loading="!pass && !error" :label="t('activity.loading')" variant="details">
-      <ActivityPassCard v-if="pass" :pass="pass" />
+      <ActivityPassCard v-if="pass" :pass="pass" :cover="cover" />
       <div v-else-if="error" class="activity-stack">
         <UiNotice role="alert" variant="warning">{{ t(error) }}</UiNotice>
         <UiButton variant="secondary" @click="show">{{ t("activity.retry") }}</UiButton>
