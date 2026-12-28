@@ -14,7 +14,7 @@ import {
 export const rp = "http://127.0.0.1:4114";
 export const profile = { client: "qa-client", name: "QA Client", scope: "openid profile" };
 export const alternate = { client: "qa-alt", name: "QA Alternate", scope: "openid" };
-export type Subject = { sub: string; login: string; name: string; email: string };
+export type Subject = { sub: string; login: string; email: string };
 type Options = { prompt?: "login" | "consent" | "login consent" | "none"; maxAge?: number };
 
 export function configureOidc() {
@@ -45,7 +45,6 @@ export async function identity(
   return {
     sub: me.account.id,
     login: user.login,
-    name: "Passkey QA",
     email: user.email,
   };
 }
@@ -75,9 +74,10 @@ export async function panel(
   const url = new URL(page.url());
   expect(url.origin + url.pathname).toBe(origin + path);
   expect(!url.search && /^#[\w-]{43}$/.test(url.hash)).toBe(true);
-  for (const text of [app.name, app.client, `@${user.login}`, user.name]) {
+  for (const text of [app.name, app.client, user.login]) {
     await expect(card.getByText(text, { exact: true })).toBeVisible();
   }
+  await expect(card).not.toContainText("Passkey QA");
   const scopes = status === "logout" ? [] : app.scope.split(" ");
   await expect(card.getByRole("listitem")).toHaveCount(scopes.length);
   for (const scope of scopes) await expect(card.getByText(scope, { exact: true })).toBeVisible();
@@ -105,7 +105,7 @@ export async function clientSession(page: Page, user?: Subject, app = profile) {
         authenticated: true,
         client_id: app.client,
         sub: user.sub,
-        ...(app.scope.includes("profile") && { name: user.name, preferred_username: user.login }),
+        ...(app.scope.includes("profile") && { name: user.login, preferred_username: user.login }),
         ...(app.scope.includes("email") && { email: user.email }),
       }
     : { authenticated: false };

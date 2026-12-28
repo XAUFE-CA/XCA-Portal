@@ -88,7 +88,7 @@ func TestActivityHTTPAPIOriginNoStoreAndProjectionIsolation(t *testing.T) {
 	adminID, adminTok := seed("http-act-admin", "activity_admin")
 	memberID, memberTok := seed("http-member", "")
 	if _, err := pool.Exec(ctx, `INSERT INTO account_profiles(user_id,real_name,bio,avatar_style)
-		VALUES ($1,'林明','','default')`, memberID); err != nil {
+		VALUES ($1,'林明','','default'), ($2,'李青山','','default')`, memberID, adminID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -130,6 +130,7 @@ func TestActivityHTTPAPIOriginNoStoreAndProjectionIsolation(t *testing.T) {
 		"slug":                 "http-pulse-demo",
 		"title":                "HTTP Pulse Demo",
 		"summary":              "End-to-end HTTP security check",
+		"organizer_label":      "李青山",
 		"categories":           []string{"workshop", "tech_talk"},
 		"format":               "offline",
 		"location":             "Lab 101",
@@ -176,7 +177,7 @@ func TestActivityHTTPAPIOriginNoStoreAndProjectionIsolation(t *testing.T) {
 	}
 	checkpoints := "/api/v1/admin/activities/" + detail.ID + "/checkpoints"
 	checkpoint := map[string]any{
-		"kind": "checkpoint", "title": "Workshop", "allow_qr": true, "allow_code": true, "grace_seconds": 30,
+		"kind": "checkpoint", "title": "李青山的 Workshop", "allow_qr": true, "allow_code": true, "grace_seconds": 30,
 	}
 	added := doReq(http.MethodPost, checkpoints, adminTok, cfg.PublicOrigin, checkpoint, nil)
 	if added.Code != http.StatusCreated || !strings.Contains(added.Body.String(), `"rotation_seconds":30`) {
@@ -205,8 +206,8 @@ func TestActivityHTTPAPIOriginNoStoreAndProjectionIsolation(t *testing.T) {
 	// Member registers, admin opens Pulse, rotates projection token, projection reads cleanly with ZERO PII, and projection token cannot open/pause Pulse.
 	// 成员报名、管理员开启签到并签发只读投影令牌，验证投影不包含隐私信息且无法调用控制接口。
 	reg := doReq(http.MethodPost, "/api/v1/activities/"+detail.ID+"/register", memberTok, cfg.PublicOrigin, nil, nil)
-	if reg.Code != http.StatusCreated {
-		t.Fatalf("register failed: %d %s", reg.Code, reg.Body.String())
+	if reg.Code != http.StatusCreated || strings.Contains(reg.Body.String(), `"note"`) {
+		t.Fatalf("unexpected self registration: %d %s", reg.Code, reg.Body.String())
 	}
 	openPulse := doReq(http.MethodPost, "/api/v1/admin/activities/"+detail.ID+"/pulse/checkpoints/"+detail.Checkpoints[0].ID+"/open", adminTok, cfg.PublicOrigin, nil, nil)
 	if openPulse.Code != http.StatusCreated {
@@ -224,9 +225,10 @@ func TestActivityHTTPAPIOriginNoStoreAndProjectionIsolation(t *testing.T) {
 	display := doReq(http.MethodGet, "/api/v1/activities/"+detail.ID+"/pulse/display", "", "", nil, map[string]string{
 		"X-XCA-Pulse-Display": tokResp.DisplayToken,
 	})
-	if display.Code != http.StatusOK || !strings.Contains(display.Body.String(), `"categories":["workshop","tech_talk"]`) ||
+	if display.Code != http.StatusOK || !strings.Contains(display.Body.String(), `"checkpoint_title":"李**的 Workshop"`) ||
+		!strings.Contains(display.Body.String(), `"categories":["workshop","tech_talk"]`) ||
 		strings.Contains(display.Body.String(), "http-member") || strings.Contains(display.Body.String(), "@example.invalid") ||
-		strings.Contains(display.Body.String(), "林明") {
+		strings.Contains(display.Body.String(), "林明") || strings.Contains(display.Body.String(), "李青山") {
 		t.Fatalf("projection display failed or leaked PII: %d %s", display.Code, display.Body.String())
 	}
 	var projection struct {
@@ -256,7 +258,8 @@ func TestActivityHTTPAPIOriginNoStoreAndProjectionIsolation(t *testing.T) {
 	// CSV export sets text/csv, no-store, and omits emails.
 	// CSV 导出设置 text/csv 与 no-store，且不包含邮箱字段。
 	exp := doReq(http.MethodGet, "/api/v1/admin/activities/"+detail.ID+"/export?kind=registrations", adminTok, "", nil, nil)
-	if exp.Code != http.StatusOK || !strings.HasPrefix(exp.Header().Get("Content-Type"), "text/csv") || exp.Header().Get("Cache-Control") != "no-store" || strings.Contains(exp.Body.String(), "@example.invalid") {
+	if exp.Code != http.StatusOK || !strings.HasPrefix(exp.Header().Get("Content-Type"), "text/csv") || exp.Header().Get("Cache-Control") != "no-store" ||
+		strings.Contains(exp.Body.String(), "@example.invalid") || !strings.Contains(exp.Body.String(), "http-member,http-member,") {
 		t.Fatalf("CSV export response invalid: status=%d ct=%q cache=%q body=%s", exp.Code, exp.Header().Get("Content-Type"), exp.Header().Get("Cache-Control"), exp.Body.String())
 	}
 
@@ -345,8 +348,30 @@ func TestActivityHTTPAPIOriginNoStoreAndProjectionIsolation(t *testing.T) {
 		t.Fatalf("expected 201 with is_late:true for matching bound proof, got %d %s", validLateExec.Code, validLateExec.Body.String())
 	}
 	base := "/api/v1/admin/activities/" + detail.ID
-	if _, err := pool.Exec(ctx, `UPDATE users SET login_name='NewHandle', display_name='NewHandle' WHERE id=$1`, memberID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE users SET login_name='NewHandle' WHERE id=$1`, memberID); err != nil {
 		t.Fatal(err)
+	}
+	scan := doReq(http.MethodPost, "/api/v1/activities/pulse/context", memberTok, cfg.PublicOrigin, map[string]string{
+		"slug": "http-pulse-demo", "checkpoint_id": cpID,
+	}, nil)
+	pass := doReq(http.MethodGet, "/api/v1/account/activities/"+detail.ID+"/pass", memberTok, "", nil, nil)
+	attendance := doReq(http.MethodGet, base+"/export?kind=attendance", adminTok, "", nil, nil)
+	if !strings.Contains(scan.Body.String(), "李青山的 Workshop") || !strings.Contains(attendance.Body.String(), "李**的 Workshop") ||
+		strings.Contains(attendance.Body.String(), "李青山") {
+		t.Fatal("member scan and downloadable checkpoint labels must use different visibility policies")
+	}
+	for _, check := range []struct {
+		res  *httptest.ResponseRecorder
+		want string
+	}{
+		{scan, `"user_display_name":"NewHandle"`},
+		{pass, `"display_name":"NewHandle"`},
+		{attendance, ",NewHandle,NewHandle,"},
+	} {
+		body := check.res.Body.String()
+		if check.res.Code != http.StatusOK || !strings.Contains(body, check.want) || strings.Contains(body, "HTTP http-member") || strings.Contains(body, "林明") {
+			t.Fatalf("expected only the current username (%s), status %d", check.want, check.res.Code)
+		}
 	}
 	for _, path := range []string{"/registrations", "/attendance", "/attendance?checkpoint_id=" + cpID, "/pulse"} {
 		res := doReq(http.MethodGet, base+path, adminTok, "", nil, nil)

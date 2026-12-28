@@ -213,8 +213,14 @@ func TestMailpitInvitationAndTransactionalActivation(t *testing.T) {
 		identity = got
 		return nil
 	})
-	if err != nil || identity.LoginName != "member-one" || identity.DisplayName != "测试成员" || identity.UserID == "" {
+	if err != nil || identity.LoginName != "member-one" || identity.UserID == "" {
 		t.Fatalf("internal activation failed: %v", err)
+	}
+	var accountName, invitationLabel string
+	err = env.pool.QueryRow(t.Context(), `SELECT u.display_name, i.display_name FROM invitations i
+		JOIN users u ON u.id=i.user_id WHERE i.id=$1`, item.ID).Scan(&accountName, &invitationLabel)
+	if err != nil || accountName != identity.LoginName || invitationLabel != "测试成员" {
+		t.Fatalf("activation did not keep the label on the invitation only: %v", err)
 	}
 	if err := env.svc.WithVerifiedChallenge(context.Background(), flow.FlowID, code, acceptVerification); !errors.Is(err, ErrInvalidCode) {
 		t.Fatal("replayed flow accepted")

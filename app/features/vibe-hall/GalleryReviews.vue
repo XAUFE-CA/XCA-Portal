@@ -183,7 +183,7 @@ async function decide(item: GalleryProject, decision: Decision) {
               :labels="labels"
             />
             <div class="gallery-review__row">
-              <span>{{ t("vibe.author") }} · {{ item.author }}</span>
+              <span>{{ t("vibe.author") }} · {{ item.author || t("vibe.memberAuthor") }}</span>
               <UiBadge>{{ labels.get(item.category) }}</UiBadge>
             </div>
             <p>{{ item.version }} · {{ item.releaseDate }}</p>

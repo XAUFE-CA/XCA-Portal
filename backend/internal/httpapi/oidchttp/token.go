@@ -131,9 +131,10 @@ func (p *provider) UserInfo(ctx context.Context, r *op.Request[oidc.UserInfoRequ
 	if !ok {
 		return nil, invalid
 	}
-	var id, name, user, email string
+	var id, user, email string
 	var scopes []string
-	err := p.db.QueryRow(ctx, `SELECT u.id,u.display_name,u.login_name,CASE WHEN 'email'=ANY(k.scopes) THEN u.email ELSE '' END,k.scopes `+activeCode+` JOIN oidc_tokens t ON t.code_digest=k.digest WHERE t.digest=$1 AND t.revoked_at IS NULL AND t.expires_at>clock_timestamp() AND `+activeWhere, digest).Scan(&id, &name, &user, &email, &scopes)
+	err := p.db.QueryRow(ctx, `SELECT u.id,u.login_name,CASE WHEN 'email'=ANY(k.scopes) THEN u.email ELSE '' END,k.scopes `+activeCode+` JOIN oidc_tokens t ON t.code_digest=k.digest WHERE t.digest=$1 AND t.revoked_at IS NULL AND t.expires_at>clock_timestamp() AND `+activeWhere, digest).
+		Scan(&id, &user, &email, &scopes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, invalid
 	}
@@ -142,7 +143,7 @@ func (p *provider) UserInfo(ctx context.Context, r *op.Request[oidc.UserInfoRequ
 	}
 	info := map[string]string{"sub": id}
 	if slices.Contains(scopes, "profile") {
-		info["name"] = name
+		info["name"] = user
 		info["preferred_username"] = user
 	}
 	if slices.Contains(scopes, "email") {

@@ -1672,7 +1672,7 @@ export interface paths {
     put?: never;
     /**
      * Submit a project for review
-     * @description Requires active portal membership. Supplying thumbnailImageId also requires X-XCA-Expected-User. Replaying the same requestId and content returns the original submission ID. Changing content, revisionOf or thumbnailImageId on replay returns 409. Legacy project.thumbnail is accepted only for identical replays, never for revisions. Only one revision may be pending per project. Unless withdrawn, the approved version stays public during review and on rejection. Omit thumbnailImageId to keep its cover. An author-withdrawn version may be revised until replaced; it stays private until approval and never passes on its cover. Supply a new upload or submit without a cover. Administrator withdrawals cannot be restored.
+     * @description Requires active portal membership. Supplying thumbnailImageId also requires X-XCA-Expected-User. Replaying the same requestId and content returns the original submission ID. Changing content, revisionOf or thumbnailImageId on replay returns 409. Legacy project.thumbnail is accepted only for identical replays, never for revisions. Author handles must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$ on new submissions and revisions. Older credits are accepted only on identical replays. Only one revision may be pending per project. Unless withdrawn, the approved version stays public during review and on rejection. Omit thumbnailImageId to keep its cover. An author-withdrawn version may be revised until replaced; it stays private until approval and never passes on its cover. Supply a new upload or submit without a cover. Administrator withdrawals cannot be restored.
      */
     post: operations["submitGalleryProject"];
     delete?: never;
@@ -1867,8 +1867,7 @@ export interface components {
       preview: {
         /** @enum {string} */
         source: "club" | "author" | "other";
-        /** Format: uri */
-        url: string;
+        url: string | "";
       };
       /** Format: uri */
       repository?: string;
@@ -1897,7 +1896,11 @@ export interface components {
        * @description Owned ready gallery-thumbnail upload, mutually exclusive with project.thumbnail.
        */
       thumbnailImageId?: string;
-      project: components["schemas"]["GalleryContent"];
+      project: {
+        preview?: {
+          url?: string;
+        };
+      } & components["schemas"]["GalleryContent"];
     };
     GalleryReceipt: {
       /** Format: uuid */
@@ -2110,7 +2113,7 @@ export interface components {
     InvitationReason: string;
     /** @description Optional initial username. Spelling is preserved and uniqueness is case-insensitive. A random username is assigned when omitted or blank. */
     InvitationUsername: string;
-    /** @description Optional public label, not a real name. Defaults to the initial username. */
+    /** @description Optional internal invitation label. Defaults to the initial username. Never used as the public account label. */
     InvitationDisplayName: string;
     InvitationCreateTarget: {
       /** Format: email */
@@ -2891,7 +2894,7 @@ export interface components {
       user_id: string;
       /** @description Unique login name for display; not an immutable subject identifier. */
       user: string;
-      /** @description Public account label, not the private real name. */
+      /** @description The current username, never the invitation label or private real name. */
       label: string;
       /** @description True only for a newly activated member with an unfinished profile and active membership. */
       profile_setup_required?: boolean;
@@ -2904,7 +2907,7 @@ export interface components {
      *       "identity": {
      *         "user_id": "c5088910-0151-40a1-870f-afb1ed526299",
      *         "user": "member",
-     *         "label": "Member"
+     *         "label": "member"
      *       }
      *     }
      */
@@ -3106,7 +3109,8 @@ export interface components {
       checked_in_at: string | null;
       is_late: boolean;
     };
-    ActivityRegistration: {
+    ActivityRegistration: components["schemas"]["ActivityRegistrationFields"];
+    ActivityRegistrationFields: {
       /** Format: uuid */
       id: string;
       /** Format: uuid */
@@ -3121,12 +3125,12 @@ export interface components {
       promoted_at: string | null;
       /** Format: date-time */
       cancelled_at: string | null;
-      note: string | null;
     };
-    AdminActivityRegistration: components["schemas"]["ActivityRegistration"] & {
+    AdminActivityRegistration: components["schemas"]["ActivityRegistrationFields"] & {
       login_name: string;
       real_name: string;
       attendance_count: number;
+      note: string | null;
     };
     AdminRegistrationList: {
       registrations: components["schemas"]["AdminActivityRegistration"][];
@@ -4109,7 +4113,7 @@ export interface components {
     /** @description Random client UUID per selection or crop, independent of the business request ID. */
     UploadID: string;
     AdminID: string;
-    /** @description Case-insensitive literal substring of username, real name or public display name, or an exact account UUID. Must contain a non-whitespace character and no control characters. */
+    /** @description Case-insensitive literal substring of username, real name or internal display label, or an exact account UUID. Must contain a non-whitespace character and no control characters. */
     DirectorySearch: string;
     /** @description Continue strictly after the account UUID returned by the previous page. */
     DirectoryCursor: string;
@@ -4725,7 +4729,7 @@ export interface operations {
   listAdminMembers: {
     parameters: {
       query?: {
-        /** @description Case-insensitive literal substring of username, real name or public display name, or an exact account UUID. Must contain a non-whitespace character and no control characters. */
+        /** @description Case-insensitive literal substring of username, real name or internal display label, or an exact account UUID. Must contain a non-whitespace character and no control characters. */
         q?: components["parameters"]["DirectorySearch"];
         status?: components["schemas"]["DirectoryMembershipStatus"];
         department?: components["schemas"]["DepartmentSlug"];
@@ -5022,7 +5026,7 @@ export interface operations {
   listRBACCandidates: {
     parameters: {
       query?: {
-        /** @description Case-insensitive literal substring of username, real name or public display name, or an exact account UUID. Must contain a non-whitespace character and no control characters. */
+        /** @description Case-insensitive literal substring of username, real name or internal display label, or an exact account UUID. Must contain a non-whitespace character and no control characters. */
         q?: components["parameters"]["DirectorySearch"];
         /** @description A single delegable role. */
         role?: components["schemas"]["DelegableRBACRole"];
@@ -6193,7 +6197,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Activity detail with visibility-filtered online URL and caller participation state. */
+      /** @description Activity detail with visibility-filtered links and caller participation state. Only signed-in active members see full speaker names. Other viewers receive masked names, including matching names in activity text. The caller's registration excludes staff notes. */
       200: {
         headers: {
           "Cache-Control": components["headers"]["NoStore"];
@@ -6965,7 +6969,7 @@ export interface operations {
       query?: {
         /** @description participant allows activity registration/attendance managers and organizers; organizer requires global activity.manage and returns active members only. */
         scope?: "participant" | "organizer";
-        /** @description Case-insensitive substring matched against login name, real name, or display name. */
+        /** @description Case-insensitive substring matched against username, real name, or internal display label. */
         q?: string;
         /** @description When provided, reports whether each candidate already has valid attendance on this checkpoint. */
         checkpoint_id?: string;
@@ -7569,7 +7573,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description List approved projects */
+      /** @description Approved projects. A hidden credit appears as "XCA member", without disclosing the submitter's account. Known personal names are masked in project text. A sensitive repository link is omitted and a sensitive preview URL is empty. */
       200: {
         headers: {
           [name: string]: unknown;

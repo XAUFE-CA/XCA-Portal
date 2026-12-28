@@ -23,7 +23,7 @@ function sessionWith(auth: AuthGateway): TerminalSession {
 const identity = {
   user_id: "4ebd5cc3-83e4-437f-92ab-505adaee1148",
   user: "member",
-  label: "Member",
+  label: "Private invitation label",
 };
 const failure = { ok: false, code: "service_unavailable" } as const;
 
@@ -312,6 +312,7 @@ test("failed identity queries and logout preserve identity; confirmed guest clea
   const session = sessionWith(createTerminalAuth(api));
   await session.execute("whoami");
   expect(session.identity().user).toBe("member");
+  expect(session.entries.at(-1)).toMatchObject({ type: "line", text: "member" });
   api.getSession = async () => failure;
   await session.execute("whoami");
   expect(session.identity().user).toBe("member");
@@ -322,6 +323,25 @@ test("failed identity queries and logout preserve identity; confirmed guest clea
   api.getSession = async () => ({ ok: true, value: null });
   await session.execute("whoami");
   expect(session.identity().user).toBe("guest");
+  expect(JSON.stringify(session.entries)).not.toContain("member");
+});
+
+test("a remote account switch drops private results and prompt identities, not public output", async () => {
+  const api = client();
+  api.getSession = async () => ({ ok: true, value: identity });
+  const session = sessionWith(createTerminalAuth(api));
+  session.syncIdentity(identity);
+  await session.execute("echo public-message");
+  await session.execute("login");
+  await session.execute("whoami");
+  session.syncIdentity({ ...identity });
+  expect(JSON.stringify(session.entries)).toContain("Signed in as member.");
+  const pending = session.execute("id");
+  session.syncIdentity({ user_id: "another", user: identity.user });
+  await pending;
+  expect(JSON.stringify(session.entries)).not.toContain("member");
+  expect(JSON.stringify(session.entries)).toContain("public-message");
+  expect(session.history).toContain("whoami");
 });
 
 test("email corrections reuse one challenge and a repeated login does not repeat the welcome", async () => {
@@ -359,10 +379,12 @@ test("email corrections reuse one challenge and a repeated login does not repeat
   api.getSession = async () => ({ ok: true, value: identity });
   await session.execute("login");
   expect(session.interaction).toBeNull();
-  expect(JSON.stringify(session.entries)).toContain("Signed in as Member.");
-  expect(JSON.stringify(session.entries).match(/Welcome, Member/g)?.length).toBe(1);
+  expect(JSON.stringify(session.entries)).toContain("Signed in as member.");
+  expect(JSON.stringify(session.entries).match(/Welcome, member/g)?.length).toBe(1);
+  expect(JSON.stringify(session.entries)).not.toContain(identity.label);
   await session.execute("logout");
   expect(session.identity().user).toBe("guest");
+  expect(JSON.stringify(session.entries)).not.toContain("member");
 });
 
 test("email verification stops on expiry, exhaustion, rate limits and uncertain results", async () => {
@@ -402,7 +424,7 @@ test("a newer identity notification is not overwritten by an older query", async
   api.getSession = () => pending.promise;
   const session = sessionWith(createTerminalAuth(api));
   const work = session.execute("whoami");
-  session.syncIdentity({ user: "newer", label: "Newer" });
+  session.syncIdentity({ user_id: "another", user: "newer" });
   pending.resolve({ ok: true, value: identity });
   await work;
   expect(session.identity().user).toBe("newer");
@@ -426,7 +448,7 @@ test("cancelling login prevents a late response from changing identity", async (
   pending.resolve({ ok: true, value: identity });
   await tick();
   expect(session.identity().user).toBe("guest");
-  expect(JSON.stringify(session.entries)).not.toContain("Welcome, Member");
+  expect(JSON.stringify(session.entries)).not.toContain("Welcome, member");
 });
 
 test("ordinary, login and OTP deadlines interrupt their respective work", async () => {

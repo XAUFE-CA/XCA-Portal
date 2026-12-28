@@ -59,8 +59,19 @@ export class TerminalSession {
       status: this.status,
     };
   }
+  private sameIdentity(identity: AuthIdentity | null): boolean {
+    return (
+      identity?.user_id === this.authIdentity?.user_id && identity?.user === this.authIdentity?.user
+    );
+  }
   syncIdentity(identity: AuthIdentity | null): void {
     this.identityRevision++;
+    if (this.authIdentity && !this.sameIdentity(identity)) {
+      this.entries = this.persistedEntries();
+      for (const entry of this.entries) {
+        if (entry.type === "command") entry.prompt.user = TERMINAL.identity.user;
+      }
+    }
     this.authIdentity = identity;
     this.refresh();
   }
@@ -203,12 +214,7 @@ export class TerminalSession {
       },
       setIdentity: (identity) => {
         signal.throwIfAborted();
-        if (identityRevision !== this.identityRevision) {
-          return (
-            identity?.user === this.authIdentity?.user &&
-            identity?.label === this.authIdentity?.label
-          );
-        }
+        if (identityRevision !== this.identityRevision) return this.sameIdentity(identity);
         this.syncIdentity(identity);
         return true;
       },
@@ -320,10 +326,12 @@ export class TerminalSession {
           command.timeoutMs ?? TERMINAL.limits.commandTimeout,
         );
       });
+      const owner = this.authIdentity;
       const result = await Promise.race([
         command.execute(args, this.context(controller.signal), controller.signal),
         interrupted,
       ]);
+      if (command.privateOutput && !this.sameIdentity(owner)) return;
       if (!controller.signal.aborted && result?.length) {
         if (result.some((entry) => entry.type === "line" && entry.tone === "error"))
           this.status = 1;

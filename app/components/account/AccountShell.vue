@@ -154,7 +154,7 @@ watch(
             <template #header>
               <div class="workspace-user">
                 <UiSkeleton variant="avatar" width="var(--neoverse-avatar-size-sm)" />
-                <UiSkeleton v-if="!compact" width="55%" :lines="2" />
+                <UiSkeleton v-if="!compact" width="55%" :lines="1" />
               </div>
             </template>
             <AccountNavigation :compact="compact" loading />
@@ -169,12 +169,9 @@ watch(
           :collapse-label="t('accountCenter.collapse')"
         >
           <template #header>
-            <div class="workspace-user" :title="`${identity.label} · @${identity.user}`">
-              <UiAvatar :name="identity.label" size="sm" shape="circle" />
-              <div v-if="!compact">
-                <strong>{{ identity.label }}</strong>
-                <small>@{{ identity.user }}</small>
-              </div>
+            <div class="workspace-user" :title="identity.user">
+              <UiAvatar :name="identity.user" size="sm" shape="circle" />
+              <strong v-if="!compact">{{ identity.user }}</strong>
             </div>
           </template>
           <AccountNavigation :section="section" :module="module" :can="can" :compact="compact" />

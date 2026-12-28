@@ -1,6 +1,6 @@
 {
   "adminMembers.directory": "成员目录",
-  "adminMembers.directoryHint": "目录包含所有门户账户。可按真实姓名、用户名、公开展示名或完整账户 ID 搜索。",
+  "adminMembers.directoryHint": "目录包含所有门户账户。可按真实姓名、用户名、历史展示名或完整账户 ID 搜索。",
   "adminMembers.search": "搜索账户",
   "adminMembers.clearSearch": "清空账户搜索",
   "adminMembers.searchInvalid": "搜索内容最多 64 个字符，不能包含控制字符。",

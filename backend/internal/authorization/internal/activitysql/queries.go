@@ -49,6 +49,50 @@ func ListCategories(ctx context.Context, tx pgx.Tx) ([]domain.ActivityCategoryPr
 var coverImageSQL = media.ImageSQL("a.cover_image_id")
 
 func ListPublic(ctx context.Context, tx pgx.Tx, viewer domain.Viewer, userID *string, f domain.PublicFilter) ([]domain.ActivitySummary, error) {
+	f.Q = strings.TrimSpace(f.Q)
+	if viewer.CanSeeFullNames() {
+		return listPage(ctx, tx, viewer, userID, f, 0)
+	}
+
+	// Recheck search results against visible text before counting them toward the page limit.
+	// 只对遮盖后的内容计算搜索命中数，不能通过搜索结果推断被隐藏的姓名。
+	query := strings.ToLower(f.Q)
+	var results []domain.ActivitySummary
+	for offset := 0; ; offset += f.Limit {
+		page, err := listPage(ctx, tx, viewer, userID, f, offset)
+		if err != nil {
+			return nil, err
+		}
+		var text publicText
+		for i := range page {
+			text.summary(&page[i])
+		}
+		if err := text.mask(ctx, tx); err != nil {
+			return nil, err
+		}
+		if query == "" {
+			return page, nil
+		}
+		if results == nil {
+			results = page[:0]
+		}
+		for i := range page {
+			s := &page[i]
+			if strings.Contains(strings.ToLower(s.Title), query) || strings.Contains(strings.ToLower(s.Summary), query) ||
+				strings.Contains(strings.ToLower(s.OrganizerLabel), query) {
+				results = append(results, *s)
+				if len(results) == f.Limit {
+					return results, nil
+				}
+			}
+		}
+		if len(page) == 0 || len(page) < f.Limit {
+			return results, nil
+		}
+	}
+}
+
+func listPage(ctx context.Context, tx pgx.Tx, viewer domain.Viewer, userID *string, f domain.PublicFilter, offset int) ([]domain.ActivitySummary, error) {
 	items := []domain.ActivitySummary{}
 	orderBy := "a.starts_at ASC, a.id ASC"
 	if f.Sort == "starts_desc" || (f.Sort == "" && f.Scope == "past") {
@@ -85,7 +129,7 @@ func ListPublic(ctx context.Context, tx pgx.Tx, viewer domain.Viewer, userID *st
 		OR ($7 = 'ongoing' AND a.status = 'published' AND a.starts_at <= statement_timestamp() AND a.ends_at >= statement_timestamp())
 		OR ($7 = 'past' AND (a.status IN ('completed', 'cancelled', 'archived') OR a.ends_at < statement_timestamp()))
 	  )
-	ORDER BY `+orderBy+` LIMIT $8`, userID, viewer.IsGlobalAdmin, viewer.IsActiveMember, f.Category, f.Featured, strings.TrimSpace(f.Q), f.Scope, f.Limit)
+	ORDER BY `+orderBy+` LIMIT $8 OFFSET $9`, userID, viewer.IsGlobalAdmin, viewer.IsActiveMember, f.Category, f.Featured, f.Q, f.Scope, f.Limit, offset)
 	if err != nil {
 		return nil, domain.ErrUnavailable
 	}
@@ -243,6 +287,14 @@ func LoadDetail(ctx context.Context, tx pgx.Tx, whereClause, arg string, viewer 
 		out.MyAttendanceCount = validCount
 		out.MyCompleted = completed
 	}
+	if !v.CanSeeFullNames() {
+		out.ApplySpeakerVisibility(v)
+		var text publicText
+		text.detail(&out)
+		if err := text.mask(ctx, tx); err != nil {
+			return domain.ActivityDetail{}, err
+		}
+	}
 	return out, nil
 }
 
@@ -340,11 +392,11 @@ func LoadUserRegistration(ctx context.Context, tx pgx.Tx, activityID, userID str
 			WHERE w.activity_id = r.activity_id AND w.status = 'waitlisted'
 			  AND (w.waitlist_seq < r.waitlist_seq OR (w.waitlist_seq = r.waitlist_seq AND w.id <= r.id))
 		) END,
-		r.registered_at, r.promoted_at, r.cancelled_at, r.note
+		r.registered_at, r.promoted_at, r.cancelled_at
 	FROM activity_registrations r
 	WHERE r.activity_id = $1 AND r.user_id = $2`, activityID, userID).Scan(
 		&r.ID, &r.ActivityID, &r.UserID, &r.Status, &r.WaitlistPosition,
-		&r.RegisteredAt, &r.PromotedAt, &r.CancelledAt, &r.Note,
+		&r.RegisteredAt, &r.PromotedAt, &r.CancelledAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -408,20 +460,21 @@ func LoadUserCheckpointMarks(ctx context.Context, tx pgx.Tx, activityID, userID 
 	return marks, validCount, completed, nil
 }
 
-func LoadActivityPass(ctx context.Context, tx pgx.Tx, activityID, userID string) (domain.ActivityPass, error) {
+func loadActivityPass(ctx context.Context, tx pgx.Tx, activityID, userID string, viewer domain.Viewer) (domain.ActivityPass, error) {
 	var pass domain.ActivityPass
 	if err := tx.QueryRow(ctx, `SELECT a.id::text, a.slug, a.title, a.categories, a.location, a.starts_at, a.ends_at, a.status,
-		u.id::text, u.display_name, u.login_name,
+		u.id::text, u.login_name,
 		(SELECT r.status FROM activity_registrations r WHERE r.activity_id = a.id AND r.user_id = u.id)
 	FROM activities a, users u WHERE a.id = $1 AND u.id = $2 AND a.status <> 'draft'`, activityID, userID).Scan(
 		&pass.ActivityID, &pass.ActivitySlug, &pass.ActivityTitle, &pass.Categories, &pass.Location,
 		&pass.StartsAt, &pass.EndsAt, &pass.ActivityStatus,
-		&pass.UserID, &pass.DisplayName, &pass.LoginName, &pass.RegistrationStatus); err != nil {
+		&pass.UserID, &pass.LoginName, &pass.RegistrationStatus); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return pass, domain.ErrNotFound
 		}
 		return pass, domain.ErrUnavailable
 	}
+	pass.DisplayName = pass.LoginName
 	marks, _, completed, err := LoadUserCheckpointMarks(ctx, tx, activityID, userID)
 	if err != nil {
 		return pass, err
@@ -442,12 +495,20 @@ func LoadActivityPass(ctx context.Context, tx pgx.Tx, activityID, userID string)
 			}
 		}
 	}
+	if !viewer.CanSeeFullNames() {
+		var text publicText
+		text.add(activityID, &pass.ActivityTitle, &pass.Location)
+		text.checkpoints(pass.Checkpoints)
+		if err := text.mask(ctx, tx); err != nil {
+			return domain.ActivityPass{}, err
+		}
+	}
 	return pass, nil
 }
 
 // GetActivityPass preserves a caller's own legitimate historical pass without exposing drafts or private links.
 // GetActivityPass 保留调用方本人合法的历史参与凭证，不暴露草稿活动或私有链接。
-func GetActivityPass(ctx context.Context, tx pgx.Tx, activityID, userID string) (domain.ActivityPass, error) {
+func GetActivityPass(ctx context.Context, tx pgx.Tx, activityID, userID string, viewer domain.Viewer) (domain.ActivityPass, error) {
 	var hasParticipation bool
 	if err := tx.QueryRow(ctx, `SELECT
 		EXISTS (SELECT 1 FROM activity_registrations WHERE activity_id = $1 AND user_id = $2)
@@ -458,10 +519,10 @@ func GetActivityPass(ctx context.Context, tx pgx.Tx, activityID, userID string) 
 	if !hasParticipation {
 		return domain.ActivityPass{}, domain.ErrNotFound
 	}
-	return LoadActivityPass(ctx, tx, activityID, userID)
+	return loadActivityPass(ctx, tx, activityID, userID, viewer)
 }
 
-func GetPassport(ctx context.Context, tx pgx.Tx, userID string) (domain.PassportSummary, error) {
+func GetPassport(ctx context.Context, tx pgx.Tx, userID string, viewer domain.Viewer) (domain.PassportSummary, error) {
 	summary := domain.PassportSummary{Items: []domain.PassportItem{}}
 	var now time.Time
 	if err := tx.QueryRow(ctx, `SELECT statement_timestamp()`).Scan(&now); err != nil {
@@ -535,6 +596,17 @@ func GetPassport(ctx context.Context, tx pgx.Tx, userID string) (domain.Passport
 		}
 		if completed {
 			summary.TotalCompleted++
+		}
+	}
+	if !viewer.CanSeeFullNames() {
+		var text publicText
+		for i := range items {
+			item := &items[i]
+			text.add(item.ActivityID, &item.ActivityTitle, &item.Location)
+			text.checkpoints(item.Checkpoints)
+		}
+		if err := text.mask(ctx, tx); err != nil {
+			return domain.PassportSummary{}, err
 		}
 	}
 	summary.Items = items

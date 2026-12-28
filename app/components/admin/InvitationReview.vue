@@ -95,7 +95,7 @@ onMounted(() => heading.value?.focus());
       </div>
       <div>
         <dt>{{ t("adminInvitations.display") }}</dt>
-        <dd>{{ intent.target.display_name }}</dd>
+        <dd><bdi>{{ intent.target.display_name }}</bdi></dd>
       </div>
     </template>
     <div v-if="intent.kind !== 'revoke'">

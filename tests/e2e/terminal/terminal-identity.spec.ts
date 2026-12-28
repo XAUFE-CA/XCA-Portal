@@ -24,7 +24,7 @@ test("whoami reuses a fresh identity but respects sign-out from another tab", as
   await page.goto("/");
   const command = page.locator("#xca-command-input");
   const prompt = page.locator(".xca-terminal-prompt").last();
-  const identity = page.getByText("member / Portal Member", { exact: true });
+  const identity = page.locator(".xca-terminal-line").filter({ hasText: /^member$/ });
   await expect(prompt).toContainText("member");
   const before = checks;
   for (let index = 1; index <= 2; index++) {
@@ -33,6 +33,7 @@ test("whoami reuses a fresh identity but respects sign-out from another tab", as
     await expect(identity).toHaveCount(index);
   }
   expect(checks).toBe(before);
+  await expect(page.locator(".xca-terminal-hero")).not.toContainText("Portal Member");
 
   signedIn = false;
   await page.evaluate(() => {
@@ -45,5 +46,6 @@ test("whoami reuses a fresh identity but respects sign-out from another tab", as
   await command.fill("whoami");
   await command.press("Enter");
   await expect(page.getByText(/guest \/ (访客模式|Guest mode)/)).toBeVisible();
-  await expect(identity).toHaveCount(2);
+  await expect(identity).toHaveCount(0);
+  await expect(page.locator(".xca-terminal-command").filter({ hasText: "member" })).toHaveCount(0);
 });

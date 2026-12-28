@@ -69,6 +69,9 @@ func newOP(t *testing.T) *opFixture {
 	s.Start()
 	t.Cleanup(s.Close)
 	f.cookie, f.uid = accountFixture(t, pool, "alice")
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET display_name='Legacy invitation label' WHERE id=$1`, f.uid); err != nil {
+		t.Fatal(err)
+	}
 	f.mutate(func(ctx context.Context, tx pgx.Tx) error {
 		f.secret, err = oidcstore.Create(ctx, tx, oidcstore.Registration{ID: rpID, Name: "Integration", RedirectURIs: []string{callbackURL}, PostLogoutURIs: []string{logoutURL}, Scopes: []string{"openid", "profile", "email"}}, false)
 		return err
@@ -330,6 +333,11 @@ func TestOIDCConsentAndExpiry(t *testing.T) {
 	q := authParams()
 	q.Set("max_age", "60")
 	flow := f.flow(f.authorize(q, f.cookie), "consent")
+	check := map[string]any{"kind": flow.kind, "request": flow.handle}
+	view := expectStatus(t, f.call(f.portal("interaction", check, f.uid, f.cookie, flow.cookie)), 200)
+	if view["user"] != "alice" || view["label"] != "alice" {
+		t.Fatal("consent did not limit the account identity to the username")
+	}
 	if _, err := f.pool.Exec(ctx, `UPDATE sessions SET created_at=clock_timestamp()-interval '2 minutes'`); err != nil {
 		t.Fatal(err)
 	}
@@ -405,7 +413,8 @@ func TestOIDCTokenAndSessionLifetime(t *testing.T) {
 		t.Fatal("invalid ID Token")
 	}
 	var claims map[string]any
-	if parsed.Claims(&claims) != nil || claims["sid"] == nil || claims["auth_time"] == nil || claims["email"] != nil || claims["roles"] != nil {
+	if parsed.Claims(&claims) != nil || claims["sid"] == nil || claims["auth_time"] == nil || claims["email"] != nil || claims["roles"] != nil ||
+		claims["name"] != nil || claims["preferred_username"] != nil || claims["display_name"] != nil || claims["real_name"] != nil {
 		t.Fatal("wrong identity claims")
 	}
 	info := f.info(access, 200)

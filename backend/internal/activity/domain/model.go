@@ -279,14 +279,14 @@ type Registration struct {
 	RegisteredAt     time.Time  `json:"registered_at"`
 	PromotedAt       *time.Time `json:"promoted_at"`
 	CancelledAt      *time.Time `json:"cancelled_at"`
-	Note             *string    `json:"note"`
 }
 
 type AdminRegistration struct {
 	Registration
-	LoginName       string `json:"login_name"`
-	RealName        string `json:"real_name"`
-	AttendanceCount int    `json:"attendance_count"`
+	LoginName       string  `json:"login_name"`
+	RealName        string  `json:"real_name"`
+	AttendanceCount int     `json:"attendance_count"`
+	Note            *string `json:"note"`
 }
 
 type AttendancePage struct {

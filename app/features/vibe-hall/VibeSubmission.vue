@@ -15,6 +15,7 @@ import { galleryDraft, limits, revisionHistory } from "./galleryDraft";
 import ProjectField from "./ProjectField.vue";
 import ProjectTags from "./ProjectTags.vue";
 import {
+  authorHandle,
   categoryOptions,
   type ProjectCategory,
   parsePreviewUrl,
@@ -36,7 +37,7 @@ const mine = computed(() => props.account.mine);
 const canSubmit = computed(() => mine.value?.member);
 let requestId = "";
 let lastContent = "";
-const form = reactive(galleryDraft());
+const form = reactive(galleryDraft(props.account.session?.username));
 const editing = shallowRef<GalleryProject>();
 const picker = useTemplateRef<InstanceType<typeof CoverPicker>>("picker");
 const history = computed(() => revisionHistory(mine.value?.projects ?? []));
@@ -67,11 +68,9 @@ const saveError = ref<MessageKey>();
 const blocked = computed(
   () => !canSubmit.value || saving.value || saved.value || coverBlocked.value || stale.value,
 );
-
 watch(cover, () => {
   saveError.value = undefined;
 });
-
 watch(canSubmit, (member) => {
   if (member !== false) return;
   if (editing.value || saved.value) resetDraft();
@@ -92,7 +91,7 @@ const repository = computed(() => parsePreviewUrl(form.repository));
 const project = computed(() => ({
   name: form.name.trim(),
   repository: repository.value?.href,
-  author: form.author.trim(),
+  author: authorHandle(form.author.trim()),
   category: form.category,
   tags: [...form.tags],
   description: form.description.trim(),
@@ -120,7 +119,7 @@ const fieldErrors = computed(
           ? "vibe.tooManyTags"
           : undefined,
       name: !project.value.name ? "vibe.requiredField" : undefined,
-      author: !project.value.author ? "vibe.requiredField" : undefined,
+      author: !project.value.author ? "vibe.invalidAuthor" : undefined,
       category: !categoryLabel.value ? "vibe.selectCategory" : undefined,
       description: !project.value.description ? "vibe.requiredField" : undefined,
       source: !source.value ? "vibe.selectSource" : undefined,
@@ -148,7 +147,7 @@ function resetDraft(item?: GalleryProject) {
   saved.value = false;
   lastContent = "";
   editing.value = item;
-  Object.assign(form, galleryDraft(item));
+  Object.assign(form, galleryDraft(props.account.session?.username, item));
 }
 
 async function edit(item?: GalleryProject) {
@@ -323,7 +322,9 @@ async function submit(event: SubmitEvent) {
             <ProjectField
               v-model="form.author"
               field="author"
+              autocomplete="off"
               :label="t('vibe.author')"
+              :description="t('vibe.authorHint')"
               :max-length="limits.author"
               :warning="warningFor('author')"
               required

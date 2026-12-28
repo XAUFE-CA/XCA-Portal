@@ -3,7 +3,7 @@ document: privacy
 locale: en
 title: Privacy Policy
 description: How XCA Portal processes personal information in public browsing, accounts and authentication, the account center, membership and permissions, activity registration and check-in, Showcase submissions, unified identity authorization, and external resource requests.
-updated: "2026-12-26"
+updated: "2026-12-28"
 status: effective
 ---
 
@@ -12,7 +12,7 @@ status: effective
 ## TL;DR · At a Glance
 
 - **What we collect:** Public browsing generates necessary network and security logs; invited accounts also involve email addresses, profiles, authentication and membership records; joining activities or submitting to the Showcase adds registration, check-in, submission and review records.
-- **Activities and submissions:** Check-in reads QR codes on your device without uploading images or camera footage or collecting location, facial data or device fingerprints. Project and activity cover uploads are separate options, both off by default. Where enabled, previews stay on your device until you submit. Projects and their covers become public only after content administrator approval. Activity covers follow the activity's visibility settings. Content administrators can view records of reviews, author actions and cleanup.
+- **Activities and submissions:** Registration is by invitation only. Only signed-in active XCA members see speakers' full names. Others see surnames only. Author handles become public on approval. QR codes are read locally without uploading images or collecting location, facial data, or device fingerprints. Staff-assisted records differ from unauthorized proxy check-in. Cover uploads are off by default and run only on submission. Project covers go public after approval; activity covers follow visibility. Content administrators can view review and action records.
 - **How we use it:** For running the Portal, authentication, managing the organization, running activities and security audits. We do not use it for advertising, profiling or personalized recommendations, or sell personal information.
 - **Authentication security:** The Portal does not process account passwords. Where Passkey is enabled, the Portal does not receive fingerprints, facial images or other biometric data.
 - **Applications and third parties:** Where unified identity is enabled, registered apps receive only the information you allow; approved first-party apps (without email access) complete your first sign-in without a confirmation screen. Mail, hosting and external links in activities and submissions may also involve personal information.
@@ -58,8 +58,8 @@ Passkey verification is performed by the authenticator on the user's device. The
 | Data | Source | Purpose |
 | --- | --- | --- |
 | Email address | Invitation, sign-in, or sign-in email change request | Identify the account, deliver verification codes, and serve as the sign-in address |
-| Username and public display name | Both are optional on invitations. If omitted, the Portal generates a random username and uses it as the public display name. The public display name matches the username after member setup or a username change. | Identify the account in the terminal, activities, and authorized apps |
-| Real name and academic details | Newly invited members enter their own real name and academic details at first sign-in. All users must select a college, major, entry year and class to save profile changes. | Create a personal profile. Authorized staff can check real names in the member directory, member details, and role candidates. Activity administrators and organizers can check real names on organizer, registration and attendance lists for activities they manage. These lists exclude academic details. Neither field is displayed publicly, used as the terminal public display name, or shared with connected apps. |
+| Username and invitation label | Both are optional on invitations. A missing username is randomly generated. The invitation label is for internal administration only. | The terminal, activity passes, and authorized apps identify the account by its current username. |
+| Real name and academic details | New members complete their profile at first sign-in. Saving a profile requires college, major, entry year, and class. | Authorized staff can view real names in the directory, member details, role candidates, and speaker search. Section 2.4 covers activity lists. Activities exclude academic details. Neither field is used for terminal display or app authorization. |
 | Bio and avatar | Users may write a bio and choose a preset avatar. | Display the profile in the account center |
 | Account status and timestamps | Server records | Determine account availability, audit, and security |
 | Invitation records | Administrator creates an invitation | Bind the target email and invitation preset, activate the account, revoke and expire the invitation, and associate the original role assignments used for approval; the database stores only the invitation token digest |
@@ -85,7 +85,13 @@ Invitation and member lists show partially masked email addresses to administrat
 
 ### 2.4 Activity registration, check-in, and personal activity records
 
-The Activity Center displays activities published by activity administrators according to each activity's visibility (public, signed-in accounts only, or active members only) and registration eligibility (signed-in accounts or active members). Activity administrators and the activity's organizers may edit the title, summary, cover, speakers' names and bios, agenda, location, online meeting link, and external links. The meeting link is shown only to viewers who meet the activity's access rules. See Section 2.10 for cover uploads.
+The Activity Center offers browsing and registration by visibility (public, signed-in accounts, or active members) and eligibility (signed-in accounts or active members). Activity administrators and organizers can edit the title, summary, cover, categories, speakers, agenda, location, online link, resource links (up to 30 HTTPS links), and recap. Online links follow display rules; see Section 2.10 for covers.
+
+Each activity may list up to 24 speakers with a name (1–80 characters), role or title (up to 100 characters), and bio (up to 300 characters). Editors must explain who will see the information and obtain the speaker's consent first. When an administrator with directory access selects an active member, the editor fills in their real name or, if absent, their username. It does not fill in the department, title, or bio. Saved speaker names are part of the activity and do not automatically change when a profile is edited.
+
+Only signed-in active XCA members with access to an activity see speakers' full names. Guests and accounts without active membership see only surnames, with asterisks for the rest. If the surname cannot be determined, only asterisks appear. Accepting an invitation or registering for an activity does not by itself grant access to membership or attendance lists.
+
+For external viewers, the Portal also masks exact matches of speaker names and names on member profiles in titles, descriptions, bios, agendas, and recaps. Images, spelling variants, and external materials still require manual review.
 
 Eligible accounts may register or join the waitlist while registration is open. The Portal processes the following activity records:
 
@@ -99,13 +105,13 @@ Eligible accounts may register or join the waitlist while registration is open. 
 
 - Check-in methods include dynamic QR codes, 6-character manual codes, and administrator manual check-in. When a dynamic QR code is opened, the check-in token in the URL fragment (after `#`) is immediately removed from the address bar; the server checks QR codes and manual codes under shared rate limits. Check-in does not collect GPS, location, facial data, or device fingerprints.
 - Only when you open the camera or pick an image does the browser load the QR scanner and read the code locally on your device—camera frames and images are never uploaded. If the camera is unavailable, access is declined, or the code cannot be read, you can use a manual code where the organizer allows it. Browser settings control camera permission, and declining it does not affect other check-in methods.
-- Activity administrators and organizers can view the username and real name of accounts on organizer, registration and attendance lists for activities they manage; these lists do not show email addresses or academic details. List exports contain the username, public display name, and registration or attendance information, and do not contain email addresses, real names, or academic details; each export saves an operation record.
+- Activity administrators and organizers can view usernames and real names on organizer, registration, and attendance lists for activities they manage, without email or academic details. Reasons for registration adjustments and manual check-ins are for authorized administration and audit only, not returned in personal registration records. Exports contain usernames, participation data, and related notes. Matching names in titles and notes are masked. Exports exclude profile names, email addresses, and academic details. Each export is logged.
 - The projection page shows only public activity details, the current rotating QR code and manual code, and aggregate counts—never participant names or individual check-in details. A projection link's token is shown only once when generated and stored as a digest; it lasts 8 hours by default and stops working if it expires, is replaced, the activity's visibility is narrowed, the activity ends, is cancelled, or is archived, or the admin who created it loses permission.
 - An account can view its own Activity Pass and Activity Passport in the account center. If membership is suspended or ended, existing passes and past participation records are kept and are not deleted as a result.
 
 ### 2.5 Showcase submissions and review
 
-The Showcase displays projects approved by content administrators. Accounts with active membership may submit projects; submissions start as pending and appear publicly only after approval. Public pages display the author signature and project details entered by the submitter, and do not display the account username, real name, or reviewer.
+You need an active account and active membership to submit to the Showcase. Once approved, the project and its author handle become public, but the reviewer does not. The handle defaults to your username. You can choose an alias instead. Credits outside the current format or matching a member name appear publicly as “XCA member”. The Portal masks matching names in public text and hides affected links without changing the original submission.
 
 | Data | Source | Purpose |
 | --- | --- | --- |
@@ -137,7 +143,7 @@ The Portal does not use third-party advertising or analytics cookies. The storag
 | `xca-auth-operation-v1` | Local storage, deleted when the operation completes or is cancelled | Temporarily stores a random ID so a cancelled sign-in or verification request cannot take effect later |
 | `xca-passkey-operation-v1` | Local storage, deleted when the operation completes or is cancelled | Temporarily stores a random ID used by Passkey management operations |
 | `xca-auth-invalidate-v1` | Local storage, each notification overwrites the previous one | Notifies other tabs that sign-in state, profile, or permissions may have changed when direct same-origin tab messaging is unavailable; contains no credentials or profile data |
-| `xca.terminal.session.v1` | Session storage, current tab | Store terminal display records, command history, current directory, and background; deleted when the tab closes |
+| `xca.terminal.session.v1` | Session storage, current tab | Store regular terminal output, command history, directory, and background, excluding identity lookup results. Deleted when the tab closes. |
 
 A legacy `xca-theme` local storage record is migrated to a cookie on first access and then deleted.
 
@@ -158,7 +164,7 @@ Only first-party apps explicitly approved by XCA operations may be marked as pre
 The available scopes are only `openid`, `profile`, and `email`:
 
 - `openid` provides a stable account identifier (`sub`) and the basic identity-token details needed to verify sign-in (issuer, audience, timestamps, session identifier, and authentication method);
-- `profile` returns the username and public display name;
+- `profile` uses the current username for both username and display name. It excludes invitation labels and real names;
 - `email` returns the email address without asserting that the email is verified.
 
 The Portal does not return roles, membership, departments, invitations, profile bio, avatar, authentication credentials, or Portal session credentials to applications, and does not issue refresh tokens. An application may use an access token only with the Portal's UserInfo endpoint.
@@ -215,7 +221,7 @@ The Portal does not make automated decisions that produce legal or similarly sig
 | Mail provider | Requesting or verifying an email OTP | Recipient email address, verification email, delivery metadata | Deliver the verification code |
 | PostgreSQL hosting environment | Accounts, authentication, membership, activities, submissions, and unified identity | Accounts, profiles, invitations, verification-code digests, session digests, rate-limit digests, membership and departments, role assignments, operation audits, activities, registration and attendance records, activity audits, Showcase submission and review records, cover upload records, application grants, and protocol records | Storage and security |
 | Separate private data volume on the Portal backend | Uploading, retrieving and removing covers | Re-encoded cover files | Serve images under the permissions in Section 2.10 |
-| Authorized applications | You approve the app on the confirmation page, or a preauthorized first-party app completes your first sign-in | Stable account identifier; username and public display name under `profile`; email address under `email` (excluded for preauthorization); session identifiers in logout notifications | Application sign-in, identity recognition, and logout notification |
+| Authorized applications | You approve the app or first sign in to a preauthorized first-party app | Stable account identifier; username under `profile`; email under `email` (excluded for preauthorization); session identifiers in logout notifications | Sign-in, identity recognition, and logout notification |
 | External sites linked from activities and submissions | Opening online meeting links, activity materials, project previews, source links or other links | Network request information such as IP address, browser identifier, and referrer | Access external activity materials and projects |
 | `cdn.jsdelivr.net` | Loading shared UI fonts | IP address, browser identifier, request URL, referrer | Font display |
 | `fonts.googleapis.com` and `fonts.gstatic.com` | Loading footer quotation fonts | IP address, browser identifier, request URL, referrer | Font display |
@@ -267,7 +273,7 @@ Uploaded covers are served from the Portal's own origin. The Portal does not aut
 
 | Data | Period |
 | --- | --- |
-| Activity content, organizers, registration and waitlist records | Retained for the period required for activity management, security audit, dispute handling, or legal obligations; not automatically deleted with the account |
+| Activity content (including speaker names and agendas), organizers, registration and waitlist records | Retained for the period required for activity management, security audit, dispute handling, or legal obligations; not automatically deleted with the account |
 | Check-in sessions and verification records | Retained for the period required for activity management, security audit, dispute handling, or legal obligations; deleting a check-in checkpoint does not delete existing sessions or attendance records |
 | Attendance records and revocation history | Retained for the period required for activity management, security audit, dispute handling, or legal obligations; new entries can only be added, and records are not directly deleted |
 | Projection tokens and export records | Projection tokens last 8 hours by default and stop working if they expire, are replaced, the activity's visibility is narrowed, the activity ends, is cancelled, or is archived, or the admin who created them loses permission; token digests and export records are retained as required for security audit |
@@ -320,6 +326,8 @@ Under applicable law, you have the right to access, copy, correct, supplement, d
 ### 7.2 How to make a request
 
 Self-service account deletion is not currently available. Requests to access, copy, correct or delete personal information, withdraw consent or exercise other rights may be sent by email under Section 10. The account center also provides access to view and revoke authorized applications and to view your own activity records. XCA processes requests promptly as required by law after verifying identity and communicates the outcome. To protect accounts and other people's information, XCA may request additional verification. XCA may refuse a request where law requires retention or where the request would harm the lawful rights of others, and will explain the reason.
+
+To correct or remove a speaker name or withdraw consent to display it, email the address in Section 10 with the activity name and page URL, identifying the speaker or agenda item concerned.
 
 To request removal or deletion of a cover, email the address in Section 10 with the project or activity name, page address and request. You do not need to send the original image. After verification, XCA stops displaying the cover or schedules deletion as appropriate. Older public static images require separate removal of the source file and clearing of caches. Withdrawing a project does not automatically delete those files. The Portal cannot recall copies that others have downloaded.
 

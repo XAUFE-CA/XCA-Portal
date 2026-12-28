@@ -144,7 +144,7 @@ func TestPendingMemberEmailChangeDoesNotCompleteSetup(t *testing.T) {
 	}
 	sessions := session.NewSessions(s.pool, time.Hour)
 	identity, err := sessions.Get(ctx, cookie.Value)
-	if err != nil || identity == nil || !identity.ProfileSetupRequired || identity.DisplayName != "Invitation label" {
+	if err != nil || identity == nil || !identity.ProfileSetupRequired || identity.LoginName != "invited" {
 		t.Fatal("email change completed setup or changed the public label")
 	}
 	const draft = `{"login_name":" Custom-Login ","real_name":"Private","bio":"","avatar_style":"default","college":"信息学院","major":"软件工程","class_name":"2015级1班","version":2}`
@@ -154,7 +154,7 @@ func TestPendingMemberEmailChangeDoesNotCompleteSetup(t *testing.T) {
 		t.Fatal("setup failed to save the new username and private name")
 	}
 	identity, err = sessions.Get(ctx, cookie.Value)
-	if err != nil || identity == nil || identity.ProfileSetupRequired || identity.DisplayName != "Custom-Login" || identity.LoginName != "Custom-Login" {
+	if err != nil || identity == nil || identity.ProfileSetupRequired || identity.LoginName != "Custom-Login" {
 		t.Fatal("setup failed to publish only the chosen username")
 	}
 }

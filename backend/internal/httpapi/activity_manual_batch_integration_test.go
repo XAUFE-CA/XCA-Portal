@@ -14,7 +14,11 @@ import (
 func TestManualBatchHTTPContract(t *testing.T) {
 	f := adminSetup(t)
 	admin := f.activityAdmin(t)
-	_, member := f.activeMember(t, "batch-participant")
+	participant, member := f.activeMember(t, "batch-participant")
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO account_profiles(user_id,real_name,bio,avatar_style)
+		VALUES ($1,'王晨','','default')`, member); err != nil {
+		t.Fatal(err)
+	}
 	const path = "/api/v1/admin/activities"
 	const draft = `{"slug":"batch-contract","title":"Workshop","format":"offline","categories":["workshop"],
 		"visibility":"public","eligibility":"active_member","starts_at":"2030-02-01T00:00:00Z","ends_at":"2030-02-01T01:00:00Z"}`
@@ -27,7 +31,7 @@ func TestManualBatchHTTPContract(t *testing.T) {
 	endpoint := base + "/attendance/manual-batch"
 	submit := func(second string, status int) string {
 		t.Helper()
-		fields := fmt.Sprintf(`"checkpoint_id":%q,"user_ids":[%q,%q],"is_late":false,"register":true,"reason":"Door check"`, detail.Checkpoints[0].ID, member, second)
+		fields := fmt.Sprintf(`"checkpoint_id":%q,"user_ids":[%q,%q],"is_late":false,"register":true,"reason":"王晨现场确认"`, detail.Checkpoints[0].ID, member, second)
 		opts := fmt.Sprintf(`{"purpose":"activity_attendance_override","method":"email_otp","target":{"action":"manual_batch","activity_id":%q,%s}}`, detail.ID, fields)
 		body := f.request(t, admin, "", "POST", "/api/v1/activities/step-up/options", opts, adminOrigin, 200)
 		var proof struct {
@@ -54,4 +58,22 @@ func TestManualBatchHTTPContract(t *testing.T) {
 	}
 	f.request(t, admin, "", "POST", endpoint, "", adminOrigin, 415)
 	f.request(t, admin, "", "POST", endpoint, strings.Repeat(" ", 2049), adminOrigin, 413)
+	roster := f.request(t, admin, "", "GET", base+"/registrations", "", "", 200)
+	if strings.Count(roster, `"note":"王晨现场确认"`) != 2 {
+		t.Fatalf("staff lost the reason for each registration: %s", roster)
+	}
+	for _, kind := range []string{"registrations", "attendance"} {
+		csv := f.request(t, admin, "", "GET", base+"/export?kind="+kind, "", "", 200)
+		if strings.Contains(csv, "王晨") || strings.Count(csv, "王**现场确认") != 2 {
+			t.Fatalf("unexpected %s export: %s", kind, csv)
+		}
+	}
+	mine := f.request(t, participant, "", "GET", "/api/v1/activities/batch-contract", "", "", 200)
+	if !strings.Contains(mine, `"my_registration":{`) || strings.Contains(mine, `"note"`) || strings.Contains(mine, "现场确认") {
+		t.Fatalf("unexpected participant detail: %s", mine)
+	}
+	cancelled := f.request(t, participant, member, "DELETE", "/api/v1/activities/"+detail.ID+"/register", "", adminOrigin, 200)
+	if !strings.Contains(cancelled, `"status":"cancelled"`) || strings.Contains(cancelled, `"note"`) || strings.Contains(cancelled, "现场确认") {
+		t.Fatalf("unexpected cancellation response: %s", cancelled)
+	}
 }

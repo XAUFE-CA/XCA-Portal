@@ -2325,7 +2325,7 @@ paths:
           schema: { type: string, minLength: 3, maxLength: 80 }
       responses:
         "200":
-          description: Activity detail with visibility-filtered online URL and caller participation state.
+          description: Activity detail with visibility-filtered links and caller participation state. Only signed-in active members see full speaker names. Other viewers receive masked names, including matching names in activity text. The caller's registration excludes staff notes.
           headers:
             Cache-Control: { $ref: "#/components/headers/NoStore" }
           content:
@@ -2987,7 +2987,7 @@ paths:
             default: participant
         - name: q
           in: query
-          description: Case-insensitive substring matched against login name, real name, or display name.
+          description: Case-insensitive substring matched against username, real name, or internal display label.
           schema: { type: string, maxLength: 64 }
         - name: checkpoint_id
           in: query
@@ -3490,7 +3490,7 @@ paths:
       security: []
       responses:
         "200":
-          description: List approved projects
+          description: Approved projects. A hidden credit appears as "XCA member", without disclosing the submitter's account. Known personal names are masked in project text. A sensitive repository link is omitted and a sensitive preview URL is empty.
           content:
             application/json:
               schema:
@@ -3507,6 +3507,8 @@ paths:
         X-XCA-Expected-User. Replaying the same requestId and content returns the original
         submission ID. Changing content, revisionOf or thumbnailImageId on replay returns 409.
         Legacy project.thumbnail is accepted only for identical replays, never for revisions.
+        Author handles must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$ on new submissions
+        and revisions. Older credits are accepted only on identical replays.
         Only one revision may be pending per project. Unless withdrawn, the approved version
         stays public during review and on rejection. Omit thumbnailImageId to keep its cover.
         An author-withdrawn version may be revised until replaced; it stays private until
@@ -3852,7 +3854,7 @@ components:
     DirectorySearch:
       in: query
       name: q
-      description: Case-insensitive literal substring of username, real name or public display name, or an exact account UUID. Must contain a non-whitespace character and no control characters.
+      description: Case-insensitive literal substring of username, real name or internal display label, or an exact account UUID. Must contain a non-whitespace character and no control characters.
       schema: { type: string, minLength: 1, maxLength: 64 }
     DirectoryCursor:
       in: query
@@ -4003,7 +4005,10 @@ components:
           additionalProperties: false
           properties:
             source: { type: string, enum: [club, author, other] }
-            url: { type: string, format: uri, maxLength: 2048 }
+            url:
+              anyOf:
+                - { type: string, format: uri, maxLength: 2048 }
+                - { const: "", description: Withheld from public display. }
         repository: { type: string, format: uri, maxLength: 2048 }
         thumbnail:
           {
@@ -4046,6 +4051,11 @@ components:
         project:
           allOf:
             - $ref: "#/components/schemas/GalleryContent"
+          properties:
+            preview:
+              type: object
+              properties:
+                url: { type: string, minLength: 1 }
           unevaluatedProperties: false
     GalleryReceipt:
       type: object
@@ -4346,7 +4356,7 @@ components:
     InvitationDisplayName:
       type: string
       maxLength: 128
-      description: Optional public label, not a real name. Defaults to the initial username.
+      description: Optional internal invitation label. Defaults to the initial username. Never used as the public account label.
     InvitationCreateTarget:
       type: object
       additionalProperties: false
@@ -5605,7 +5615,7 @@ components:
           type: string
           minLength: 1
           maxLength: 128
-          description: Public account label, not the private real name.
+          description: The current username, never the invitation label or private real name.
         profile_setup_required:
           type: boolean
           description: True only for a newly activated member with an unfinished profile and active membership.
@@ -5626,7 +5636,7 @@ components:
         identity:
           user_id: c5088910-0151-40a1-870f-afb1ed526299
           user: member
-          label: Member
+          label: member
       properties:
         identity:
           $ref: "#/components/schemas/Identity"
@@ -5888,8 +5898,11 @@ components:
         checked_in_at: { type: [string, "null"], format: date-time }
         is_late: { type: boolean }
     ActivityRegistration:
+      allOf:
+        - $ref: "#/components/schemas/ActivityRegistrationFields"
+      unevaluatedProperties: false
+    ActivityRegistrationFields:
       type: object
-      additionalProperties: false
       required:
         [
           id,
@@ -5900,7 +5913,6 @@ components:
           registered_at,
           promoted_at,
           cancelled_at,
-          note,
         ]
       properties:
         id: { type: string, format: uuid }
@@ -5911,16 +5923,17 @@ components:
         registered_at: { type: string, format: date-time }
         promoted_at: { type: [string, "null"], format: date-time }
         cancelled_at: { type: [string, "null"], format: date-time }
-        note: { type: [string, "null"] }
     AdminActivityRegistration:
+      unevaluatedProperties: false
       allOf:
-        - $ref: "#/components/schemas/ActivityRegistration"
+        - $ref: "#/components/schemas/ActivityRegistrationFields"
         - type: object
-          required: [login_name, real_name, attendance_count]
+          required: [login_name, real_name, attendance_count, note]
           properties:
             login_name: { type: string }
             real_name: { type: string, maxLength: 64 }
             attendance_count: { type: integer }
+            note: { type: [string, "null"] }
     AdminRegistrationList:
       type: object
       additionalProperties: false

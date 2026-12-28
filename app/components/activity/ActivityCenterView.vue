@@ -13,14 +13,13 @@ import {
   UiSkeleton,
   UiTabs,
 } from "@neoverse-ui/vue";
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { NuxtLink } from "#components";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import SkeletonReveal from "~/components/site/SkeletonReveal.vue";
 import { listPublicActivities } from "~/features/activity/api";
 import { useActivityCategories } from "~/features/activity/categories";
-import type { ActivitySummary } from "~/features/activity/types";
-import { useActivityViewer } from "~/features/activity/viewer";
+import { useActivityQuery, useActivityViewer } from "~/features/activity/viewer";
 import { ContextMenuHost, useCoverMenu } from "~/features/context-menu";
 import ActivityTimeline from "./ActivityTimeline.vue";
 import PulseScanner from "./PulseScanner.vue";
@@ -39,19 +38,20 @@ const editing = ref<typeof filters.value>();
 const draft = ref("");
 const search = ref("");
 const invalidSearch = computed(() => new TextEncoder().encode(draft.value.trim()).length > 64);
-const loading = ref(true);
-const unavailable = ref(false);
-const activities = shallowRef<ActivitySummary[]>([]);
 const scanning = ref(false);
-let request: AbortController | undefined;
+const revision = ref(0);
+const query = useActivityQuery((signal) => {
+  revision.value++;
+  return listPublicActivities({ ...filters.value, scope: scope.value, q: search.value, signal });
+});
+const { loading, failure: unavailable, reload: load } = query;
+const activities = computed(() => query.data.value ?? []);
 
 const actor = useActivityViewer(() => {
   scanning.value = false;
   mine.value = false;
   editing.value = undefined;
-  activities.value = [];
-  void load();
-});
+}, query);
 const registrations = computed(() =>
   activities.value.filter(
     (item) =>
@@ -74,24 +74,6 @@ const sortOptions = computed(() => [
   { value: "starts_desc", label: t("activity.sortDesc") },
 ]);
 const filtered = computed(() => !!filters.value.category || filters.value.sort !== "starts_asc");
-
-async function load() {
-  request?.abort();
-  request = new AbortController();
-  const { signal } = request;
-  loading.value = true;
-  unavailable.value = false;
-  const res = await listPublicActivities({
-    ...filters.value,
-    scope: scope.value,
-    q: search.value,
-    signal,
-  });
-  if (signal.aborted) return;
-  loading.value = false;
-  unavailable.value = !res.ok;
-  activities.value = res.ok ? res.data : [];
-}
 
 function applySearch() {
   if (!invalidSearch.value) search.value = draft.value.trim();
@@ -122,7 +104,6 @@ watch(draft, (value, _, cleanup) => {
   cleanup(() => window.clearTimeout(timer));
 });
 watch([scope, filters, search], load);
-onBeforeUnmount(() => request?.abort());
 </script>
 
 <template>
@@ -251,7 +232,12 @@ onBeforeUnmount(() => request?.abort());
         <div><UiButton variant="secondary" @click="load">{{ t("activity.retry") }}</UiButton></div>
       </UiCard>
       <section v-else :ref="menu.regionRef">
-        <ActivityTimeline :key="String(mine)" v-model:calendar="calendar" :activities="results">
+        <ActivityTimeline
+          :key="String(mine)"
+          v-model:calendar="calendar"
+          :activities="results"
+          :revision="revision"
+        >
           <UiEmptyState :title="t('activity.empty')" data-testid="activity-empty">
             <template v-if="filtered || mine || search || scope !== 'all'" #action>
               <UiButton variant="secondary" @click="resetFilters">{{

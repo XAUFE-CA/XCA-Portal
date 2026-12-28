@@ -8,41 +8,36 @@ import {
   UiNotice,
   UiSkeleton,
 } from "@neoverse-ui/vue";
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+import { computed, onMounted, watch } from "vue";
 import { NuxtLink } from "#components";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import { getPublicActivity } from "~/features/activity/api";
-import {
-  type ActivityDetail,
-  type ActivitySummary,
-  activityErrorKey,
-  registrationBadgeVariant,
-} from "~/features/activity/types";
-import type { MessageKey } from "~/i18n";
+import { type ActivitySummary, registrationBadgeVariant } from "~/features/activity/types";
+import { useActivityQuery } from "~/features/activity/viewer";
 import ActivityCapacity from "./ActivityCapacity.vue";
 import ActivityInfo from "./ActivityInfo.vue";
 import ActivityProgram from "./ActivityProgram.vue";
 
-const props = defineProps<{ item: ActivitySummary; now: number; inline: boolean }>();
+const props = defineProps<{
+  item: ActivitySummary;
+  now: number;
+  revision: number;
+  inline: boolean;
+}>();
 const emit = defineEmits<{ close: [] }>();
 const { t } = useSiteLocale();
-const detail = shallowRef<ActivityDetail>();
+const {
+  data: detail,
+  failure,
+  refresh: load,
+} = useActivityQuery((signal) => getPublicActivity(props.item.slug, signal));
 const current = computed(() => detail.value ?? props.item);
 const checkIn = computed(() => current.value.pulse_open && current.value.status === "published");
 const remaining = computed(() =>
   current.value.capacity === null ? null : current.value.capacity - current.value.registered_count,
 );
-const failure = ref<MessageKey>();
-const lifetime = new AbortController();
-async function load() {
-  failure.value = undefined;
-  const result = await getPublicActivity(props.item.slug, lifetime.signal);
-  if (lifetime.signal.aborted) return;
-  if (result.ok) detail.value = result.data;
-  else failure.value = result.status === 404 ? "activity.notFound" : activityErrorKey(result.code);
-}
 onMounted(load);
-onBeforeUnmount(() => lifetime.abort());
+watch([() => props.revision, () => props.item.slug], load);
 </script>
 
 <template>

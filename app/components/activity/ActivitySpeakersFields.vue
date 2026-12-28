@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { UiButton, UiField, UiInput, UiTextarea } from "@neoverse-ui/vue";
-import { computed, ref } from "vue";
+import { computed, ref, toRaw } from "vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import { type ActivitySpeaker, MAX_ACTIVITY_SPEAKERS } from "~/features/activity/types";
 import { useAdmin } from "~/features/admin/context";
@@ -35,7 +35,7 @@ const pickedNames = computed(
 const pickedIds = computed(() => {
   const ids = new Set<string>();
   for (const item of items.value) {
-    const id = memberIds.get(item);
+    const id = memberIds.get(toRaw(item));
     if (id) ids.add(id);
   }
   return ids;
@@ -43,12 +43,9 @@ const pickedIds = computed(() => {
 
 function addMember(member: MemberSummary) {
   if (items.value.length >= MAX_ACTIVITY_SPEAKERS) return;
-  const role = member.department_slugs
-    .map((slug) => t(`adminMembers.department.${slug}`))
-    .join(t("adminMembers.separator"));
   const entry: ActivitySpeaker = {
-    name: (member.real_name || member.login_name).trim(),
-    role,
+    name: member.real_name.trim() || member.login_name.trim(),
+    role: "",
     bio: "",
   };
   memberIds.set(entry, member.user_id);
@@ -111,6 +108,13 @@ function move(index: number, delta: number) {
     </div>
     <p v-if="!canReadMembers" class="activity-muted">
       {{ t("activity.editor.memberPickerUnavailable") }}
+    </p>
+    <p
+      v-if="canReadMembers && pickerOpen"
+      class="activity-muted"
+      data-testid="speaker-member-privacy-hint"
+    >
+      {{ t("activity.editor.memberPickerPrivacyHint") }}
     </p>
     <ActivitySpeakerPicker
       v-if="canReadMembers && pickerOpen"

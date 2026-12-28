@@ -121,6 +121,9 @@ func TestGalleryLifecycle(t *testing.T) {
 		check(mine, token, "", 200, `"member":true,"canReview":false`)
 		check(reviews, token, "", 403, "")
 	}
+	for _, credit := range []string{"张明远", "Alex Chen", "_Alias", "Ａlias", "A\u200bB", "a@example.test"} {
+		check(projects, author, strings.Replace(body, "Display", credit, 1), 400, "invalid_request")
+	}
 	check(projects, author, body+"{}", 400, "")
 	check(projects, author, strings.Replace(body, "https://example.test/", "javascript:alert(1)", 1), 400, "")
 	check(projects, author, oldBody, 400, "")
@@ -165,6 +168,9 @@ func TestGalleryLifecycle(t *testing.T) {
 	public := check(projects, "", "", 200, "Campus")
 	if strings.Contains(public, "reviewer") || strings.Contains(public, "author_id") {
 		t.Fatal("private data exposed")
+	}
+	if !strings.Contains(public, `"author":"Display"`) {
+		t.Fatal("chosen handle missing from public project")
 	}
 	check(reviews, global, decision(first, "withdrawn", "retired"), 204, "")
 	check(projects, "", "", 200, "[]")

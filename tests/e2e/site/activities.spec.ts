@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { ActivityPass, CheckpointMark } from "../../../app/features/activity/types";
-import { installAccountFixture, member } from "../support/account-center";
+import { installAccountFixture, member, returnFocus } from "../support/account-center";
 
 const slug = "campus-workshop";
 const title = "开源工作坊";
@@ -135,6 +135,38 @@ test.beforeEach(async ({ context, page }) => {
     route.fulfill({ json: { activities: [activity] } }),
   );
   await page.route(`**/api/v1/activities/${slug}`, (route) => route.fulfill({ json: activity }));
+});
+
+test("member sign-out clears full names from speaker cards, avatars and the agenda", async ({
+  page,
+}) => {
+  let signedIn = true;
+  await page.route("**/api/v1/auth/session", (route) =>
+    signedIn ? route.fallback() : route.fulfill({ json: { identity: null } }),
+  );
+  await page.route(`**/api/v1/activities/${slug}`, (route) => {
+    const name = signedIn ? "欧阳小雨" : "欧阳**";
+    return route.fulfill({
+      json: {
+        ...activity,
+        speakers: [{ name, role: "", bio: "" }],
+        agenda: [{ time: "10:00", title: "开场", speaker: name, description: "" }],
+      },
+    });
+  });
+  await page.goto(`/activities/${slug}`);
+  const detail = page.getByTestId("activity-detail");
+  await expect(detail.getByText("小雨", { exact: true })).toBeVisible();
+  signedIn = false;
+  await returnFocus(page);
+  await expect(detail.getByText("欧阳**", { exact: true })).toBeVisible();
+  await expect(detail.getByText("欧阳", { exact: true })).toBeVisible();
+  await expect(detail).not.toContainText("小雨");
+  await page.getByRole("radio", { name: "活动议程" }).click();
+  await expect(detail.locator(".activity-agenda-row")).toContainText("欧阳**");
+  signedIn = true;
+  await returnFocus(page);
+  await expect(detail.locator(".activity-agenda-row")).toContainText("欧阳小雨");
 });
 
 async function openAdminActivities(page: Page) {

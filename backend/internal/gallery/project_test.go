@@ -20,14 +20,16 @@ func TestContentValidation(t *testing.T) {
 		t.Fatalf("unexpected normalized submission: %+v, %v", c, err)
 	}
 	c.Name = strings.Repeat("图", 60)
+	c.Author = "  " + strings.Repeat("A-9_", 10) + " "
 	c.Thumbnail = "/vibe-thumbnails/cover-1.webp"
 	c.Repository = "https://example.test/source"
-	if err := c.validate(); err != nil {
-		t.Fatal(err)
+	if err := c.validate(); err != nil || c.Author != strings.Repeat("A-9_", 10) {
+		t.Fatalf("invalid normalization at the author limit: %q, %v", c.Author, err)
 	}
 	for name, change := range map[string]func(*Content){
 		"title too long":       func(c *Content) { c.Name = strings.Repeat("图", 61) },
 		"empty author":         func(c *Content) { c.Author = "   " },
+		"author too long":      func(c *Content) { c.Author = strings.Repeat("a", 41) },
 		"invalid date":         func(c *Content) { c.ReleaseDate = "2025-02-29" },
 		"unknown category":     func(c *Content) { c.Category = "misc" },
 		"invalid source":       func(c *Content) { c.Preview.Source = "unlisted" },

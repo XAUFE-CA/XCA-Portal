@@ -63,6 +63,10 @@ async function reviewCreation(page: Page, emailOnly = false) {
   await page.getByTestId("invitation-reason").fill(reason);
   await page.getByTestId("invitation-review").press("Enter");
   await expect(page.getByTestId("invitation-confirm")).toBeEnabled();
+  if (!emailOnly) {
+    await expect(page.getByText("Internal invitation label", { exact: true })).toBeVisible();
+    await expect(page.getByText("Portal Candidate", { exact: true })).toBeVisible();
+  }
   return { login, email };
 }
 

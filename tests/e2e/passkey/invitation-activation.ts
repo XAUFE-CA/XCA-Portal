@@ -160,6 +160,7 @@ async function activate(
   expect(result.status()).toBe(200);
   const { identity }: components["schemas"]["AuthenticatedSession"] = await result.json();
   expect(identity.user).toBe(login);
+  expect(identity.label).toBe(login);
   expect(submissions).toEqual([code, verify]);
   if (preapproved) {
     expect(identity.profile_setup_required).toBe(true);

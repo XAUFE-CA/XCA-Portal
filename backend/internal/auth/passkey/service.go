@@ -295,9 +295,9 @@ func (p *Passkeys) lockActor(ctx context.Context, tx pgx.Tx, digest []byte, lock
 	if lockAccount {
 		userLock = `FOR UPDATE OF u`
 	}
-	err := tx.QueryRow(ctx, `SELECT s.id::text, u.id::text, u.login_name, u.display_name, u.webauthn_user_handle`+
+	err := tx.QueryRow(ctx, `SELECT s.id::text, u.id::text, u.login_name, u.webauthn_user_handle`+
 		session.PrincipalSourceSQL+session.ActivePrincipalWhereSQL+` `+userLock, digest).
-		Scan(&actor.sessionID, &actor.userID, &actor.user.name, &actor.user.displayName, &actor.user.handle)
+		Scan(&actor.sessionID, &actor.userID, &actor.user.name, &actor.user.handle)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return actor, ErrPasskeyUnauthenticated
 	}

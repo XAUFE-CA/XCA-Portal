@@ -148,6 +148,8 @@ test("speaker avatars keep short Chinese names and leave other initials to UiAva
   expect(speakerFallback("王静")).toBe("王静");
   expect(speakerFallback("周")).toBe("周");
   expect(speakerFallback("王𠮷安")).toBe("𠮷安");
+  expect(speakerFallback("张**")).toBe("张");
+  expect(speakerFallback("欧阳**")).toBe("欧阳");
   for (const name of ["Ada Lovelace", "Alice", "王 Lin", "阿不都热合"]) {
     expect(speakerFallback(name)).toBeUndefined();
   }

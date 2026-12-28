@@ -56,8 +56,8 @@ export interface TerminalApplication {
   dispose?(): void;
 }
 export interface AuthIdentity {
+  user_id: string;
   user: string;
-  label: string;
 }
 export type AuthResult<T> =
   | { ok: true; value: T }

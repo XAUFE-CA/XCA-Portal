@@ -370,11 +370,11 @@ test("admins search members to add speakers, use clock controls for agenda slots
   await picker.locator("#speaker-member-search").fill("林明");
   await picker.getByTestId("speaker-member-search-btn").click();
   await expect(picker.getByTestId("speaker-member-row")).toHaveCount(1);
+  await expect(content.getByTestId("speaker-member-privacy-hint")).toBeVisible();
   await picker.getByRole("button", { name: "添加", exact: true }).click();
   await expect(picker.getByRole("button", { name: "已添加", exact: true })).toBeDisabled();
   await expect(content.locator("#act-speaker-name-0")).toHaveValue("林明");
-  await expect(content.locator("#act-speaker-role-0")).toHaveValue("AI 组、硬件组");
-
+  await expect(content.locator("#act-speaker-role-0")).toHaveValue("");
   // Configure agenda time slot using the reused AuditClock control and quick-pick speaker chip.
   // 复用 AuditClock 时间控件配置议程时间段，并一键选用已添加主讲人。
   await content.getByTestId("editor-agenda-add").click();
@@ -415,7 +415,7 @@ test("admins search members to add speakers, use clock controls for agenda slots
   const save = page.waitForRequest((req) => req.method() === "PUT" && req.url().endsWith(`/${id}`));
   await content.getByTestId("admin-content-save").click();
   const payload = (await save).postDataJSON();
-  expect(payload.speakers).toEqual([{ name: "林明", role: "AI 组、硬件组", bio: "" }]);
+  expect(payload.speakers).toEqual([{ name: "林明", role: "", bio: "" }]);
   expect(payload.agenda).toEqual([
     { time: "14:00 – 14:31", title: "开场与主题分享", speaker: "林明", description: "" },
     { time: "14:31 – 15:01", title: "动手实验", speaker: "", description: "" },

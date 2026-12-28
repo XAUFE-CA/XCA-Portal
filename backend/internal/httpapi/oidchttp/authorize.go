@@ -28,7 +28,6 @@ var (
 type subject struct {
 	UserID          string `json:"user_id"`
 	User            string `json:"user"`
-	Label           string `json:"label"`
 	sessionID       string
 	digest          []byte
 	created, now    time.Time
@@ -48,7 +47,8 @@ func (p *provider) current(ctx context.Context, tx pgx.Tx, h http.Header) (subje
 	}
 	s.digest = digest
 	s.UserID = principal.UserID
-	err = tx.QueryRow(ctx, `SELECT s.id,u.login_name,u.display_name,s.created_at,clock_timestamp()`+session.PrincipalSourceSQL+session.ActivePrincipalWhereSQL, digest).Scan(&s.sessionID, &s.User, &s.Label, &s.created, &s.now)
+	err = tx.QueryRow(ctx, `SELECT s.id,u.login_name,s.created_at,clock_timestamp()`+session.PrincipalSourceSQL+session.ActivePrincipalWhereSQL, digest).
+		Scan(&s.sessionID, &s.User, &s.created, &s.now)
 	return s, err
 }
 func (s subject) recheck(ctx context.Context, tx pgx.Tx) error {

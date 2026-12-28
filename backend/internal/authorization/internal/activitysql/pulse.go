@@ -506,7 +506,8 @@ func LoadPulseDisplay(ctx context.Context, tx pgx.Tx, pulseKey []byte, publicOri
 			&out.CheckpointID, &out.CheckpointTitle, &out.CheckpointKind)
 		if errors.Is(err, pgx.ErrNoRows) {
 			out.SessionStatus = domain.PulseClosed
-			return out, nil
+			err := maskActivityText(ctx, tx, aid, &out.ActivityTitle, &out.Location)
+			return out, err
 		}
 		if err != nil {
 			return out, domain.ErrUnavailable
@@ -546,7 +547,8 @@ func LoadPulseDisplay(ctx context.Context, tx pgx.Tx, pulseKey []byte, publicOri
 		return out, err
 	}
 	out.Stats = stats
-	return out, nil
+	err = maskActivityText(ctx, tx, aid, &out.ActivityTitle, &out.Location, &out.CheckpointTitle)
+	return out, err
 }
 
 // ResolveScanContext enforces strict activity visibility and blocks unauthenticated manual-code probing.
@@ -566,9 +568,9 @@ func ResolveScanContext(ctx context.Context, tx pgx.Tx, pulseKey []byte, viewer 
 	v := viewer
 	if userID != nil {
 		out.Authenticated = true
-		var display, login string
-		if err := tx.QueryRow(ctx, `SELECT display_name, login_name FROM users WHERE id = $1`, *userID).Scan(&display, &login); err == nil {
-			out.UserDisplayName = &display
+		var login string
+		if err := tx.QueryRow(ctx, `SELECT login_name FROM users WHERE id = $1`, *userID).Scan(&login); err == nil {
+			out.UserDisplayName = &login
 			out.UserLoginName = &login
 		}
 		if v.IsActiveMember {
@@ -700,6 +702,12 @@ func ResolveScanContext(ctx context.Context, tx pgx.Tx, pulseKey []byte, viewer 
 		out.Eligible = err == nil
 	}
 
+	if !viewer.CanSeeFullNames() {
+		if err := maskActivityText(ctx, tx, out.ActivityID, &out.ActivityTitle, &out.Location, &out.CheckpointTitle); err != nil {
+			return domain.PulseScanContext{}, false, err
+		}
+	}
+
 	// Report failed challenge attempts so the service records them against the unified failure budget.
 	// 返回无效挑战标志，便于服务层计入统一失败预算。
 	challengeFailed := (qrToken != "" || code != "") && !out.ChallengeValid
@@ -811,7 +819,7 @@ func ExecuteCheckIn(
 		}
 		return pass, false, domain.ErrUnavailable
 	}
-	pass, err = LoadActivityPass(ctx, tx, req.ActivityID, userID)
+	pass, err = loadActivityPass(ctx, tx, req.ActivityID, userID, viewer)
 	return pass, false, err
 }
 

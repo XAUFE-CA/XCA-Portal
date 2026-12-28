@@ -1,6 +1,6 @@
 {
   "adminMembers.directory": "Member directory",
-  "adminMembers.directoryHint": "The directory includes all portal accounts. Search by real name, username, public display name, or full account ID.",
+  "adminMembers.directoryHint": "The directory includes all portal accounts. Search by real name, username, legacy display name, or full account ID.",
   "adminMembers.search": "Search accounts",
   "adminMembers.clearSearch": "Clear account search",
   "adminMembers.searchInvalid": "Use up to 64 characters without control characters.",

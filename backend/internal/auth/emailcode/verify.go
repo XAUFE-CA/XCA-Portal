@@ -135,8 +135,8 @@ func validCode(code string) bool {
 
 func activeUser(ctx context.Context, tx pgx.Tx, userID, email string) (auth.Identity, error) {
 	var identity auth.Identity
-	err := tx.QueryRow(ctx, `SELECT id::text, login_name, display_name FROM users WHERE id = $1::uuid AND email = $2 AND status = 'active' FOR UPDATE`, userID, email).
-		Scan(&identity.UserID, &identity.LoginName, &identity.DisplayName)
+	err := tx.QueryRow(ctx, `SELECT id::text, login_name FROM users WHERE id = $1::uuid AND email = $2 AND status = 'active' FOR UPDATE`, userID, email).
+		Scan(&identity.UserID, &identity.LoginName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return auth.Identity{}, ErrInvalidCode
 	}
@@ -154,11 +154,13 @@ func activate(ctx context.Context, tx pgx.Tx, invitationID, email string) (auth.
 	if err != nil {
 		return auth.Identity{}, auth.ErrUnavailable
 	}
+	// Member activation must match the locked approval until profile setup. Only return the username.
+	// 正式成员激活时须与锁定的审批记录一致，首次完善档案后清除备注；身份只返回用户名。
 	var identity auth.Identity
 	err = tx.QueryRow(ctx, `INSERT INTO users (email, login_name, display_name, status, profile_setup_pending)
-		VALUES ($1, $2, $3, 'active', $4) RETURNING id::text, login_name, display_name`,
-		email, activation.LoginName, activation.DisplayName, activation.CreatesMember).
-		Scan(&identity.UserID, &identity.LoginName, &identity.DisplayName)
+		SELECT email, login_name, CASE WHEN $2 THEN display_name ELSE login_name END, 'active', $2
+		FROM invitations WHERE id=$1 RETURNING id::text, login_name`, invitationID, activation.CreatesMember).
+		Scan(&identity.UserID, &identity.LoginName)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {

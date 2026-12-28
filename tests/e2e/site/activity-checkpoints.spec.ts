@@ -299,7 +299,16 @@ test("the console centers check-in status and revoke controls on the same row", 
   page,
 }) => {
   await page.route(`**/api/v1/activities/${activity.slug}`, (route) =>
-    route.fulfill({ json: activity }),
+    route.fulfill({
+      json: {
+        ...activity,
+        agenda: [],
+        speakers: [],
+        resources: [],
+        checkpoints: [original],
+        my_checkpoints: [],
+      },
+    }),
   );
   await page.route(`${path}/pulse*`, (route) =>
     route.fulfill({

@@ -11,7 +11,7 @@ import ActivityQuickView from "./ActivityQuickView.vue";
 import ActivityWeek from "./ActivityWeek.vue";
 import "./activity-timeline.css";
 
-const props = defineProps<{ activities: readonly ActivitySummary[] }>();
+const props = defineProps<{ activities: readonly ActivitySummary[]; revision: number }>();
 const calendar = defineModel<Date>("calendar");
 const { locale, t } = useSiteLocale();
 const now = ref(Date.now());
@@ -23,7 +23,9 @@ const active = ref(live?.id);
 const wide = ref(false);
 const sideId = useId();
 const feed = useTemplateRef<HTMLElement>("feed");
-const split = computed(() => wide.value && !!active.value);
+const split = computed(
+  () => wide.value && !!active.value && props.activities.some((item) => item.id === active.value),
+);
 const focus = computed(() => {
   if (selected.value !== undefined) return selected.value;
   if (groups.value.has(today.value)) return today.value;
@@ -211,6 +213,7 @@ function toggle(id: string) {
                       <ActivityQuickView
                         :item="item"
                         :now="now"
+                        :revision="revision"
                         :inline="!wide"
                         @close="toggle(item.id)"
                       />

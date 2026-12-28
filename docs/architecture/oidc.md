@@ -48,7 +48,7 @@ Status: adopted
 | Scope | UserInfo 数据 |
 | --- | --- |
 | `openid` | `sub` |
-| `profile` | 用户名 `preferred_username`、公开展示名 `name` |
+| `profile` | `preferred_username` 和 `name` 均为当前用户名，不提供邀请内部备注或真实姓名 |
 | `email` | `email`，不声明 `email_verified` |
 
 按本次授权码的范围返回，不按历次授权并集返回。不传角色、部门、邀请、成员历史、头像、简介、认证凭据。应用自行判断准入，不能把登录成功视为成员资格或管理员权限。

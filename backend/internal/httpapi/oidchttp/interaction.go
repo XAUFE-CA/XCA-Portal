@@ -22,7 +22,7 @@ type interaction struct {
 }
 
 func view(s subject, c *client, status string, scopes []string) map[string]any {
-	return map[string]any{"user_id": s.UserID, "user": s.User, "label": s.Label, "name": c.name, "description": c.description, "client_id": c.id, "status": status, "scopes": scopes}
+	return map[string]any{"user_id": s.UserID, "user": s.User, "label": s.User, "name": c.name, "description": c.description, "client_id": c.id, "status": status, "scopes": scopes}
 }
 func destination(uri string) map[string]string { return map[string]string{"redirect_uri": uri} }
 

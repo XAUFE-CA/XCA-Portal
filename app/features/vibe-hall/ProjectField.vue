@@ -11,6 +11,7 @@ import { useId } from "vue";
 
 const props = defineProps<{
   label: string;
+  description?: string;
   required?: boolean;
   field?: string;
   inputType?: "date" | "text" | "url";
@@ -43,6 +44,7 @@ function fieldAttrs(attrs: FieldControlAttrs) {
   <UiField
     :control-id="inputType === 'date' ? undefined : controlId"
     :label="label"
+    :description="description"
     :message="maxLength ? t('vibe.characterLimit', { count: maxLength }) : undefined"
     :required="required"
     v-slot="{ controlAttrs }"

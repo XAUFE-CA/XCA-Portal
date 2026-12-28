@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { galleryForm } from "../support/account-center";
+import { galleryForm, loginName, member } from "../support/account-center";
 import { acknowledgePreview, useBriefEntry } from "../support/entry";
 
 test.beforeEach(acknowledgePreview);
@@ -18,7 +18,7 @@ async function seedSubmissions(page: Page) {
       json: ["web", "creative"].map((category, index) => ({
         id: crypto.randomUUID(),
         name: `Submission ${index}`,
-        author: `Reviewer ${index}`,
+        author: index ? "Reviewer_1" : "张明远",
         category,
         description: "Submitted for review.",
         tags: [category],
@@ -231,18 +231,52 @@ test("navigation, keyboard filtering and language share the portal shell", async
   await expect(search).toHaveValue("");
   await expect(tag).toHaveAttribute("aria-pressed", "false");
   await expect(catalogue.getByRole("article")).toHaveCount(2);
-  await search.fill("reviewer 1");
+  await search.fill("reviewer_1");
   await page
     .getByRole("radiogroup", { name: "语言" })
     .getByRole("radio", { name: "English" })
     .click();
   await expect(page).toHaveTitle("Showcase");
-  await expect(search).toHaveValue("reviewer 1");
+  await expect(search).toHaveValue("reviewer_1");
   await expect(page.getByRole("button", { name: "Clear search" })).toBeVisible();
   const projects = page.getByRole("region", { name: "Projects" }).getByRole("article");
   await expect(projects).toHaveCount(1);
   await expect(projects.first()).toContainText("Submission 1");
   await expect(page.locator("#xca-command-input")).toHaveCount(0);
+});
+
+test("legacy gallery names are absent from cards, search and details", async ({ page }) => {
+  await seedSubmissions(page);
+  await page.goto("/showcase");
+  const catalogue = page.getByRole("region", { name: "作品浏览" });
+  const cards = catalogue.getByRole("article");
+  await expect(cards.first()).toContainText("学社成员");
+  await expect(cards.first()).not.toContainText("张明远");
+  await expect(cards.last()).toContainText("@Reviewer_1");
+  const search = catalogue.getByRole("searchbox");
+  await search.fill("张明远");
+  await expect(catalogue.getByText("没有找到匹配的作品")).toBeVisible();
+  await search.clear();
+  await catalogue.getByRole("button", { name: "Submission 0 · 作品详情" }).click();
+  const dialog = page.getByRole("dialog", { name: "Submission 0" });
+  await expect(dialog).toHaveAccessibleDescription("学社成员");
+  await expect(dialog).not.toContainText("张明远");
+  await page.keyboard.press("Escape");
+  await page.getByRole("radio", { name: "English" }).click();
+  await expect(page.getByRole("article").first()).toContainText("XCA member");
+});
+
+test("a long username never becomes a truncated credit or a display name", async ({ page }) => {
+  await galleryForm(page);
+  await page.route("**/api/v1/auth/session", (route) =>
+    route.fulfill({
+      json: {
+        identity: { user_id: member.account.id, user: "a".repeat(41), label: "OtherLabel" },
+      },
+    }),
+  );
+  await page.goto("/showcase/submit");
+  await expect(page.getByRole("textbox", { name: "作者" })).toHaveValue("");
 });
 
 test("submission warns at the first missing field and enforces text limits", async ({ page }) => {
@@ -259,6 +293,17 @@ test("submission warns at the first missing field and enforces text limits", asy
   await expect(alert).toHaveText("请填写此字段。");
   await expect(alert).toHaveClass(/neoverse-callout--warning/);
   await expect(name).toHaveAccessibleDescription(/最多 60 个字符.*请填写此字段。/);
+  const author = form.getByRole("textbox", { name: "作者" });
+  await expect(author).toHaveValue(loginName);
+  await expect(author).toHaveAccessibleDescription(/公开展示.*不得填写真实姓名/);
+  await name.fill("Demo");
+  await author.fill("Alex Chen");
+  await form.getByRole("button", { name: "提交作品" }).click();
+  await expect(author).toBeFocused();
+  await expect(author).toHaveAttribute("aria-invalid", "true");
+  await expect(alert).toContainText("英文字母或数字开头");
+  const preview = page.getByRole("complementary", { name: "展示预览" });
+  await expect(preview).not.toContainText("Alex Chen");
 
   for (const [label, limit] of Object.entries({
     作品名称: 60,

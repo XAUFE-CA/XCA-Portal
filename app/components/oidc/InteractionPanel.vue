@@ -67,8 +67,7 @@ useSeoMeta({ title, robots: "noindex,nofollow" });
           <div>
             <dt>{{ t("oidc.account") }}</dt>
             <dd>
-              <strong><bdi>{{ view.label }}</bdi></strong>
-              <bdi class="oidc-secondary">@{{ view.user }}</bdi>
+              <strong><bdi>{{ view.user }}</bdi></strong>
             </dd>
           </div>
         </dl>

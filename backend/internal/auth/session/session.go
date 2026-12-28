@@ -96,7 +96,7 @@ func (s *Sessions) Active(ctx context.Context, token string) (bool, error) {
 	return principal != nil, err
 }
 
-const identityFieldsSQL = `u.id AS user_id, u.login_name, u.display_name, ` + ProfileSetupRequiredSQL + ` AS profile_setup_required`
+const identityFieldsSQL = `u.id AS user_id, u.login_name, ` + ProfileSetupRequiredSQL + ` AS profile_setup_required`
 
 func (s *Sessions) Get(ctx context.Context, token string) (*auth.Identity, error) {
 	digest, ok := Digest(token)
@@ -111,7 +111,7 @@ func (s *Sessions) Get(ctx context.Context, token string) (*auth.Identity, error
 		FROM users AS u WHERE s.session_digest = $1 AND s.user_id = u.id
 		AND s.revoked_at IS NULL AND s.expires_at > clock_timestamp() AND u.status = 'active'
 		RETURNING `+identityFieldsSQL, digest).
-		Scan(&id.UserID, &id.LoginName, &id.DisplayName, &id.ProfileSetupRequired)
+		Scan(&id.UserID, &id.LoginName, &id.ProfileSetupRequired)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

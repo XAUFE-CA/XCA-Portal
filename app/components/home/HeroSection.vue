@@ -253,7 +253,8 @@ onMounted(() => {
       session.cancel();
       invitationNotice.value = invitationInterrupted(snapshot);
     }
-    if (snapshot.status === "authenticated" || snapshot.status === "guest")
+    if (snapshot.needsReconciliation) session.syncIdentity(null);
+    else if (snapshot.status === "authenticated" || snapshot.status === "guest")
       session.syncIdentity(snapshot.identity);
   };
   unsubscribeAuth = auth.subscribe(syncAuth);
@@ -294,6 +295,7 @@ onBeforeUnmount(() => {
   delete document.documentElement.dataset.xcaTerminalFocused;
   window.cancelAnimationFrame(terminalFocusFrame);
   unsubscribeAuth?.();
+  session.syncIdentity(null);
   stopAuth?.();
   document.removeEventListener("pointerdown", resumeTitleOutsideTerminal);
 });

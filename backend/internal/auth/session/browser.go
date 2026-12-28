@@ -29,8 +29,8 @@ func (s *Sessions) ReadBrowser(ctx context.Context, token string) (*auth.Identit
 		AND s.last_used_at <= statement_timestamp() - interval '1 minute'
 		RETURNING s.id
 	)
-	SELECT user_id, login_name, display_name, profile_setup_required FROM current_identity`, digest).
-		Scan(&id.UserID, &id.LoginName, &id.DisplayName, &id.ProfileSetupRequired)
+	SELECT user_id, login_name, profile_setup_required FROM current_identity`, digest).
+		Scan(&id.UserID, &id.LoginName, &id.ProfileSetupRequired)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

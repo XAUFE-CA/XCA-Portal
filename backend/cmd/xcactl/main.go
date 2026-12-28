@@ -62,7 +62,7 @@ func parseArgs(args []string) (options, error) {
 	if opts.action == "create" {
 		flags.StringVar(&opts.input.Email, "email", "", "invitation email")
 		flags.StringVar(&opts.input.LoginName, "login", "", "initial login name (random if omitted)")
-		flags.StringVar(&opts.input.DisplayName, "display-name", "", "public display name (defaults to login)")
+		flags.StringVar(&opts.input.DisplayName, "display-name", "", "internal invitation label (defaults to login)")
 		flags.DurationVar(&opts.input.TTL, "ttl", invitation.DefaultTTL, "invitation validity duration")
 	} else {
 		flags.StringVar(&opts.id, "id", "", "invitation UUID")

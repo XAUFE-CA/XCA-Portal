@@ -60,7 +60,7 @@ test("never persists a sensitive interaction, its output, or current authenticat
     sensitive: true,
     execute: async (_, ctx) => {
       const value = await ctx.ask({ kind: "secret", label: "Test secret" });
-      ctx.setIdentity({ user: "test-identity", label: "Test identity" });
+      ctx.setIdentity({ user_id: "first", user: "test-identity" });
       return [{ type: "line", text: value, tone: "normal" }];
     },
   });
@@ -81,7 +81,7 @@ test("never persists a sensitive interaction, its output, or current authenticat
 test("retains ordinary commands without storing the signed-in prompt or identity output", async () => {
   const storage = memoryStorage();
   const initial = terminal(storage);
-  initial.syncIdentity({ user: "private-user", label: "Private Label" });
+  initial.syncIdentity({ user_id: "first", user: "private-user" });
   await initial.execute("whoami");
   await initial.execute("id");
   await initial.execute("env");
@@ -89,7 +89,7 @@ test("retains ordinary commands without storing the signed-in prompt or identity
   await initial.execute("echo public-message");
   const raw = storage.getItem();
   expect(raw).not.toContain("private-user");
-  expect(raw).not.toContain("Private Label");
+  expect(raw).not.toContain('"user_id"');
   const restored = terminal(storage);
   expect(restored.history).toContain("whoami");
   expect(JSON.stringify(restored.entries)).toContain("public-message");

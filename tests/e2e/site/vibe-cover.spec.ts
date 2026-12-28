@@ -58,11 +58,14 @@ for (const replace of [false, true]) {
     const file = form.locator('input[type="file"]');
     const preview = page.getByRole("complementary", { name: "展示预览" }).getByRole("img");
     await expect(title).toHaveValue(published.name);
+    const author = form.getByRole("textbox", { name: "作者" });
+    await expect(author).toHaveValue(published.author);
     await expect(preview).toHaveAttribute("src", published.thumbnail);
     await file.setInputFiles("tests/e2e/support/project-thumbnail.png");
     await expect(preview).toHaveAttribute("src", /^blob:/);
     await form.getByRole("button", { name: "取消编辑" }).click();
     await expect(title).toHaveValue("");
+    await expect(author).toHaveValue(member.profile.login_name);
     await expect(preview).toHaveCount(0);
     await page.getByRole("button", { name: "编辑对应原作" }).click();
     await expect(form.getByRole("textbox", { name: "当前版本" })).toHaveValue("1");
@@ -76,6 +79,7 @@ for (const replace of [false, true]) {
     const body = (await request).postDataJSON();
     expect(body.revisionOf).toBe(published.id);
     expect(body.project).toMatchObject({
+      author: published.author,
       version: "2",
       tags: ["demo"],
       preview: published.preview,
@@ -87,6 +91,42 @@ for (const replace of [false, true]) {
     await expect(edit).toHaveCount(0);
   });
 }
+
+test("a legacy credit stays private until the author chooses a handle for the revision", async ({
+  page,
+}) => {
+  await galleryForm(page);
+  const legacy = { ...published, author: "张明远" };
+  await page.route("**/api/v1/gallery/mine", (route) =>
+    route.fulfill({ json: { member: true, canReview: false, projects: [legacy] } }),
+  );
+  const writes: unknown[] = [];
+  await page.route("**/api/v1/gallery/projects", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { id: crypto.randomUUID() } });
+  });
+  await page.goto("/showcase/submit");
+  await page.getByText(/^我的投稿/).click();
+  await page.getByRole("button", { name: "编辑作品" }).click();
+  const form = page.getByRole("form", { name: "作品信息" });
+  const author = form.getByRole("textbox", { name: "作者" });
+  const preview = page.getByRole("complementary", { name: "展示预览" });
+  const submit = form.getByRole("button", { name: "提交修改" });
+  await expect(author).toHaveValue(legacy.author);
+  await expect(preview).toContainText(legacy.name);
+  await expect(preview).not.toContainText(legacy.author);
+  await expect(preview).not.toContainText(member.profile.login_name);
+  await submit.click();
+  await expect(author).toBeFocused();
+  await expect(form.getByRole("alert")).toContainText("英文字母或数字开头");
+  expect(writes).toEqual([]);
+  await author.fill("Studio_9-Works");
+  await expect(preview).toContainText("@Studio_9-Works");
+  await expect(form.getByRole("alert")).toHaveCount(0);
+  await submit.click();
+  await expect(page.getByText("作品已提交，等待审核。")).toBeVisible();
+  expect(writes).toMatchObject([{ revisionOf: legacy.id, project: { author: "Studio_9-Works" } }]);
+});
 
 test("review compares revisions and withdraws the actual publication, not its public alias", async ({
   page,

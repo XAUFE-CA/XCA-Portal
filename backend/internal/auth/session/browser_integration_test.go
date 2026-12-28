@@ -43,7 +43,7 @@ func TestBrowserSessionReadThrottlesActivityWithoutCachingIdentity(t *testing.T)
 	check := func(name string) {
 		t.Helper()
 		id, err := sessions.ReadBrowser(ctx, token)
-		if id == nil || id.DisplayName != name || err != nil {
+		if id == nil || id.LoginName != name || err != nil {
 			t.Fatalf("identity incorrect: %v %v", id, err)
 		}
 	}
@@ -57,12 +57,12 @@ func TestBrowserSessionReadThrottlesActivityWithoutCachingIdentity(t *testing.T)
 		}
 		return actualActivity
 	}
-	check("First")
+	check("browser-test")
 	first := readTimes()
 	if !first.After(activity) {
 		t.Fatal("stale activity was not touched")
 	}
-	if _, err := db.Exec(ctx, "UPDATE users SET display_name='Changed' WHERE id=$1", userID); err != nil {
+	if _, err := db.Exec(ctx, "UPDATE users SET login_name='Changed' WHERE id=$1", userID); err != nil {
 		t.Fatal(err)
 	}
 	check("Changed")

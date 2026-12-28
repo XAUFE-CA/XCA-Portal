@@ -138,6 +138,104 @@ func sampleDraft(slug string, capacity *int, waitlist bool) activity.ActivityInp
 	}
 }
 
+func TestActivitySpeakerVisibility(t *testing.T) {
+	f := setupFixture(t)
+	adminID, admin := f.createUser(t, "speaker-admin", true, authorization.ActivityAdmin)
+	_, account := f.createUser(t, "viewer", false, "")
+	memberID, member := f.createUser(t, "speaker-member", true, "")
+	if _, err := f.pool.Exec(f.ctx, `INSERT INTO account_profiles(user_id,real_name,bio,avatar_style)
+		VALUES ($1,'林明','','default')`, memberID); err != nil {
+		t.Fatal(err)
+	}
+	in := sampleDraft("speaker-visibility", nil, false)
+	in.Eligibility = activity.EligibilityAuthenticated
+	in.Title = "张晓明的讲座"
+	online := "https://meet.example.com/张晓明"
+	in.OnlineURL, in.OnlineAccessPolicy = &online, activity.OnlineAccessPublic
+	in.Resources = []activity.ResourceLink{
+		{Title: "Slides", URL: "https://example.com/林明"},
+		{Title: "More", URL: "https://example.com/%E6%9E%97%E6%98%8E"},
+		{Title: "张晓明的笔记", URL: "https://example.com/notes"},
+	}
+	in.Summary = "主持人：林明"
+	in.OrganizerLabel = "欧阳小雨"
+	in.DescriptionMD = "由 **张晓明** 主讲，林明主持。"
+	in.RecapMD = "欧阳小雨与张晓明对谈 [记录](https://example.com/%E6%9E%97%E6%98%8E)"
+	in.Speakers = []activity.Speaker{{Name: "张晓明", Role: "张晓明老师", Bio: "与林明合作"}}
+	in.Agenda = []activity.AgendaItem{
+		{Time: "14:00", Title: "张晓明开场", Speaker: "张晓明", Description: "林明主持"},
+		{Time: "15:00", Title: "Closing", Speaker: "欧阳小雨"},
+	}
+	draft, err := f.service.Create(f.ctx, admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.Publish(f.ctx, admin, draft.ID, draft.Version); err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(token, opening, closing string) {
+		t.Helper()
+		d, err := f.service.GetPublicBySlug(f.ctx, token, in.Slug)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(d.Speakers) != 1 || d.Speakers[0].Name != opening ||
+			len(d.Agenda) != 2 || d.Agenda[0].Speaker != opening || d.Agenda[1].Speaker != closing {
+			t.Fatalf("unexpected speaker visibility: %+v, %+v", d.Speakers, d.Agenda)
+		}
+		if opening == in.Speakers[0].Name {
+			if d.DescriptionMD != in.DescriptionMD || d.RecapMD != in.RecapMD || d.Speakers[0].Bio != in.Speakers[0].Bio ||
+				d.OnlineURL == nil || *d.OnlineURL != online || len(d.Resources) != 3 {
+				t.Fatal("a masked read changed the saved content")
+			}
+			return
+		}
+		if d.Title != "张**的讲座" || d.Summary != "主持人：林**" || d.OrganizerLabel != closing ||
+			d.OnlineURL != nil || len(d.Resources) != 1 || d.Resources[0].Title != "张**的笔记" || d.Resources[0].URL != in.Resources[2].URL ||
+			d.DescriptionMD != "由 **张＊＊** 主讲，林＊＊主持。" || d.RecapMD != "欧阳＊＊与张＊＊对谈 [记录]()" ||
+			d.Speakers[0].Role != "张**老师" || d.Speakers[0].Bio != "与林**合作" ||
+			d.Agenda[0].Description != "林**主持" || d.Agenda[0].Title != "张**开场" {
+			t.Fatalf("unfiltered activity text: %+v", d)
+		}
+	}
+	check("", "张**", "欧阳**")
+	check(account, "张**", "欧阳**")
+	check(member, "张晓明", "欧阳小雨")
+	items, err := f.service.ListPublic(f.ctx, account, activity.PublicFilter{Q: "讲座"})
+	if err != nil || len(items) != 1 || items[0].Title != "张**的讲座" || items[0].Summary != "主持人：林**" {
+		t.Fatalf("public list = %+v, %v", items, err)
+	}
+	for _, q := range []string{"张晓明", "欧阳小雨", "林明"} {
+		if items, err := f.service.ListPublic(f.ctx, "", activity.PublicFilter{Q: q, Limit: 1}); err != nil || len(items) != 0 {
+			t.Fatalf("matched a hidden name: %+v, %v", items, err)
+		}
+	}
+	scan, _, err := f.service.ResolveScanContext(f.ctx, "", netip.MustParseAddr("198.51.100.88"), in.Slug, "", "", "")
+	if err != nil || scan.ActivityTitle != "张**的讲座" {
+		t.Fatalf("guest scan = %+v, %v", scan, err)
+	}
+	if _, err := f.service.Register(f.ctx, member, draft.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(f.ctx, `UPDATE memberships SET status = 'suspended' WHERE user_id = $1`, memberID); err != nil {
+		t.Fatal(err)
+	}
+	check(member, "张**", "欧阳**")
+	pass, err := f.service.GetActivityPass(f.ctx, member, draft.ID)
+	if err != nil || pass.ActivityTitle != "张**的讲座" {
+		t.Fatalf("pass after suspension = %+v, %v", pass, err)
+	}
+	history, err := f.service.GetPassport(f.ctx, member)
+	if err != nil || len(history.Items) != 1 || history.Items[0].ActivityTitle != pass.ActivityTitle {
+		t.Fatalf("history after suspension = %+v, %v", history, err)
+	}
+	if _, err := f.pool.Exec(f.ctx, `UPDATE sessions SET revoked_at = now() WHERE user_id = $1`, adminID); err != nil {
+		t.Fatal(err)
+	}
+	check(admin, "张**", "欧阳**")
+}
+
 func TestActivityPermissionsIsolationAndLifecycle(t *testing.T) {
 	f := setupFixture(t)
 	_, actAdminTok := f.createUser(t, "act-admin", true, authorization.ActivityAdmin)
@@ -331,7 +429,7 @@ func TestPulseConcurrencyManualOverrideAndExport(t *testing.T) {
 	cp1 := act.Checkpoints[0]
 	cp2, err := f.service.UpsertCheckpoint(f.ctx, adminTok, act.ID, "", activity.CheckpointInput{
 		Kind:                  activity.CheckpointCheckOut,
-		Title:                 "Check-out",
+		Title:                 "=Check-out",
 		SortOrder:             1,
 		RequiredForCompletion: true,
 		AllowQR:               true,
@@ -475,7 +573,7 @@ func TestPulseConcurrencyManualOverrideAndExport(t *testing.T) {
 
 	// CSV export sanitizes formulas, omits emails, and writes an export audit event.
 	// CSV 导出过滤公式注入、不包含邮箱并同步写入导出审计事件。
-	if _, err := f.pool.Exec(f.ctx, `UPDATE users SET display_name = '=CMD("calc")' WHERE id = $1`, u1ID); err != nil {
+	if _, err := f.pool.Exec(f.ctx, `UPDATE users SET display_name = '林明' WHERE id = $1`, u1ID); err != nil {
 		t.Fatal(err)
 	}
 	_, csvData, err := f.service.ExportCSV(f.ctx, adminTok, act.ID, "attendance")
@@ -483,7 +581,8 @@ func TestPulseConcurrencyManualOverrideAndExport(t *testing.T) {
 		t.Fatalf("ExportCSV: %v", err)
 	}
 	csvText := string(csvData)
-	if strings.Contains(csvText, "@example.invalid") || !strings.Contains(csvText, "'=CMD") {
+	if strings.Contains(csvText, "@example.invalid") || strings.Contains(csvText, "林明") ||
+		!strings.Contains(csvText, "pulse-u1,pulse-u1,") || !strings.Contains(csvText, "'=Check-out") {
 		t.Fatalf("CSV export violated privacy or formula protection:\n%s", csvText)
 	}
 	auditPage, err := f.service.ListAudit(f.ctx, adminTok, activity.AuditFilter{ActivityID: act.ID, Limit: 100})

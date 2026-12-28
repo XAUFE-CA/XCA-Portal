@@ -207,7 +207,7 @@ func TestPasskeyAuthenticationIssuesAnOrdinarySessionWithoutOTP(t *testing.T) {
 	second, _ := f.anotherInstance(t)
 	result := verifyPasskeyLogin(f.ctx, second, source, options.FlowID, f.operation(t), response)
 	f.requireSession(t, result, user)
-	if result.identity.LoginName != "Passkey-Renamed" || result.identity.DisplayName != "Renamed Test User" || result.token == otpSession {
+	if result.identity.LoginName != "Passkey-Renamed" || result.token == otpSession {
 		t.Fatal("login did not issue a distinct Session for the current account identity")
 	}
 	digest := sha256.Sum256([]byte(result.token))

@@ -389,6 +389,7 @@ func AdjustRegistration(ctx context.Context, tx pgx.Tx, actorID, activityID, tar
 		return out, domain.ErrUnavailable
 	}
 	out.Registration = *loaded
+	out.Note = &reason
 	_ = tx.QueryRow(ctx, `SELECT count(*)::int FROM activity_current_attendance WHERE activity_id = $1 AND user_id = $2 AND status = 'valid'`, activityID, targetUserID).Scan(&out.AttendanceCount)
 	return out, nil
 }

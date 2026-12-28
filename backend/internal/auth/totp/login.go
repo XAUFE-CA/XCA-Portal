@@ -80,7 +80,8 @@ func (s *Service) Login(ctx context.Context, email, code, operation string, ip n
 		return "", auth.Identity{}, err
 	}
 	var id auth.Identity
-	err = tx.QueryRow(ctx, `SELECT u.id::text,u.login_name,u.display_name,`+session.ProfileSetupRequiredSQL+` FROM users u WHERE u.email=$1 AND u.status='active' FOR SHARE OF u`, email).Scan(&id.UserID, &id.LoginName, &id.DisplayName, &id.ProfileSetupRequired)
+	err = tx.QueryRow(ctx, `SELECT u.id::text,u.login_name,`+session.ProfileSetupRequiredSQL+` FROM users u WHERE u.email=$1 AND u.status='active' FOR SHARE OF u`, email).
+		Scan(&id.UserID, &id.LoginName, &id.ProfileSetupRequired)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", auth.Identity{}, ErrInvalidCode
 	}

@@ -3,7 +3,7 @@ document: terms
 locale: en
 title: Terms of Service
 description: Terms for accessing and using XCA Portal, including accounts, authentication, the account center, membership and permissions, activity participation, Showcase submissions, unified identity authorization, acceptable use, intellectual property, and liability.
-updated: "2026-12-26"
+updated: "2026-12-28"
 status: effective
 ---
 
@@ -11,7 +11,7 @@ status: effective
 
 ## TL;DR · At a Glance
 
-- **Service scope:** Public pages require no sign-in. Accounts are invitation-only; accounts, membership and system permissions are separate. The Activity Center provides registration, waitlists and check-in; the Showcase accepts submissions from active members.
+- **Service scope:** Public pages require no sign-in. Registration is by invitation only. Only signed-in active XCA members see speakers' full names. Other visitors see surnames only. Accounts, membership and system permissions are separate. The Activity Center provides registration, waitlists and check-in; the Showcase accepts submissions from active members.
 - **Account security:** Safeguard invitation codes, verification codes, sessions and Passkey authenticators. Contact XCA if you notice unauthorized activity.
 - **Activities and submissions:** Registration and check-in follow the activity page, and check-in credentials are for your own use only. Project and activity cover uploads are separate options, both off by default. Upload only images you have the right to use and display. Projects and their covers become public only after content administrator approval, and XCA may return or withdraw content that violates these Terms.
 - **Acceptable use:** Use the Portal lawfully. Do not impersonate others, bypass security controls, abuse the service, check in for others or infringe others' rights.
@@ -44,7 +44,7 @@ The Portal provides public pages, a browser terminal, the Activity Center, the S
 
 ### 2.2 Unified identity service
 
-The Portal provides the information required for sign-in to a registered application after the account authorizes it. The `openid` scope provides a stable account identifier; the `profile` scope provides the username and public display name; the `email` scope provides the email address. Approved first-party apps do not register the `email` scope; the first time an account signs in to such an app—with no prior authorization record—the Portal completes authorization directly without showing the confirmation page. Existing consent is reused when it covers the requested scopes; additional scopes or a prior revocation still require confirmation. The Portal does not provide roles, membership, departments, invitations, profile bio, avatars, or authentication credentials to applications, and does not issue refresh tokens. Application admission, business permissions, and data retention are determined by the application operator; an application authorization does not grant XCA membership or system permissions.
+The Portal provides the information required for sign-in to a registered application after the account authorizes it. The `openid` scope provides a stable account identifier; `profile` uses the current username for both username and display name, never the invitation label or real name; `email` provides the email address. Approved first-party apps do not register the `email` scope; the first time an account signs in to such an app—with no prior authorization record—the Portal completes authorization directly without showing the confirmation page. Existing consent is reused when it covers the requested scopes; additional scopes or a prior revocation still require confirmation. The Portal does not provide roles, membership, departments, invitations, profile bio, avatars, or authentication credentials to applications, and does not issue refresh tokens. Application admission, business permissions, and data retention are determined by the application operator; an application authorization does not grant XCA membership or system permissions.
 
 ### 2.3 Features not provided
 
@@ -64,11 +64,15 @@ The service is provided as is and with its current conditions. XCA does not prom
 
 An activity's visibility, registration eligibility, capacity, waitlist and check-in arrangements follow the activity page and the settings made by activity administrators. Eligible accounts may register or join the waitlist; the waitlist advances in registration order as places become available, and cancellations, released places and administrator adjustments follow the activity rules. Activities may be changed, postponed, cancelled, or archived, and XCA does not guarantee that a registrant will obtain a place or complete check-in.
 
+Registration is by invitation only. In activity details, agendas, and previews, only signed-in active XCA members with access to the activity see speakers' full names. Guests and accounts without active membership see surnames only, with asterisks for the rest. If the surname cannot be determined, only asterisks appear. The page rechecks visibility after membership changes.
+
+Reasons for registration adjustments and manual check-ins are for authorized administration and audit only. They are not shown to participants. Staff must not include names or other personal information unrelated to the task.
+
 XCA Pulse check-in uses dynamic QR codes or manual codes, and the available methods follow the checkpoint settings and on-site instructions. QR codes, manual codes, projection tokens and Activity Passes may be used only by the account holder or authorized administrators within the activity, and must not be transferred, publicly shared or used for check-in on another person's behalf. Check-in results, late flags, revocations and manual check-in records are stored by the Portal; the projection screen displays only public activity details, the current rotating QR code and manual code, and aggregate counts.
 
 ### 2.7 Showcase
 
-The Showcase accepts submissions from active members, and content administrators review them. A submission starts as pending and becomes public in the Showcase only after approval; XCA may return or withdraw a project and keeps the reason. Public display uses the author signature entered by the submitter, along with the project cover (if any), description, tags, preview and source links, version and changelog. Preview, repository and other links point to third-party sites operated by others, and XCA does not guarantee their availability, security or content.
+The Showcase accepts submissions from active members. After a content administrator approves a project, its author handle, cover (if any), description, tags, preview and source links, version, and changelog become public. XCA may return or withdraw a project and keeps the reason. Older credits outside the format in Section 5.5 appear publicly as “XCA member”. Preview, repository and other links point to third-party sites operated by others, and XCA does not guarantee their availability, security or content.
 
 Submitters must ensure that the submission content and the works it links to are owned by them or authorized, and do not infringe others' intellectual property, privacy or other rights. XCA's review does not guarantee a submission's rights status or security.
 
@@ -88,7 +92,7 @@ XCA may suspend an account, revoke sessions and application authorizations, or r
 
 ### 3.4 Profile corrections and deletion
 
-After activating a membership invitation, enter your real name and academic details, then confirm or choose your username. Your username is displayed on the site and must not be taken by another account or reserved by an active invitation. You can change your username, real name, academic details, bio and avatar in the account center. Select your college, major, entry year and class to save profile changes. Changing only your sign-in email requires verification of both the current and new addresses, but does not require academic details.
+After activating a membership invitation, enter your real name and academic details, then confirm or choose your username. The terminal, activity passes, list exports, and authorized apps use the username, not the internal invitation label. Do not use your real name as a username or take a username used by another account or reserved by an active invitation. You can change your username, real name, academic details, bio and avatar in the account center. Select your college, major, entry year and class to save profile changes. Changing only your sign-in email requires verification of both the current and new addresses, but does not require academic details.
 
 Self-service account deletion is not currently available. You may request account deletion under Section 11.
 
@@ -128,7 +132,9 @@ You submit email addresses, invitation codes, and verification codes through the
 
 ### 5.2 Profile
 
-Your username, real name, bio and avatar must comply with applicable law and must not impersonate others, infringe the rights of others, or publish unlawful information. The bio is limited to 280 characters, and avatars are limited to site presets. Real names and academic details are used only for personal profiles and authorized management and are not displayed publicly.
+Your username, real name, bio and avatar must comply with applicable law and must not impersonate others, infringe the rights of others, or publish unlawful information. The bio is limited to 280 characters, and avatars are limited to site presets. Signing in does not grant access to other people's profiles, academic details, or administrative lists.
+
+Before adding a speaker, editors must explain who can see the information under Section 2.6 and obtain the speaker's consent. Selecting a speaker from the member directory fills in their real name or, if absent, their username, but not their department. The Portal masks exact matches of speaker names and names on member profiles in activity text shown to outsiders. Editors must still review titles, descriptions, bios, agendas, recaps, images, and links and keep members' full names out of them. Obtain consent before adding other people's titles, bios, or similar information. Members must not share speakers' full names outside XCA or publish them without consent.
 
 ### 5.3 Terminal input
 
@@ -140,7 +146,7 @@ Registration, waitlists, check-in, and manual check-in should be performed by th
 
 ### 5.5 Showcase submissions
 
-Submissions must be sent by the account holder while holding active membership. The author signature, description, tags, preview link, source link, version, device requirements, and changelog in a submission are displayed publicly with the project; do not include personal information you do not wish to make public or another person's information. You must not submit content that infringes copyright, trademark, patent, trade secrets, or another person's privacy, or provide malware, phishing, or fraudulent links.
+Only active members may submit their own work. The author handle defaults to your username. You may choose an alias instead. New submissions and revisions require 1–40 characters, starting with an ASCII letter or digit and containing only ASCII letters, digits, hyphens, and underscores. Choose another handle if your username is too long. Handles, text, images, links, and device requirements become public. Do not include real names or other people's personal information. You must not submit content that infringes copyright, trademark, patent, trade secrets, or another person's privacy, or provide malware, phishing, or fraudulent links.
 
 Submitters retain rights in their submission content and authorize XCA to use it within the Portal for review, display, and necessary format adjustments. Submitters may cancel a pending submission or revision. Cancellation returns it to the submitter. Active members may edit a returned submission and submit it as a new project. For a returned revision, the preferred option is to edit and resubmit the version it was based on if that version is still editable.
 

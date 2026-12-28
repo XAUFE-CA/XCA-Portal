@@ -22,13 +22,13 @@ func TestPasskeyRegistrationProtocol(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	user := passkeyUser{name: "portal-member", displayName: "Portal Member", handle: bytes.Repeat([]byte{0x42}, 32)}
+	user := passkeyUser{name: "portal-member", handle: bytes.Repeat([]byte{0x42}, 32)}
 	creation, session, err := p.webauthn.BeginRegistration(user, webauthn.WithRegistrationOrigin(origin))
 	if err != nil {
 		t.Fatal(err)
 	}
 	options := creation.Response
-	if options.RelyingParty.ID != rp || options.User.Name != "portal-member" || options.User.DisplayName != "Portal Member" ||
+	if options.RelyingParty.ID != rp || options.User.Name != "portal-member" || options.User.DisplayName != options.User.Name ||
 		options.AuthenticatorSelection.ResidentKey != protocol.ResidentKeyRequirementRequired ||
 		options.AuthenticatorSelection.UserVerification != protocol.VerificationRequired ||
 		options.AuthenticatorSelection.AuthenticatorAttachment != "" || options.Attestation != protocol.PreferNoAttestation ||

@@ -19,6 +19,5 @@ var (
 type Identity struct {
 	UserID               string
 	LoginName            string
-	DisplayName          string
 	ProfileSetupRequired bool
 }

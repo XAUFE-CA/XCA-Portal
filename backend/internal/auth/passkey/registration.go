@@ -23,13 +23,13 @@ type PasskeyOptions struct {
 }
 
 type passkeyUser struct {
-	handle            []byte
-	name, displayName string
+	handle []byte
+	name   string
 }
 
 func (u passkeyUser) WebAuthnID() []byte                         { return u.handle }
 func (u passkeyUser) WebAuthnName() string                       { return u.name }
-func (u passkeyUser) WebAuthnDisplayName() string                { return u.displayName }
+func (u passkeyUser) WebAuthnDisplayName() string                { return u.name }
 func (u passkeyUser) WebAuthnCredentials() []webauthn.Credential { return nil }
 
 func (p *Passkeys) Options(ctx context.Context, token string) (*PasskeyOptions, error) {

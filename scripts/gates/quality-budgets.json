@@ -7,8 +7,8 @@
   },
   "exceptions": {
     "backend/api/openapi.generated.ts": {
-      "ceiling": 7861,
-      "reason": "2026-12-27: The generated contract retains historical attendance methods without check-in proof fields. Its exact length follows the OpenAPI schema and cannot be split by hand."
+      "ceiling": 7865,
+      "reason": "2026-12-28: The generated contract separates staff notes from personal registrations and models withheld public preview URLs. Its exact length follows the OpenAPI schema and cannot be split by hand."
     },
     "app/features/intro/rendering/auditorium/intro-auditorium-pass.ts:createAuditoriumPass#1": {
       "ceiling": 106,

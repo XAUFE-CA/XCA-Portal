@@ -177,8 +177,8 @@ func TestAuthenticationHTTPLifecycle(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT id::text FROM users WHERE login_name = 'http-member'`).Scan(&memberID); err != nil {
 		t.Fatal(err)
 	}
-	if result.Identity.UserID != memberID || result.Identity.Label != "HTTP Member" || result.Identity.ProfileSetupRequired != nil {
-		t.Fatal("ordinary activation did not return the original public identity without a setup flag")
+	if result.Identity.UserID != memberID || result.Identity.Label != result.Identity.User || result.Identity.ProfileSetupRequired != nil {
+		t.Fatal("ordinary activation did not return the username without a setup flag")
 	}
 	sessionCookie := func(response *http.Response) *http.Cookie {
 		t.Helper()
@@ -216,7 +216,7 @@ func TestAuthenticationHTTPLifecycle(t *testing.T) {
 	if response.StatusCode != 200 || err != nil || permissions.UserID != current.Identity.UserID {
 		t.Fatal("permissions do not identify the current session's account")
 	}
-	if _, err := pool.Exec(ctx, `UPDATE users SET profile_setup_pending=true;
+	if _, err := pool.Exec(ctx, `UPDATE users SET profile_setup_pending=true,display_name='Legacy invitation label';
 		INSERT INTO memberships(user_id,status,joined_at) SELECT id,'active',now() FROM users;
 		INSERT INTO account_profiles(user_id,bio,avatar_style,real_name) SELECT id,'','default','Private' FROM users`); err != nil {
 		t.Fatal(err)

@@ -60,14 +60,6 @@ async function login(
   if (!session.ok) return session;
   if (session.value) {
     if (link) return { ok: false, code: "already_authenticated" };
-    ctx.write(
-      {
-        type: "line",
-        text: ctx.t("account.currentIdentity", { name: session.value.label }),
-        tone: "muted",
-      },
-      { type: "links", items: [{ label: ctx.t("account.personal"), route: "/account" }] },
-    );
     return { ok: true, value: session.value };
   }
   if (!(await client.canCoordinateWrites())) {

@@ -3,8 +3,10 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/gallery"
@@ -79,6 +81,100 @@ func TestGalleryAuthorWithdrawal(t *testing.T) {
 	review(current, "withdrawn", 204)
 	submit(6, root, 409)
 	submit(7, current, 409)
+}
+
+func TestGalleryAuthorPrivacy(t *testing.T) {
+	f := mediaSetup(t)
+	reviewer, reviewerID := f.contentAdmin(t)
+	var input gallery.Submission
+	if err := json.Unmarshal(submission(""), &input); err != nil {
+		t.Fatal(err)
+	}
+	const original = "张明远"
+	input.Project.Author = original
+	input.Project.Description = original + "和林明合作的工具"
+	input.Project.Tags = []string{"林明"}
+	input.Project.Repository = "https://example.org/%E6%9E%97%E6%98%8E"
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO account_profiles(user_id,real_name,bio,avatar_style)
+		VALUES ($1,'林明','','default')`, f.user); err != nil {
+		t.Fatal(err)
+	}
+	var root string
+	if err := f.pool.QueryRow(t.Context(), `INSERT INTO gallery.projects(author_id,request_id,content)
+		VALUES ($1,$2,$3) RETURNING id`, f.user, input.RequestID, input.Project).Scan(&root); err != nil {
+		t.Fatal(err)
+	}
+	submit := func(status int) string {
+		t.Helper()
+		data, err := json.Marshal(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := f.check(t, f.author, f.user, "POST", projectsPath, data, status)
+		if status != 200 {
+			return ""
+		}
+		var receipt struct{ ID string }
+		if err := json.Unmarshal(result, &receipt); err != nil || receipt.ID == "" {
+			t.Fatalf("invalid submission receipt: %v", err)
+		}
+		return receipt.ID
+	}
+	approve := func(id string) {
+		t.Helper()
+		data := []byte(fmt.Sprintf(`{"projectId":%q,"decision":"approved"}`, id))
+		f.check(t, reviewer, reviewerID, "POST", reviewsPath, data, 204)
+	}
+	public := func(credit string) {
+		t.Helper()
+		var projects []gallery.Project
+		body := f.check(t, nil, "", "GET", projectsPath, nil, 200)
+		if bytes.Contains(body, []byte(original)) || bytes.Contains(body, []byte("林明")) ||
+			bytes.Contains(body, []byte(f.user)) || bytes.Contains(body, []byte("cover-author")) {
+			t.Fatal("public project exposed private attribution")
+		}
+		if !bytes.Equal(body, f.check(t, f.author, "", "GET", projectsPath, nil, 200)) {
+			t.Fatal("public project changed for a signed-in author")
+		}
+		if err := json.Unmarshal(body, &projects); err != nil || len(projects) != 1 || projects[0].ID != root ||
+			projects[0].Author != credit || projects[0].Previous != nil || projects[0].Repository != "" ||
+			projects[0].Tags[0] != "林**" || !strings.Contains(projects[0].Description, "林**合作") {
+			t.Fatalf("unexpected public credit: %s, %v", body, err)
+		}
+	}
+	if submit(200) != root {
+		t.Fatal("legacy replay created a new project")
+	}
+	approve(root)
+	public("XCA member")
+	var mine struct{ Projects []gallery.Project }
+	if err := json.Unmarshal(f.check(t, f.author, "", "GET", "/api/v1/gallery/mine", nil, 200), &mine); err != nil ||
+		len(mine.Projects) != 1 || mine.Projects[0].Author != original {
+		t.Fatalf("private author credit lost: %+v, %v", mine, err)
+	}
+	input.RequestID = "fa5615f0-8b62-408e-b903-000000000002"
+	input.RevisionOf = root
+	submit(400)
+	input.Project.Author = "Studio_9-Works"
+	input.Project.Description = "与林明合作"
+	revision := submit(200)
+	var queue []gallery.Project
+	if err := json.Unmarshal(f.check(t, reviewer, "", "GET", reviewsPath, nil, 200), &queue); err != nil ||
+		len(queue) != 1 || queue[0].Author != input.Project.Author || queue[0].Previous == nil || queue[0].Previous.Author != original {
+		t.Fatalf("private review comparison lost the original credit: %+v, %v", queue, err)
+	}
+	public("XCA member")
+	approve(revision)
+	public(input.Project.Author)
+	input.RequestID = "fa5615f0-8b62-408e-b903-000000000003"
+	input.RevisionOf = revision
+	input.Project.Preview.URL = "https://example.org/林明"
+	approve(submit(200))
+	got := f.check(t, nil, "", "GET", projectsPath, nil, 200)
+	var visible []gallery.Project
+	if err := json.Unmarshal(got, &visible); err != nil || len(visible) != 1 || visible[0].Preview.URL != "" || visible[0].Name != input.Project.Name {
+		t.Fatalf("only the sensitive preview should be removed: %s, %v", got, err)
+	}
 }
 
 func TestGalleryRevisions(t *testing.T) {

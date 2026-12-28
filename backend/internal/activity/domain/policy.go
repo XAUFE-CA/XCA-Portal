@@ -4,6 +4,8 @@ import (
 	"math"
 	"strings"
 	"time"
+
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/publicname"
 )
 
 // SanitizeCSVCell neutralizes spreadsheet formula injection for untrusted text fields.
@@ -52,6 +54,28 @@ func CanViewActivity(visibility, status string, v Viewer) bool {
 		return v.Authenticated && v.IsActiveMember
 	default:
 		return false
+	}
+}
+
+// CanSeeFullNames requires a live account and current membership, not just an invitation.
+// CanSeeFullNames 要求当前账户已登录且在籍，仅有邀请不授予姓名读取权限。
+func (v Viewer) CanSeeFullNames() bool {
+	return v.Authenticated && v.IsActiveMember
+}
+
+// ApplySpeakerVisibility filters both independently stored name fields before the detail leaves the server.
+// ApplySpeakerVisibility 在返回活动详情前分别处理主讲人列表与议程中独立保存的姓名。
+func (d *ActivityDetail) ApplySpeakerVisibility(v Viewer) {
+	if v.CanSeeFullNames() {
+		return
+	}
+	for i := range d.Speakers {
+		d.Speakers[i].Name = publicname.Mask(d.Speakers[i].Name)
+	}
+	for i := range d.Agenda {
+		if d.Agenda[i].Speaker != "" {
+			d.Agenda[i].Speaker = publicname.Mask(d.Agenda[i].Speaker)
+		}
 	}
 }
 

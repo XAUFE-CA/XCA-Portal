@@ -44,7 +44,7 @@ func WriteIdentity(w http.ResponseWriter, id *auth.Identity) {
 	var identity *publicIdentity
 	if id != nil {
 		identity = &publicIdentity{
-			UserID: id.UserID, User: id.LoginName, Label: id.DisplayName,
+			UserID: id.UserID, User: id.LoginName, Label: id.LoginName,
 			ProfileSetupRequired: id.ProfileSetupRequired,
 		}
 	}

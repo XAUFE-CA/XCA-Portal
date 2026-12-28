@@ -26,7 +26,9 @@ const { t } = useSiteLocale();
       <h3 class="vibe-project__title">{{ project.name }}</h3>
       <p class="vibe-project__secondary">{{ project.description }}</p>
       <div class="vibe-project__meta">
-        <span class="vibe-project__secondary">@{{ project.author }}</span>
+        <span class="vibe-project__secondary">{{
+          project.author ? `@${project.author}` : t("vibe.memberAuthor")
+        }}</span>
         <UiBadge v-if="categoryLabel" variant="info">{{ categoryLabel }}</UiBadge>
       </div>
       <ProjectTags

@@ -162,14 +162,14 @@ func TestMemberProfileSetupTracksMembershipAcrossSessions(t *testing.T) {
 	f := prepareMemberActivation(t, "none")
 	ctx := t.Context()
 	token, member, err := f.sessions.VerifyWithOperation(ctx, f.svc, f.flowID, f.code, memberOperation)
-	if err != nil || !member.ProfileSetupRequired || member.DisplayName != f.item.DisplayName || member.LoginName != f.item.LoginName {
+	if err != nil || !member.ProfileSetupRequired || member.LoginName != f.item.LoginName {
 		t.Fatalf("activation did not return the member's public identity and setup requirement: %v", err)
 	}
 	check := func(token string, required bool) {
 		t.Helper()
 		for _, read := range []func(context.Context, string) (*auth.Identity, error){f.sessions.ReadBrowser, f.sessions.Get} {
 			id, err := read(ctx, token)
-			if err != nil || id == nil || id.UserID != member.UserID || id.ProfileSetupRequired != required || id.LoginName != member.LoginName || id.DisplayName != member.DisplayName {
+			if err != nil || id == nil || id.UserID != member.UserID || id.ProfileSetupRequired != required || id.LoginName != member.LoginName {
 				t.Fatalf("session did not reflect the current setup requirement %v: %v", required, err)
 			}
 		}

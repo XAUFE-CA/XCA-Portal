@@ -16,7 +16,7 @@ const menu = useCoverMenu("gallery");
   <UiDialog
     v-model:open="open"
     :title="project.name"
-    :description="`@${project.author}`"
+    :description="project.author ? `@${project.author}` : t('vibe.memberAuthor')"
     close-on-backdrop
   >
     <ContextMenuHost :menu="menu" />

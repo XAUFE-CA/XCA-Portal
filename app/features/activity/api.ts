@@ -28,6 +28,7 @@ import type {
 } from "./types";
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; code: string };
+const unavailable = { ok: false, status: 0, code: "service_unavailable" } as const;
 
 async function requestJSON<T>(
   url: string,
@@ -55,7 +56,7 @@ async function requestJSON<T>(
       code: body?.error?.code ?? "service_unavailable",
     };
   } catch {
-    return { ok: false, status: 0, code: "service_unavailable" };
+    return unavailable;
   }
 }
 
@@ -97,11 +98,25 @@ export async function listPublicActivities(params: {
     `/api/v1/activities${query ? `?${query}` : ""}`,
     { signal: params.signal },
   );
-  return res.ok ? ({ ok: true, data: res.data.activities } as const) : res;
+  if (!res.ok) return res;
+  const items = res.data?.activities;
+  if (!Array.isArray(items) || items.some((item) => !item?.id || !item.slug)) return unavailable;
+  return { ok: true, data: items } as const;
 }
 
-export function getPublicActivity(slug: string, signal?: AbortSignal) {
-  return requestJSON<ActivityDetail>(`/api/v1/activities/${encodeURIComponent(slug)}`, { signal });
+export async function getPublicActivity(slug: string, signal?: AbortSignal) {
+  const url = `/api/v1/activities/${encodeURIComponent(slug)}`;
+  const res = await requestJSON<ActivityDetail>(url, { signal });
+  if (!res.ok) return res;
+  const item = res.data;
+  return item?.id &&
+    Array.isArray(item.speakers) &&
+    Array.isArray(item.agenda) &&
+    Array.isArray(item.checkpoints) &&
+    Array.isArray(item.my_checkpoints) &&
+    Array.isArray(item.resources)
+    ? res
+    : unavailable;
 }
 
 export function registerForActivity(activityId: string, expectedUser?: string) {

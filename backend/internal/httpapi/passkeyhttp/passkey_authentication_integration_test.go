@@ -38,7 +38,13 @@ func TestPasskeyAuthenticationHTTPLifecycle(t *testing.T) {
 	cfg := passkeyAuthenticationHTTPConfig()
 	management := newPasskeyAuthenticationHTTPFixture(t, pool, cfg)
 	owner := seedPasskeyHTTPSession(t, pool, "sign-in-owner", true)
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET display_name='Legacy invitation label' WHERE login_name='sign-in-owner'`); err != nil {
+		t.Fatal(err)
+	}
 	register := management.options(owner)
+	if register.PublicKey.User.Name != "sign-in-owner" || register.PublicKey.User.DisplayName != "sign-in-owner" {
+		t.Fatal("registration did not use the username for both WebAuthn names")
+	}
 	encodedHandle, ok := register.PublicKey.User.ID.(string)
 	if !ok {
 		t.Fatalf("registration user handle = %T", register.PublicKey.User.ID)

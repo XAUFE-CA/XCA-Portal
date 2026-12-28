@@ -151,7 +151,7 @@ func (h activityMemberRead) GetPassport() (domain.PassportSummary, error) {
 	var out domain.PassportSummary
 	err := h.lease.runMember(false, "", func(ctx context.Context, tx pgx.Tx, p ActivityPrincipal) error {
 		var err error
-		out, err = activitysql.GetPassport(ctx, tx, p.UserID)
+		out, err = activitysql.GetPassport(ctx, tx, p.UserID, p.viewer())
 		return err
 	})
 	return out, err
@@ -161,7 +161,7 @@ func (h activityMemberRead) GetActivityPass(activityID string) (domain.ActivityP
 	var out domain.ActivityPass
 	err := h.lease.runMember(false, "", func(ctx context.Context, tx pgx.Tx, p ActivityPrincipal) error {
 		var err error
-		out, err = activitysql.GetActivityPass(ctx, tx, activityID, p.UserID)
+		out, err = activitysql.GetActivityPass(ctx, tx, activityID, p.UserID, p.viewer())
 		return err
 	})
 	return out, err

@@ -59,9 +59,8 @@ export const sessionCommands: CommandDefinition[] = [
       if (!result.ok) return [authError(result, ctx)];
       const identity = result.value;
       if (!ctx.setIdentity(identity)) return [];
-      return identity
-        ? [line(`${identity.user}  /  ${identity.label}`, "accent")]
-        : [line(ctx.t("command.guestIdentity", { user: ctx.identity().user }), "accent")];
+      const user = identity?.user ?? ctx.t("command.guestIdentity", { user: ctx.identity().user });
+      ctx.write(line(user, "accent"));
     },
   },
 ];

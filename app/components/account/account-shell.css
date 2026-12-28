@@ -86,8 +86,8 @@
   padding-inline: var(--neoverse-sidebar-padding-inline);
   block-size: var(--neoverse-navigation-item-height-md);
 }
-/* Only the name and handle need ellipsis; leave room for the avatar shadow.
-   只截断名称和账号名，保留头像四周的投影。 */
+/* Only truncate the username to leave room for the avatar shadow.
+   只截断用户名，保留头像四周的投影。 */
 .workspace-rail .ui-sidebar__brand {
   overflow: visible;
 }
@@ -102,19 +102,11 @@
   padding: var(--neoverse-space-1);
   font-size: var(--neoverse-font-size-sm);
 }
-.workspace-user > div {
-  display: grid;
+.workspace-user strong {
   min-inline-size: 0;
-}
-.workspace-user strong,
-.workspace-user small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.workspace-user small {
-  color: var(--neoverse-color-text-secondary);
-  font-size: var(--neoverse-font-size-xs);
 }
 .workspace-main {
   container: workspace nv-layout / inline-size;

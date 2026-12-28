@@ -12,9 +12,10 @@ import (
 )
 
 var (
-	ErrInvalid  = errors.New("invalid gallery project")
-	ErrConflict = errors.New("gallery state conflict")
-	coverPath   = regexp.MustCompile(`^/vibe-thumbnails/[a-zA-Z0-9_-]+\.(png|jpg|jpeg|webp|avif|svg)$`)
+	ErrInvalid   = errors.New("invalid gallery project")
+	ErrConflict  = errors.New("gallery state conflict")
+	authorHandle = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$`)
+	coverPath    = regexp.MustCompile(`^/vibe-thumbnails/[a-zA-Z0-9_-]+\.(png|jpg|jpeg|webp|avif|svg)$`)
 )
 
 type Preview struct {

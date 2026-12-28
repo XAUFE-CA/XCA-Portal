@@ -98,6 +98,9 @@ func (a authenticator) mature(t *testing.T) {
 
 func TestTOTPLoginReplayRecoveryAndNoEmailPrivilege(t *testing.T) {
 	a := enrolled(t)
+	if _, err := a.pool.Exec(t.Context(), `UPDATE users SET display_name='Legacy invitation label' WHERE id=$1`, a.accessID); err != nil {
+		t.Fatal(err)
+	}
 	login := func(code string, n int) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", authhttp.TOTPLogin, strings.NewReader(`{"email":"access-manager@example.invalid","code":"`+code+`"}`))
 		r.Header.Set("Origin", adminOrigin)
@@ -118,6 +121,9 @@ func TestTOTPLoginReplayRecoveryAndNoEmailPrivilege(t *testing.T) {
 	}
 	if ok.Code != 200 || replay.Code != 400 || !strings.Contains(replay.Body.String(), "invalid_or_expired_code") || len(ok.Result().Cookies()) != 1 {
 		t.Fatalf("login race %d %d", ok.Code, replay.Code)
+	}
+	if !strings.Contains(ok.Body.String(), `"label":"access-manager"`) || strings.Contains(ok.Body.String(), "Legacy invitation label") {
+		t.Fatal("TOTP sign-in did not limit the public label to the username")
 	}
 	cookie := ok.Result().Cookies()[0]
 	a.request(t, cookie, a.accessID, "POST", authhttp.TOTPDisable, `{"code":"`+a.recovery+`"}`, adminOrigin, 403)

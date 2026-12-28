@@ -1,6 +1,12 @@
 import type { VibeCatalogue } from "#shared/types/portal-documents";
 import type { SiteLocale } from "~/i18n";
-import type { GalleryProject } from "./gallery";
+import type { components } from "../../../backend/api/openapi.generated";
+
+export const authorLimit = 40;
+
+export function authorHandle(value: string) {
+  return value.length <= authorLimit && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(value) ? value : "";
+}
 
 export const previewSources = ["club", "author", "other"] as const;
 export type PreviewSource = (typeof previewSources)[number];
@@ -13,7 +19,7 @@ export interface ExhibitionProject {
   author: string;
   category: string;
   thumbnail?: string;
-  thumbnailImage?: GalleryProject["thumbnailImage"];
+  thumbnailImage?: components["schemas"]["MediaImage"];
   description: string;
   repository?: string;
   tags: readonly string[];

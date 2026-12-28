@@ -7,6 +7,7 @@ import (
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/session"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/media"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/publicname"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -36,12 +37,15 @@ func SubmitInTx(ctx context.Context, tx pgx.Tx, user string, input Submission) (
 		}
 		return id, err
 	}
+	// Historical credits and static covers may be replayed, never added to a new version.
+	// 旧署名和静态封面只允许原样重放，不能用于新投稿或修改稿。
+	replayOnly := input.Project.Thumbnail != "" || !authorHandle.MatchString(input.Project.Author)
 	var root, source string
-	if input.Project.Thumbnail != "" || imageID != "" || input.RevisionOf != "" {
+	if replayOnly || imageID != "" || input.RevisionOf != "" {
 		if id, err := existing(); err != nil || id != "" {
 			return id, err
 		}
-		if input.Project.Thumbnail != "" {
+		if replayOnly {
 			return "", ErrInvalid
 		}
 	}
@@ -138,9 +142,47 @@ func snapshotSQL(row, source string) string {
 var projectColumns = snapshotSQL("p", "source") + `,p.status,p.submitted_at,` + media.ImageSQL("source.thumbnail_image_id") + `,`
 
 func Published(ctx context.Context, pool *pgxpool.Pool) ([]Project, error) {
-	return list(pool.Query(ctx, `SELECT coalesce(p.root_id,p.id)::text,`+projectColumns+`'','',
+	projects, err := list(pool.Query(ctx, `SELECT coalesce(p.root_id,p.id)::text,`+projectColumns+`'','',
 		CASE WHEN p.root_id IS NULL THEN '' ELSE p.id::text END,NULL::jsonb,false,NULL::timestamptz,false`+projectFrom+`
  WHERE p.status='approved' ORDER BY p.submitted_at DESC,p.id`))
+	if err != nil || len(projects) == 0 {
+		return projects, err
+	}
+	var text publicname.Text
+	var oldCredits []string
+	for i := range projects {
+		c := &projects[i].Content
+		if !authorHandle.MatchString(c.Author) {
+			oldCredits = append(oldCredits, c.Author)
+		}
+		text.Plain = append(text.Plain, &c.Author, &c.Name, &c.Description, &c.Version, &c.Minimum, &c.Recommended, &c.Changelog)
+		for j := range c.Tags {
+			text.Plain = append(text.Plain, &c.Tags[j])
+		}
+		text.Links = append(text.Links, &c.Preview.URL, &c.Repository)
+	}
+	rows, err := pool.Query(ctx, `WITH names AS (
+		SELECT real_name AS name FROM account_profiles JOIN memberships USING (user_id)
+		UNION ALL SELECT unnest($1::text[])
+	)
+	SELECT name FROM names WHERE char_length(name) > 1 AND strpos($2, name) > 0
+	GROUP BY name ORDER BY length(name) DESC`, oldCredits, text.Sample())
+	if err != nil {
+		return nil, err
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	text.Redact(names)
+	for i := range projects {
+		if !authorHandle.MatchString(projects[i].Author) {
+			// Never link a legacy credit to the submitter's account.
+			// 不用投稿人的账户信息替换旧署名。
+			projects[i].Author = "XCA member"
+		}
+	}
+	return projects, nil
 }
 
 func MineInTx(ctx context.Context, tx pgx.Tx, user string) ([]Project, error) {

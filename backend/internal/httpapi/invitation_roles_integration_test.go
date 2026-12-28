@@ -103,7 +103,7 @@ func (f adminFixture) activateRoleInvitation(t *testing.T, item az.AdminInvitati
 		}
 		var id string
 		if err := tx.QueryRow(ctx, `INSERT INTO users(email,login_name,display_name)
-			VALUES ($1,$2,$3) RETURNING id::text`, email, activation.LoginName, activation.DisplayName).Scan(&id); err != nil {
+			VALUES ($1,$2,$2) RETURNING id::text`, email, activation.LoginName).Scan(&id); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE invitations SET active_slot=false,used_at=now(),user_id=$2 WHERE id=$1`, item.ID, id); err != nil {

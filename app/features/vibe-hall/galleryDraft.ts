@@ -1,8 +1,9 @@
 import type { GalleryProject } from "./gallery";
+import { authorHandle, authorLimit } from "./projects";
 
 export const limits = {
   name: 60,
-  author: 40,
+  author: authorLimit,
   tags: 120,
   description: 300,
   url: 2048,
@@ -12,10 +13,10 @@ export const limits = {
   changelog: 2000,
 } as const;
 
-export function galleryDraft(item?: GalleryProject) {
+export function galleryDraft(username = "", item?: GalleryProject) {
   return {
     name: item?.name ?? "",
-    author: item?.author ?? "",
+    author: item?.author ?? authorHandle(username),
     category: item?.category ?? "",
     tags: item ? [...item.tags] : [],
     description: item?.description ?? "",

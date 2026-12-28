@@ -17,8 +17,8 @@ import {
   getPublicActivity,
   registerForActivity,
 } from "~/features/activity/api";
-import { type ActivityDetail, activityErrorKey } from "~/features/activity/types";
-import { useActivityViewer } from "~/features/activity/viewer";
+import { activityErrorKey } from "~/features/activity/types";
+import { useActivityQuery, useActivityViewer } from "~/features/activity/viewer";
 import { ContextMenuHost, useCoverMenu } from "~/features/context-menu";
 import type { MessageKey } from "~/i18n";
 import ActivityCover from "./ActivityCover.vue";
@@ -34,19 +34,17 @@ import "./activity-detail.css";
 const props = defineProps<{ slug: string }>();
 const { t } = useSiteLocale();
 const menu = useCoverMenu("activity");
-const loading = ref(true);
-const failure = ref<MessageKey>();
-const detail = ref<ActivityDetail>();
+const query = useActivityQuery((signal) => getPublicActivity(props.slug, signal));
+const { loading, failure, data: detail, reload: load } = query;
 const activeTab = ref("overview");
 const busy = ref(false);
 const error = ref<MessageKey>();
 let sequence = 0;
 const actorId = useActivityViewer(() => {
-  detail.value = undefined;
+  sequence++;
   busy.value = false;
   error.value = undefined;
-  void load();
-});
+}, query);
 
 const tabs = computed(() => [
   { value: "overview", label: t("activity.tabOverview") },
@@ -62,20 +60,6 @@ const checked = computed(
         .map((mark) => mark.checkpoint_id),
     ),
 );
-
-async function load() {
-  const current = ++sequence;
-  loading.value = true;
-  const res = await getPublicActivity(props.slug);
-  if (current !== sequence) return;
-  loading.value = false;
-  if (res.ok) {
-    detail.value = res.data;
-    failure.value = undefined;
-  } else {
-    failure.value = res.status === 404 ? "activity.notFound" : activityErrorKey(res.code);
-  }
-}
 
 async function changeRegistration(cancel: boolean) {
   if (!detail.value || !actorId.value || busy.value) return;
@@ -153,6 +137,7 @@ onBeforeUnmount(() => {
                 <p v-else>{{ detail.summary || t("activity.noDescription") }}</p>
                 <section v-if="detail.speakers.length" class="activity-section">
                   <h2>{{ t("activity.speakers") }}</h2>
+                  <p class="activity-muted">{{ t("activity.speakerVisibility") }}</p>
                   <ActivitySpeakerList :speakers="detail.speakers" />
                 </section>
               </template>

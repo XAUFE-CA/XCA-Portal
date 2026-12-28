@@ -84,10 +84,10 @@ func membershipApproval(ctx context.Context, tx pgx.Tx, actor string, department
 }
 
 type InvitationActivation struct {
-	LoginName, DisplayName string
-	CreatesMember          bool
-	creator, reason        string
-	departments, roles     []string
+	LoginName          string
+	CreatesMember      bool
+	creator, reason    string
+	departments, roles []string
 }
 
 // Discover lock keys first, then decide from the locked invitation and its immutable creation event.
@@ -126,18 +126,18 @@ func LockInvitationActivation(ctx context.Context, tx pgx.Tx, id, email string) 
 	var original invitationApproval
 	var creator, reason string
 	err = tx.QueryRow(ctx, `WITH locked AS (
-		SELECT id, display_name, expires_at, account_type, department_slugs, roles,
+		SELECT id, expires_at, account_type, department_slugs, roles,
 			approval_assignment_id, approval_access_id, approval_activity_id, approval_content_id
 		FROM invitations WHERE id=$1 AND email=$2 AND login_name=$3 AND active_slot
 		AND revoked_at IS NULL AND used_at IS NULL FOR UPDATE
 	)
-	SELECT i.display_name, i.account_type, i.department_slugs, i.roles,
+	SELECT i.account_type, i.department_slugs, i.roles,
 		coalesce(i.approval_assignment_id::text,''), coalesce(i.approval_access_id::text,''), coalesce(i.approval_activity_id::text,''),
 		coalesce(i.approval_content_id::text,''), coalesce(e.actor_id::text,''), coalesce(e.reason,'') FROM locked i
 	LEFT JOIN audit_events e ON i.account_type='member' AND e.invitation_id=i.id
 		AND e.operation='invitation.created' AND e.actor_source='web'
 	WHERE i.expires_at > clock_timestamp()`, id, email, result.LoginName).
-		Scan(&result.DisplayName, &preset.AccountType, &preset.DepartmentSlugs, &preset.Roles,
+		Scan(&preset.AccountType, &preset.DepartmentSlugs, &preset.Roles,
 			&original.membership, &original.access, &original.activity, &original.content, &creator, &reason)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return InvitationActivation{}, invitation.ErrNotFound

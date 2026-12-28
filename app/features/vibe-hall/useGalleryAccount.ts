@@ -56,15 +56,16 @@ export function useGalleryAccount() {
     if (snapshot.status === "error") return clear("error");
     if (snapshot.status !== "authenticated" || !snapshot.identity) return clear("loading");
     if (snapshot.needsReconciliation) return clear("error");
-    const id = snapshot.identity.user_id;
+    const { user_id: id, user } = snapshot.identity;
     if (account.value.session?.userId === id) {
+      account.value.session.username = user;
       // A returning member can have lost submission or review access in another tab.
       // 返回页面时，同一账户的投稿或审核权限也可能已经失效。
       if (account.value.state === "ready") void refresh();
       return;
     }
     clear("loading");
-    account.value = { state: "loading", session: new GallerySession(id) };
+    account.value = { state: "loading", session: new GallerySession(id, user) };
     void refresh();
   }
 

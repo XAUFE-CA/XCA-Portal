@@ -72,8 +72,11 @@ function go(next: boolean) {
 }
 
 function isAdded(member: MemberSummary) {
-  const name = (member.real_name || member.login_name).trim();
-  return props.pickedIds.has(member.user_id) || props.pickedNames.has(name);
+  return (
+    props.pickedIds.has(member.user_id) ||
+    props.pickedNames.has(member.real_name.trim()) ||
+    props.pickedNames.has(member.login_name.trim())
+  );
 }
 
 function departmentSummary(member: MemberSummary) {

@@ -1,5 +1,6 @@
 import type { components } from "../../../backend/api/openapi.generated";
 import { getAuthClient } from "../auth/session/client";
+import { authorHandle } from "./projects";
 
 type Schemas = components["schemas"];
 export type GalleryProject = Schemas["GalleryProject"];
@@ -12,15 +13,22 @@ export type AuthorDecision = Extract<
 
 const base = "/api/v1/gallery";
 
-export function galleryProjects(signal?: AbortSignal) {
-  return $fetch<GalleryProject[]>(`${base}/projects`, { retry: 0, signal });
+export async function galleryProjects(signal?: AbortSignal) {
+  const projects = await $fetch<GalleryProject[]>(`${base}/projects`, { retry: 0, signal });
+  // Keep legacy names out of both the catalogue and its search index.
+  // 展示和搜索都只使用符合规则的署名。
+  for (const project of projects) project.author = authorHandle(project.author);
+  return projects;
 }
 
 export class GallerySession {
   private readonly life = new AbortController();
   readonly signal = this.life.signal;
 
-  constructor(readonly userId: string) {}
+  constructor(
+    readonly userId: string,
+    public username: string,
+  ) {}
 
   dispose() {
     this.life.abort();

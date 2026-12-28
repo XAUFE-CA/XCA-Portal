@@ -194,13 +194,13 @@ func (u *passkeyLoginUser) WebAuthnCredentials() []webauthn.Credential { return 
 
 func (p *Passkeys) lockLoginCredential(ctx context.Context, tx pgx.Tx, id, handle []byte) (*passkeyLoginUser, error) {
 	user := &passkeyLoginUser{}
-	err := tx.QueryRow(ctx, `SELECT id::text, login_name, display_name, webauthn_user_handle
+	err := tx.QueryRow(ctx, `SELECT id::text, login_name, webauthn_user_handle
 		FROM users WHERE webauthn_user_handle = $1 AND status = 'active' FOR SHARE`, handle).
-		Scan(&user.identity.UserID, &user.identity.LoginName, &user.identity.DisplayName, &user.handle)
+		Scan(&user.identity.UserID, &user.identity.LoginName, &user.handle)
 	if err != nil {
 		return nil, loginLookupError(err)
 	}
-	user.name, user.displayName = user.identity.LoginName, user.identity.DisplayName
+	user.name = user.identity.LoginName
 	credential := &user.credentials[0]
 	var counter int64
 	var backupEligible, backupState, uvInitialized bool

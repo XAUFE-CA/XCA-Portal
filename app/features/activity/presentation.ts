@@ -25,5 +25,7 @@ export function activityCoverSource(activity?: Pick<ActivitySummary, "cover_imag
 
 export function speakerFallback(name: string) {
   const trimmed = name.trim();
+  const masked = /^(\p{Script=Han}{1,2})\*\*$/u.exec(trimmed);
+  if (masked) return masked[1];
   if (/^\p{Script=Han}{1,4}$/u.test(trimmed)) return [...trimmed].slice(-2).join("");
 }

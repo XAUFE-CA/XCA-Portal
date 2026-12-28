@@ -19,9 +19,15 @@ export const authCommands: CommandDefinition[] = [
       const result = await ctx.services.auth.login(ctx, signal);
       if (!result.ok) return [authError(result, ctx)];
       if (!ctx.setIdentity(result.value)) return [];
-      return previous === result.value.user
-        ? []
-        : [line(ctx.t("command.welcomeMember", { name: result.value.label }), "success")];
+      const name = result.value.user;
+      if (previous === name) {
+        ctx.write(line(ctx.t("account.currentIdentity", { name }), "muted"), {
+          type: "links",
+          items: [{ label: ctx.t("account.personal"), route: "/account" }],
+        });
+      } else {
+        ctx.write(line(ctx.t("command.welcomeMember", { name }), "success"));
+      }
     },
   },
   {
