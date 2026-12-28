@@ -33,6 +33,21 @@ test("whoami reuses a fresh identity but respects sign-out from another tab", as
     await expect(identity).toHaveCount(index);
   }
   expect(checks).toBe(before);
+  const transcript = page.locator(".xca-terminal-transcript");
+  const logins = transcript.locator(".xca-terminal-command").filter({ hasText: "login" });
+  for (let index = 1; index <= 2; index++) {
+    await command.fill("login");
+    await command.press("Enter");
+    await expect(logins).toHaveCount(index);
+    await expect(transcript.getByText(/已登录：@member|Already signed in as @member/)).toHaveCount(
+      index,
+    );
+  }
+  await expect(identity).toHaveCount(2);
+  await expect(transcript).toContainText(/logout.+login/);
+  await expect(transcript.getByRole("link")).toHaveCount(0);
+  await expect(transcript.getByRole("button")).toHaveCount(0);
+  await expect(command).toBeFocused();
   await expect(page.locator(".xca-terminal-hero")).not.toContainText("Portal Member");
 
   signedIn = false;
@@ -47,5 +62,7 @@ test("whoami reuses a fresh identity but respects sign-out from another tab", as
   await command.press("Enter");
   await expect(page.getByText(/guest \/ (访客模式|Guest mode)/)).toBeVisible();
   await expect(identity).toHaveCount(0);
+  await expect(transcript).not.toContainText("@member");
+  await expect(logins).toHaveCount(2);
   await expect(page.locator(".xca-terminal-command").filter({ hasText: "member" })).toHaveCount(0);
 });

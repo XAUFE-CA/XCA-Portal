@@ -296,6 +296,7 @@ test("login records only its canonical name, never supplied arguments", async ()
   const session = sessionWith(createTerminalAuth(client()));
   await session.execute("login never-store-this");
   expect(session.history).toEqual([]);
+  expect(session.entries.some((entry) => entry.type === "command")).toBe(false);
   expect(JSON.stringify(session.entries)).not.toContain("never-store-this");
 
   const work = session.execute("LOGIN");
@@ -335,7 +336,7 @@ test("a remote account switch drops private results and prompt identities, not p
   await session.execute("login");
   await session.execute("whoami");
   session.syncIdentity({ ...identity });
-  expect(JSON.stringify(session.entries)).toContain("Signed in as member.");
+  expect(JSON.stringify(session.entries)).toContain("Already signed in as @member.");
   const pending = session.execute("id");
   session.syncIdentity({ user_id: "another", user: identity.user });
   await pending;
@@ -377,13 +378,33 @@ test("email corrections reuse one challenge and a repeated login does not repeat
   expect(session.history).toEqual(["login"]);
   expect(session.identity().user).toBe("member");
   api.getSession = async () => ({ ok: true, value: identity });
+  const beforeLogin = session.entries.length;
   await session.execute("login");
   expect(session.interaction).toBeNull();
-  expect(JSON.stringify(session.entries)).toContain("Signed in as member.");
+  expect(session.history).toEqual(["login", "login"]);
+  expect(session.entries.slice(beforeLogin)).toMatchObject([
+    { type: "command", source: "login", prompt: { user: "member" } },
+    { type: "line", text: "Already signed in as @member." },
+    { type: "line", text: "To switch accounts, run logout, then login." },
+  ]);
+  expect(sent).toBe(1);
+  expect(session.persistedEntries()).toMatchObject([
+    { type: "command", source: "login" },
+    { type: "command", source: "login" },
+  ]);
   expect(JSON.stringify(session.entries).match(/Welcome, member/g)?.length).toBe(1);
   expect(JSON.stringify(session.entries)).not.toContain(identity.label);
+  await session.execute("echo public-message");
   await session.execute("logout");
   expect(session.identity().user).toBe("guest");
+  expect(session.entries).toMatchObject([
+    { type: "command", source: "login" },
+    { type: "command", source: "login" },
+    { type: "command", source: "echo public-message" },
+    { type: "line", text: "public-message" },
+    { type: "command", source: "logout" },
+    { type: "line", tone: "success" },
+  ]);
   expect(JSON.stringify(session.entries)).not.toContain("member");
 });
 

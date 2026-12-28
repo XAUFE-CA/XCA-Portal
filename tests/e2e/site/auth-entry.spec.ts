@@ -353,6 +353,49 @@ test("guest uses the terminal to choose Passkey or explicitly request an email",
   expect(attempts).toEqual(Array(2).fill("abcdefghijklmnopqrstuvwxyz012345"));
 });
 
+test("terminal prompts retain focus while submitting but respect focus moved outside", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route(`**${auth}/session`, (route) => route.fulfill({ json: { identity: null } }));
+  await page.route(`**${auth}/passkeys/capabilities`, (route) =>
+    route.fulfill({ json: { authentication: false, totp: true } }),
+  );
+  const release = Promise.withResolvers<void>();
+  await page.route(`**${auth}/totp/login`, async (route) => {
+    await release.promise;
+    await route.fulfill({ status: 400, json: { error: { code: "invalid_or_expired_code" } } });
+  });
+  await page.goto("/#xca-terminal");
+  const command = page.locator("#xca-command-input");
+  await expect(command).toHaveValue("login");
+  await command.press("Enter");
+  await page.getByRole("menuitem", { name: /TOTP/ }).click();
+  const field = page.locator("#xca-interaction-input");
+  await expect(field).toBeFocused();
+  await field.fill("guest@example.invalid");
+  await field.press("Enter");
+  await expect(field).toHaveAttribute("autocomplete", "one-time-code");
+  await expect(field).toBeFocused();
+  const outside = page.locator('[data-window-action="maximize"]');
+  try {
+    await field.fill("654321");
+    await field.press("Enter");
+    await expect(field).toHaveJSProperty("readOnly", true);
+    await expect(field).toHaveValue("");
+    await expect(field).toBeFocused();
+    await outside.focus();
+  } finally {
+    release.resolve();
+  }
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(outside).toBeFocused();
+  await page.locator(".xca-terminal-interaction__title").click();
+  await expect(field).toBeFocused();
+  await field.press("Control+c");
+  await expect(command).toBeFocused();
+});
+
 for (const width of [1440, 390]) {
   test(`terminal login shows inline loading at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

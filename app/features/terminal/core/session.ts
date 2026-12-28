@@ -1,7 +1,7 @@
 import { createTranslator, type SiteLocale } from "../../../i18n";
 import { TERMINAL } from "../config";
 import { AppearanceRegistry, type TerminalAppearance } from "./appearance";
-import { parseCommandLine } from "./parser";
+import { CommandSyntaxError, parseCommandLine } from "./parser";
 import { CommandRegistry } from "./registry";
 import type {
   AuthIdentity,
@@ -38,7 +38,19 @@ export class TerminalSession {
   private aborter: AbortController | null = null;
   private authIdentity: AuthIdentity | null = null;
   private identityRevision = 0;
-  constructor(private services: TerminalServices) {}
+  readonly welcome: readonly TerminalEntry[];
+  constructor(private services: TerminalServices) {
+    this.welcome = [
+      { id: ++this.sequence, type: "banner" },
+      ...TERMINAL.welcome.map((key) => ({
+        id: ++this.sequence,
+        type: "line" as const,
+        text: this.t(key),
+        tone: "muted" as const,
+        message: { key },
+      })),
+    ];
+  }
   setServices(services: TerminalServices): void {
     this.services = services;
   }
@@ -115,16 +127,8 @@ export class TerminalSession {
   }
 
   resetWelcome(): void {
-    this.entries = [];
-    this.append(
-      { type: "banner" },
-      ...TERMINAL.welcome.map((key) => ({
-        type: "line" as const,
-        text: this.t(key),
-        tone: "muted" as const,
-        message: { key },
-      })),
-    );
+    this.entries = [...this.welcome];
+    this.refresh();
   }
 
   clear(): void {
@@ -177,9 +181,6 @@ export class TerminalSession {
         },
         replayIntro: () => {
           signal.throwIfAborted();
-          // Reset output before the intro replays, keeping history, identity, cwd and appearance.
-          // 在入场动画重放前重置输出，同时保留历史、身份、cwd 与外观。
-          this.resetWelcome();
           this.services.replayIntro();
         },
       },
@@ -271,35 +272,38 @@ export class TerminalSession {
       message: error instanceof Error ? error.message : this.t("error.unknown"),
     });
   }
-  async execute(source: string): Promise<void> {
-    const raw = source.trim();
-    if (!raw || this.running || this.application) return;
-    let tokens: string[];
+  private recordInvocation(source: string): void {
+    this.history.push(source);
+    if (this.history.length > TERMINAL.limits.history) this.history.shift();
+    this.append({ type: "command", source, prompt: this.identity() });
+  }
+  private parseInvocation(raw: string): string[] | undefined {
     try {
-      tokens = parseCommandLine(raw, this.t);
+      return parseCommandLine(raw, this.t);
     } catch (error) {
+      if (
+        error instanceof CommandSyntaxError &&
+        !error.commandNames.some((name) => this.registry.resolve(name)?.sensitive)
+      ) {
+        this.recordInvocation(raw);
+      }
       this.status = 2;
       this.append({
         type: "line",
         text: error instanceof Error ? error.message : this.t("error.commandFormat"),
         tone: "error",
       });
-      return;
     }
+  }
+  async execute(source: string): Promise<void> {
+    const raw = source.trim();
+    if (!raw || this.running || this.application) return;
+    const tokens = this.parseInvocation(raw);
+    if (!tokens) return;
     const [name = "", ...args] = tokens;
     const command = this.registry.resolve(name);
-    const historyEntry = command?.sensitive
-      ? command.recordInvocation && args.length === 0
-        ? command.name
-        : null
-      : raw;
-    if (historyEntry && this.history.at(-1) !== historyEntry) {
-      this.history.push(historyEntry);
-      if (this.history.length > TERMINAL.limits.history) this.history.shift();
-    }
-    if (!command?.sensitive) {
-      this.append({ type: "command", source: raw, prompt: this.identity() });
-    }
+    if (!command?.sensitive) this.recordInvocation(raw);
+    else if (command.recordInvocation && !args.length) this.recordInvocation(command.name);
     if (!command) {
       this.status = 127;
       this.append({

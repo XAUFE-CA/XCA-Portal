@@ -54,8 +54,12 @@ test("repeated intro replay preserves host, directory, appearance and history @c
     await expect(terminal.locator(".xca-terminal-statusbar")).toContainText("/community");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   }
-  await input.press("ArrowUp");
-  await expect(input).toHaveValue("xca intro");
+  const replays = terminal.locator(".xca-terminal-command").filter({ hasText: "xca intro" });
+  await expect(replays).toHaveCount(3);
+  for (let replay = 0; replay < 3; replay++) {
+    await input.press("ArrowUp");
+    await expect(input).toHaveValue("xca intro");
+  }
   await input.press("ArrowUp");
   await expect(input).toHaveValue("echo retained-history");
   await expect(terminal).toHaveCount(1);

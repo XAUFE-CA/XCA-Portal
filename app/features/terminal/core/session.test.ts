@@ -100,22 +100,23 @@ test("navigation rejects inherited properties, external paths and extra argument
   expect(navigated).toEqual(["/"]);
 });
 
-test("xca intro resets the transcript before replay while preserving history and appearance", async () => {
+test("xca intro preserves the live transcript during and after replay", async () => {
   const services = makeServices();
   const session = new TerminalSession(services);
   for (const command of terminalCommands) session.registry.register(command);
   registerVirtualFiles(session);
   session.resetWelcome();
-  const welcome = session.entries.map(({ id, ...entry }) => entry);
   await session.execute("echo earlier-output");
   session.setAppearance({ background: "canvas" });
+  const prior = [...session.entries];
+  const expected = [...prior, expect.objectContaining({ type: "command", source: "XCA INTRO" })];
   let atReplay: unknown;
   services.replayIntro = () => {
-    atReplay = session.entries.map(({ id, ...entry }) => entry);
+    atReplay = [...session.entries];
   };
   await session.execute("XCA INTRO");
-  expect(atReplay).toEqual(welcome);
-  expect(session.entries.map(({ id, ...entry }) => entry)).toEqual(welcome);
+  expect(atReplay).toEqual(expected);
+  expect(session.entries).toEqual(expected);
   expect(session.history).toEqual(["echo earlier-output", "XCA INTRO"]);
   expect(session.appearance).toEqual({ background: "canvas" });
 });

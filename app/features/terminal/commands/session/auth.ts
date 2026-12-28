@@ -20,14 +20,14 @@ export const authCommands: CommandDefinition[] = [
       if (!result.ok) return [authError(result, ctx)];
       if (!ctx.setIdentity(result.value)) return [];
       const name = result.value.user;
-      if (previous === name) {
-        ctx.write(line(ctx.t("account.currentIdentity", { name }), "muted"), {
-          type: "links",
-          items: [{ label: ctx.t("account.personal"), route: "/account" }],
-        });
-      } else {
+      if (previous !== name) {
         ctx.write(line(ctx.t("command.welcomeMember", { name }), "success"));
+        return;
       }
+      ctx.write(
+        line(ctx.t("account.currentIdentity", { name }), "success"),
+        line(ctx.t("auth.switchAccountHint"), "muted"),
+      );
     },
   },
   {
@@ -42,7 +42,6 @@ export const authCommands: CommandDefinition[] = [
       const result = await ctx.services.auth.logout(signal);
       if (!result.ok) return [authError(result, ctx)];
       if (!ctx.setIdentity(null)) return [];
-      ctx.clear();
       return [line(ctx.t("command.loggedOut"), "success")];
     },
   },

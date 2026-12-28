@@ -36,8 +36,11 @@ test("xca intro is discoverable and explicitly replays, including with reduced m
   await expect(page.locator(".xca-terminal-bootlog__line")).toHaveCount(6);
   await expect(page.locator(".xca-terminal-boot-progress")).toHaveAttribute("aria-valuenow", "100");
   await expect(page.locator(".xca-terminal-hero--branding")).toHaveCount(1);
+  await expect(page.locator(".xca-terminal-command")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(input).toBeEnabled();
+  await expect(page.locator(".xca-terminal-command")).toHaveCount(2);
+  await expect(page.locator(".xca-terminal-transcript")).toContainText("重新播放首页入场动画");
   await expect(page.locator(".xca-terminal-prompt")).toHaveCSS("opacity", "1");
   const expand = page.getByRole("button", { name: "展开终端", exact: true });
   await expect(expand).toBeVisible();
@@ -138,9 +141,7 @@ test("shared header controls fit narrow and intermediate viewports", async ({ pa
   }
 });
 
-test("INTRO replaces edited output with welcome before replay and after docking @cinematic", async ({
-  page,
-}) => {
+test("INTRO restores previous output after docking @cinematic", async ({ page }) => {
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.locator(".xca-terminal-hero--intro")).toHaveCount(1);
   await page.keyboard.press("Escape");
@@ -163,7 +164,8 @@ test("INTRO replaces edited output with welcome before replay and after docking 
   await expect(page.locator(".xca-terminal-hero--intro")).toHaveCount(0, {
     timeout: SCENE_TIMEOUT,
   });
-  await expect(page.locator(".xca-terminal-transcript")).not.toContainText("previous-output");
+  const output = page.locator(".xca-terminal-line").filter({ hasText: /^previous-output$/ });
+  await expect(output).toHaveCount(1);
   await expect(input).toBeFocused();
   await input.press("ArrowUp");
   await expect(input).toHaveValue("xca INTRO");

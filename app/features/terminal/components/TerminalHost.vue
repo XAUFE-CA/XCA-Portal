@@ -9,6 +9,7 @@ import {
 } from "@neoverse-ui/vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { bannerRowCount } from "../branding/banners";
+import { TERMINAL } from "../config";
 import type { TerminalSession } from "../core/session";
 import type {
   TerminalInteraction as Interaction,
@@ -86,18 +87,29 @@ const suggestion = computed(() => {
 });
 const historyIndex = ref(-1);
 const running = ref(props.session.running);
+// Keep the field mounted between submitting an answer and receiving the next prompt.
+// 等待下一步时保留输入框，避免焦点和软键盘切回命令行。
+const visibleInteraction = computed<Interaction | null>(
+  (previous) =>
+    interaction.value ?? (running.value && previous?.type === "prompt" ? previous : null),
+);
 let draftBeforeHistory = "";
 let completion: { matches: string[]; index: number; value: string } | null = null;
 let unsubscribe: (() => void) | undefined;
 
 function focusInput() {
   if (application.value) appRegion.value?.focus({ preventScroll: true });
-  else if (!interaction.value && !props.intro)
-    screen.value
-      ?.querySelector<HTMLInputElement>("#xca-command-input")
-      ?.focus({ preventScroll: true });
+  else if (!props.intro) {
+    const target = visibleInteraction.value
+      ? screen.value?.querySelector<HTMLElement>(
+          '.xca-terminal-interaction :is(input, [data-menu-item][tabindex="0"])',
+        )
+      : editor.value;
+    target?.focus({ preventScroll: true });
+  }
 }
-function focusFromScreen() {
+function focusFromScreen(event: MouseEvent) {
+  if (event.target instanceof Element && event.target.closest("button, input, label, a")) return;
   const selection = window.getSelection();
   if (selection && !selection.isCollapsed && screen.value?.contains(selection.anchorNode)) return;
   focusInput();
@@ -121,15 +133,17 @@ function updateFromSession() {
   running.value = props.session.running;
   identity.value = props.session.identity();
   appearance.value = props.session.appearanceRegistry.resolve(props.session.appearance);
-  const hadInteraction = !!interaction.value;
-  const hadApp = !!application.value;
   interaction.value = props.session.interaction;
   application.value = props.session.application;
   appLines.value = [...(application.value?.lines ?? [])];
-  if (!hadApp && application.value) void nextTick(focusInput);
-  if ((hadApp || hadInteraction) && !application.value && !interaction.value)
-    void nextTick(focusInput);
 }
+watch([visibleInteraction, application], async () => {
+  // Wait for v-show to restore the command line, then respect focus moved outside the screen.
+  // 等待 v-show 恢复命令行；如果用户已移到其他控件，不抢回焦点。
+  await nextTick();
+  const active = document.activeElement;
+  if (active === document.body || screen.value?.contains(active)) focusInput();
+});
 watch(
   [interaction, running],
   ([prompt, busy]) => {
@@ -147,7 +161,10 @@ watch(
   () => props.intro,
   (intro) => {
     introComplete.value = !intro;
-    if (!intro) void nextTick(scheduleMeasurement);
+    if (!intro) {
+      void nextTick(scheduleMeasurement);
+      void nextTick(scrollToLatest);
+    }
   },
 );
 watch(
@@ -318,7 +335,7 @@ defineExpose({
   focusInput,
   insertText,
   getBannerRowCount: () => bannerRowCount(bannerColumns.value),
-  getWelcomeLineCount: () => entries.value.filter((entry) => entry.type === "line").length,
+  getWelcomeLineCount: () => TERMINAL.welcome.length,
 });
 </script>
 
@@ -394,7 +411,7 @@ defineExpose({
         <div class="xca-terminal-flow">
           <div class="xca-terminal-history">
             <TerminalTranscript
-              :entries="entries"
+              :entries="intro ? session.welcome : entries"
               :columns="bannerColumns"
               :banner-rows-visible="
                 intro && introStage !== 'reveal' ? bannerRowsVisible : undefined
@@ -405,12 +422,13 @@ defineExpose({
             />
           </div>
           <TerminalInteraction
-            v-if="interaction"
-            :interaction="interaction"
+            v-if="visibleInteraction"
+            :interaction="visibleInteraction"
+            :pending="!interaction"
             :cancel="() => session.cancel()"
           />
           <form
-            v-show="!interaction && !application"
+            v-show="!visibleInteraction && !application"
             class="xca-terminal-prompt"
             autocomplete="off"
             @submit.prevent="submit"

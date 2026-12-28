@@ -98,14 +98,49 @@ test("retains ordinary commands without storing the signed-in prompt or identity
 test("restores a bare login without replaying authentication or saving arguments", async () => {
   const storage = memoryStorage();
   const initial = terminal(storage);
+  initial.syncIdentity({ user_id: "first", user: "private-user" });
   await initial.execute("login private-argument");
   await initial.execute("login");
 
   expect(storage.getItem()).not.toContain("private-argument");
+  expect(storage.getItem()).not.toContain("private-user");
   const restored = terminal(storage);
   expect(restored.history).toEqual(["login"]);
+  expect(restored.entries.filter((entry) => entry.type === "command")).toMatchObject([
+    { source: "login", prompt: { user: "guest" } },
+  ]);
   expect(restored.interaction).toBeNull();
   expect(restored.running).toBe(false);
+});
+
+test("rejected input remains editable across refresh without exposing authentication arguments", async () => {
+  const storage = memoryStorage();
+  const session = terminal(storage);
+  const rejected = ['echo "hello', "echo unfinished\\", "ls | grep test", "echo hi && clear"];
+  for (const source of rejected) {
+    await session.execute(source);
+    expect(session.status).toBe(2);
+    expect(session.entries.slice(-2)).toMatchObject([
+      { type: "command", source },
+      { type: "line", tone: "error" },
+    ]);
+  }
+  for (const source of [
+    'LOGIN "private-argument',
+    "lo\\gin private-argument | cat",
+    "echo public && 'lo'gin private-argument",
+    '"login private-argument',
+  ]) {
+    await session.execute(source);
+    expect(session.status).toBe(2);
+  }
+  expect(JSON.stringify(session.entries)).not.toContain("private-argument");
+  expect(session.history).toEqual(rejected);
+  expect(storage.getItem()).not.toContain("private-argument");
+  const restored = terminal(storage);
+  expect(restored.history).toEqual(rejected);
+  const commands = restored.entries.filter((entry) => entry.type === "command");
+  expect(commands.map((entry) => entry.source)).toEqual(rejected);
 });
 
 test("preserves deliberate clear; corrupt storage falls back to the welcome", async () => {
