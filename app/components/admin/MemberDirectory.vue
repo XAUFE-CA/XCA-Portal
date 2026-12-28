@@ -6,6 +6,7 @@ import {
   UiCard,
   UiEmptyState,
   UiField,
+  UiPagination,
   UiSearchBox,
   UiSelect,
   UiStatusIndicator,
@@ -100,7 +101,7 @@ function page(next: boolean) {
     </UiCard>
     <UiCard as="section" surface="auto" class="admin-panel admin-stack">
       <header class="member-intro">
-        <h2 class="admin-title">
+        <h2 class="ui-section-title">
           <SiteIcon name="filter" aria-hidden="true" />{{ t("adminMembers.directory") }}
         </h2>
         <p>{{ t("adminMembers.directoryHint") }}</p>
@@ -183,7 +184,7 @@ function page(next: boolean) {
     </UiCard>
     <UiCard as="section" surface="auto" class="admin-panel admin-stack">
       <header v-if="data || state === 'loading'" class="admin-heading member-results">
-        <h2 class="admin-title">
+        <h2 class="ui-section-title">
           <SiteIcon name="members" aria-hidden="true" />{{ t("adminMembers.results") }}
         </h2>
         <UiBadge v-if="data" variant="info" role="status">{{
@@ -195,6 +196,8 @@ function page(next: boolean) {
           <UiTable
             v-if="data.members.length"
             class="admin-table"
+            stacked
+            glass-nesting="inherit"
             :aria-label="t('adminMembers.results')"
           >
             <thead>
@@ -215,9 +218,14 @@ function page(next: boolean) {
                       size="sm"
                       aria-hidden="true"
                     />
-                    <NuxtLink :to="`/admin/members/${member.user_id}`" no-prefetch>{{
-                      adminIdentity(member)
-                    }}</NuxtLink>
+                    <NuxtLink
+                      class="ui-hover-underline"
+                      :to="`/admin/members/${member.user_id}`"
+                      no-prefetch
+                      >{{
+                        adminIdentity(member)
+                      }}</NuxtLink
+                    >
                   </div>
                 </td>
                 <td :data-label="t('adminMembers.accountStatus')">
@@ -249,29 +257,17 @@ function page(next: boolean) {
           />
         </template>
       </MemberReadState>
-      <nav class="admin-actions" :aria-label="t('adminMembers.pagination')">
-        <UiButton
-          type="button"
-          variant="secondary"
-          :disabled="!selection.cursors.length"
-          @click="page(false)"
-          >{{
-            t("adminMembers.previous")
-          }}</UiButton
-        >
-        <span aria-live="polite">{{
-          t("adminMembers.page", { page: selection.cursors.length + 1 })
-        }}</span>
-        <UiButton
-          type="button"
-          variant="secondary"
-          :disabled="!data?.next_cursor"
-          @click="page(true)"
-          >{{
-            t("adminMembers.next")
-          }}</UiButton
-        >
-      </nav>
+      <UiPagination
+        class="admin-pagination"
+        v-bind="{ ariaLabel: t('adminMembers.pagination') }"
+        :page="selection.cursors.length + 1"
+        :has-previous="!!selection.cursors.length"
+        :has-next="!!data?.next_cursor"
+        :previous-label="t('adminMembers.previous')"
+        :next-label="t('adminMembers.next')"
+        :format-page-label="(page) => t('adminMembers.page', { page })"
+        @update:page="page($event > selection.cursors.length + 1)"
+      />
     </UiCard>
   </section>
 </template>

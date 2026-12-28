@@ -283,8 +283,8 @@ for (const field of ["bio", "avatar"] as const) {
       await expect(bio(peer)).toHaveValue("Updated biography across tabs");
     } else {
       await expect(
-        peer.getByTestId("account-profile").locator("[data-avatar-style]"),
-      ).toHaveAttribute("data-avatar-style", "forest");
+        peer.getByTestId("profile-avatar-style").getByRole("radio", { name: /松绿|Forest/ }),
+      ).toBeChecked();
       await expect(page.getByTestId("account-profile").locator('input[type="file"]')).toHaveCount(
         0,
       );

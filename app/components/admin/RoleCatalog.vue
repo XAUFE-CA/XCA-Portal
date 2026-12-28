@@ -25,7 +25,7 @@ const { data, state, refresh } = useAdminQuery(
     surface="auto"
   >
     <header class="admin-heading">
-      <h2 id="roles-catalog" class="admin-title">
+      <h2 id="roles-catalog" class="ui-section-title">
         <SiteIcon name="roles" aria-hidden="true" />{{ t("adminRoles.catalog") }}
       </h2>
       <RoleReadControls :state="state" @refresh="refresh" />

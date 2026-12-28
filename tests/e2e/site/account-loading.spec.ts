@@ -190,7 +190,9 @@ for (const width of [390, 1440]) {
     try {
       await page.goto("/admin");
       await expect(charts).toBeVisible();
-      await expect(charts.locator("svg circle")).toHaveCount(1);
+      await expect(charts.getByText(/^(有效成员|Active member)$/)).toBeVisible();
+      await expect(charts.getByText(/^(硬件组|Hardware)$/)).toBeVisible();
+      await expect(charts.locator("dd")).toHaveCount(0);
       await expect(charts.locator("a, button, [role=progressbar]")).toHaveCount(0);
       const checking = await boxes();
       expect(checking).toHaveLength(2);
@@ -207,6 +209,13 @@ for (const width of [390, 1440]) {
     }
     await expect(charts.getByRole("heading").first()).toBeVisible();
     await expect(charts.locator(".ui-skeleton")).toHaveCount(0);
+    await expect(charts.getByText(/^(门户账户总数|Portal accounts)$/).locator("+ dd")).toHaveText(
+      "2",
+    );
+    await expect(charts.getByText(/^(无成员关系|No membership)$/).locator("+ dd")).toHaveText("0");
+    for (const department of [/^(硬件组|Hardware)$/, /^(网络组|Networks)$/]) {
+      await expect(charts.getByText(department).locator("+ dd")).toHaveText("1");
+    }
     expect(await boxes()).toEqual(pending);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,

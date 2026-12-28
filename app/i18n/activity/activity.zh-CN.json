@@ -237,6 +237,8 @@
   "activity.console.countdown": "{seconds} 秒后换码",
   "activity.rotation.label": "换码间隔（8–120 秒）",
   "activity.rotation.invalid": "请输入 8 至 120 之间的整数秒数。",
+  "activity.rotation.increase": "换码间隔增加 1 秒",
+  "activity.rotation.decrease": "换码间隔减少 1 秒",
   "activity.rotation.edit": "设置换码间隔",
   "activity.rotation.interval": "签到码每 {seconds} 秒更换一次",
   "activity.rotation.current": "本场每 {seconds} 秒换码",

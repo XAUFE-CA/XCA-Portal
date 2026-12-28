@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  presence,
   UiAction,
   UiBadge,
   UiButton,
@@ -45,7 +46,8 @@ watch([() => props.revision, () => props.item.slug], load);
     as="section"
     :surface="inline ? 'none' : 'auto'"
     class="activity-quick activity-stack"
-    :class="{ 'quick-inline': inline }"
+    :class="{ 'quick-inline': inline, 'nv-appear': !inline }"
+    v-bind="inline ? undefined : presence('slide-end')"
     data-testid="activity-preview"
     :aria-label="current.title"
   >
@@ -129,14 +131,10 @@ watch([() => props.revision, () => props.item.slug], load);
       <ActivityProgram v-else-if="detail.agenda.length" :detail="detail" :now="now" />
       <span v-else class="activity-muted">{{ t("activity.noAgenda") }}</span>
     </div>
-    <button
-      v-if="inline"
-      class="activity-text-button quick-collapse"
-      type="button"
-      @click="emit('close')"
-    >
-      {{ t("activity.collapse") }} <SiteIcon name="chevron" aria-hidden="true" />
-    </button>
+    <UiButton v-if="inline" class="quick-collapse" variant="ghost" @click="emit('close')">
+      {{ t("activity.collapse") }}
+      <template #trailing><SiteIcon name="chevron" /></template>
+    </UiButton>
   </UiCard>
 </template>
 
@@ -164,16 +162,8 @@ watch([() => props.revision, () => props.item.slug], load);
   line-height: var(--neoverse-line-height-relaxed);
   color: var(--neoverse-color-text-secondary);
 }
-.quick-actions {
-  --neoverse-button-height-md: var(--neoverse-space-10);
-}
 .quick-inline .quick-actions {
-  --neoverse-button-padding-inline-md: var(--neoverse-space-2);
   gap: var(--neoverse-space-2);
-}
-.quick-actions [data-icon] {
-  height: 1.125rem;
-  width: 1.125rem;
 }
 .quick-actions > :last-child {
   margin-inline-start: auto;
@@ -195,20 +185,8 @@ watch([() => props.revision, () => props.item.slug], load);
 }
 .quick-collapse {
   justify-self: center;
-  min-block-size: var(--neoverse-space-10);
 }
 .quick-collapse [data-icon] {
   rotate: -90deg;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .activity-quick:not(.quick-inline) {
-    animation: activity-preview-in var(--activity-move);
-  }
-}
-@keyframes activity-preview-in {
-  from {
-    opacity: 0;
-    transform: translateX(var(--neoverse-motion-distance-mid));
-  }
 }
 </style>

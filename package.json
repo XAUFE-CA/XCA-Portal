@@ -33,12 +33,12 @@
     "backend:down": "bun --cwd=backend down"
   },
   "dependencies": {
-    "@neoverse-ui/glass-runtime": "0.3.2",
-    "@neoverse-ui/motion": "0.4.1",
-    "@neoverse-ui/overlay-runtime": "0.5.1",
-    "@neoverse-ui/tailwind": "0.5.1",
-    "@neoverse-ui/tokens": "0.5.1",
-    "@neoverse-ui/vue": "0.6.1",
+    "@neoverse-ui/glass-runtime": "0.4.0",
+    "@neoverse-ui/motion": "0.5.0",
+    "@neoverse-ui/overlay-runtime": "0.6.0",
+    "@neoverse-ui/tailwind": "0.6.0",
+    "@neoverse-ui/tokens": "0.6.0",
+    "@neoverse-ui/vue": "0.7.0",
     "@nuxtjs/mdc": "0.23.7",
     "jsqr": "^1.4.0",
     "morphicons": "2.0.2",
@@ -47,14 +47,6 @@
     "vue": "^3.5.48",
     "vue-router": "^5.7.6",
     "yaml": "2.9.1"
-  },
-  "overrides": {
-    "@neoverse-ui/glass-runtime": "0.3.2",
-    "@neoverse-ui/motion": "0.4.1",
-    "@neoverse-ui/overlay-runtime": "0.5.1",
-    "@neoverse-ui/tailwind": "0.5.1",
-    "@neoverse-ui/tokens": "0.5.1",
-    "@neoverse-ui/vue": "0.6.1"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",

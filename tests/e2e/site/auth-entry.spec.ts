@@ -371,11 +371,15 @@ for (const width of [1440, 390]) {
     await expect(command).toHaveValue("login");
     await command.press("Enter");
     await page.getByRole("menuitem", { name: /通行密钥|Passkey/ }).click();
-    const spinner = page.locator(".xca-terminal-prompt__busy");
+    const spinner = page
+      .locator(".xca-terminal-prompt")
+      .getByRole("status", { includeHidden: true });
     const glyph = spinner.locator("svg");
     try {
       await expect(spinner).toBeVisible();
+      await expect(command).toHaveAttribute("aria-busy", "true");
       await expect(command).toHaveJSProperty("readOnly", true);
+      await expect(command).toHaveCSS("caret-color", "rgba(0, 0, 0, 0)");
       const inputBox = await command.boundingBox();
       const spinnerBox = await glyph.boundingBox();
       if (!inputBox || !spinnerBox) throw new Error("Missing terminal prompt layout");
@@ -383,13 +387,22 @@ for (const width of [1440, 390]) {
       expect(
         Math.abs(spinnerBox.y + spinnerBox.height / 2 - inputBox.y - inputBox.height / 2),
       ).toBeLessThan(2);
-      await expect(glyph).toHaveCSS("animation-name", "none");
+      expect(await glyph.evaluate((node) => node.getAnimations({ subtree: true }).length)).toBe(0);
       await page.emulateMedia({ reducedMotion: "no-preference" });
-      await expect(glyph).toHaveCSS("animation-iteration-count", "infinite");
+      await expect
+        .poll(() =>
+          glyph.evaluate((node) =>
+            node
+              .getAnimations({ subtree: true })
+              .some(({ effect }) => effect?.getTiming().iterations === Infinity),
+          ),
+        )
+        .toBe(true);
     } finally {
       release.resolve();
     }
     await expect(spinner).toHaveCount(0);
+    await expect(command).not.toHaveAttribute("aria-busy", "true");
     await expect(command).toHaveJSProperty("readOnly", false);
   });
 }

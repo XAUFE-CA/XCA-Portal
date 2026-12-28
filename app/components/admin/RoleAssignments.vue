@@ -68,7 +68,7 @@ function filterAccount() {
 <template>
   <UiCard class="admin-panel" surface="auto">
     <section aria-labelledby="role-assignments" class="admin-stack">
-      <h2 id="role-assignments" class="admin-title">
+      <h2 id="role-assignments" class="ui-section-title">
         <SiteIcon name="roles" aria-hidden="true" />{{ t("adminRoles.assignments") }}
       </h2>
       <form class="admin-toolbar role-account" @submit.prevent="filterAccount">
@@ -123,6 +123,8 @@ function filterAccount() {
         <UiTable
           v-if="rows?.length"
           class="admin-table assignments"
+          stacked
+          glass-nesting="inherit"
           aria-labelledby="role-assignments"
         >
           <thead>
@@ -192,7 +194,7 @@ function filterAccount() {
                 </template>
                 <template v-else>{{ t("adminRoles.unrevoked") }}</template>
               </td>
-              <td :data-label="t('adminRoles.action')" class="admin-table-action">
+              <td :data-label="t('adminRoles.action')">
                 <UiButton
                   v-if="
                     admin.can('rbac.assignment.revoke') &&

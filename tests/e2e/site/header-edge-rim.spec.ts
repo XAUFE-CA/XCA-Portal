@@ -5,11 +5,6 @@ test.beforeEach(async ({ page }) => {
   await useBriefEntry(page);
 });
 
-// The header borrows the shared Aurora Glass stroke instead of painting its own:
-// its silhouette keeps the card radius on the bottom edge at the page top, so the
-// library closes the same stroke in both states.
-// 顶栏的描边由共享极光玻璃绘制，门户不自绘：静止时轮廓底部保留卡片圆角，使两种状态闭合同一段描边。
-
 function headerRadius(page: Page) {
   return page.evaluate(() => {
     const header = document.querySelector(".site-header");
@@ -85,21 +80,20 @@ test("the mobile header becomes a compact capsule without replacing the bottom D
   expect((await header.boundingBox())?.height).toBe(attached.height);
 });
 
-test("the header takes the shared painted stroke instead of its own edge", async ({ page }) => {
+test("the header keeps the shared glass edge and outer shadow without an inset stroke", async ({
+  page,
+}) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/about");
-  await expect(page.locator(".site-header")).toBeVisible();
+  const header = page.locator(".site-header");
+  await expect(header).toBeVisible();
+  await expect(header).not.toHaveAttribute("data-neoverse-glass-edge-pass");
 
-  const state = await page.evaluate(() => {
-    const header = document.querySelector(".site-header");
-    if (!header) throw new Error("The site header is required to inspect its stroke");
-    const style = getComputedStyle(header);
+  const state = await header.evaluate((element) => {
+    const style = getComputedStyle(element);
     return {
-      optsIn: header.hasAttribute("data-neoverse-glass-edge-stroke"),
-      edgePass: header.getAttribute("data-neoverse-glass-edge-pass"),
-      localRim: style.getPropertyValue("--xca-header-edge-rim").trim(),
-      stroke: style.getPropertyValue("--neoverse-material-edge-stroke").trim(),
       shadow: style.boxShadow,
+      outerShadow: getComputedStyle(element, "::after").boxShadow,
       rim: style.getPropertyValue("--neoverse-material-edge-refraction-opacity").trim(),
       material: style
         .getPropertyValue("--neoverse-material-glass-elevated-edge-refraction-opacity")
@@ -107,13 +101,9 @@ test("the header takes the shared painted stroke instead of its own edge", async
     };
   });
 
-  // The stroke is the material's own token; the portal only opts in.
-  // 描边取自材质 token，门户只做启用。
-  expect(state.optsIn).toBe(true);
-  expect(state.edgePass).toBeNull();
-  expect(state.localRim).toBe("");
-  expect(state.stroke).not.toBe("");
-  expect(state.stroke).not.toBe("0 0 transparent");
-  expect(state.shadow).toContain("inset");
+  expect(state.shadow).toBe("none");
+  expect(state.outerShadow).not.toBe("none");
+  expect(state.outerShadow).not.toContain("inset");
+  expect(Number(state.rim)).toBeGreaterThan(0);
   expect(state.rim).toBe(state.material);
 });

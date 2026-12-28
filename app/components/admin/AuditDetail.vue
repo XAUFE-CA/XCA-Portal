@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiButton, UiCard, UiNotice } from "@neoverse-ui/vue";
+import { UiButton, UiCard, UiDetailList, UiNotice } from "@neoverse-ui/vue";
 import { computed, onMounted, ref, watch } from "vue";
 import { NuxtLink } from "#components";
 import AccountReveal from "~/components/account/AccountReveal.vue";
@@ -64,11 +64,11 @@ watch(
     aria-labelledby="audit-detail-title"
   >
     <header class="admin-heading">
-      <h2 id="audit-detail-title" ref="title" class="admin-title" tabindex="-1">
+      <h2 id="audit-detail-title" ref="title" class="ui-section-title" tabindex="-1">
         <SiteIcon name="audit" aria-hidden="true" />
         {{ t("adminAudit.detail") }}
       </h2>
-      <NuxtLink class="admin-back" to="/admin/audit" :prefetch="false">
+      <NuxtLink class="admin-back ui-hover-link" to="/admin/audit" :prefetch="false">
         <SiteIcon name="chevron" aria-hidden="true" />
         {{ t("adminAudit.back") }}
       </NuxtLink>
@@ -76,7 +76,7 @@ watch(
     <AccountReveal :loading="state === 'loading'" :label="t('adminAudit.loading')">
       <template #skeleton><AdminFactsSkeleton variant="audit" /></template>
       <template v-if="event">
-        <dl class="admin-facts audit-change">
+        <UiDetailList variant="grid" inset class="audit-change">
           <div>
             <dt>{{ t("adminAudit.operation") }}</dt>
             <dd class="audit-operation">{{ operation(event) }}</dd>
@@ -102,14 +102,14 @@ watch(
             <dt>{{ t("adminAudit.reason") }}</dt>
             <dd>{{ event.reason ?? unknown() }}</dd>
           </div>
-        </dl>
-        <dl class="admin-facts">
+        </UiDetailList>
+        <UiDetailList variant="grid" inset>
           <div v-for="[ label, value ] in facts" :key="label">
             <dt>{{ label }}</dt>
             <dd>{{ value }}</dd>
           </div>
-        </dl>
-        <dl class="admin-facts audit-references">
+        </UiDetailList>
+        <UiDetailList variant="grid" inset class="audit-references">
           <div>
             <dt>{{ t("adminAudit.event_id") }}</dt>
             <dd>{{ event.id }}</dd>
@@ -123,6 +123,7 @@ watch(
             <dd>
               <NuxtLink
                 v-if="isUUID(event.upstream_event_id)"
+                class="ui-hover-underline"
                 :to="auditDetailLink(event.upstream_event_id)"
                 :prefetch="false"
                 >{{
@@ -132,10 +133,11 @@ watch(
               <template v-else>{{ t("adminAudit.noUpstream") }}</template>
             </dd>
           </div>
-        </dl>
+        </UiDetailList>
         <div v-if="isUUID(event.correlation_id)" class="admin-actions">
           <template v-if="event.target_type === 'invitation' && isUUID(event.invitation_id)">
             <NuxtLink
+              class="ui-hover-link"
               :to="{ path: '/admin/audit', query: { invitation_id: event.invitation_id } }"
               :prefetch="false"
               >{{
@@ -144,6 +146,7 @@ watch(
             >
             <NuxtLink
               v-if="can('invitation.read')"
+              class="ui-hover-link"
               :to="{ path: '/admin/invitations', query: { id: event.invitation_id } }"
               :prefetch="false"
               >{{

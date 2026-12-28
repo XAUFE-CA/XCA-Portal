@@ -6,6 +6,7 @@ import {
   UiEmptyState,
   UiField,
   UiNotice,
+  UiPagination,
   UiSelect,
 } from "@neoverse-ui/vue";
 import { computed, ref, shallowRef, watch } from "vue";
@@ -156,26 +157,18 @@ watch(
           role="status"
           :title="t('activity.admin.noAttendance')"
         />
-        <nav
+        <UiPagination
           v-if="selection.cursors.length || data.next_cursor"
-          class="admin-actions"
-          :aria-label="t('activity.admin.records')"
-        >
-          <UiButton
-            variant="secondary"
-            :disabled="!selection.cursors.length"
-            @click="page(false)"
-            >{{
-              t("adminMembers.previous")
-            }}</UiButton
-          >
-          <span role="status">{{
-            t("adminMembers.page", { page: selection.cursors.length + 1 })
-          }}</span>
-          <UiButton variant="secondary" :disabled="!data.next_cursor" @click="page(true)">{{
-            t("adminMembers.next")
-          }}</UiButton>
-        </nav>
+          class="admin-pagination"
+          v-bind="{ ariaLabel: t('activity.admin.records') }"
+          :page="selection.cursors.length + 1"
+          :has-previous="!!selection.cursors.length"
+          :has-next="!!data.next_cursor"
+          :previous-label="t('adminMembers.previous')"
+          :next-label="t('adminMembers.next')"
+          :format-page-label="(page) => t('adminMembers.page', { page })"
+          @update:page="page($event > selection.cursors.length + 1)"
+        />
       </template>
       <UiNotice v-else-if="state === 'error'" role="alert" variant="warning">
         {{ t("activity.error.service_unavailable") }}

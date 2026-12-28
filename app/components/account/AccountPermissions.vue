@@ -102,9 +102,6 @@ dd,
   flex-wrap: wrap;
   gap: var(--neoverse-space-2);
 }
-.role-details {
-  --neoverse-control-ghost-foreground: var(--neoverse-prose-link-foreground);
-}
 @media (max-width: 38rem) {
   .role-details {
     min-block-size: var(--neoverse-space-11);

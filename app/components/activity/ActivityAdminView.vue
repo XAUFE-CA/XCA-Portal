@@ -112,7 +112,7 @@ onMounted(loadList);
         <template #leading><SiteIcon name="chevron" aria-hidden="true" /></template>
         {{ t("activity.admin.back") }}
       </UiButton>
-      <h2 v-else class="admin-title" :aria-label="t('activity.admin.heading')">
+      <h2 v-else class="ui-section-title" :aria-label="t('activity.admin.heading')">
         <SiteIcon name="activities" aria-hidden="true" />
         {{
           loading || error
@@ -160,7 +160,7 @@ onMounted(loadList);
         @updated="selected = $event"
       />
       <UiCard v-else-if="items.length" class="admin-panel" surface="auto">
-        <UiTable class="admin-table">
+        <UiTable class="admin-table" stacked glass-nesting="inherit">
           <thead>
             <tr>
               <th scope="col">{{ t("activity.admin.title") }}</th>
@@ -201,7 +201,7 @@ onMounted(loadList);
                   </div>
                 </div>
               </td>
-              <td class="admin-table-action">
+              <td>
                 <UiButton
                   size="sm"
                   variant="secondary"

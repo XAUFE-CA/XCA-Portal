@@ -30,12 +30,12 @@ watchPostEffect((onCleanup) => {
       :name="presenceTransitionName"
       :css="removable === true"
       move-class="project-tags-move"
-      @before-leave="(element) => element.setAttribute('inert', '')"
     >
       <li v-for="tag in tags" :key="tag" v-bind="removable ? presence('fade') : undefined">
         <UiTag
           v-if="filterTerm !== undefined || removable"
           class="project-tags__item"
+          :data-neoverse-managed-exit="removable ? '' : undefined"
           :size="removable ? 'md' : 'sm'"
           :interactive="filterTerm !== undefined"
           :selected="filterTerm === normalizeSearch(tag)"

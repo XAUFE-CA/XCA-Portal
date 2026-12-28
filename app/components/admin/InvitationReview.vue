@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiBadge, UiButton, UiNotice, UiTable } from "@neoverse-ui/vue";
+import { UiBadge, UiButton, UiDetailList, UiNotice, UiTable } from "@neoverse-ui/vue";
 import { computed, onMounted, useTemplateRef } from "vue";
 import ReviewProof from "~/components/admin/ReviewProof.vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
@@ -30,7 +30,7 @@ onMounted(() => heading.value?.focus());
 </script>
 
 <template>
-  <h2 ref="heading" class="admin-title" tabindex="-1">
+  <h2 ref="heading" class="ui-section-title" tabindex="-1">
     <SiteIcon name="security" aria-hidden="true" />
     {{
       intent.kind === "batch"
@@ -51,6 +51,8 @@ onMounted(() => heading.value?.focus());
   <UiTable
     v-if="intent.kind === 'batch'"
     class="admin-table invitation-preview"
+    stacked
+    glass-nesting="inherit"
     data-testid="invitation-preview"
     :aria-label="t('adminInvitations.list')"
   >
@@ -79,7 +81,7 @@ onMounted(() => heading.value?.focus());
       </tr>
     </tbody>
   </UiTable>
-  <dl class="admin-facts">
+  <UiDetailList variant="grid" inset>
     <div>
       <dt>{{ t("adminMembers.actor") }}</dt>
       <dd><bdi>{{ actorName }}</bdi></dd>
@@ -126,7 +128,7 @@ onMounted(() => heading.value?.focus());
       </dt>
       <dd>{{ intent.target.reason }}</dd>
     </div>
-  </dl>
+  </UiDetailList>
   <p v-if="intent.kind !== 'revoke'" class="invitation-note">{{ t("adminInvitations.hint") }}</p>
   <UiNotice variant="warning">{{
     t(intent.kind === "revoke" ? "adminInvitations.revokeRisk" : "adminInvitations.oneTime")

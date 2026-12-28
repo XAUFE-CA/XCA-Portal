@@ -46,8 +46,6 @@ test("focused command line draws the shared breathing caret", async ({ page }) =
   // the breath also runs under reduced motion, exactly like the native caret.
   // 自绘光标显示期间接管原生光标；它只改变透明度，因此减少动态效果下仍会呼吸。
   await expect(input).toHaveCSS("caret-color", "rgba(0, 0, 0, 0)");
-  const caretLayer = page.locator(".ui-terminal-prompt__caret");
-  await expect(caretLayer).not.toHaveClass(/caret--holding/u, { timeout: 5000 });
   await expect(glyph).toHaveCSS("animation-name", "ui-caret-breathe");
   await expect(glyph).toHaveCSS("animation-duration", "1s");
   await expect(glyph).toHaveCSS("border-radius", "9999px");
@@ -63,17 +61,24 @@ test("focused command line draws the shared breathing caret", async ({ page }) =
     return color;
   });
   await expect(glyph).toHaveCSS("background-color", cursor);
-  // The slide is real motion, so it waits for a motion-tolerant preference.
-  // 位移属于真实运动，只在允许动态效果时才启用。
-  await expect(glyph).toHaveCSS("transition-property", "none");
-
+  // Reduced motion moves the visible bar directly to its new position.
+  // 减少动态效果时，可见光标直接移到新位置。
+  const moved = await glyph.evaluate(async (bar) => {
+    const field = document.querySelector<HTMLInputElement>("#xca-command-input");
+    if (!field) throw new Error("Terminal editor is missing");
+    const left = bar.getBoundingClientRect().left;
+    field.setSelectionRange(6, 6);
+    field.dispatchEvent(new Event("select", { bubbles: true }));
+    const frame = Promise.withResolvers<number>();
+    requestAnimationFrame(frame.resolve);
+    await frame.promise;
+    return (
+      bar.getBoundingClientRect().left > left && getComputedStyle(bar).visibility === "visible"
+    );
+  });
+  expect(moved).toBe(true);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect(glyph).toHaveCSS("animation-name", "ui-caret-breathe");
-  await expect(glyph).toHaveCSS("transition-property", "transform");
-  const glide = await glyph.evaluate((element) =>
-    Number.parseFloat(getComputedStyle(element).transitionDuration),
-  );
-  expect(glide).toBeGreaterThan(0);
 });
 
 test("terminal caret glides while editing and yields to the native one", async ({ page }) => {
@@ -88,84 +93,73 @@ test("terminal caret glides while editing and yields to the native one", async (
   await input.press("Shift");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect(prompt).toHaveAttribute("data-caret", "overlay");
-  await expect(glyph).toHaveCSS("transition-property", "transform");
 
-  // A travelling bar stays solid; the blink resumes once it settles.
-  // 滑动中的竖条保持常亮，落位后恢复闪烁。
-  const travelling = await page.evaluate(async () => {
+  // Measure the moving ink rather than the stationary glyph at its destination.
+  // 测量移动中的光标，而不是已定位到终点的静态字形。
+  const edits = await caretLayer.evaluate(async (layer) => {
     const field = document.querySelector<HTMLInputElement>("#xca-command-input");
-    const bar = document.querySelector<HTMLElement>(".ui-terminal-prompt__caret-glyph");
-    if (!field || !bar) throw new Error("caret targets are missing");
-    field.setSelectionRange(4, 4);
-    field.dispatchEvent(new Event("select", { bubbles: true }));
-    await new Promise((done) => requestAnimationFrame(() => done(null)));
-    return getComputedStyle(bar).animationName;
-  });
-  expect(travelling).toBe("none");
-
-  // Editing glides the bar smoothly when inserting or deleting text, without flashing back after multi-character deletes.
-  // 输入与删除文本时竖条平滑滑动，一次删除多个字符后再输入也不会闪回旧位置。
-  const editing = await page.evaluate(async () => {
-    const field = document.querySelector<HTMLInputElement>("#xca-command-input");
-    const bar = document.querySelector<HTMLElement>(".ui-terminal-prompt__caret-glyph");
-    if (!field || !bar) throw new Error("caret targets are missing");
+    const bar = layer.querySelector<HTMLElement>(".ui-terminal-prompt__caret-glyph");
+    if (!field || !bar) throw new Error("Caret targets are missing");
     const runEdit = async (apply: () => void) => {
-      for (const animation of bar.getAnimations()) {
-        if ("transitionProperty" in animation) animation.finish();
-      }
-      let transitions = 0;
-      const samples: number[] = [];
-      const onRun = (event: TransitionEvent) => {
-        if (event.propertyName === "transform") {
-          transitions += 1;
-          samples.push(bar.getBoundingClientRect().left);
-        }
-      };
-      bar.addEventListener("transitionrun", onRun);
+      const left = layer.getBoundingClientRect().left;
+      const from = bar.getBoundingClientRect().left - left;
       apply();
-      await new Promise((done) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => done(null))),
-      );
-      bar.removeEventListener("transitionrun", onRun);
-      for (const animation of bar.getAnimations()) {
-        if ("transitionProperty" in animation) animation.finish();
-      }
-      return { transitions, samples, settled: bar.getBoundingClientRect().left };
+      const frame = Promise.withResolvers<number>();
+      requestAnimationFrame(frame.resolve);
+      await frame.promise;
+      const glide = layer
+        .getAnimations({ subtree: true })
+        .find(
+          ({ effect }) =>
+            effect instanceof KeyframeEffect && effect.getKeyframes().some((key) => key.clipPath),
+        );
+      if (!(glide?.effect instanceof KeyframeEffect)) throw new Error("Caret did not glide");
+      const { width, left: end } = bar.getBoundingClientRect();
+      const samples = glide.effect
+        .getKeyframes()
+        .flatMap((key) =>
+          Array.from(String(key.clipPath).matchAll(/(-?[\d.]+)px\s+[-\d.]+px/g), (match) =>
+            Number(match[1]),
+          ),
+        );
+      const blink = getComputedStyle(bar).animationName;
+      await glide.finished;
+      return { from, to: end - left, width, samples, blink };
     };
-
-    const insert = await runEdit(() => {
-      field.setRangeText("x", 2, 2, "end");
-      field.dispatchEvent(new Event("input", { bubbles: true }));
+    const move = await runEdit(() => {
+      field.setSelectionRange(4, 4);
+      field.dispatchEvent(new Event("select", { bubbles: true }));
     });
-    const removeMany = await runEdit(() => {
-      field.setRangeText("", 1, field.value.length, "end");
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    const afterDelete = await runEdit(() => {
-      field.setRangeText("y", 1, 1, "end");
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    return { insert, removeMany, afterDelete };
+    const edit = (text: string, start: number, end: number) =>
+      runEdit(() => {
+        field.setRangeText(text, start, end, "end");
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    const insert = await edit("x", 2, 2);
+    const removeMany = await edit("", 1, field.value.length);
+    const afterDelete = await edit("y", 1, 1);
+    return { move, insert, removeMany, afterDelete };
   });
-  expect(editing.insert.transitions).toBeGreaterThan(0);
-  expect(editing.removeMany.transitions).toBeGreaterThan(0);
-  expect(editing.afterDelete.transitions).toBeGreaterThan(0);
-  expect(editing.afterDelete.settled).toBeGreaterThan(editing.removeMany.settled);
-  for (const sample of editing.afterDelete.samples) {
-    expect(sample).toBeGreaterThanOrEqual(editing.removeMany.settled - 1);
-    expect(sample).toBeLessThanOrEqual(editing.afterDelete.settled + 1);
+  expect(edits.afterDelete.to).toBeGreaterThan(edits.removeMany.to);
+  for (const { from, to, width, samples, blink } of Object.values(edits)) {
+    expect(blink).toBe("none");
+    const start = Math.min(from, to);
+    const end = Math.max(from, to);
+    expect(samples.some((x) => x > start + width && x < end)).toBe(true);
+    expect(Math.min(...samples)).toBeCloseTo(start, 0);
+    expect(Math.max(...samples)).toBeCloseTo(end + width, 0);
   }
 
   // Typing holds the bar solid and the breath resumes after the pause.
   // 输入期间竖条保持常亮，停顿后恢复呼吸。
   await input.press("Backspace");
-  await expect(caretLayer).toHaveClass(/caret--holding/u);
   await expect(glyph).toHaveCSS("animation-name", "none");
-  await expect(caretLayer).not.toHaveClass(/caret--holding/u, { timeout: 5000 });
+  await expect(glyph).toBeVisible();
+  await expect(glyph).toHaveCSS("animation-name", "ui-caret-breathe");
 
   await page.keyboard.press("Shift+ArrowLeft");
   await expect(prompt).toHaveAttribute("data-caret", "native");
-  await expect(page.locator(".ui-terminal-prompt__caret")).toHaveCount(0);
+  await expect(caretLayer).toHaveCount(0);
   await expect(input).not.toHaveCSS("caret-color", "rgba(0, 0, 0, 0)");
 });
 

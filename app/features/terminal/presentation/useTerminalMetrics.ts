@@ -6,6 +6,7 @@ import type { TerminalSession } from "../core/session";
 
 interface TerminalMetricsOptions {
   session: TerminalSession;
+  editor: ComputedRef<HTMLInputElement | null>;
   screen: Ref<HTMLElement | null>;
   viewport: ComputedRef<HTMLElement | null>;
   probe: ComputedRef<HTMLElement | null>;
@@ -14,7 +15,13 @@ interface TerminalMetricsOptions {
  * Measures the rendered terminal font and keeps session columns, banner width and scale in sync.
  * 测量实际渲染的终端字体，并同步会话列数、字标宽度与缩放。
  */
-export function useTerminalMetrics({ session, screen, viewport, probe }: TerminalMetricsOptions) {
+export function useTerminalMetrics({
+  session,
+  editor,
+  screen,
+  viewport,
+  probe,
+}: TerminalMetricsOptions) {
   const columns = ref(session.size.columns);
   const bannerColumns = ref(session.size.columns);
   const bannerScale = ref(1);
@@ -25,12 +32,10 @@ export function useTerminalMetrics({ session, screen, viewport, probe }: Termina
   function updateColumns() {
     const node = viewport.value;
     const probeNode = probe.value;
-    if (!node || !probeNode || !screen.value) return;
+    if (!node || !probeNode || !editor.value) return;
     // Measure real selected font metrics instead of trusting the window's FLIP scale.
     // 测量所选字体的真实度量，而不依赖窗口的 FLIP 缩放。
-    const editor = screen.value.querySelector<HTMLInputElement>("#xca-command-input");
-    if (!editor) return;
-    const style = getComputedStyle(editor);
+    const style = getComputedStyle(editor.value);
     metricsContext ??= document.createElement("canvas").getContext("2d");
     const context = metricsContext;
     if (!context) return;

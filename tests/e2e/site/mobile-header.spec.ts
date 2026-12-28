@@ -74,7 +74,9 @@ function sampleNavigationResize(page: Page, label: "English" | "中文") {
 
 function preferenceSurfaces(page: Page) {
   return page.evaluate(() => {
-    const navigation = document.querySelector(".site-navigation .ui-tabs__list");
+    const navigation = document.querySelector(
+      ".site-navigation :is([role=tablist], .site-navigation__dock)",
+    );
     if (!navigation) throw new Error("The navigation surface is required");
     const appearance = (element: Element) => {
       const style = getComputedStyle(element);
@@ -88,8 +90,10 @@ function preferenceSurfaces(page: Page) {
       const radius = Number.parseFloat(getComputedStyle(element).borderTopLeftRadius);
       return radius >= element.getBoundingClientRect().height / 2 - 0.5;
     };
-    const expected = appearance(navigation);
     const surfaces = document.querySelectorAll(".site-preference-group > [data-surface]");
+    const expected = appearance(
+      navigation.matches("[role=tablist]") ? navigation : (surfaces[0] ?? navigation),
+    );
     const groups = document.querySelectorAll(".site-controls [role=radiogroup]");
     const balanced = [...surfaces].every((surface) => {
       const control = surface.querySelector("[role=radiogroup]");
@@ -158,7 +162,7 @@ for (const width of [1440, 390]) {
             embedded: 2,
           });
         const geometry = await page.evaluate(() => {
-          const navigation = document.querySelector(".site-navigation [role=tab]");
+          const navigation = document.querySelector(".site-navigation :is([role=tab], a[href])");
           if (!navigation) throw new Error("Header navigation is missing");
           const docked = navigation.closest(".site-navigation--dock") !== null;
           const navHeight = navigation.getBoundingClientRect().height;
@@ -333,7 +337,7 @@ test("mobile navigation moves to the dock while the header menu keeps only prefe
 
   await page.getByRole("radio", { name: "浅色" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await page.getByRole("tab", { name: "门户首页", exact: true }).click();
+  await navigation.getByRole("link", { name: "门户首页", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(navigation).toBeVisible();
@@ -526,9 +530,9 @@ test("phone dock keeps readable touch targets without an inner scrollbar", async
     }, fontScale);
     await expect(page.locator(".site-navigation--dock")).toBeVisible();
     const geometry = await page.evaluate(() => {
-      const list = document.querySelector<HTMLElement>(".site-navigation--dock .ui-tabs__list");
-      const tab = list?.querySelector<HTMLElement>("[role=tab]");
-      if (!list || !tab) throw new Error("Header tabs are missing");
+      const list = document.querySelector<HTMLElement>(".site-navigation__dock");
+      const tab = list?.querySelector<HTMLElement>("a[href]");
+      if (!list || !tab) throw new Error("Dock links are missing");
       const style = getComputedStyle(list);
       const tabBox = tab.getBoundingClientRect();
       return {
@@ -539,7 +543,7 @@ test("phone dock keeps readable touch targets without an inner scrollbar", async
       };
     });
     expect(geometry.contentOverflow, `inner scrollbar at ${width}px x${fontScale}`).toBe(0);
-    expect(geometry.overflowX).toBe("clip");
+    expect(geometry.overflowX).not.toMatch(/auto|scroll/);
     expect(geometry.targetHeight).toBeGreaterThanOrEqual(44);
     expect(geometry.targetWidth, `touch target at ${width}px x${fontScale}`).toBeGreaterThanOrEqual(
       44,
@@ -564,14 +568,19 @@ test("header tabs never grow an inner scrollbar when text is enlarged", async ({
     const geometry = await page.evaluate(() => {
       const list = document.querySelector<HTMLElement>(".site-navigation .ui-tabs__list");
       if (!list) throw new Error("Header tabs are missing");
-      const style = getComputedStyle(list);
+      const bounds = list.getBoundingClientRect();
       return {
-        overflowX: style.overflowX,
+        clipped: Array.from(list.querySelectorAll('[role="tab"]')).some((tab) => {
+          const box = tab.getBoundingClientRect();
+          return (
+            box.left < bounds.left || box.right > bounds.right || box.width < tab.scrollWidth - 1
+          );
+        }),
         contentOverflow: list.scrollWidth - list.clientWidth,
         pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     });
-    expect(geometry.overflowX, `tabs overflow at ${width}px x${fontScale}`).toBe("visible");
+    expect(geometry.clipped, `clipped tab at ${width}px x${fontScale}`).toBe(false);
     expect(geometry.contentOverflow, `inner scrollbar at ${width}px x${fontScale}`).toBe(0);
     expect(geometry.pageOverflow, `page scrollbar at ${width}px x${fontScale}`).toBeLessThanOrEqual(
       1,

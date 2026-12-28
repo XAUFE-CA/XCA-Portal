@@ -375,24 +375,24 @@ test("admins search members to add speakers, use clock controls for agenda slots
   await expect(picker.getByRole("button", { name: "已添加", exact: true })).toBeDisabled();
   await expect(content.locator("#act-speaker-name-0")).toHaveValue("林明");
   await expect(content.locator("#act-speaker-role-0")).toHaveValue("");
-  // Configure agenda time slot using the reused AuditClock control and quick-pick speaker chip.
-  // 复用 AuditClock 时间控件配置议程时间段，并一键选用已添加主讲人。
   await content.getByTestId("editor-agenda-add").click();
   const slot = content.getByTestId("editor-agenda-item").first();
+  const end = slot.getByRole("textbox", { name: "议程结束时间" });
+  await content.locator("#act-agenda-title-0").fill("开场与主题分享");
   await slot.getByRole("textbox", { name: "议程开始时间" }).fill("1400");
-  await slot.getByRole("textbox", { name: "议程结束时间" }).fill("1330");
+  await end.fill("2400");
+  await content.getByTestId("admin-content-save").click();
+  await expect(content.getByRole("alert")).toContainText("23:59");
+  await end.fill("1330");
   await expect(slot).toContainText("结束时间须晚于开始时间");
-  await slot.getByRole("textbox", { name: "议程结束时间" }).fill("1430");
+  await end.fill("1430");
   await slot.getByRole("button", { name: "调整议程结束时间" }).click();
   await page.getByRole("listbox", { name: "分钟" }).press("ArrowDown");
   await page.getByRole("button", { name: "完成", exact: true }).click();
-  await expect(slot.getByRole("textbox", { name: "议程结束时间" })).toHaveValue("14:31");
-  await content.locator("#act-agenda-title-0").fill("开场与主题分享");
+  await expect(end).toHaveValue("14:31");
   await slot.getByRole("button", { name: "林明", exact: true }).click();
   await expect(content.locator("#act-agenda-speaker-0")).toHaveValue("林明");
 
-  // Adding a second agenda item advances sequentially from the previous end time.
-  // 新增第二项议程自动承接上一项结束时间。
   await content.getByTestId("editor-agenda-add").click();
   const second = content.getByTestId("editor-agenda-item").nth(1);
   await expect(second.getByRole("textbox", { name: "议程开始时间" })).toHaveValue("14:31");

@@ -18,7 +18,13 @@ const targetIcons = {
 </script>
 
 <template>
-  <UiTable v-if="props.events.length" class="admin-table audit-events" :aria-label="label">
+  <UiTable
+    v-if="props.events.length"
+    class="admin-table audit-events"
+    stacked
+    glass-nesting="inherit"
+    :aria-label="label"
+  >
     <thead>
       <tr>
         <th scope="col">{{ t("adminAudit.operation") }}</th>
@@ -33,7 +39,7 @@ const targetIcons = {
         <td :data-label="t('adminAudit.operation')">
           <NuxtLink
             v-if="isUUID(event.id)"
-            class="audit-operation"
+            class="audit-operation ui-hover-link"
             :to="auditDetailLink(event.id)"
             :prefetch="false"
           >

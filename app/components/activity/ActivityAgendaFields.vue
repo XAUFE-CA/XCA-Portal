@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { UiButton, UiField, UiInput, UiTextarea } from "@neoverse-ui/vue";
+import { UiButton, UiField, UiInput, UiTextarea, UiTimePicker } from "@neoverse-ui/vue";
 import { computed } from "vue";
-import AuditClock from "~/components/admin/AuditClock.vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import {
   formatAgendaClock,
@@ -23,6 +22,13 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ change: [] }>();
 const { t } = useSiteLocale();
+const clockFields = computed(
+  () =>
+    [
+      { bound: "start", label: t("activity.editor.agendaStart") },
+      { bound: "end", label: t("activity.editor.agendaEnd") },
+    ] as const,
+);
 
 // Assign stable keys per object so reordering preserves input identity without mutating payloads.
 // 按对象分配稳定键，调整顺序时保留输入状态且不污染提交载荷。
@@ -54,14 +60,15 @@ const speakerChoices = computed(() => {
 function clockState(raw: string) {
   const parsed = parseAgendaClock(raw);
   if (parsed.mode === "custom") return parsed;
-  const startInvalid = parsed.start !== "" && !isClockTime(parsed.start);
-  const endFormatInvalid = parsed.end !== "" && !isClockTime(parsed.end);
-  const orderInvalid =
-    isClockTime(parsed.start) && isClockTime(parsed.end) && parsed.end <= parsed.start;
+  const validStart = isClockTime(parsed.start);
+  const validEnd = isClockTime(parsed.end);
+  const orderInvalid = validStart && validEnd && parsed.end <= parsed.start;
   return {
     ...parsed,
-    startInvalid,
-    endInvalid: endFormatInvalid || orderInvalid,
+    invalid: {
+      start: parsed.start !== "" && !validStart,
+      end: (parsed.end !== "" && !validEnd) || orderInvalid,
+    },
     orderInvalid,
   };
 }
@@ -115,7 +122,7 @@ function move(index: number, delta: number) {
 <template>
   <div class="activity-section" data-testid="editor-agenda">
     <div class="activity-toolbar">
-      <h3 class="admin-title">
+      <h3 class="ui-section-title">
         <SiteIcon name="clock" aria-hidden="true" />{{ t("activity.tabAgenda") }}
       </h3>
       <UiButton
@@ -173,25 +180,25 @@ function move(index: number, delta: number) {
           v-if="slot.mode === 'clock'"
           :label="t('activity.editor.agendaTime')"
           :message="slot.orderInvalid ? t('activity.editor.agendaEndAfterStart') : undefined"
-          :validation="slot.startInvalid || slot.endInvalid ? 'error' : 'none'"
+          :validation="slot.invalid.start || slot.invalid.end ? 'error' : 'none'"
           required
         >
           <div class="agenda-clock-range">
-            <AuditClock
-              :label="t('activity.editor.agendaStart')"
-              :disabled="disabled"
-              :invalid="slot.startInvalid"
-              :model-value="slot.start"
-              @update:model-value="updateClock(item, 'start', $event)"
-            />
-            <span class="activity-muted" aria-hidden="true">–</span>
-            <AuditClock
-              :label="t('activity.editor.agendaEnd')"
-              :disabled="disabled"
-              :invalid="slot.endInvalid"
-              :model-value="slot.end"
-              @update:model-value="updateClock(item, 'end', $event)"
-            />
+            <template v-for="{ bound, label } in clockFields" :key="bound">
+              <span v-if="bound === 'end'" class="activity-muted" aria-hidden="true">–</span>
+              <UiTimePicker
+                :aria-label="label"
+                :adjust-label="t('adminAudit.adjustTime', { label })"
+                :hour-label="t('adminAudit.hour')"
+                :minute-label="t('adminAudit.minute')"
+                :cancel-label="t('interaction.cancel')"
+                :confirm-label="t('adminAudit.done')"
+                :disabled="disabled"
+                :validation="slot.invalid[bound] ? 'error' : 'none'"
+                :model-value="slot[bound]"
+                @update:model-value="updateClock(item, bound, $event)"
+              />
+            </template>
           </div>
         </UiField>
         <div v-else class="activity-control-row">

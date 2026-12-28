@@ -47,7 +47,7 @@ watch(
     <AccountReveal :loading="busy" :label="t('admin.checking')">
       <template #skeleton><AdminSectionSkeleton :module="selected" /></template>
       <UiCard v-if="status === 'guest'" surface="auto" class="admin-panel admin-stack admin-gate">
-        <p class="admin-title">
+        <p class="ui-section-title">
           <SiteIcon name="security" aria-hidden="true" />{{ t("admin.signin") }}
         </p>
         <UiAction :as="NuxtLink" :to="TERMINAL_LOGIN_LINK">{{ t("account.signin") }}</UiAction>
@@ -60,7 +60,7 @@ watch(
         <div :key="actor" class="admin-stack"><NuxtPage /></div>
       </template>
       <UiCard v-else surface="auto" class="admin-panel admin-stack admin-gate">
-        <p class="admin-title" role="status">
+        <p class="ui-section-title" role="status">
           <SiteIcon name="security" aria-hidden="true" />{{ t("admin.unavailable") }}
         </p>
         <UiButton variant="secondary" @click="actor ? ctx.refresh() : retry()">

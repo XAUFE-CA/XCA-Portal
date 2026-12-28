@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { type SegmentOption, UiControlSurface, UiSegmentedControl } from "@neoverse-ui/vue";
-import { type Component, computed, h, ref } from "vue";
+import { type Component, computed, h } from "vue";
 import type { SiteTheme } from "~/composables/useSiteTheme";
 import { SITE } from "~/config/site";
 import { locales } from "~/i18n";
@@ -19,7 +19,6 @@ const themeIcons: Record<SiteTheme, Component> = {
   light: () => h(SiteIcon, { name: "light" }),
   dark: () => h(SiteIcon, { name: "dark" }),
 };
-const themeGroup = ref<HTMLElement | null>(null);
 const themeOptions = computed<SegmentOption[]>(() =>
   SITE.themes.map((value) => ({
     value,
@@ -35,13 +34,8 @@ const localeOptions = computed<SegmentOption[]>(() =>
     ariaLabel: t(`locale.${value}`),
   })),
 );
-function selectTheme(value: string) {
+function selectTheme(value: string, origin: HTMLButtonElement) {
   if (value !== "light" && value !== "dark" && value !== "system") return;
-  const index = SITE.themes.indexOf(value);
-  const origin =
-    themeGroup.value?.querySelectorAll<HTMLElement>("[role=radio]")[index] ??
-    themeGroup.value ??
-    undefined;
   setTheme(value, { origin });
 }
 </script>
@@ -62,7 +56,7 @@ function selectTheme(value: string) {
         />
       </UiControlSurface>
     </div>
-    <div ref="themeGroup" class="site-preference-group" data-xca-theme-origin>
+    <div class="site-preference-group" data-xca-theme-origin>
       <p v-if="props.labelled" class="site-preference-label">{{ t("theme.label") }}</p>
       <UiControlSurface edge-mode="local">
         <UiSegmentedControl
@@ -71,9 +65,10 @@ function selectTheme(value: string) {
           variant="icon"
           :options="themeOptions"
           class="site-theme-control"
+          :data-neoverse-appearance-chrome="props.labelled ? undefined : ''"
           :model-value="theme"
           :aria-label="t('theme.label')"
-          @update:model-value="selectTheme"
+          @option-select="selectTheme"
         />
       </UiControlSurface>
     </div>

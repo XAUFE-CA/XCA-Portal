@@ -8,6 +8,7 @@ import { MorphIcon } from "morphicons/vue";
 // 包容与和谐保持门户自有的概念路径。
 const icons = {
   home: "M3 11l9-8 9 8M5 9.25V20h5v-6h4v6h5V9.25",
+  about: "M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0ZM12 11.5v4m0-7h.01",
   reload: "M20 10a8 8 0 1 0-1 6m1-12v6h-6",
   overview: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   profile: "M16 7.5a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21a8 7 0 0 1 16 0",

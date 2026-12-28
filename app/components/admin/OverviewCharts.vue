@@ -1,100 +1,133 @@
 <script setup lang="ts">
-import { UiCard, UiGrid, UiProgress, UiSkeleton } from "@neoverse-ui/vue";
+import { UiCard, UiDistribution, UiGrid, UiSkeleton } from "@neoverse-ui/vue";
 import { computed } from "vue";
-import MembershipStats from "~/components/admin/MembershipStats.vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
-import { departments } from "~/features/admin/member-records";
+import { departments, directoryStatuses } from "~/features/admin/member-records";
 import type { components } from "../../../backend/api/openapi.generated";
 
 const props = defineProps<{
   membership?: NonNullable<components["schemas"]["AdminOverview"]["membership"]>;
 }>();
 const { t } = useSiteLocale();
-// Department memberships may overlap; scale each count to the largest department, not a total.
-// 同一人可加入多个部门；条形长度相对人数最多的部门，不表示占总人数的比例。
-const largest = computed(() =>
-  Math.max(1, ...departments.map((key) => props.membership?.departments[key] ?? 0)),
-);
+function statusLabel(id: (typeof directoryStatuses)[number]) {
+  return t(id === "none" ? "adminOverview.none" : `adminMembers.status.${id}`);
+}
+const statuses = computed(() => {
+  const counts = props.membership?.statuses;
+  return (
+    counts && directoryStatuses.map((id) => ({ id, label: statusLabel(id), value: counts[id] }))
+  );
+});
+// Department memberships overlap, so compare counts rather than summing them.
+// 同一人可加入多个部门，条形图比较各部门人数，不求和。
+const departmentCounts = computed(() => {
+  const counts = props.membership?.departments;
+  return (
+    counts &&
+    departments.map((id) => ({
+      id,
+      label: t(`adminOverview.department.${id}`),
+      value: counts[id],
+    }))
+  );
+});
 </script>
 
 <template>
   <UiGrid class="overview-charts" responsive-to="container" :columns="{ base: 1, md: 2 }" :gap="4">
     <UiCard as="section" surface="auto" class="admin-panel admin-stack">
-      <h3 class="admin-title">
+      <h3 class="ui-section-title">
         <SiteIcon name="members" aria-hidden="true" />{{ t("adminOverview.statuses") }}
       </h3>
-      <MembershipStats :statuses="membership?.statuses" chart />
+      <UiDistribution v-if="statuses" :label="t('adminOverview.accounts')" :items="statuses" />
+      <div v-else class="pending-statuses" aria-hidden="true">
+        <UiSkeleton variant="circle" width="min(100%, var(--neoverse-distribution-ring-size))" />
+        <UiGrid :columns="1" :gap="3">
+          <div v-for="id in directoryStatuses" :key="id" class="pending-row">
+            <span>{{ statusLabel(id) }}</span>
+            <UiSkeleton width="3ch" />
+          </div>
+        </UiGrid>
+      </div>
     </UiCard>
     <UiCard as="section" surface="auto" class="admin-panel admin-stack overview-departments">
-      <h3 class="admin-title">
+      <h3 class="ui-section-title">
         <SiteIcon name="organization" aria-hidden="true" />{{ t("adminOverview.departments") }}
       </h3>
-      <dl class="overview-bars">
-        <div v-for="department in departments" :key="department" :data-department="department">
-          <dt>{{ t(`adminOverview.department.${department}`) }}</dt>
-          <dd>
-            <template v-if="membership">
-              <UiProgress
-                aria-hidden="true"
-                size="lg"
-                :value="membership.departments[department]"
-                :max="largest"
-              />
-              {{ membership.departments[department] }}
-            </template>
-            <template v-else>
-              <UiSkeleton
-                variant="rect"
-                height="var(--neoverse-progress-track-size-lg)"
-                radius="var(--neoverse-progress-track-radius)"
-              />
-              <UiSkeleton width="3ch" :lines="1" />
-            </template>
-          </dd>
+      <UiDistribution
+        v-if="departmentCounts"
+        variant="bars"
+        :label="t('adminOverview.departments')"
+        :items="departmentCounts"
+      />
+      <div v-else class="pending-departments" aria-hidden="true">
+        <div v-for="id in departments" :key="id" class="pending-row">
+          <span>{{ t(`adminOverview.department.${id}`) }}</span>
+          <UiSkeleton
+            variant="rect"
+            height="var(--neoverse-progress-track-size-lg)"
+            radius="var(--neoverse-progress-track-radius)"
+          />
+          <UiSkeleton class="pending-count" width="3ch" />
         </div>
-      </dl>
+      </div>
     </UiCard>
   </UiGrid>
 </template>
 
 <style scoped>
-[data-department="hardware"] {
-  --neoverse-progress-fill-background: var(--neoverse-color-accent-tertiary);
-}
-[data-department="networks"] {
-  --neoverse-progress-fill-background: var(--neoverse-color-accent-secondary);
-}
-[data-department="events"] {
-  --neoverse-progress-fill-background: var(--neoverse-progress-fill-warning);
-}
-.overview-bars {
-  display: grid;
-  align-content: space-around;
-  block-size: 100%;
-  gap: var(--neoverse-space-4);
-  grid-template-columns: auto minmax(0, 1fr);
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
 .overview-departments {
   grid-template-rows: auto 1fr;
 }
-.overview-bars > div,
-.overview-bars dd {
+.pending-statuses,
+.pending-departments {
+  display: grid;
+  font-size: var(--neoverse-typography-body-md-size);
+  line-height: var(--neoverse-typography-body-md-line-height);
+}
+.pending-row {
   display: grid;
   align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--neoverse-space-3);
-  min-inline-size: 0;
-  margin: 0;
+  color: var(--neoverse-color-text-secondary);
+  overflow-wrap: anywhere;
 }
-.overview-bars > div {
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
+.pending-statuses {
+  container: pending-statuses / inline-size;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: var(--neoverse-space-3);
 }
-.overview-bars dd {
-  grid-template-columns: minmax(0, 1fr) minmax(3ch, auto);
-  text-align: end;
-  font-size: var(--neoverse-font-size-lg);
-  font-weight: var(--neoverse-font-weight-semibold);
+.pending-statuses > :first-child {
+  justify-self: center;
+}
+@container pending-statuses (inline-size >= 24rem) {
+  .pending-statuses > :last-child {
+    grid-column: 2;
+    align-self: stretch;
+  }
+}
+.pending-departments {
+  container: pending-departments / inline-size;
+  align-content: space-around;
+  gap: var(--neoverse-space-4);
+}
+.pending-departments .pending-row {
+  grid-template-columns: 35% minmax(0, 1fr) auto;
+}
+@container pending-departments (inline-size < 18rem) {
+  .pending-departments .pending-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--neoverse-space-1);
+  }
+  .pending-departments .pending-row > :first-child {
+    grid-column: 1 / -1;
+  }
+  .pending-count {
+    font-size: var(--neoverse-typography-title-md-size);
+    line-height: var(--neoverse-typography-title-md-line-height);
+    min-block-size: 1lh;
+  }
 }
 </style>

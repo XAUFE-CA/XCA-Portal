@@ -321,7 +321,7 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
         <p v-else class="activity-muted">{{ t("activity.conflict.checkpoint") }}</p>
         <div v-for="cp in detail.checkpoints" :key="cp.id" class="activity-section admin-inset">
           <div class="activity-toolbar">
-            <h3 class="admin-title">
+            <h3 class="ui-section-title">
               <SiteIcon name="scan" aria-hidden="true" />{{ cp.title }}
             </h3>
             <div v-if="editableCheckpoints" class="activity-inline-actions">

@@ -1,7 +1,15 @@
 <script setup lang="ts">
-import { UiBadge, UiButton, UiField, UiRadioGroup, UiStack, UiTextarea } from "@neoverse-ui/vue";
+import {
+  UiAvatar,
+  UiBadge,
+  UiButton,
+  UiDetailList,
+  UiField,
+  UiRadioGroup,
+  UiStack,
+  UiTextarea,
+} from "@neoverse-ui/vue";
 import { computed } from "vue";
-import AccountAvatar from "~/components/account/AccountAvatar.vue";
 import AccountEditPanel from "~/components/account/AccountEditPanel.vue";
 import AccountProfileDetails from "~/components/account/AccountProfileDetails.vue";
 import AccountProfileNames from "~/components/account/AccountProfileNames.vue";
@@ -15,6 +23,7 @@ import {
   validateProfile,
 } from "~/features/account/profile";
 import type { AccountController } from "~/features/account/use-account";
+import { avatarTone } from "./avatar-tone";
 
 const props = defineProps<{
   account: AccountController;
@@ -74,11 +83,11 @@ function editStyle(value: unknown) {
     data-testid="account-profile"
   >
     <template #latest>
-      <h2 class="account-panel__title">
+      <h2 class="ui-section-title">
         <SiteIcon name="profile" aria-hidden="true" />
         {{ t("accountCenter.latestProfile") }}
       </h2>
-      <dl class="account-facts">
+      <UiDetailList>
         <div>
           <dt>{{ t("accountCenter.realName") }}</dt>
           <dd>{{ latest.real_name || t("accountCenter.notSet") }}</dd>
@@ -107,7 +116,7 @@ function editStyle(value: unknown) {
           <dt>{{ t("accountCenter.className") }}</dt>
           <dd>{{ latest.class_name || t("accountCenter.notSet") }}</dd>
         </div>
-      </dl>
+      </UiDetailList>
     </template>
     <form class="account-profile__form" novalidate @submit.prevent="canSave && save()">
       <AccountProfileNames
@@ -125,14 +134,20 @@ function editStyle(value: unknown) {
         :blocked="blocked"
         @change="emit('change', $event)"
       />
-      <fieldset
-        v-if="!setupRequired"
-        class="account-profile__avatar"
-        :data-avatar-style="profile.avatar_style"
-      >
+      <fieldset v-if="!setupRequired" class="account-profile__avatar">
         <legend class="account-panel__subtitle">{{ t("accountCenter.avatar") }}</legend>
         <UiStack direction="row" align="center" :gap="3">
-          <AccountAvatar :name="profile.real_name.trim() || profile.login_name" />
+          <span
+            class="ui-profile-avatar"
+            :data-tone="avatarTone[profile.avatar_style]"
+            aria-hidden="true"
+          >
+            <UiAvatar
+              :name="profile.real_name.trim() || profile.login_name"
+              shape="circle"
+              size="lg"
+            />
+          </span>
           <UiBadge size="sm">{{ t(labels[profile.avatar_style]) }}</UiBadge>
         </UiStack>
         <UiRadioGroup

@@ -44,7 +44,7 @@ const previewOpen = ref<boolean>();
 const url = ref<string>();
 const image = shallowRef<ImageBitmap>();
 const crop = shallowRef<Crop>(center);
-type Issue = CoverError["key"] | "media.single" | "media.interrupted";
+type Issue = CoverError["key"] | "media.single" | "media.interrupted" | "overflow";
 const issue = ref<Issue>();
 const pending = ref(false);
 watch(pending, (value) => emit("processing", value));
@@ -182,18 +182,13 @@ async function load(file: File, restore = false) {
   }
 }
 
-function select(files: FileList | File[]) {
-  if (props.disabled || !files.length) return;
-  const file = files[0];
-  if (!file || files.length !== 1) return clear("media.single");
-  void load(file);
-}
-
 function paste(event: ClipboardEvent) {
   const files = event.clipboardData?.files;
   if (props.disabled || !files?.length) return;
   event.preventDefault();
-  select(files);
+  const file = files[0];
+  if (!file || files.length !== 1) return clear("media.single");
+  void load(file);
 }
 
 onMounted(() => {
@@ -214,19 +209,19 @@ defineExpose({ clear });
 
 <template>
   <section class="cover-picker" :aria-label="cover" @paste="paste">
-    <!-- Keep the picker single and validate a dropped batch as a whole, without accepting the first file alone. -->
-    <!-- 点选只选一张，拖放时检查整批文件，不单独接受第一张。 -->
     <UiFileUpload
-      :max-files="Number.MAX_SAFE_INTEGER"
+      reject-batch-on-overflow
+      :format-rejection="() => (issue === 'overflow' ? t('media.single') : '')"
       :disabled="disabled"
       :validation="issue ? 'error' : 'none'"
       :label="t('media.drop')"
       :description="t('media.formats', { size: maxCoverMiB })"
       :button-label="choose"
       :aria-label="choose"
-      @select="select"
+      @select="([file]) => file && load(file)"
+      @reject="clear('overflow')"
     />
-    <UiNotice v-if="issue" variant="danger" role="alert">{{
+    <UiNotice v-if="issue && issue !== 'overflow'" variant="danger" role="alert">{{
       t(issue, { size: maxCoverMiB })
     }}</UiNotice>
     <div
@@ -323,7 +318,6 @@ defineExpose({ clear });
       :zoom-in-label="t('media.zoomIn')"
       :zoom-out-label="t('media.zoomOut')"
       :reset-label="t('media.resetZoom')"
-      data-neoverse-glass-occluder="topmost"
     />
   </section>
 </template>

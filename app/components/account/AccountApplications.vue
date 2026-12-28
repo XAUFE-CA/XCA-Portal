@@ -3,6 +3,7 @@ import {
   UiBadge,
   UiButton,
   UiCard,
+  UiDetailList,
   UiDialog,
   UiDivider,
   UiEmptyState,
@@ -81,7 +82,7 @@ watch(revoking, (busy) => emit("busy", busy), { flush: "sync" });
           :aria-labelledby="`account-app-${index}`"
         >
           <UiStack direction="row" align="center" justify="between" wrap="wrap" :gap="3">
-            <h2 :id="`account-app-${index}`" class="account-panel__title">
+            <h2 :id="`account-app-${index}`" class="ui-section-title">
               <SiteIcon name="applications" aria-hidden="true" />
               <bdi>{{ app.name }}</bdi>
             </h2>
@@ -98,7 +99,7 @@ watch(revoking, (busy) => emit("busy", busy), { flush: "sync" });
           </UiStack>
           <p v-if="app.description" class="account-panel__hint" dir="auto">{{ app.description }}</p>
           <UiDivider decorative />
-          <dl class="account-facts">
+          <UiDetailList>
             <div>
               <dt>{{ t("accountApps.clientId") }}</dt>
               <dd><code>{{ app.client_id }}</code></dd>
@@ -115,7 +116,7 @@ watch(revoking, (busy) => emit("busy", busy), { flush: "sync" });
                 <UiBadge :variant="app.sessions ? 'info' : 'neutral'">{{ app.sessions }}</UiBadge>
               </dd>
             </div>
-          </dl>
+          </UiDetailList>
           <UiDivider decorative />
           <h3 class="account-panel__subtitle">{{ t("accountApps.scopes") }}</h3>
           <UiStack as="ul" :gap="2" class="account-app__scopes" data-testid="oidc-scopes">

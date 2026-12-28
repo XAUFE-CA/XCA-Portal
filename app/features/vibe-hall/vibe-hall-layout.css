@@ -1,9 +1,4 @@
 .vibe-hall,
-.vibe-project-details {
-  --neoverse-badge-label-optical-offset: var(--neoverse-space-0);
-}
-
-.vibe-hall,
 .vibe-hall__catalogue {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

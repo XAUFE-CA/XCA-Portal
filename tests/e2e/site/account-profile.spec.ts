@@ -59,10 +59,9 @@ test("an unfinished member profile resumes after reload and closes only after a 
   await page.goto("/account");
   await expect(page).toHaveURL(/\/account\/setup$/);
   await expect(page.getByRole("heading", { name: "完善成员档案" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "个人中心" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  const account = page.locator(".site-navigation--dock").getByRole("link", { name: "个人中心" });
+  await expect(account).toHaveAttribute("href", "/account");
+  await expect(account).toHaveAttribute("aria-current", "page");
   const ssr = await page.request.get("/account/setup");
   expect(ssr.headers()["cache-control"]).toContain("no-store");
   expect(await ssr.text()).not.toContain(member.profile.email);

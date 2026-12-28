@@ -1,22 +1,22 @@
 <script setup lang="ts">
-import {
-  attachLayoutSizeMotion,
-  presenceAppearClassName,
-  presenceDataAttribute,
-} from "@neoverse-ui/motion";
-import { type TabOption, UiTabs } from "@neoverse-ui/vue";
-import { computed, nextTick, ref, shallowRef, watch } from "vue";
+import { presenceAppearClassName, presenceDataAttribute } from "@neoverse-ui/motion";
+import { UiDock, UiNavigationItem, UiTabs, useDockSelection } from "@neoverse-ui/vue";
+import { computed, nextTick, ref, watch } from "vue";
 import "./site-navigation.css";
 import { ACCOUNT_ROUTE, SITE } from "~/config/site";
 import { ContextMenuHost, useNavigationMenu } from "~/features/context-menu";
+import SiteIcon from "./SiteIcon.vue";
 
-const props = defineProps<{ account: boolean; docked: boolean; keyboardOpen: boolean }>();
+const props = defineProps<{
+  account: boolean;
+  docked: boolean | undefined;
+  keyboardOpen: boolean;
+}>();
 const emit = defineEmits<{ navigate: [] }>();
-const { locale, t } = useSiteLocale();
+const { t } = useSiteLocale();
 const router = useRouter();
-const navigationIntent = shallowRef<{ path: string }>();
-const selectedPath = computed(() => {
-  const path = navigationIntent.value?.path ?? router.currentRoute.value.path;
+const { selected: selectedPath, navigate: selectDestination } = useDockSelection(() => {
+  const path = router.currentRoute.value.path;
   if (path === SITE.routes.vibeSubmit) return SITE.routes.vibe;
   if (path.startsWith(`${SITE.routes.activities}/`)) return SITE.routes.activities;
   if (path.startsWith(`${ACCOUNT_ROUTE}/`)) return ACCOUNT_ROUTE;
@@ -24,15 +24,18 @@ const selectedPath = computed(() => {
 });
 const menu = useNavigationMenu();
 const navigation = ref<HTMLElement | null>(null);
-const options = computed<TabOption[]>(() => [
+const options = computed(() => [
   ...SITE.navigation.map((item) => ({
     value: SITE.routes[item.route],
     label: t(item.label),
+    icon: item.icon,
   })),
   // A signed-out visitor never sees the account tab, so the route stays reachable through
   // the terminal alone until a session exists.
   // 未登录访客看不到个人中心标签，因此在会话建立前只能通过终端进入该路由。
-  ...(props.account ? [{ value: ACCOUNT_ROUTE, label: t("account.personal") }] : []),
+  ...(props.account
+    ? [{ value: ACCOUNT_ROUTE, label: t("account.personal"), icon: "profile" as const }]
+    : []),
 ]);
 
 function bindRegion(element: Element | object | null) {
@@ -41,25 +44,20 @@ function bindRegion(element: Element | object | null) {
 
 watch(
   [navigation, () => props.docked],
-  ([root, docked], _, onCleanup) => {
+  ([root, docked]) => {
     // The mobile Dock only handles activation and horizontal dragging.
     // 移动端 Dock 只负责点按与横向拖动，不绑定站点上下文菜单。
     menu.regionRef(docked ? null : root);
     if (docked) menu.isOpen.value = false;
-    if (!root || !docked) return;
-    onCleanup(
-      attachLayoutSizeMotion(root, {
-        targets: ".ui-tabs__list",
-        attributes: ["data-xca-locale", "data-xca-account"],
-        rootAttributesOnly: true,
-      }),
-    );
   },
   { flush: "post" },
 );
 
 function tabs() {
-  return [...(navigation.value?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
+  return [
+    ...(navigation.value?.querySelectorAll<HTMLElement>('[role="tab"], .site-navigation__dock a') ??
+      []),
+  ];
 }
 
 // A tab that joins the list arrives through the shared presence engine while the header's
@@ -84,18 +82,12 @@ watch(
 // Nuxt 4 的 NavigateToOptions 类型移除了 force，但运行时会转发给 Vue Router 的 push；
 // 重复点击当前标签时需要它重新启动导航。
 type ForcedNavigateOptions = Parameters<typeof navigateTo>[1] & { force: boolean };
-async function navigate(path: string) {
-  // Keep the dragged plate on its destination while the route snapshot delays the commit.
-  // 路由快照延后提交时，滑块留在刚选中的目标上，不弹回旧标签。
-  const intent = { path };
-  navigationIntent.value = intent;
-  try {
+function navigate(path: string) {
+  return selectDestination(path, () => {
     const navigation = navigateTo(path, { force: true } as ForcedNavigateOptions);
     emit("navigate");
-    await navigation;
-  } finally {
-    if (navigationIntent.value === intent) navigationIntent.value = undefined;
-  }
+    return navigation;
+  });
 }
 
 // UiTabs only emits on a changed value, but re-clicking the active tab must still start a
@@ -119,16 +111,37 @@ async function handleClick(event: MouseEvent) {
     :ref="bindRegion"
     class="site-navigation"
     :class="{ 'site-navigation--dock': docked }"
-    :style="{ '--xca-dock-max-tabs': SITE.navigation.length + 1 }"
-    :data-xca-locale="docked ? locale : undefined"
-    :data-xca-account="docked ? (account ? 'member' : 'guest') : undefined"
     :aria-label="t('nav.label')"
     @contextmenu="docked && $event.preventDefault()"
     @click.capture="handleClick"
   >
     <ContextMenuHost v-if="!docked" :menu="menu" />
+    <!-- CSS picks the first frame before the viewport is known; hydration keeps only that control.
+         首帧由 CSS 按视口选择，水合后只保留当前导航。 -->
+    <UiDock
+      v-if="docked !== false"
+      as="div"
+      layout="stacked"
+      shape="pill"
+      class="site-navigation__dock"
+      :style="{ '--xca-dock-max-items': SITE.navigation.length + 1 }"
+    >
+      <UiNavigationItem
+        v-for="item in options"
+        :key="item.value"
+        :href="item.value"
+        :label="item.label"
+        :active="selectedPath === item.value"
+        @click.left.exact.prevent="navigate(item.value)"
+      >
+        <template #icon><SiteIcon :name="item.icon" aria-hidden="true" /></template>
+      </UiNavigationItem>
+    </UiDock>
     <UiTabs
+      v-if="!docked"
+      class="site-navigation__tabs"
       variant="pill"
+      panel-id="main-content"
       :options="options"
       :model-value="selectedPath"
       v-bind="{ ariaLabel: t('nav.label') }"

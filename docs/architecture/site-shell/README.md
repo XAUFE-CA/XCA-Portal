@@ -59,7 +59,7 @@ Status: adopted
 
 ## 验证
 
-浏览器回归入口为 `tests/e2e/site/` 下的 `site-footer.spec.ts`、`site-footer-links.spec.ts`、`mobile-header.spec.ts`、`locale.spec.ts`、`scrollbar.spec.ts`、`neoverse-integration.spec.ts`、`preferences-refresh.spec.ts`、`header-edge-rim.spec.ts`、`header-layout-motion.spec.ts`、`about-skeleton.spec.ts`、`about-layout-reveal.spec.ts`、`site-transitions.spec.ts` 与 `route-interruptions.spec.ts`。覆盖导航及设置可达性、宽度变化、语言刷新、焦点恢复、主题与玻璃降级，以及顶栏底部圆角与描边归属、关于页分层破框与滚动渐出、内容加载骨架的状态与几何。个人中心标签的出现与消失由 `account-navigation.spec.ts` 覆盖。
+浏览器回归入口为 `tests/e2e/site/` 下的 `site-footer.spec.ts`、`site-footer-links.spec.ts`、`mobile-header.spec.ts`、`locale.spec.ts`、`scrollbar.spec.ts`、`neoverse-integration.spec.ts`、`preferences-refresh.spec.ts`、`header-edge-rim.spec.ts`、`header-layout-motion.spec.ts`、`about-skeleton.spec.ts`、`about-layout-reveal.spec.ts`、`site-transitions.spec.ts` 与 `route-interruptions.spec.ts`。覆盖导航及设置可达性、宽度变化、语言刷新、焦点恢复、主题与玻璃降级，以及顶栏底部圆角、玻璃边缘与外阴影、关于页分层破框与滚动渐出、内容加载骨架的状态与几何。个人中心标签的出现与消失由 `account-navigation.spec.ts` 覆盖。
 
 偏好刷新回归逐帧检查服务端首屏与水合期间的选择与几何。过渡回归检查路由只截取正文、主题快照的反向接续、语言的共享淡化，以及控件伸缩期间的中间几何。
 

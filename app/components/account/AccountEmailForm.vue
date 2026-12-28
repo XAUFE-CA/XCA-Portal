@@ -53,7 +53,7 @@ function close() {
   >
     <UiStack direction="row" align="center" justify="between" wrap="wrap" :gap="3">
       <UiStack :gap="1" class="account-email__identity">
-        <h2 class="account-panel__title">
+        <h2 class="ui-section-title">
           <SiteIcon name="invitations" aria-hidden="true" />
           {{ t("accountCenter.email") }}
         </h2>

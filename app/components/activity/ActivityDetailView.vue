@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  presence,
   UiAction,
   UiBadge,
   UiButton,
@@ -119,19 +120,18 @@ onBeforeUnmount(() => {
             @refresh="load"
           />
           <UiCard class="activity-panel activity-detail-reading" surface="auto">
-            <div class="activity-tabs">
-              <UiSegmentedControl
-                v-model="activeTab"
-                surface="auto"
-                shape="rounded"
-                :options="tabs"
-                :aria-label="t('activity.viewLabel')"
-              />
-            </div>
+            <UiSegmentedControl
+              v-model="activeTab"
+              class="activity-detail-tabs"
+              stretch
+              shape="rounded"
+              :options="tabs"
+              :aria-label="t('activity.viewLabel')"
+            />
             <div class="activity-detail-picker">
               <UiSelect v-model="activeTab" :options="tabs" :aria-label="t('activity.viewLabel')" />
             </div>
-            <div :key="activeTab" class="activity-stack activity-arrive">
+            <div :key="activeTab" class="activity-stack nv-appear" v-bind="presence('rise')">
               <template v-if="activeTab === 'overview'">
                 <ActivityMarkdown v-if="detail.description_md" :content="detail.description_md" />
                 <p v-else>{{ detail.summary || t("activity.noDescription") }}</p>

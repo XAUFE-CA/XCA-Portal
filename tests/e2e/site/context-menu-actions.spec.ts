@@ -5,11 +5,37 @@ import {
   useContextMenuPage,
 } from "../support/context-menu";
 
-test.beforeEach(async ({ page }) => {
+test("repeating a confirmation renews the visible toast without interrupting it", async ({
+  page,
+  context,
+}) => {
+  await page.clock.install();
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await useContextMenuPage(page);
+  const status = page.getByRole("status").filter({ hasText: "已复制到剪贴板" });
+  const copyTitle = async () => {
+    await page.evaluate(() => navigator.clipboard.writeText(""));
+    await openAt(page, page.locator(".xca-terminal-hero__heading"));
+    await panel(page).getByRole("menuitem", { name: "复制标题" }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("XCA Portal");
+    await expect(status).toBeVisible();
+  };
+
+  await copyTitle();
+  const original = await status.elementHandle();
+  await page.clock.fastForward(2400);
+  await copyTitle();
+  // Cross the first dismissal deadline but leave the repeated confirmation time to be read.
+  // 越过第一次提示的关闭时限，重复提示仍应保留阅读时间。
+  await page.clock.fastForward(2000);
+  await expect(status).toBeVisible();
+  expect(await status.evaluate((node, previous) => node === previous, original)).toBe(true);
+  await page.clock.fastForward(2200);
+  await expect(status).toBeHidden();
 });
 
 test("replay from the title menu starts and exits the CA animation", async ({ page }) => {
+  await useContextMenuPage(page);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.evaluate(() => {
     const getContext = HTMLCanvasElement.prototype.getContext;
@@ -29,6 +55,10 @@ test("replay from the title menu starts and exits the CA animation", async ({ pa
 
 test.describe("touch clipboard actions", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test.beforeEach(async ({ page }) => {
+    await useContextMenuPage(page);
+  });
 
   for (const availability of ["missing", "blocked", "denied"] as const) {
     test(`tapping Copy Title with ${availability} clipboard access reports the real result`, async ({

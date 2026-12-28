@@ -75,7 +75,7 @@ function move(index: number, delta: number) {
 <template>
   <div class="activity-section" data-testid="editor-speakers">
     <div class="activity-toolbar">
-      <h3 class="admin-title">
+      <h3 class="ui-section-title">
         <SiteIcon name="members" aria-hidden="true" />{{ t("activity.speakers") }}
       </h3>
       <div class="activity-inline-actions">

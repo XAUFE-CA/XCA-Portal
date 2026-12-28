@@ -370,7 +370,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </UiCard>
-      <div class="activity-stats-row">
+      <div class="ui-stat-grid">
         <UiStatCard
           v-for="stat in stats"
           :key="stat.label"

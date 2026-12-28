@@ -42,7 +42,7 @@ function fieldAttrs(attrs: FieldControlAttrs) {
 
 <template>
   <UiField
-    :control-id="inputType === 'date' ? undefined : controlId"
+    :control-id="controlId"
     :label="label"
     :description="description"
     :message="maxLength ? t('vibe.characterLimit', { count: maxLength }) : undefined"
@@ -62,13 +62,10 @@ function fieldAttrs(attrs: FieldControlAttrs) {
     />
     <UiDatePicker
       v-else-if="inputType === 'date'"
-      v-bind="{
-        ...fieldAttrs(controlAttrs),
-        yearLabel: t('vibe.date.year'),
-        monthLabel: t('vibe.date.month'),
-      }"
+      v-bind="fieldAttrs(controlAttrs)"
       :model-value="value || null"
-      :aria-label="label"
+      :year-label="t('vibe.date.year')"
+      :month-label="t('vibe.date.month')"
       :aria-required="required || undefined"
       :locale="locale"
       :placeholder="placeholder"

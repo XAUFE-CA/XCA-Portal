@@ -11,13 +11,11 @@ const { t } = useSiteLocale();
 
 <template>
   <div class="admin-actions" :class="{ 'role-paging': page }">
-    <span v-if="state === 'ready' && page" role="status">
-      {{ t("adminRoles.page", { page }) }}
-    </span>
     <UiPagination
       v-if="page"
       :page="page"
-      :total-pages="page + (hasNext ? 1 : 0)"
+      :has-previous="page > 1"
+      :has-next="!!hasNext"
       v-bind="{ ariaLabel: t('adminRoles.paging') }"
       :previous-label="t('adminRoles.previous')"
       :next-label="t('adminRoles.next')"
@@ -36,9 +34,6 @@ const { t } = useSiteLocale();
 </template>
 
 <style scoped>
-.role-paging {
-  font-variant-numeric: tabular-nums;
-}
 .role-paging > button {
   margin-inline-start: auto;
 }

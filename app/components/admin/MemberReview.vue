@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiButton, UiNotice } from "@neoverse-ui/vue";
+import { UiButton, UiDetailList, UiNotice } from "@neoverse-ui/vue";
 import { onMounted, useTemplateRef } from "vue";
 import MemberStatus from "~/components/admin/MemberStatus.vue";
 import ReviewProof from "~/components/admin/ReviewProof.vue";
@@ -30,7 +30,7 @@ function names(values: readonly Department[]) {
 <template>
   <section class="admin-stack" aria-labelledby="member-review" data-testid="member-review">
     <h3 id="member-review" ref="heading" tabindex="-1">{{ t("adminMembers.reviewHeading") }}</h3>
-    <dl class="admin-facts member-change">
+    <UiDetailList variant="grid" inset class="member-change">
       <div>
         <dt>{{ t("adminMembers.target") }}</dt>
         <dd>{{ intent.name }}</dd>
@@ -62,7 +62,7 @@ function names(values: readonly Department[]) {
         <dt>{{ t("adminMembers.reason") }}</dt>
         <dd>{{ intent.reason }}</dd>
       </div>
-    </dl>
+    </UiDetailList>
     <UiNotice variant="warning">
       <template v-if="intent.kind === 'departments'">{{
         t("adminMembers.departmentRisk")

@@ -1,5 +1,5 @@
 import type { ContextMenuEntry } from "@neoverse-ui/vue";
-import { type ComputedRef, computed, onBeforeUnmount, type Ref, ref, shallowRef, watch } from "vue";
+import { type ComputedRef, computed, onBeforeUnmount, type Ref, ref, shallowRef } from "vue";
 import type { MenuPoint } from "../core/menu-model";
 import { regionMenuEntries } from "./actions/entries";
 import { imageWithin, runImageRow } from "./actions/image-menu";
@@ -32,19 +32,14 @@ export interface ContextMenuState {
   focusReturn: Ref<HTMLElement | null>;
   entries: ComputedRef<ContextMenuEntry[]>;
   label: ComputedRef<string>;
-  /** Confirmation text, kept painted while the toast leaves; empty until an action reports. */
   status: Ref<string>;
-  /** Whether the confirmation toast is visible, separate from its text so dismissal does not blank it mid-exit. */
-  statusOpen: Ref<boolean>;
-  /** Monotonic counter forcing a fresh toast timeout when a confirmation replaces an open one. */
+  // Repeating the same message also restarts its timeout.
+  // 同一条提示再次出现时也重新计时。
   statusKey: Ref<number>;
   /** Keeps the notice open until dismissed explicitly or by opening the native menu. */
   statusPersistent: Ref<boolean>;
-  /**
-   * Whether the panel takes focus on open. A pointer open keeps the region's focus so an
-   * editor keeps its selection highlight; a keyboard open must move focus into the panel.
-   * 面板打开时是否接管焦点。指针打开保留区域焦点，编辑器因此保留选区高亮；键盘打开必须把焦点移入面板。
-   */
+  // Keep an editor selection focused on pointer open, but always focus a keyboard-opened panel.
+  // 指针打开菜单时保留编辑器选区焦点，键盘打开时始终聚焦菜单。
   autoFocus: Ref<boolean>;
   /** Bind to the region element; the listeners attach and detach with it. */
   regionRef: RegionRef;
@@ -56,21 +51,8 @@ export interface ContextMenuState {
 /** Template ref shape Vue hands to a function ref on a DOM element. */
 export type RegionRef = (element: Element | object | null) => void;
 
-// Every region owns its own panel state; this registry keeps only the last opened one visible.
-// 每个区域持有自己的面板状态；此登记表保证只有最后打开的一个面板保持可见。
-const openMenuClosers = new Set<() => void>();
-
-function claimOpenMenu(closeSelf: () => void) {
-  for (const close of openMenuClosers) {
-    if (close !== closeSelf) close();
-  }
-  openMenuClosers.clear();
-  openMenuClosers.add(closeSelf);
-}
-
 function createStatusFeedback() {
   const status = ref("");
-  const statusOpen = ref(false);
   const statusKey = ref(0);
   const statusPersistent = ref(false);
   let cancelNativeMenu: (() => void) | undefined;
@@ -81,10 +63,7 @@ function createStatusFeedback() {
   }
 
   function dismissStatus() {
-    // Keep the text: the toast leaves with its message intact instead of collapsing
-    // into an empty pill, and the next announcement replaces it anyway.
-    // 保留文本：提示条带着完整消息离场，而不是收缩成空胶囊；下一次提示自会替换。
-    statusOpen.value = false;
+    status.value = "";
     statusPersistent.value = false;
     clearNativeMenuGuard();
   }
@@ -94,7 +73,6 @@ function createStatusFeedback() {
     statusKey.value += 1;
     statusPersistent.value = persistent;
     status.value = text;
-    statusOpen.value = true;
   }
 
   function armNativeMenu(hint: string) {
@@ -107,7 +85,6 @@ function createStatusFeedback() {
 
   return {
     status,
-    statusOpen,
     statusKey,
     statusPersistent,
     announce,
@@ -134,7 +111,6 @@ export function useContextMenu(config: ContextMenuConfig): ContextMenuState {
   const target = shallowRef<Element | null>(null);
   const {
     status,
-    statusOpen,
     statusKey,
     statusPersistent,
     announce,
@@ -152,18 +128,7 @@ export function useContextMenu(config: ContextMenuConfig): ContextMenuState {
   });
   let detach: (() => void) | undefined;
 
-  function closeSelf() {
-    isOpen.value = false;
-  }
-  watch(isOpen, (open) => {
-    if (!open) openMenuClosers.delete(closeSelf);
-  });
-
-  function openAt(anchor: MenuPoint, element: Element | null, takeFocus = false) {
-    // A right-click on another region must replace the previous panel instead of stacking a
-    // second floating menu over the page.
-    // 在另一区域右键时必须替换前一个面板，而不是在页面上叠出第二个浮层菜单。
-    claimOpenMenu(closeSelf);
+  function openAt(anchor: MenuPoint, element: Element | null, takeFocus: boolean) {
     target.value = element;
     focusReturn.value = element instanceof HTMLElement ? element : null;
     point.value = anchor;
@@ -180,13 +145,12 @@ export function useContextMenu(config: ContextMenuConfig): ContextMenuState {
     detach = undefined;
     if (!(element instanceof HTMLElement)) return;
     detach = attachRegionListeners(element, {
-      open: (anchor, target, takeFocus) => openAt(anchor, target, takeFocus),
+      open: openAt,
       keepNativeMenu: config.keepNativeMenu ?? keepsNativeMenuByDefault,
     });
   };
 
   function select(id: string) {
-    isOpen.value = false;
     if (id === "native-menu") {
       armNativeMenu(t("contextMenu.nativeMenuHint"));
       return;
@@ -200,7 +164,6 @@ export function useContextMenu(config: ContextMenuConfig): ContextMenuState {
   }
 
   onBeforeUnmount(() => {
-    openMenuClosers.delete(closeSelf);
     clearNativeMenuGuard();
     detach?.();
     detach = undefined;
@@ -213,7 +176,6 @@ export function useContextMenu(config: ContextMenuConfig): ContextMenuState {
     entries,
     label: computed(config.label),
     status,
-    statusOpen,
     statusKey,
     statusPersistent,
     autoFocus,

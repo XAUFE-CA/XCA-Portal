@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiButton, UiCard, UiIconButton } from "@neoverse-ui/vue";
+import { presence, UiButton, UiCard, UiIconButton } from "@neoverse-ui/vue";
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import { type ActivityGroups, activityDay, liveActivity } from "~/features/activity/schedule";
@@ -99,7 +99,7 @@ async function choose(day: number) {
     <button
       ref="trigger"
       type="button"
-      class="week-month"
+      class="week-month ui-hover-wash"
       :aria-label="t('activity.view.calendar')"
       :aria-describedby="monthId"
       :aria-expanded="!!calendar"
@@ -122,11 +122,12 @@ async function choose(day: number) {
           :style="{ '--day-index': selectedIndex }"
         />
       </Transition>
-      <div :key="start" class="week-days activity-arrive">
+      <div :key="start" class="week-days nv-appear" v-bind="presence('rise')">
         <button
           v-for="date in days"
           :key="date.day"
           type="button"
+          :class="{ 'ui-hover-wash': date.day !== selected }"
           :aria-label="date.label"
           :aria-current="date.today ? 'date' : undefined"
           :aria-pressed="date.day === selected"
@@ -362,22 +363,9 @@ async function choose(day: number) {
   .week-month [data-icon="chevron"] {
     transition: rotate var(--activity-move);
   }
-  .week-label,
-  .week-days strong,
-  .week-month,
-  .week-month span {
-    transition:
-      background-color var(--activity-fast),
-      color var(--activity-fast);
-  }
-}
-@media (hover: hover) {
-  .week-month:hover,
-  .week-days button[aria-pressed="false"]:hover .week-label {
-    background-color: var(--neoverse-control-ghost-hover-background);
-  }
-  .week-month:hover span {
-    color: var(--neoverse-effect-status-info-text);
+  .week-days button,
+  .week-days strong {
+    transition: color var(--activity-fast);
   }
 }
 @media (max-width: 64rem) {

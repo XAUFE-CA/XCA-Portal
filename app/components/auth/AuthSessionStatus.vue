@@ -18,7 +18,7 @@ const { t } = useSiteLocale();
   <UiCard as="section" surface="auto" class="account-panel" aria-labelledby="auth-panel-session">
     <UiStack direction="row" align="center" justify="between" wrap="wrap" :gap="3">
       <div class="account-actions">
-        <h2 id="auth-panel-session" class="account-panel__title">
+        <h2 id="auth-panel-session" class="ui-section-title">
           <SiteIcon name="system" aria-hidden="true" />
           {{ t("passkey.session") }}
         </h2>

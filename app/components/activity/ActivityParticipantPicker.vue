@@ -5,6 +5,7 @@ import {
   UiCheckbox,
   UiField,
   UiNotice,
+  UiPagination,
   UiSearchBox,
   UiSpinner,
 } from "@neoverse-ui/vue";
@@ -292,33 +293,17 @@ onBeforeUnmount(() => {
         </li>
       </ul>
       <p v-else class="activity-muted" role="status">{{ t("activity.manual.noUsers") }}</p>
-      <nav
+      <UiPagination
         v-if="cursors.length || page.next_cursor"
-        class="activity-inline-actions"
-        :aria-label="t('adminMembers.pagination')"
-      >
-        <UiButton
-          type="button"
-          size="sm"
-          variant="secondary"
-          :disabled="disabled || !cursors.length"
-          @click="go(false)"
-        >
-          {{ t("adminMembers.previous") }}
-        </UiButton>
-        <span class="activity-muted" aria-live="polite">
-          {{ t("adminMembers.page", { page: cursors.length + 1 }) }}
-        </span>
-        <UiButton
-          type="button"
-          size="sm"
-          variant="secondary"
-          :disabled="disabled || !page.next_cursor"
-          @click="go(true)"
-        >
-          {{ t("adminMembers.next") }}
-        </UiButton>
-      </nav>
+        v-bind="{ ariaLabel: t('adminMembers.pagination') }"
+        :page="cursors.length + 1"
+        :has-previous="!disabled && !!cursors.length"
+        :has-next="!disabled && !!page.next_cursor"
+        :previous-label="t('adminMembers.previous')"
+        :next-label="t('adminMembers.next')"
+        :format-page-label="(page) => t('adminMembers.page', { page })"
+        @update:page="go($event > cursors.length + 1)"
+      />
     </template>
   </div>
 </template>

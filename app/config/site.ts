@@ -34,10 +34,10 @@ export const SITE = {
     },
   ],
   navigation: [
-    { route: "home", label: "nav.home" },
-    { route: "activities", label: "nav.activities" },
-    { route: "vibe", label: "nav.vibe" },
-    { route: "about", label: "nav.about" },
+    { route: "home", label: "nav.home", icon: "home" },
+    { route: "activities", label: "nav.activities", icon: "activities" },
+    { route: "vibe", label: "nav.vibe", icon: "overview" },
+    { route: "about", label: "nav.about", icon: "about" },
   ],
   links: {
     privacy: "/privacy",

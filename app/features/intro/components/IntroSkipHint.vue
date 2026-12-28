@@ -31,17 +31,12 @@ watch(
 <template>
   <UiToast
     class="xca-intro-skip-hint"
-    :class="{ 'xca-intro-skip-hint--touch': touch }"
     :open="open"
-    :message="t('intro.skipHint')"
+    :presentation="touch ? 'action-only' : 'compact'"
+    :message="touch ? t('intro.skipTap') : t('intro.skipHint')"
     :dismiss-label="t('intro.dismissHint')"
     :duration="0"
     @update:open="dismissed = !$event"
-  >
-    <template v-if="touch" #default>
-      <button type="button" class="xca-intro-touch-skip" @click="emit('skip')">
-        {{ t("intro.skipTap") }}
-      </button>
-    </template>
-  </UiToast>
+    @action="emit('skip')"
+  />
 </template>

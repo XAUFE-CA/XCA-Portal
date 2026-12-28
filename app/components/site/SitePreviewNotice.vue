@@ -88,6 +88,7 @@ onBeforeUnmount(() => intro?.disconnect());
     v-if="ready"
     :open="open"
     class="site-preview-notice"
+    portal-class="site-preview-portal"
     :title="t('preview.title')"
     :description="t('preview.description')"
     :motion-source="null"

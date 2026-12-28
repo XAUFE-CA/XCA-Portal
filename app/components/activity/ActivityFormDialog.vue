@@ -226,11 +226,12 @@ async function save() {
       id="activity-editor-form"
       class="activity-stack"
       :inert="busy || !!editor.pending"
+      novalidate
       @submit.prevent="save"
       @input="error = undefined"
     >
       <section class="activity-section">
-        <h3 class="admin-title">
+        <h3 class="ui-section-title">
           <SiteIcon name="audit" aria-hidden="true" />{{ t("activity.editor.basics") }}
         </h3>
         <div class="activity-form-grid">
@@ -324,7 +325,7 @@ async function save() {
       </section>
 
       <section class="activity-section">
-        <h3 class="admin-title">
+        <h3 class="ui-section-title">
           <SiteIcon name="activities" aria-hidden="true" />{{ t("activity.editor.schedule") }}
         </h3>
         <AuditRange
@@ -376,7 +377,7 @@ async function save() {
       </section>
 
       <section class="activity-section">
-        <h3 class="admin-title">
+        <h3 class="ui-section-title">
           <SiteIcon name="ticket" aria-hidden="true" />{{ t("activity.editor.registration") }}
         </h3>
         <div class="activity-form-grid">

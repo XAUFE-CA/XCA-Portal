@@ -62,7 +62,7 @@ export function applyPreferenceRow(
     if (isTheme(value)) {
       // A row closes its own panel; the menu's open point survives as the reveal origin.
       // 菜单行关闭自身面板，打开菜单时的指针位置仍可作为揭示原点。
-      if (point) actions.setTheme(value, { point });
+      if (point) actions.setTheme(value, { origin: point });
       else actions.setTheme(value);
     }
     return true;

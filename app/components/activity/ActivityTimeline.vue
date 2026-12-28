@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiButton, UiCard, UiEmptyState, UiSurface } from "@neoverse-ui/vue";
+import { presence, UiButton, UiCard, UiEmptyState, UiSurface } from "@neoverse-ui/vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef } from "vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import { activityDay, groupActivities, liveActivity, minute } from "~/features/activity/schedule";
@@ -150,7 +150,8 @@ function toggle(id: string) {
     <div
       v-else
       :key="selected ?? 'all'"
-      class="activity-workspace activity-arrive"
+      class="activity-workspace nv-appear"
+      v-bind="presence('rise')"
       :class="{ 'is-split': split }"
     >
       <div ref="feed" class="activity-feed">
@@ -160,14 +161,15 @@ function toggle(id: string) {
             <span class="activity-muted">{{
               t("activity.schedule.count", { count: items.length })
             }}</span>
-            <button
+            <UiButton
               v-if="index === 0 && selected !== undefined"
-              class="activity-text-button"
-              type="button"
+              variant="ghost"
+              size="sm"
               @click="pick()"
             >
-              {{ t("activity.schedule.allDates") }} <SiteIcon name="arrow" aria-hidden="true" />
-            </button>
+              {{ t("activity.schedule.allDates") }}
+              <template #trailing><SiteIcon name="arrow" /></template>
+            </UiButton>
           </header>
           <article
             v-for="item in items"
@@ -193,7 +195,7 @@ function toggle(id: string) {
                   <ActivityCapacity v-if="!split && item.id !== active" :item="item" />
                   <button
                     type="button"
-                    class="activity-toggle"
+                    class="activity-toggle ui-hover-wash"
                     :data-peek="item.id"
                     :aria-expanded="item.id === active"
                     :aria-label="`${t(item.id === active ? 'activity.collapse' : 'activity.preview')} · ${item.title}`"
@@ -224,21 +226,20 @@ function toggle(id: string) {
             </UiCard>
           </article>
         </section>
-        <UiSurface
-          v-if="following"
-          as="button"
-          type="button"
-          surface="auto"
-          class="activity-following"
-          @click="pick(activityDay(following.starts_at))"
-        >
-          <SiteIcon name="activities" aria-hidden="true" />
-          <strong
-            >{{ dayLabel(activityDay(following.starts_at)) }}
-            {{ time.format(Date.parse(following.starts_at)) }}</strong
+        <UiSurface v-if="following" surface="auto">
+          <button
+            type="button"
+            class="activity-following ui-hover-wash"
+            @click="pick(activityDay(following.starts_at))"
           >
-          <span>{{ following.title }}</span>
-          <SiteIcon name="arrow" aria-hidden="true" />
+            <SiteIcon name="activities" aria-hidden="true" />
+            <strong>
+              {{ dayLabel(activityDay(following.starts_at)) }}
+              {{ time.format(Date.parse(following.starts_at)) }}
+            </strong>
+            <span>{{ following.title }}</span>
+            <SiteIcon name="arrow" aria-hidden="true" />
+          </button>
         </UiSurface>
       </div>
       <aside

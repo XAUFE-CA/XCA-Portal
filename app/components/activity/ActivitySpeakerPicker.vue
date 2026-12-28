@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { UiButton, UiField, UiNotice, UiSearchBox, UiSelect, UiSpinner } from "@neoverse-ui/vue";
+import {
+  UiButton,
+  UiField,
+  UiNotice,
+  UiPagination,
+  UiSearchBox,
+  UiSelect,
+  UiSpinner,
+} from "@neoverse-ui/vue";
 import { computed, ref, shallowRef, watch } from "vue";
 import { useAdmin } from "~/features/admin/context";
 import { adminIdentity } from "~/features/admin/identity";
@@ -173,33 +181,17 @@ function departmentSummary(member: MemberSummary) {
         </li>
       </ul>
       <p v-else class="activity-muted" role="status">{{ t("adminMembers.noMatches") }}</p>
-      <nav
+      <UiPagination
         v-if="selection.cursors.length || data.next_cursor"
-        class="activity-inline-actions"
-        :aria-label="t('adminMembers.pagination')"
-      >
-        <UiButton
-          type="button"
-          size="sm"
-          variant="secondary"
-          :disabled="disabled || !selection.cursors.length"
-          @click="go(false)"
-        >
-          {{ t("adminMembers.previous") }}
-        </UiButton>
-        <span class="activity-muted" aria-live="polite">
-          {{ t("adminMembers.page", { page: selection.cursors.length + 1 }) }}
-        </span>
-        <UiButton
-          type="button"
-          size="sm"
-          variant="secondary"
-          :disabled="disabled || !data.next_cursor"
-          @click="go(true)"
-        >
-          {{ t("adminMembers.next") }}
-        </UiButton>
-      </nav>
+        v-bind="{ ariaLabel: t('adminMembers.pagination') }"
+        :page="selection.cursors.length + 1"
+        :has-previous="!disabled && !!selection.cursors.length"
+        :has-next="!disabled && !!data.next_cursor"
+        :previous-label="t('adminMembers.previous')"
+        :next-label="t('adminMembers.next')"
+        :format-page-label="(page) => t('adminMembers.page', { page })"
+        @update:page="go($event > selection.cursors.length + 1)"
+      />
     </template>
   </div>
 </template>

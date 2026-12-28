@@ -93,7 +93,7 @@ for (const width of [1440, 390]) {
       );
     let placeholderPositions: number[][];
     try {
-      await page.getByRole("tab", { name: "创意大厅" }).click();
+      await page.getByRole(width === 390 ? "link" : "tab", { name: "创意大厅" }).click();
       await expect(frame).toHaveAttribute("aria-busy", "true");
       await expect(skeleton.locator(".vibe-hall__intro .ui-skeleton").first()).toBeVisible();
       await expect(skeleton.locator(".vibe-hall__grid > *")).toHaveCount(6);
@@ -599,7 +599,7 @@ test("the mobile hall fits its viewport and the terminal stays on the home page"
   await waitForPortal(page);
   await expect(page.locator(".vibe-backdrop")).toHaveCount(0);
   await expect(page.locator("#xca-command-input")).toBeVisible();
-  await page.getByRole("tab", { name: "创意大厅" }).click();
+  await page.getByRole("link", { name: "创意大厅" }).click();
   await expect(page.getByRole("heading", { name: "创意大厅", exact: true })).toBeVisible();
   await expect(page.locator("#xca-command-input")).toHaveCount(0);
   const showcase = page.locator(".vibe-hall__showcase");

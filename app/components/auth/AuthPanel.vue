@@ -285,7 +285,7 @@ onBeforeUnmount(() => {
       aria-labelledby="auth-panel-passkey"
     >
       <UiStack direction="row" align="center" justify="between" wrap="wrap" :gap="3">
-        <h2 id="auth-panel-passkey" class="account-panel__title">
+        <h2 id="auth-panel-passkey" class="ui-section-title">
           <SiteIcon name="roles" aria-hidden="true" />
           {{ t("accountCenter.passkey") }}
         </h2>

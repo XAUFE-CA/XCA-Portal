@@ -21,16 +21,9 @@ watch(
   },
   { immediate: true },
 );
-// A browser fill can emit change without input. Keep the field in sync across focus changes.
-// 浏览器自动填充可能只触发 change，在焦点切换时也要保留填入的值。
-function syncField(event: Event) {
-  if (event.target instanceof HTMLInputElement) value.value = event.target.value;
-}
 function submit() {
   if (props.interaction.type !== "prompt") return;
-  const field = region.value?.querySelector("input");
-  if (!field) return;
-  const answer = field.value;
+  const answer = value.value;
   value.value = "";
   props.interaction.submit(answer);
 }
@@ -74,12 +67,7 @@ function keydown(event: KeyboardEvent) {
     @keydown="keydown"
     @click.stop
   >
-    <form
-      autocomplete="off"
-      @input.capture="syncField"
-      @change="syncField"
-      @submit.prevent="submit"
-    >
+    <form autocomplete="off" @submit.prevent="submit">
       <UiTerminalLine class="xca-terminal-interaction__title" kind="command">
         <span class="xca-terminal-interaction__marker" aria-hidden="true">?</span>
         <span v-if="interaction.type === 'menu'">{{ interaction.title }}</span>
@@ -131,7 +119,7 @@ function keydown(event: KeyboardEvent) {
           <UiInput
             id="xca-interaction-input"
             class="xca-terminal-interaction__field"
-            :model-value="value"
+            v-model="value"
             :validation="error ? 'error' : 'none'"
             :aria-describedby="
               error

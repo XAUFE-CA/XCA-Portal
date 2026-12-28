@@ -188,9 +188,8 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: var(--neoverse-space-5);
-  /* The card radius stays on the silhouette the bar always shows, so the library
-     draws one continuous card stroke instead of a line that closes on detach. */
-  /* 底部常驻卡片圆角，使库绘制的是同一段卡片描边，而不是收拢时才闭合的直线。 */
+  /* Keep the lower corners rounded before the bar detaches.
+     顶栏收拢前，底部两角也保留卡片圆角。 */
   border-radius: var(--neoverse-radius-none) var(--neoverse-radius-none) var(--neoverse-radius-card)
     var(--neoverse-radius-card);
   transform: translateY(0);
@@ -199,17 +198,6 @@
      让玻璃页头在标签页可见性变化时保持同一合成层；否则 Chrome 唤醒页面时页头可能被内容
      压住一帧。 */
   will-change: transform;
-}
-/* Pause Aurora Glass backdrop sampling with the opaque fallback plane during route capture or header return.
-   路由截取或悬浮顶栏归位期间暂停极光玻璃背景采样，改用共享不透明底面避免变透明或闪白。 */
-:where(
-    :root:not([data-neoverse-material])[data-xca-route-glass-pause],
-    :root[data-neoverse-material="glass"][data-xca-route-glass-pause]
-  )
-  .site-header {
-  background-color: var(--neoverse-material-background-fallback);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 /* Paint the restored header before hydration, without playing a timed morph.
    水合前直接绘制恢复后的顶栏形态，不播放形变过渡。 */
@@ -255,6 +243,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--neoverse-space-4);
+  border-radius: var(--neoverse-radius-control);
   white-space: nowrap;
 }
 /* The cropped artwork keeps square padding above and below the glyph, so the box is taller
@@ -297,9 +286,6 @@
    measured brand width, and the status copy stays separate from the home link's accessible name.
    测试徽章落在联合标识右上角；绝对定位使它不参与标识宽度测量，状态文案也不并入首页链接的辅助名称。 */
 .site-brand-tag {
-  /* The Latin-only Beta label keeps the same baseline in both locales.
-     两种语言下的 Beta 标记使用相同的基线。 */
-  --neoverse-badge-label-optical-offset: -0.12em;
   position: absolute;
   left: calc(100% - var(--neoverse-space-1));
   top: 0;
@@ -397,27 +383,6 @@
 }
 .site-footer p {
   margin: 0;
-}
-/* Footer links reuse the shared breadcrumb link plate: the link grows its hit box by the
-   shared inset, the plate fades in behind it, deepens on press, and the label rises to the
-   primary text role. The footer keeps its own word gaps by using one shared space unit
-   horizontally, and lets the build stamp wrap instead of truncating.
-   脚注链接复用共享面包屑链接底板：链接按共享内边距扩大命中区，底板在背后淡入，
-   按下时加深，文字升为主文本色。页脚用共享的一个间距单位保持原有词距，
-   并让构建时间戳正常换行而不是被截断。 */
-.site-footer a.ui-breadcrumb__link {
-  padding-inline: var(--neoverse-space-1);
-  margin-inline: calc(var(--neoverse-space-1) * -1);
-  overflow: visible;
-  white-space: normal;
-  text-overflow: clip;
-}
-/* The copyright and license rows read muted, so their links start on that same ink and only
-   rise to the primary role on hover; the shared plate carries the feedback.
-   版权与许可行读作次要墨色，链接因此从同一墨色起步，只在悬停时升为主文本色；
-   反馈由共享底板承担。 */
-.site-footer__bottom a.ui-breadcrumb__link {
-  --neoverse-breadcrumb-link-foreground: var(--neoverse-color-text-muted);
 }
 .site-footer__top {
   display: grid;

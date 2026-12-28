@@ -14,7 +14,6 @@ import {
   defineComponent,
   h,
   nextTick,
-  onBeforeUnmount,
   reactive,
   ref,
   shallowRef,
@@ -94,8 +93,6 @@ const loadedBanners = reactive(new Set<string>());
 const settledBanners = reactive(new Set<string>());
 const previewOpen = ref(false);
 const previewOrigin = shallowRef<HTMLImageElement | null>(null);
-const previewSource = ref("");
-const previewAlt = ref("");
 
 const { activeIndex } = useAboutScrollStage(contentLayer, rail);
 
@@ -109,47 +106,18 @@ const tocItems = computed<readonly TableOfContentsItem[]>(() =>
 
 const activeChapterId = computed(() => chapterOrder[activeIndex.value]?.id ?? chapterOrder[0].id);
 
-let stopControlMotion: (() => void) | undefined;
-let chapterMotionObserver: MutationObserver | undefined;
-
-function clearControlMotion() {
-  chapterMotionObserver?.disconnect();
-  chapterMotionObserver = undefined;
-  stopControlMotion?.();
-  stopControlMotion = undefined;
-}
-
 watch(
-  [pageRoot, contentLayer, busy],
-  ([root, layer, isBusy]) => {
-    clearControlMotion();
-    if (!root || !layer || isBusy) return;
-    // Reuse Neoverse-UI's default size-motion opt-ins so cards, steps, tags and actions glide together.
-    // 复用 Neoverse-UI 默认尺寸动效标记，使卡片、步骤流、标签与操作按钮一起平滑伸缩。
-    let attachedChapters = 0;
-    const syncMotion = () => {
-      const count = layer.querySelectorAll("[data-about-chapter]").length;
-      if (stopControlMotion && count === attachedChapters) return;
-      attachedChapters = count;
-      stopControlMotion?.();
-      stopControlMotion = attachLayoutSizeMotion(root, {
+  [pageRoot, busy],
+  ([root, isBusy], _, onCleanup) => {
+    if (!root || isBusy) return;
+    onCleanup(
+      attachLayoutSizeMotion(root, {
         attributes: ["data-about-locale"],
         rootAttributesOnly: true,
-      });
-      if (count >= chapterOrder.length) {
-        chapterMotionObserver?.disconnect();
-        chapterMotionObserver = undefined;
-      }
-    };
-    syncMotion();
-    if (attachedChapters < chapterOrder.length && typeof MutationObserver !== "undefined") {
-      // Async MDC chapters mount after client navigation; re-attach once all chapters are present.
-      // 客户端导航后异步 MDC 章节延后挂载，待全部章节就位后重新绑定尺寸观察。
-      chapterMotionObserver = new MutationObserver(syncMotion);
-      chapterMotionObserver.observe(layer, { childList: true, subtree: true });
-    }
+      }),
+    );
   },
-  { flush: "post", immediate: true },
+  { flush: "post" },
 );
 
 watch(
@@ -159,32 +127,15 @@ watch(
   },
 );
 
-onBeforeUnmount(clearControlMotion);
-
-// The visible theme variant supplies the preview source so the dialog never opens the hidden theme.
-// 当前主题的可见图提供预览源，对话框不会展示另一套主题的横幅。
-const previewDialog = ref<{ $el?: HTMLElement } | null>(null);
-
-async function waitForPreviewImage() {
-  for (let frame = 0; frame < 30; frame += 1) {
-    const image = previewDialog.value?.$el?.querySelector<HTMLImageElement>("img");
-    if (image?.complete && image.naturalWidth > 0) return;
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+// The active theme keeps its layout box even while the banner skeleton is visible.
+// 横幅骨架显示期间，当前主题的图片仍保留布局框。
+function openBannerPreview(event: MouseEvent) {
+  for (const image of (event.currentTarget as HTMLElement).querySelectorAll("img")) {
+    if (!image.getClientRects().length) continue;
+    previewOrigin.value = image;
+    previewOpen.value = true;
+    return;
   }
-}
-
-async function openBannerPreview(event: MouseEvent) {
-  const images = (event.currentTarget as HTMLElement).querySelectorAll<HTMLImageElement>("img");
-  const image = [...images].find((candidate) => candidate.getClientRects().length > 0);
-  if (!image) return;
-  previewOrigin.value = image;
-  previewSource.value = image.currentSrc || image.src;
-  previewAlt.value = image.alt;
-  // Mount the closed preview first so its image is decoded before the handoff measures it.
-  // 先挂载关闭态预览并解码图片，再打开以保证交接测量到有效尺寸。
-  await nextTick();
-  await waitForPreviewImage();
-  previewOpen.value = true;
 }
 
 function prefersReducedMotion() {
@@ -244,6 +195,7 @@ watch(
     v-else
     :ref="bindAboutRoot"
     class="about-page page-container"
+    data-neoverse-glass-edge-pass="css"
     :data-about-locale="page?.locale"
     :data-about-enter="clientEntry || undefined"
   >
@@ -254,7 +206,6 @@ watch(
         as="div"
         surface="auto"
         class="about-rail__panel"
-        data-neoverse-glass-edge-pass="css"
         :aria-hidden="busy || undefined"
         :inert="busy || undefined"
       >
@@ -270,7 +221,7 @@ watch(
             </div>
           </template>
           <UiTableOfContents
-            class="about-rail__contents"
+            class="about-rail__contents ui-navigation-selection-track--accent"
             :items="tocItems"
             :active-id="activeChapterId"
             :ariaLabel="t('about.rail.label')"
@@ -287,7 +238,6 @@ watch(
               as="div"
               surface="auto"
               class="about-card__banner"
-              data-neoverse-glass-edge-pass="css"
               data-about-depth="foreground"
             >
               <div v-if="page && !busy" ref="banner" class="about-card__banner-media">
@@ -367,17 +317,12 @@ watch(
         </div>
       </div>
     </article>
-    <!-- A native modal excludes the page from hit testing; register its full-viewport occlusion.
-         原生模态框会让背景页面退出命中检测，因此显式登记全屏遮挡。 -->
     <UiImagePreview
-      v-if="previewSource"
-      ref="previewDialog"
+      v-if="previewOrigin"
       v-model:open="previewOpen"
-      class="about-banner-preview"
-      :src="previewSource"
+      :src="previewOrigin.currentSrc || previewOrigin.src"
       :origin="previewOrigin"
-      :alt="previewAlt"
-      data-neoverse-glass-occluder="topmost"
+      :alt="previewOrigin.alt"
       :close-label="t('about.previewClose')"
       :zoom-in-label="t('about.previewZoomIn')"
       :zoom-out-label="t('about.previewZoomOut')"
@@ -385,18 +330,3 @@ watch(
     />
   </div>
 </template>
-
-<style scoped>
-@media (prefers-reduced-motion: no-preference) {
-  .about-rail__panel :deep(.ui-navigation-selection) {
-    --neoverse-motion-spatial-duration: var(--neoverse-motion-state-duration);
-    --neoverse-motion-spatial-easing: var(--neoverse-motion-easing-spring-soft);
-  }
-}
-
-/* The modal outlives the open model while the image returns to its measured thumbnail position.
-   预览状态关闭后，图片仍在返回测得的缩略图位置，直到模态框退出才恢复页面滚动。 */
-:global(:root[data-xca-about-page]:has(.about-banner-preview:modal)) {
-  overflow: hidden;
-}
-</style>

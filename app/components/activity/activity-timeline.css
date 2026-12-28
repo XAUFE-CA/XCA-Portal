@@ -131,7 +131,6 @@
   line-height: var(--neoverse-line-height-snug);
 }
 .activity-info h3 a {
-  position: relative;
   z-index: 1;
 }
 .activity-confirmed {
@@ -151,7 +150,10 @@
   align-items: end;
   gap: var(--neoverse-space-4);
 }
+/* Stretch both the hit target and the shared wash to the positioned entry header.
+   点击区域和共享反馈都以卡片头部定位，标题链接与封面仍可独立操作。 */
 .activity-toggle {
+  position: static;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -162,10 +164,10 @@
   font-size: var(--neoverse-font-size-sm);
   padding: var(--neoverse-space-2) var(--neoverse-space-3);
   border: 0;
-  border-radius: var(--neoverse-radius-md);
+  border-radius: var(--neoverse-radius-card);
   cursor: pointer;
 }
-.activity-toggle::after {
+.activity-toggle::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -208,9 +210,10 @@
 }
 .activity-following {
   display: flex;
+  inline-size: 100%;
   align-items: center;
   gap: var(--neoverse-space-3);
-  border-radius: var(--neoverse-radius-md);
+  border-radius: inherit;
   font: inherit;
   font-size: var(--neoverse-font-size-sm);
   color: var(--neoverse-color-text-secondary);
@@ -358,30 +361,9 @@
     padding-inline: var(--neoverse-space-3);
   }
 }
-@media (hover: hover) {
-  .activity-row:not(.is-selected) .activity-entry-head:has(.activity-toggle:hover) {
-    background-color: var(--neoverse-control-ghost-hover-background);
-  }
-  .activity-toggle:hover {
-    color: var(--neoverse-prose-link-foreground);
-  }
-  .activity-following:hover {
-    color: var(--neoverse-prose-link-foreground);
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
-  .activity-entry-head {
-    transition: background-color var(--activity-fast);
-  }
-  .activity-entry .activity-cover img,
-  .activity-row::before {
-    transition: transform var(--activity-move);
-  }
-  .activity-toggle,
-  .activity-following {
-    transition:
-      color var(--activity-fast),
-      background-color var(--activity-fast);
+  .activity-entry .activity-cover img {
+    transition: scale var(--neoverse-motion-spatial-duration) var(--neoverse-motion-spatial-easing);
   }
   .activity-row.is-live::before {
     animation: activity-breathe calc(var(--neoverse-motion-duration-expressive) * 8) ease-in-out 2;
@@ -421,10 +403,7 @@
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .activity-entry:hover .activity-cover img {
-    transform: scale(1.045);
-  }
-  .activity-row:has(.activity-toggle:hover)::before {
-    transform: scale(1.25);
+    scale: calc(1 / var(--neoverse-motion-scale-near));
   }
 }
 @keyframes activity-side-out {

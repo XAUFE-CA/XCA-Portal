@@ -3,7 +3,6 @@ const { t } = useSiteLocale();
 
 import {
   UiButton,
-  UiSpinner,
   UiTerminalLine,
   UiTerminalSurface,
   UiTerminalTranscript,
@@ -42,6 +41,8 @@ const props = defineProps<{
 const emit = defineEmits<{ skip: []; expand: [] }>();
 const entries = ref<TerminalEntry[]>([...props.session.entries]);
 const input = ref(props.session.draft);
+const commandInput = ref<InstanceType<typeof TerminalCommandInput> | null>(null);
+const editor = computed(() => commandInput.value?.inputElement ?? null);
 const transcript = ref<InstanceType<typeof UiTerminalTranscript> | null>(null);
 const viewport = computed<HTMLElement | null>(() => transcript.value?.$el ?? null);
 const screen = ref<HTMLElement | null>(null);
@@ -52,6 +53,7 @@ const probeElement = computed<HTMLElement | null>(() => probe.value?.$el ?? null
 const appRegion = ref<HTMLElement | null>(null);
 const { columns, bannerColumns, bannerScale, scheduleMeasurement } = useTerminalMetrics({
   session: props.session,
+  editor,
   screen,
   viewport,
   probe: probeElement,
@@ -189,12 +191,14 @@ function editInput() {
   resetCompletion();
   suggestionDismissed.value = false;
 }
+function moveCaretToEnd() {
+  editor.value?.setSelectionRange(input.value.length, input.value.length);
+}
 function acceptSuggestion(event: KeyboardEvent): boolean {
-  const editor = event.target as HTMLInputElement;
   if (
     !suggestion.value ||
-    editor.selectionStart !== input.value.length ||
-    editor.selectionEnd !== input.value.length ||
+    editor.value?.selectionStart !== input.value.length ||
+    editor.value.selectionEnd !== input.value.length ||
     event.ctrlKey ||
     event.altKey ||
     event.metaKey ||
@@ -204,7 +208,7 @@ function acceptSuggestion(event: KeyboardEvent): boolean {
   event.preventDefault();
   input.value = suggestion.value;
   resetCompletion();
-  void nextTick().then(() => editor.setSelectionRange(input.value.length, input.value.length));
+  void nextTick(moveCaretToEnd);
   return true;
 }
 function completeInput() {
@@ -235,10 +239,9 @@ function completeInput() {
   // A unique match restarts argument or path completion on the next Tab.
   // 唯一匹配可在下次按 Tab 时重新开始参数或路径补全。
   if (completion.matches.length === 1) resetCompletion();
-  void nextTick().then(() => {
+  void nextTick(() => {
     scrollToLatest();
-    const editor = screen.value?.querySelector<HTMLInputElement>("#xca-command-input");
-    editor?.setSelectionRange(input.value.length, input.value.length);
+    moveCaretToEnd();
   });
 }
 function recallHistory(event: KeyboardEvent) {
@@ -302,13 +305,13 @@ function appKeydown(event: KeyboardEvent) {
  * 通过原生编辑路径在光标处插入文本，共享命令行因此保留自身的撤销记录、光标位置与建议状态。
  */
 function insertText(text: string) {
-  const editor = screen.value?.querySelector<HTMLInputElement>("#xca-command-input");
-  if (!editor || props.session.running) return;
-  const start = editor.selectionStart ?? editor.value.length;
-  const end = editor.selectionEnd ?? start;
-  editor.setRangeText(text, start, end, "end");
-  editor.dispatchEvent(new Event("input", { bubbles: true }));
-  editor.focus({ preventScroll: true });
+  const field = editor.value;
+  if (!field || props.session.running) return;
+  const start = field.selectionStart ?? field.value.length;
+  const end = field.selectionEnd ?? start;
+  field.setRangeText(text, start, end, "end");
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.focus({ preventScroll: true });
 }
 
 defineExpose({
@@ -413,9 +416,10 @@ defineExpose({
             @submit.prevent="submit"
           >
             <TerminalCommandInput
+              ref="commandInput"
               id="xca-command-input"
               v-model="input"
-              :readonly="running"
+              :busy="running"
               :disabled="!mounted || intro"
               :identity="identity"
               :suggestion="suggestion"
@@ -428,12 +432,6 @@ defineExpose({
               "
               @compositionend="composing = false"
               @keydown="keydown"
-            />
-            <UiSpinner
-              v-if="running"
-              class="xca-terminal-prompt__busy"
-              size="sm"
-              aria-hidden="true"
             />
           </form>
         </div>

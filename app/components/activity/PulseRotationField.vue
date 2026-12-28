@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiField, UiInput } from "@neoverse-ui/vue";
+import { UiField, UiNumberInput } from "@neoverse-ui/vue";
 import { ref, useId } from "vue";
 
 const seconds = defineModel<number | null>({ required: true });
@@ -8,13 +8,15 @@ const { t } = useSiteLocale();
 const controlId = useId();
 const draft = ref(String(seconds.value ?? ""));
 
-// Keep incomplete input visible instead of submitting the last valid interval.
-// 输入未完成时保留原文，不沿用上一次有效的间隔。
-function update(value: string | number) {
-  draft.value = String(value);
-  const text = draft.value.trim();
-  const n = Number(text);
-  seconds.value = /^\d+$/.test(text) && n >= 8 && n <= 120 ? n : null;
+function wholeSeconds(raw: string) {
+  return /^\d+$/.test(raw.trim());
+}
+
+// The number editor consumes Enter, but a valid interval still submits its form.
+// 数字输入框会拦截回车，间隔有效时仍允许回车提交表单。
+function submit(event: KeyboardEvent) {
+  if (!event.isComposing && seconds.value !== null && event.target instanceof HTMLInputElement)
+    event.target.form?.requestSubmit();
 }
 </script>
 
@@ -28,14 +30,18 @@ function update(value: string | number) {
     :message="seconds === null ? t('activity.rotation.invalid') : undefined"
     required
   >
-    <UiInput
+    <UiNumberInput
       v-bind="controlAttrs"
-      :model-value="draft"
-      :aria-invalid="seconds === null"
+      v-model="seconds"
+      v-model:draft="draft"
+      :min="8"
+      :max="120"
+      :validate-draft="wholeSeconds"
+      :increment-label="t('activity.rotation.increase')"
+      :decrement-label="t('activity.rotation.decrease')"
       inputmode="numeric"
-      autocomplete="off"
       data-testid="pulse-rotation-seconds"
-      @update:model-value="update"
+      @keydown.enter="submit"
     />
   </UiField>
 </template>

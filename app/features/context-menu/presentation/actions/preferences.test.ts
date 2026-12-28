@@ -48,7 +48,7 @@ describe("preference rows", () => {
     // 菜单行关闭自身面板，打开菜单时的指针位置仍作为揭示原点。
     expect(applyPreferenceRow("theme:dark", actions, { x: 120, y: 80 })).toBe(true);
     expect(actions.setTheme).toHaveBeenLastCalledWith("dark", {
-      point: { x: 120, y: 80 },
+      origin: { x: 120, y: 80 },
     });
     expect(actions.setTheme).toHaveBeenCalledTimes(2);
   });

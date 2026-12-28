@@ -29,19 +29,6 @@
   color: var(--neoverse-color-text-secondary);
   line-height: var(--neoverse-line-height-relaxed);
 }
-.admin-stack a:not([data-surface]) {
-  color: var(--neoverse-prose-link-foreground);
-  font-weight: var(--neoverse-font-weight-medium);
-}
-.admin-stack a:not([data-surface]):hover {
-  text-decoration: underline;
-}
-.admin-panel,
-.admin-stack .activity-panel {
-  /* A second glass elevation on nested tables causes Chromium repaint bands.
-     内嵌表格不叠加第二层玻璃阴影，避免 Chromium 重绘横带。 */
-  --neoverse-table-elevated-shadow: var(--neoverse-shadow-none);
-}
 .admin-panel {
   min-inline-size: 0;
   padding: var(--neoverse-space-5);
@@ -64,7 +51,6 @@
   min-inline-size: 0;
   max-inline-size: 100%;
 }
-.admin-title,
 .admin-back,
 .admin-identity {
   display: flex;
@@ -90,15 +76,13 @@
 .admin-identity > :first-child {
   flex: none;
 }
-.admin-toolbar,
-.admin-facts {
+.admin-toolbar {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 24ch), 1fr));
   align-items: end;
   gap: var(--neoverse-space-4);
 }
 .admin-toolbar > *,
-.admin-facts > div,
 .admin-panel label {
   min-inline-size: 0;
 }
@@ -108,15 +92,14 @@
   max-inline-size: 100%;
 }
 .admin-filter-actions,
-nav.admin-actions {
+.admin-pagination {
   padding-block-start: var(--neoverse-space-3);
   border-block-start: var(--neoverse-border-width-thin) solid var(--neoverse-color-border-subtle);
 }
-nav.admin-actions {
+.admin-pagination {
   justify-content: center;
   font-variant-numeric: tabular-nums;
 }
-.admin-facts,
 .admin-inset,
 .admin-group {
   min-inline-size: 0;
@@ -134,17 +117,6 @@ nav.admin-actions {
 .admin-group > legend {
   padding-inline: var(--neoverse-space-2);
   font-weight: var(--neoverse-font-weight-semibold);
-}
-.admin-facts {
-  align-items: start;
-}
-.admin-facts dt {
-  color: var(--neoverse-color-text-secondary);
-  font-size: var(--neoverse-font-size-xs);
-}
-.admin-facts dd {
-  margin: var(--neoverse-space-1) 0 0;
-  font-weight: var(--neoverse-font-weight-medium);
 }
 @container admin (width >= 22rem) {
   .member-filters {
@@ -188,67 +160,16 @@ nav.admin-actions {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.admin-table {
-  --neoverse-table-filter: none;
-  width: 100%;
-  text-align: start;
-  font-variant-numeric: tabular-nums;
-}
-.admin-table th,
 .admin-table td {
-  text-align: start;
-  vertical-align: middle;
   overflow-wrap: anywhere;
-}
-.admin-table td.admin-table-action {
-  white-space: nowrap;
 }
 .admin-table strong {
   color: var(--neoverse-color-text-primary);
   font-weight: var(--neoverse-font-weight-semibold);
 }
-:where(.admin-stack) :is(.admin-table, .pulse-attendance) td {
-  transition: none;
-}
 @media (max-width: 54rem) {
   .admin-panel :is(input, textarea, select) {
     font-size: var(--neoverse-font-size-md);
-  }
-}
-/* The sticky rail can leave less space than a tablet, even on a desktop.
-   桌面侧栏展开时，实际内容可能比平板更窄。 */
-@container admin (width < 48rem) {
-  .admin-table,
-  .admin-table tbody,
-  .admin-table tr,
-  .admin-table td {
-    display: block;
-  }
-  .admin-table thead {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    clip-path: inset(50%);
-    overflow: hidden;
-  }
-  .admin-table tr {
-    padding: var(--neoverse-space-3);
-  }
-  .admin-table tr:not(:last-child) {
-    border-block-end: var(--neoverse-border-width-thin) solid var(--neoverse-color-border-subtle);
-  }
-  .admin-table td {
-    padding: var(--neoverse-space-1) 0;
-    background: transparent;
-    border: 0;
-    box-shadow: none;
-  }
-  .admin-table td[data-label]::before {
-    display: block;
-    content: attr(data-label);
-    margin-block-end: var(--neoverse-space-1);
-    font-size: var(--neoverse-font-size-xs);
-    color: var(--neoverse-color-text-secondary);
   }
 }
 @container admin (width < 30rem) {
@@ -257,8 +178,7 @@ nav.admin-actions {
     gap: var(--neoverse-space-2);
   }
   .admin-panel,
-  .admin-inset,
-  .admin-facts {
+  .admin-inset {
     padding: var(--neoverse-space-3);
   }
   .admin-stack {

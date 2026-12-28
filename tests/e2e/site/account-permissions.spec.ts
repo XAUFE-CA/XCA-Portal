@@ -223,12 +223,62 @@ test("the role catalog explains grant bundles without treating them as extra ass
   );
   for (const width of [1440, 375]) {
     await page.setViewportSize({ width, height: 812 });
-    expect(await catalog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    // The glass shadow extends to the border. Only the content must fit the inner box.
+    // 玻璃阴影延伸到边框，检查标题和内容本身是否超出内框。
+    const fits = await catalog.evaluate((el) => {
+      const card = el.getBoundingClientRect();
+      return Array.from(el.children).every((child) => {
+        const box = child.getBoundingClientRect();
+        return (
+          box.left >= card.left && box.right <= card.right && child.scrollWidth <= child.clientWidth
+        );
+      });
+    });
+    expect(fits).toBe(true);
     await test.info().attach(`role-catalog-${width}`, {
       body: await catalog.screenshot({ animations: "disabled" }),
       contentType: "image/png",
     });
   }
+});
+
+test("role candidates expose only adjacent pages and return to the previous cursor", async ({
+  page,
+  context,
+}) => {
+  await installAccountFixture(context);
+  await context.route("**/api/v1/account/permissions", (route) =>
+    route.fulfill({ json: roleSnapshot(...fullRoles) }),
+  );
+  await context.route("**/api/v1/rbac/assignments?*", (route) =>
+    route.fulfill({ json: { assignments: [], next_cursor: null } }),
+  );
+  await context.route("**/api/v1/rbac/candidates?*", (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get("cursor");
+    const candidate = { user_id: alternate.account.id, login_name: "first", real_name: "" };
+    return route.fulfill({
+      json:
+        cursor === candidate.user_id
+          ? { candidates: [], next_cursor: null }
+          : { candidates: [candidate], next_cursor: candidate.user_id },
+    });
+  });
+  await page.goto("/admin/roles");
+  const candidates = page.getByRole("region", { name: /可授予角色的成员|Eligible members/ });
+  const pager = candidates.getByRole("navigation", { name: /切换记录页|Browse record pages/ });
+  const previous = pager.getByRole("button", { name: /上一页|Previous page/ });
+  const next = pager.getByRole("button", { name: /下一页|Next page/ });
+  await expect(candidates.getByText("first", { exact: true })).toBeVisible();
+  await expect(pager.getByRole("button")).toHaveCount(2);
+  await expect(previous).toBeDisabled();
+  await next.click();
+  await expect(candidates).toContainText(/没有符合条件的候选人|No eligible members match/);
+  await expect(pager.getByRole("status")).toHaveText(/第 2 页|Page 2/);
+  await expect(next).toBeDisabled();
+  await previous.click();
+  await expect(candidates.getByText("first", { exact: true })).toBeVisible();
+  await expect(pager.getByRole("status")).toHaveText(/第 1 页|Page 1/);
+  await expect(previous).toBeDisabled();
 });
 
 test("mobile grants offer three roles and two bundles, requiring dual verification or Passkey for global access", async ({

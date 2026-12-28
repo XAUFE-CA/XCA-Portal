@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiAvatar, UiButton, UiCard, UiNotice } from "@neoverse-ui/vue";
+import { UiAvatar, UiButton, UiCard, UiDetailList, UiNotice } from "@neoverse-ui/vue";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import InvitationEditor from "~/components/admin/InvitationEditor.vue";
 import InvitationReadState from "~/components/admin/InvitationReadState.vue";
@@ -73,20 +73,21 @@ function finish(result?: InvitationResult) {
     class="admin-panel admin-stack"
     data-testid="invitation-summary"
   >
-    <h2 ref="heading" class="admin-title" tabindex="-1">
+    <h2 ref="heading" class="ui-section-title" tabindex="-1">
       <SiteIcon name="ticket" aria-hidden="true" />
       {{ t("adminInvitations.detail") }}
     </h2>
     <UiNotice v-if="notice" role="status">{{ t(notice) }}</UiNotice>
     <InvitationReadState :state="state" variant="details" @refresh="refresh">
       <template v-if="row">
-        <dl class="admin-facts">
+        <UiDetailList variant="grid" inset>
           <div>
             <dt>{{ t("adminInvitations.login") }}</dt>
             <dd class="admin-identity">
               <UiAvatar :name="row.login_name" shape="circle" size="sm" aria-hidden="true" />
               <NuxtLink
                 v-if="row.user_id && admin.can('membership.read')"
+                class="ui-hover-underline"
                 :to="`/admin/members/${row.user_id}`"
                 no-prefetch
                 >{{
@@ -110,8 +111,8 @@ function finish(result?: InvitationResult) {
             <dt>{{ t("adminInvitations.preset") }}</dt>
             <dd data-testid="invitation-detail-preset">{{ describePreset(t, row) }}</dd>
           </div>
-        </dl>
-        <dl class="admin-facts">
+        </UiDetailList>
+        <UiDetailList variant="grid" inset>
           <div>
             <dt>{{ t("adminInvitations.createdAt") }}</dt>
             <dd>{{ time(row.created_at) }}</dd>
@@ -140,7 +141,7 @@ function finish(result?: InvitationResult) {
             <dt>{{ t("adminInvitations.reason") }}</dt>
             <dd>{{ row.reason ?? unknown() }}</dd>
           </div>
-        </dl>
+        </UiDetailList>
         <UiNotice v-if="row.status !== 'active'">
           {{ t(`adminInvitations.note.${row.status}`) }}
         </UiNotice>
@@ -163,6 +164,7 @@ function finish(result?: InvitationResult) {
           }}</UiButton>
           <NuxtLink
             v-if="admin.can('audit.membership.read')"
+            class="ui-hover-link"
             :to="{ path: '/admin/audit', query: { invitation_id: row.id } }"
             data-testid="invitation-history"
             no-prefetch

@@ -94,7 +94,7 @@ function reset() {
   <div v-if="allowed" class="admin-stack">
     <UiCard as="section" surface="auto" class="admin-panel admin-stack">
       <UiStack as="header" direction="column" :gap="2">
-        <h2 id="gallery-audit-filters" class="admin-title">
+        <h2 id="gallery-audit-filters" class="ui-section-title">
           <SiteIcon name="filter" aria-hidden="true" />
           {{ t("adminAudit.filters") }}
         </h2>
@@ -104,6 +104,7 @@ function reset() {
         class="admin-stack"
         aria-labelledby="gallery-audit-filters"
         autocomplete="off"
+        novalidate
         @submit.prevent="submit"
       >
         <div class="admin-toolbar gallery-fields">
@@ -180,6 +181,8 @@ function reset() {
       <UiTable
         v-if="data?.events.length"
         class="admin-table gallery-audit"
+        stacked
+        glass-nesting="inherit"
         :aria-label="t('adminAudit.results')"
       >
         <thead>

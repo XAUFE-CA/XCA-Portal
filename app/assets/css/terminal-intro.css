@@ -78,39 +78,6 @@ html[data-xca-terminal-focused] .xca-document-scrollbar {
 .xca-terminal-hero--intro .xca-terminal-anchor {
   z-index: 1;
 }
-/* The action is the only way to dismiss the touch toast during the CA stage.
-   CA 阶段的触屏提示条仅通过跳过操作关闭。 */
-.xca-intro-skip-hint--touch .ui-toast__dismiss {
-  display: none;
-}
-/* A pure action needs no status glyph: drop it and its column so the label sits centered
-   between equal end paddings.
-   纯操作不需要状态图标：移除图标与所在网格列，让文字在等距两端内居中。 */
-.xca-intro-skip-hint--touch .ui-toast__indicator {
-  display: none;
-}
-.xca-intro-skip-hint--touch .ui-toast__surface {
-  grid-template-columns: minmax(0, 1fr);
-  column-gap: 0;
-  padding-inline: var(--neoverse-space-3);
-}
-.xca-intro-touch-skip {
-  display: inline-grid;
-  place-items: center;
-  min-inline-size: var(--neoverse-space-11);
-  min-block-size: var(--neoverse-space-11);
-  /* Grow the tap target past the pill without inflating the painted surface.
-     把点按区伸出胶囊之外，而不是撑大提示条本身的可见高度。 */
-  margin-block: calc((var(--neoverse-space-5) - var(--neoverse-space-11)) / 2);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: var(--neoverse-prose-link-underline-offset);
-  cursor: pointer;
-}
 .xca-terminal-hero--intro:not(.xca-terminal-hero--revealing) .xca-terminal-hero__heading {
   opacity: 0;
   transform: translateY(var(--neoverse-motion-distance-mid));

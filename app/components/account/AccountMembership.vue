@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { UiBadge, UiCard, UiDivider, UiEmptyState, UiNotice, UiTag } from "@neoverse-ui/vue";
+import {
+  UiBadge,
+  UiCard,
+  UiDetailList,
+  UiDivider,
+  UiEmptyState,
+  UiNotice,
+  UiTag,
+} from "@neoverse-ui/vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import type { AccountOverview } from "~/features/account/client";
 
@@ -18,14 +26,14 @@ function format(value: string) {
     :data-testid="overview ? undefined : 'account-membership'"
   >
     <template v-if="overview">
-      <h2 class="account-panel__title">
+      <h2 class="ui-section-title">
         <SiteIcon name="organization" />{{ t("accountCenter.organization") }}
       </h2>
       <UiDivider decorative />
     </template>
     <UiNotice v-else variant="info">{{ t("accountCenter.organizationHint") }}</UiNotice>
     <template v-if="membership">
-      <dl class="account-facts">
+      <UiDetailList>
         <div>
           <dt>{{ t("accountCenter.membershipStatus") }}</dt>
           <dd>
@@ -51,7 +59,7 @@ function format(value: string) {
             <span v-else>{{ t("accountCenter.departmentsNone") }}</span>
           </dd>
         </div>
-      </dl>
+      </UiDetailList>
     </template>
     <UiEmptyState v-else variant="compact" :title="t('accountCenter.organizationNone')" />
   </UiCard>

@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
   await useFooterPage(page);
 });
 
-test("footer links answer hover with the shared breadcrumb plate", async ({ page }) => {
+test("footer links answer hover with the shared link plate", async ({ page }) => {
   await page.goto("/about", { waitUntil: "domcontentloaded" });
   const link = page.getByRole("contentinfo").getByRole("link", { name: "MIT", exact: true });
   // The shared plate sits behind the label, is rounded, and stays invisible until hover.
@@ -77,7 +77,7 @@ test("footer credit links keep the row's muted ink until hover", async ({ page }
   // 悬停时文字升为主文本色，同时显示底板。
   const expected = await page.evaluate(() => {
     const probe = document.createElement("span");
-    probe.style.color = "var(--neoverse-breadcrumb-link-hover-foreground)";
+    probe.style.color = "var(--neoverse-color-text-primary)";
     document.body.append(probe);
     const resolved = getComputedStyle(probe).color;
     probe.remove();

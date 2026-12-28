@@ -237,6 +237,8 @@
   "activity.console.countdown": "Rotates in {seconds}s",
   "activity.rotation.label": "Rotation interval (8–120 seconds)",
   "activity.rotation.invalid": "Enter a whole number of seconds from 8 to 120.",
+  "activity.rotation.increase": "Increase the rotation interval by 1 second",
+  "activity.rotation.decrease": "Decrease the rotation interval by 1 second",
   "activity.rotation.edit": "Set rotation interval",
   "activity.rotation.interval": "Codes rotate every {seconds}s",
   "activity.rotation.current": "Current session: every {seconds}s",

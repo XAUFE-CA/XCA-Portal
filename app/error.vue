@@ -12,7 +12,7 @@ import { TERMINAL } from "~/features/terminal/config";
 
 defineOptions({ name: "PortalErrorPage" });
 const { error } = defineProps<{ error: NuxtError }>();
-const { locale, t } = useSiteDocument();
+const { t } = useSiteDocument();
 const { status, scene, signal, link } = resolveErrorPage(Number(error.status ?? error.statusCode));
 const { user, host } = TERMINAL.identity;
 const heading = computed(() => t(`pageError.${scene}.title`));
@@ -58,7 +58,7 @@ function reload() {
       </div>
     </main>
     <Teleport to="body">
-      <UiScrollbar :refresh-key="locale" />
+      <UiScrollbar />
     </Teleport>
   </div>
 </template>

@@ -93,7 +93,7 @@ watch([() => props.detail, () => props.audit], load, { immediate: true });
         <UiButton variant="secondary" @click="load">{{ t("activity.refreshStatus") }}</UiButton>
       </div>
       <template v-else-if="audit">
-        <UiTable v-if="events.length" class="admin-table">
+        <UiTable v-if="events.length" class="admin-table" stacked glass-nesting="inherit">
           <thead>
             <tr>
               <th scope="col">{{ t("adminAudit.time") }}</th>
@@ -143,7 +143,7 @@ watch([() => props.detail, () => props.audit], load, { immediate: true });
             {{ t("activity.manual.register") }}
           </UiButton>
         </div>
-        <UiTable v-if="registrations.length" class="admin-table">
+        <UiTable v-if="registrations.length" class="admin-table" stacked glass-nesting="inherit">
           <thead>
             <tr>
               <th scope="col">{{ t("activity.pass.participant") }}</th>
@@ -169,7 +169,7 @@ watch([() => props.detail, () => props.audit], load, { immediate: true });
                   {{ t(`activity.reg.${r.status}`) }}
                 </UiBadge>
               </td>
-              <td class="admin-table-action">
+              <td>
                 <UiButton
                   v-if="
                     r.status === 'registered' &&

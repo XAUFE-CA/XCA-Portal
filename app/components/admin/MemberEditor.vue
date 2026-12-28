@@ -123,7 +123,7 @@ onBeforeUnmount(() => {
     surface="auto"
     class="admin-panel admin-stack"
   >
-    <h2 ref="editHeading" class="admin-title" tabindex="-1">
+    <h2 ref="editHeading" class="ui-section-title" tabindex="-1">
       <SiteIcon name="organization" aria-hidden="true" />{{ t("adminMembers.actions") }}
     </h2>
     <MemberReview

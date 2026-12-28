@@ -3,7 +3,7 @@
    预览公告保持挂载以播完出场，采用标准出场时长；手机端以柔和上浮替代缩放弹出，
    避免整宽面板突然弹入。 */
 @media (prefers-reduced-motion: no-preference) {
-  .ui-overlay-portal:has(> .site-preview-notice) {
+  .site-preview-portal {
     --neoverse-motion-enter-duration: var(--neoverse-motion-duration-standard);
     --neoverse-motion-exit-duration: var(--neoverse-motion-duration-standard);
     --neoverse-motion-exit-easing: var(--neoverse-motion-easing-standard);
@@ -11,45 +11,11 @@
 }
 
 @media (prefers-reduced-motion: no-preference) and (max-width: 38rem) {
-  .ui-overlay-portal:has(> .site-preview-notice) {
+  .site-preview-portal {
     --neoverse-motion-enter-duration: calc(var(--neoverse-motion-duration-standard) * 1.25);
   }
   .site-preview-notice {
     --neoverse-motion-from-scale: 1;
     --neoverse-motion-from-translate: 0 var(--neoverse-motion-distance-near);
   }
-}
-
-/* Keep the scrollport outside the shadows and focus rings, but clear of the fixed header/footer.
-   滚动区给投影和焦点环留出空间，不与固定标题和操作区重叠。 */
-.ui-dialog__body {
-  margin: calc(-1 * var(--neoverse-space-4)) calc(-1 * var(--neoverse-dialog-padding))
-    calc(-1 * var(--neoverse-dialog-padding));
-  padding: var(--neoverse-space-4) var(--neoverse-dialog-padding) var(--neoverse-dialog-padding);
-  scroll-padding-block: var(--neoverse-space-4);
-}
-
-.ui-dialog__footer {
-  margin-block-start: var(--neoverse-dialog-padding);
-}
-
-/* Fade only the reserved gutters. Long forms scroll past the title without a hard seam.
-   只在预留的边缘内渐隐，长表单不会紧贴标题或操作栏突然截断。 */
-@media (forced-colors: none) {
-  .ui-dialog__body {
-    --dialog-edge: linear-gradient(
-      transparent,
-      var(--neoverse-color-black) var(--neoverse-space-3),
-      var(--neoverse-color-black) calc(100% - var(--neoverse-space-3)),
-      transparent
-    );
-    -webkit-mask-image: var(--dialog-edge);
-    mask-image: var(--dialog-edge);
-  }
-}
-
-/* The header tray already provides the glass behind its preferences.
-   页头偏好设置复用外层托盘的玻璃。 */
-.site-preference-group {
-  --neoverse-control-segmented-active-filter: none;
 }

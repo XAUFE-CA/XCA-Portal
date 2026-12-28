@@ -462,25 +462,35 @@ test("a broken replacement cannot silently submit an old cover or an empty selec
   const file = form.locator('input[type="file"]');
   const submit = form.getByRole("button", { name: "提交作品" });
   const preview = page.getByRole("complementary", { name: "展示预览" }).getByRole("img");
-  await file.setInputFiles("tests/e2e/support/project-thumbnail.png");
+  const valid = "tests/e2e/support/project-thumbnail.png";
+  await file.setInputFiles(valid);
   await expect(preview).toHaveJSProperty("naturalWidth", 16);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await form.locator(".cover-picker img").click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "复制图片", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "复制图片链接" })).toHaveCount(0);
   await page.keyboard.press("Escape");
+  const clear = form.getByRole("button", { name: "清除选择" });
+  await form.getByRole("button", { name: "更换作品封面" }).drop({ files: [valid, valid] });
+  await expect(form.getByRole("alert")).toHaveText("一次只能选择一张图片。请重新选择或清除选择。");
+  await expect(submit).toBeDisabled();
+  await expect(preview).toHaveCount(0);
+  await clear.click();
+  await expect(form.getByRole("alert")).toHaveCount(0);
+  await expect(submit).toBeEnabled();
+  await file.setInputFiles(valid);
+  await expect(preview).toHaveJSProperty("naturalWidth", 16);
   await file.setInputFiles({
     name: "broken.png",
     mimeType: "image/png",
     buffer: Buffer.from("not a PNG"),
   });
-  const clear = form.getByRole("button", { name: "清除选择" });
   await expect(clear).toBeVisible();
   await expect(submit).toBeDisabled();
   await clear.press("Enter");
   await expect(submit).toBeEnabled();
   await expect(preview).toHaveCount(0);
-  await file.setInputFiles("tests/e2e/support/project-thumbnail.png");
+  await file.setInputFiles(valid);
   await expect(preview).toHaveJSProperty("naturalWidth", 16);
   await form.getByRole("button", { name: "移除封面" }).press("Enter");
   await expect(preview).toHaveCount(0);

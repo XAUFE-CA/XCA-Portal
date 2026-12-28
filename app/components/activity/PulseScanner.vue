@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiButton, UiDialog, UiIconButton, UiNotice } from "@neoverse-ui/vue";
+import { UiButton, UiDialog, UiNotice } from "@neoverse-ui/vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import { parsePulseQR } from "~/features/activity/participation";
@@ -168,7 +168,16 @@ onBeforeUnmount(() => {
   >
   <component
     :is="dialog || cameraOpen ? UiDialog : 'div'"
-    v-bind="dialog || cameraOpen ? { open: true, title: t('activity.scan.title'), size: 'sm' } : {}"
+    v-bind="
+      dialog || cameraOpen
+        ? {
+            open: true,
+            title: t('activity.scan.title'),
+            closeLabel: t('activity.scan.close'),
+            size: 'sm',
+          }
+        : {}
+    "
     class="pulse-scanner"
     @update:open="close"
   >
@@ -203,27 +212,10 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
-    <template v-if="dialog || cameraOpen" #footer>
-      <UiIconButton variant="ghost" :label="t('activity.scan.close')" @click="close">
-        <SiteIcon name="close" />
-      </UiIconButton>
-    </template>
   </component>
 </template>
 
 <style scoped>
-:global(.pulse-scanner .ui-dialog__header) {
-  min-block-size: 1.75rem;
-  align-items: center;
-  padding-inline-end: 2.75rem;
-  margin-block-end: var(--neoverse-space-2);
-}
-:global(.pulse-scanner .ui-dialog__footer) {
-  position: absolute;
-  inset-block-start: calc(var(--neoverse-dialog-padding) - 0.5rem);
-  inset-inline-end: calc(var(--neoverse-dialog-padding) - 0.5rem);
-  margin: 0;
-}
 :global(.pulse-scanner button) {
   min-block-size: 2.75rem;
   min-inline-size: 2.75rem;

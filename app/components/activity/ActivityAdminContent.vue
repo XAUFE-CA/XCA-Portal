@@ -111,6 +111,7 @@ async function save() {
     v-if="editable"
     class="admin-stack"
     data-testid="admin-activity-content"
+    novalidate
     @submit.prevent="save"
     @input="clearFeedback"
   >
@@ -129,7 +130,7 @@ async function save() {
         @change="clearFeedback"
       />
       <section class="activity-section">
-        <h3 class="admin-title">
+        <h3 class="ui-section-title">
           <SiteIcon name="audit" aria-hidden="true" />{{ t("activity.tabRecap") }}
         </h3>
         <ActivityResourcesFields
@@ -180,7 +181,7 @@ async function save() {
 
   <div v-else class="admin-stack activity-program" data-testid="admin-activity-content">
     <section class="activity-section">
-      <h3 class="admin-title">
+      <h3 class="ui-section-title">
         <SiteIcon name="clock" aria-hidden="true" />{{ t("activity.tabAgenda") }}
       </h3>
       <div v-if="detail.agenda.length" class="activity-agenda-list">
@@ -199,7 +200,7 @@ async function save() {
     </section>
 
     <section class="activity-section">
-      <h3 class="admin-title">
+      <h3 class="ui-section-title">
         <SiteIcon name="audit" aria-hidden="true" />{{ t("activity.tabRecap") }}
       </h3>
       <template v-if="detail.resources.length">
@@ -218,7 +219,7 @@ async function save() {
     </section>
 
     <section class="activity-section">
-      <h3 class="admin-title">
+      <h3 class="ui-section-title">
         <SiteIcon name="members" aria-hidden="true" />{{ t("activity.speakers") }}
       </h3>
       <ActivitySpeakerList v-if="detail.speakers.length" :speakers="detail.speakers" />

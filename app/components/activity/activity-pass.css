@@ -197,9 +197,6 @@
   .activity-pass-dialog {
     --neoverse-dialog-padding: var(--neoverse-space-3);
   }
-  body:has(.activity-pass-dialog[open]) > .xca-document-scrollbar {
-    visibility: hidden;
-  }
 }
 
 @container (width < 29rem) {

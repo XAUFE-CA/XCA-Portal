@@ -57,7 +57,7 @@ function applySearch() {
 <template>
   <UiCard class="admin-panel" surface="auto">
     <section aria-labelledby="role-candidates" class="admin-stack">
-      <h2 id="role-candidates" class="admin-title">
+      <h2 id="role-candidates" class="ui-section-title">
         <SiteIcon name="members" aria-hidden="true" />{{ t("adminRoles.candidates") }}
       </h2>
       <form class="admin-toolbar role-search" @submit.prevent="applySearch">
@@ -105,6 +105,8 @@ function applySearch() {
         <UiTable
           v-if="data?.candidates.length"
           class="admin-table"
+          stacked
+          glass-nesting="inherit"
           aria-labelledby="role-candidates"
         >
           <thead>
@@ -123,7 +125,7 @@ function applySearch() {
                 </div>
               </td>
               <td class="admin-id" :data-label="t('adminRoles.accountId')">{{ row.user_id }}</td>
-              <td :data-label="t('adminRoles.action')" class="admin-table-action">
+              <td :data-label="t('adminRoles.action')">
                 <UiButton
                   v-if="row.user_id !== admin.actor.value"
                   size="sm"

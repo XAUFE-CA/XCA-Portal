@@ -5,9 +5,6 @@ import {
   useContextMenuPage,
 } from "../support/context-menu";
 
-// Panel rows beyond links and copies: appearance preferences, shared site preferences and the
-// surface guard that keeps the browser menu away from the panel itself.
-// 链接与复制之外的菜单行：外观偏好、共用站点偏好，以及让浏览器菜单不落在面板上的表面守卫。
 test.beforeEach(async ({ page }) => {
   await useContextMenuPage(page);
 });
@@ -59,22 +56,19 @@ test("terminal-specific rows stay in one group above site actions and preference
 });
 
 test("the panel and its submenu keep the browser menu out", async ({ page }) => {
-  await page.evaluate(() => {
-    const prevented: boolean[] = [];
-    Object.assign(window, { xcaContextMenuPrevented: prevented });
-    // The guard is a document capture listener registered before this measurement, so the same
-    // phase reports the prevented state synchronously.
-    // 守卫是比本次测量更早注册的文档捕获监听，因此同一阶段即可同步读到阻止状态。
+  const prevented = await page.evaluateHandle(() => {
+    const events: MouseEvent[] = [];
+    // Observe dispatch in capture, then read cancellation after the menu has handled the gesture.
+    // 捕获阶段记录事件，等菜单处理完手势后再读取默认行为是否已取消。
     document.addEventListener(
       "contextmenu",
       (event) => {
-        const target = event.target;
-        if (target instanceof Element && target.closest('[popover][role="menu"]')) {
-          prevented.push(event.defaultPrevented);
-        }
+        if (event.target instanceof Element && event.target.closest('[role="menu"]'))
+          events.push(event);
       },
       true,
     );
+    return () => events.map((event) => event.defaultPrevented);
   });
 
   await openAt(page, page.locator(".xca-terminal-anchor"));
@@ -94,10 +88,47 @@ test("the panel and its submenu keep the browser menu out", async ({ page }) => 
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: "right" });
   await expect(page.locator(".ui-context-menu__submenu:visible")).toBeVisible();
 
-  const prevented = await page.evaluate(
-    () => (window as unknown as { xcaContextMenuPrevented: boolean[] }).xcaContextMenuPrevented,
-  );
-  expect(prevented).toEqual([true, true]);
+  expect(await prevented.evaluate((read) => read())).toEqual([true, true]);
+});
+
+test("right-clicking another region never returns focus to the previous menu owner", async ({
+  page,
+}) => {
+  const tab = page.locator(".site-navigation").getByRole("tab").first();
+  await tab.focus();
+  await page.keyboard.press("Shift+F10");
+  const navigation = page.getByRole("menu", { name: "导航操作" });
+  await expect(navigation.getByRole("menuitem").first()).toBeFocused();
+  const returns = await tab.evaluateHandle((button) => {
+    let count = 0;
+    button.addEventListener("focus", () => count++);
+    return () => count;
+  });
+  const heading = page.locator(".xca-terminal-hero__heading");
+  await heading.click({ button: "right", position: { x: 8, y: 8 } });
+  const title = page.getByRole("menu", { name: "标题操作" });
+  await expect(title.getByRole("menuitem").first()).toBeFocused();
+  await expect(navigation).toBeHidden();
+  expect(await returns.evaluate((read) => read())).toBe(0);
+});
+
+test("both menu levels stay above the mobile Dock in a short viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 510 });
+  const dock = page.locator(".site-navigation--dock");
+  await expect(dock).toBeVisible();
+  await openAt(page, page.locator(".xca-terminal-anchor"));
+  const terminal = page.getByRole("menu", { name: "终端操作" });
+  await terminal.getByRole("menuitem", { name: "切换主题" }).click();
+  const themes = page.getByRole("menu", { name: "切换主题" });
+  await expect(themes.getByRole("menuitemradio", { name: "深色" })).toBeInViewport();
+  const bar = await dock.boundingBox();
+  if (!bar) throw new Error("The mobile Dock must be laid out");
+  for (const menu of [terminal, themes]) {
+    const box = await menu.boundingBox();
+    if (!box) throw new Error("Both menu levels must be visible");
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+  }
 });
 
 test("terminal and about menus carry the shared theme and language rows", async ({ page }) => {

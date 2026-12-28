@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiButton, UiCard, UiNotice } from "@neoverse-ui/vue";
+import { UiButton, UiCard, UiNotice, UiPagination } from "@neoverse-ui/vue";
 import { computed } from "vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
@@ -29,7 +29,7 @@ const message = computed(() => {
     class="admin-panel admin-stack"
     aria-labelledby="audit-results-title"
   >
-    <h2 id="audit-results-title" class="admin-title">
+    <h2 id="audit-results-title" class="ui-section-title">
       <SiteIcon name="audit" aria-hidden="true" />
       {{ t("adminAudit.results") }}
     </h2>
@@ -45,17 +45,20 @@ const message = computed(() => {
         {{ message }}
       </UiNotice>
     </AccountReveal>
-    <nav v-if="state !== 'denied'" class="admin-actions" :aria-label="t('adminAudit.results')">
-      <UiButton variant="ghost" :disabled="page === 1" @click="emit('previous')">{{
-        t("adminAudit.previous")
-      }}</UiButton>
-      <span role="status">{{ t("adminAudit.page", { page }) }}</span>
-      <UiButton variant="ghost" :disabled="!hasNext" @click="emit('next')">{{
-        t("adminAudit.next")
-      }}</UiButton>
+    <div v-if="state !== 'denied'" class="admin-actions admin-pagination">
+      <UiPagination
+        :page="page"
+        :has-previous="page > 1"
+        :has-next="hasNext"
+        v-bind="{ ariaLabel: t('adminAudit.results') }"
+        :previous-label="t('adminAudit.previous')"
+        :next-label="t('adminAudit.next')"
+        :format-page-label="(page) => t('adminAudit.page', { page })"
+        @update:page="$event > page ? emit('next') : emit('previous')"
+      />
       <UiButton v-if="state === 'error'" variant="secondary" @click="emit('refresh')">{{
         t("accountCenter.retry")
       }}</UiButton>
-    </nav>
+    </div>
   </UiCard>
 </template>

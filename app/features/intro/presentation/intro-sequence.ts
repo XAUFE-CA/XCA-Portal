@@ -1,10 +1,6 @@
+import { waitForOverlayExit } from "@neoverse-ui/overlay-runtime";
 import { nextTick, onBeforeUnmount, onMounted } from "vue";
 import { expressiveDuration, INTRO_READING_UNIT_MS } from "~/utils/motion";
-import {
-  hasOpenTopLayerSurface,
-  waitForTopLayerClose,
-  waitForTopLayerDeparture,
-} from "~/utils/top-layer";
 import { entryTerminalFrames, playEntryTransition } from "../core/intro-entry";
 import { claimHomeIntro } from "../core/intro-session";
 import { INTRO_PACING } from "../core/timing";
@@ -39,14 +35,11 @@ export async function startIntro(
   context: IntroContext,
   options: { explicit?: boolean } = {},
 ): Promise<void> {
-  if (!import.meta.client || !context.anchor.value) return;
-  // A menu row starts the replay in the same tick it closes its popover. The panel leaves the
-  // top layer at once but keeps painting through its discrete exit transition, so clear it
-  // from the shared edge canvas only after that departure, before the CSS edge pass switches.
-  // 菜单行在关闭浮层的同一 tick 启动重播。面板立即离开顶层，但在离散退出过渡期间仍参与绘制；
-  // 必须等退出结束再让共享边缘画布移除该面板，随后才切换 CSS 边缘通道。
-  if (hasOpenTopLayerSurface()) await waitForTopLayerClose();
-  await waitForTopLayerDeparture();
+  if (!import.meta.client) return;
+  // Clear the replay menu from the edge canvas after its exit and before the intro switches to CSS.
+  // 重播菜单退出后、入场切换到 CSS 边缘前，先从共享画布清除菜单边缘。
+  await waitForOverlayExit(document);
+  if (!context.anchor.value) return;
   context.glassRenderer?.refresh();
   if (context.state.introAbort) finishIntro(context);
   context.expansion.reset();

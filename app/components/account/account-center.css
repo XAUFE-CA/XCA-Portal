@@ -14,61 +14,6 @@
   line-height: var(--neoverse-line-height-relaxed);
 }
 
-.account-identity {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--neoverse-space-5);
-  padding: var(--neoverse-space-6);
-  overflow: clip;
-}
-
-@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
-  .account-identity::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background:
-      radial-gradient(ellipse at top right, var(--neoverse-color-ambient-violet), transparent),
-      radial-gradient(
-        ellipse at top left,
-        var(--account-avatar-surface, var(--neoverse-color-ambient-ice)),
-        transparent
-      );
-  }
-}
-
-.account-identity__body {
-  display: grid;
-  gap: var(--neoverse-space-2);
-  min-inline-size: 0;
-}
-
-.account-identity__name {
-  margin: 0;
-  font-size: var(--neoverse-typography-title-lg-size);
-  font-weight: var(--neoverse-typography-title-lg-weight);
-  line-height: var(--neoverse-typography-title-lg-line-height);
-  overflow-wrap: anywhere;
-}
-
-.account-identity__handle {
-  margin: 0;
-  color: var(--neoverse-color-text-muted);
-  font-size: var(--neoverse-font-size-sm);
-  overflow-wrap: anywhere;
-}
-
-.account-identity__bio {
-  margin: 0;
-  color: var(--neoverse-color-text-secondary);
-  line-height: var(--neoverse-line-height-relaxed);
-  overflow-wrap: anywhere;
-}
-
 .account-tags {
   justify-content: end;
   display: flex;
@@ -83,25 +28,6 @@
 /* Match the Neoverse Grid lg container breakpoint for the profile column.
    资料栏和 Neoverse Grid 在同一容器宽度切换布局。 */
 @container workspace (width >= 56rem) {
-  .account-identity {
-    --neoverse-avatar-size-lg: var(--neoverse-space-20);
-    --neoverse-avatar-font-size: var(--neoverse-typography-title-lg-size);
-    grid-template-columns: minmax(0, 1fr);
-    align-content: center;
-    justify-items: center;
-    text-align: center;
-  }
-  .account-identity__body {
-    justify-items: center;
-    inline-size: 100%;
-  }
-  .account-identity__name {
-    font-size: var(--neoverse-font-size-2xl);
-  }
-  .account-identity__bio {
-    margin-block-start: var(--neoverse-space-2);
-    text-wrap: pretty;
-  }
   .account-overview {
     grid-column: span 2;
   }
@@ -121,48 +47,11 @@
   gap: 0;
 }
 
-.account-panel__title {
-  display: flex;
-  align-items: center;
-  gap: var(--neoverse-space-2);
-  margin: 0;
-  font-size: var(--neoverse-typography-title-md-size);
-  font-weight: var(--neoverse-typography-title-md-weight);
-  line-height: var(--neoverse-typography-title-md-line-height);
-}
-
 .account-panel__subtitle {
   margin: 0;
   color: var(--neoverse-color-text-secondary);
   font-size: var(--neoverse-font-size-sm);
   font-weight: var(--neoverse-font-weight-semibold);
-}
-
-.account-facts {
-  display: grid;
-  gap: var(--neoverse-space-3);
-  margin: 0;
-}
-
-.account-facts > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--neoverse-space-2);
-  min-inline-size: 0;
-}
-
-.account-facts dt {
-  color: var(--neoverse-color-text-secondary);
-}
-
-.account-facts dd {
-  margin: 0;
-  max-inline-size: 100%;
-  overflow-wrap: anywhere;
-  font-weight: var(--neoverse-font-weight-medium);
-  font-variant-numeric: tabular-nums;
 }
 
 .account-actions {
@@ -233,33 +122,6 @@
   padding: var(--neoverse-space-6);
 }
 
-.account-avatar {
-  display: inline-flex;
-  padding: var(--neoverse-space-1);
-  border-radius: var(--neoverse-radius-pill);
-  background-color: var(--account-avatar-surface, var(--neoverse-color-accent-soft));
-}
-
-[data-avatar-style="ocean"] {
-  --account-avatar-surface: var(--neoverse-color-ambient-ice);
-  --neoverse-avatar-fallback-foreground: var(--neoverse-badge-info-foreground);
-}
-
-[data-avatar-style="forest"] {
-  --account-avatar-surface: var(--neoverse-badge-success-background);
-  --neoverse-avatar-fallback-foreground: var(--neoverse-badge-success-foreground);
-}
-
-[data-avatar-style="amber"] {
-  --account-avatar-surface: var(--neoverse-badge-warning-background);
-  --neoverse-avatar-fallback-foreground: var(--neoverse-badge-warning-foreground);
-}
-
-[data-avatar-style="slate"] {
-  --account-avatar-surface: var(--neoverse-badge-background);
-  --neoverse-avatar-fallback-foreground: var(--neoverse-badge-foreground);
-}
-
 @media (max-width: 60rem) {
   .account-profile__form {
     grid-template-columns: minmax(0, 1fr);
@@ -267,15 +129,7 @@
 }
 
 @media (max-width: 38rem) {
-  .account-identity {
-    padding: var(--neoverse-space-4);
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: var(--neoverse-space-3);
-  }
   .account-panel {
     padding: var(--neoverse-space-4);
-  }
-  .account-identity > a {
-    display: none;
   }
 }

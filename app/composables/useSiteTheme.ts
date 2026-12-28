@@ -1,14 +1,16 @@
 import type { GlassRenderer } from "@neoverse-ui/glass-runtime";
-import { animateAppearanceChange, stopAppearanceTransition } from "@neoverse-ui/motion";
+import {
+  animateAppearanceChange,
+  type PageTransitionOrigin,
+  stopAppearanceTransition,
+} from "@neoverse-ui/motion";
+import { getOverlayPhase, waitForOverlayExit } from "@neoverse-ui/overlay-runtime";
 import { nextTick } from "vue";
-import { hasOpenTopLayerSurface, waitForTopLayerClose } from "~/utils/top-layer";
 
 export type SiteTheme = "light" | "dark" | "system";
 export interface SetThemeOptions {
   animate?: boolean;
-  origin?: Element;
-  /** A pointer anchor keeps a menu's own location as the reveal origin after its panel closes. */
-  point?: { x: number; y: number };
+  origin?: PageTransitionOrigin;
 }
 
 /** The shared Aurora Glass renderer repaints its edge for the new palette. */
@@ -39,15 +41,6 @@ function defaultThemeOrigin(): Element | undefined {
     visibleOrigin(THEME_ORIGIN_SELECTOR) ??
     visibleOrigin("[data-xca-theme-anchor]")
   );
-}
-
-/** The capture reads the origin's rect synchronously; this detached 1px anchor carries a pointer. */
-function pointOrigin(point: { x: number; y: number }): HTMLElement {
-  const origin = document.createElement("span");
-  origin.setAttribute("aria-hidden", "true");
-  origin.style.cssText = `position:fixed;left:${point.x - 0.5}px;top:${point.y - 0.5}px;width:1px;height:1px;pointer-events:none;`;
-  document.body.append(origin);
-  return origin;
 }
 
 function resolvePalette(mode: string | undefined): "light" | "dark" {
@@ -87,29 +80,17 @@ export function useSiteTheme() {
       return;
     }
 
-    const startTransition = () => {
+    const commit = (closed: boolean) => {
       if (version !== request) return;
-      const next = resolvePalette(value);
-      // During a reveal the DOM already uses the incoming palette. Let Neoverse-UI
-      // retarget that same snapshot instead of mistaking the live palette for a settled one.
-      // 揭示期间 DOM 已使用新色板；让共享动效继续使用同一快照，不视为已落定。
-      const revealing = root.getAttribute("data-neoverse-appearance-motion")?.startsWith("theme-");
-      if (!revealing && resolvePalette(root.dataset.theme) === next) {
-        apply();
+      let origin = options.origin;
+      if (origin instanceof Element && !isVisibleOrigin(origin)) origin = undefined;
+      // Only a still-visible segment can reveal the theme through a retained popover.
+      // 浮层保持打开时，只有仍可见的分段按钮可以作为主题揭示原点。
+      if (!closed && !(origin instanceof Element)) {
+        commitImmediate(apply, $glassRenderer);
         return;
       }
-      // A compact popover may unmount its clicked segment as it closes; use the persistent
-      // menu anchor instead of handing the capture a detached or zero-sized origin.
-      // 紧凑浮层关闭时可能一并卸载被点的分段；此时改用常驻菜单锚点，
-      // 而不是把已脱离或尺寸为零的节点交给截取。
-      const settledOrigin = isVisibleOrigin(options.origin) ? options.origin : undefined;
-      // A menu row closes with its own panel before this capture starts. Anchor the reveal at
-      // the point that opened the menu instead of the header segment in the top-right corner.
-      // 菜单行随所在面板先关闭，本次截取才启动；用打开菜单的指针位置作为揭示原点，
-      // 而不是退回右上角的页头分段。
-      const proxy =
-        settledOrigin === undefined && options.point ? pointOrigin(options.point) : undefined;
-      const origin = settledOrigin ?? proxy ?? defaultThemeOrigin();
+      origin ??= defaultThemeOrigin();
       void animateAppearanceChange(
         async () => {
           if (version !== request) return;
@@ -120,33 +101,19 @@ export function useSiteTheme() {
           $glassRenderer?.refresh();
         },
         {
-          kind: origin ? "theme-reveal" : "theme-fade",
+          kind: "theme-reveal",
           origin,
           document,
           theme: {
             current: () => resolvePalette(root.dataset.theme),
-            next,
+            next: resolvePalette(value),
           },
         },
-      ).finally(() => proxy?.remove());
+      );
     };
 
-    // An open surface in the native top layer cannot sample the page behind it, so the capture
-    // has to wait for it. A menu row closes its own panel in the same tick as it commits this
-    // preference, so that panel is still open here; a kept-open surface animates only when the
-    // chosen control itself is still visible, and otherwise commits at once to keep its glass.
-    // 原生顶层中打开的表面上无法采样其背后的页面，因此截取必须等它离开。菜单行在提交本偏好的
-    // 同一时刻关闭自身面板，此刻它仍然打开；保持打开的表面只有在所选控件仍可见时才播放揭示，
-    // 否则直接提交以保留其玻璃。
-    if (!hasOpenTopLayerSurface()) {
-      startTransition();
-      return;
-    }
-    void waitForTopLayerClose().then((closed) => {
-      if (version !== request) return;
-      if (closed || isVisibleOrigin(options.origin)) startTransition();
-      else commitImmediate(apply, $glassRenderer);
-    });
+    if (getOverlayPhase(document) === "closed") commit(true);
+    else void waitForOverlayExit(document).then((phase) => commit(phase === "closed"));
   }
 
   return { theme, setTheme };

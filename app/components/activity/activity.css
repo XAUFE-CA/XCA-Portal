@@ -10,7 +10,6 @@
 }
 
 .activity-page.activity-public {
-  --neoverse-badge-font-size-sm: var(--neoverse-font-size-xs);
   --activity-fast: var(--neoverse-motion-duration-fast) var(--neoverse-motion-easing-standard);
   --activity-move: var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-emphasized);
   --activity-top: calc(
@@ -20,23 +19,6 @@
   width: min(100%, 76.5rem);
   gap: clamp(var(--neoverse-space-4), 1.5vw, var(--neoverse-space-6));
   padding-block-start: clamp(var(--neoverse-space-5), 2.5vw, var(--neoverse-space-8));
-}
-
-.activity-public .ui-badge {
-  padding: calc(var(--neoverse-space-1) / 2) var(--neoverse-space-2);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .activity-arrive {
-    animation: activity-arrive var(--activity-move);
-  }
-}
-
-@keyframes activity-arrive {
-  from {
-    opacity: 0;
-    transform: translateY(var(--neoverse-motion-distance-near));
-  }
 }
 
 .activity-stack,
@@ -168,14 +150,8 @@ form.activity-stack:has(> .activity-section) {
   border-radius: var(--neoverse-radius-lg);
 }
 
-.activity-accent,
-.activity-heading a:hover {
+.activity-accent {
   color: var(--neoverse-color-accent-primary);
-}
-
-.activity-heading a:not(:hover) {
-  color: inherit;
-  text-decoration: none;
 }
 
 .activity-muted,
@@ -223,8 +199,7 @@ form.activity-stack:has(> .activity-section) {
   min-inline-size: max-content;
 }
 
-.activity-form-grid,
-.activity-stats-row {
+.activity-form-grid {
   display: grid;
   gap: var(--neoverse-space-3);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
@@ -251,11 +226,6 @@ form.activity-stack:has(> .activity-section) {
 
 :is(.activity-control-row, .activity-form-grid, .activity-toolbar, .activity-calendar-cell) > * {
   min-inline-size: 0;
-}
-
-.activity-stats-row {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  align-items: stretch;
 }
 
 .activity-cover {
@@ -304,10 +274,8 @@ form.activity-stack:has(> .activity-section) {
   background: var(--neoverse-color-accent-soft);
 }
 
-.activity-calendar-day[aria-pressed="true"] {
-  padding-inline: var(--neoverse-space-2);
-  border-radius: var(--neoverse-radius-md);
-  color: var(--neoverse-effect-status-info-text);
+button.activity-calendar-day {
+  justify-self: start;
 }
 
 .activity-calendar-cell--muted .activity-calendar-day {
@@ -322,14 +290,8 @@ form.activity-stack:has(> .activity-section) {
   padding: var(--neoverse-space-2);
   border-radius: var(--neoverse-radius-sm);
   color: var(--neoverse-color-text-primary);
-  line-height: 1.35;
-  text-decoration: none;
+  line-height: var(--neoverse-line-height-snug);
   overflow-wrap: anywhere;
-}
-
-.activity-calendar-link:is(:hover, :focus-visible) {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
 }
 
 .pulse-checkin {
@@ -425,9 +387,6 @@ form.activity-stack:has(> .activity-section) {
 @media (max-width: 56rem) {
   .pulse-projection-stage {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .activity-stats-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

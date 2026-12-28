@@ -52,7 +52,7 @@ watch(busy, (value) => emit("busy", value), { flush: "sync" });
   >
     <UiStack direction="row" align="center" justify="between" wrap="wrap" :gap="3">
       <div class="account-actions">
-        <h2 id="account-totp-title" class="account-panel__title">
+        <h2 id="account-totp-title" class="ui-section-title">
           <SiteIcon name="security" aria-hidden="true" />
           {{ t("accountTotp.title") }}
         </h2>

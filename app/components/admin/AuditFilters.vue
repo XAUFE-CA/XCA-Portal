@@ -97,13 +97,14 @@ watch(
 
 <template>
   <UiCard as="section" surface="auto" class="admin-panel admin-stack">
-    <h2 id="audit-filters-title" class="admin-title">
+    <h2 id="audit-filters-title" class="ui-section-title">
       <SiteIcon name="filter" aria-hidden="true" />
       {{ t("adminAudit.filters") }}
     </h2>
     <form
       class="admin-stack audit-filters"
       aria-labelledby="audit-filters-title"
+      novalidate
       @submit.prevent="apply"
     >
       <div class="admin-toolbar audit-fields">

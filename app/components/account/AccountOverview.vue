@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiCard, UiDivider, UiGrid } from "@neoverse-ui/vue";
+import { UiCard, UiDetailList, UiDivider, UiGrid } from "@neoverse-ui/vue";
 import { onMounted, watch } from "vue";
 import AccountMembership from "~/components/account/AccountMembership.vue";
 import AccountPermissions from "~/components/account/AccountPermissions.vue";
@@ -45,11 +45,11 @@ function format(value: string) {
     :gap="4"
   >
     <UiCard as="section" surface="auto" class="account-panel">
-      <h2 class="account-panel__title">
+      <h2 class="ui-section-title">
         <SiteIcon name="profile" />{{ t("accountCenter.accountSection") }}
       </h2>
       <UiDivider decorative />
-      <dl class="account-facts">
+      <UiDetailList>
         <div>
           <dt>{{ t("accountCenter.accountName") }}</dt>
           <dd>{{ info.profile.login_name }}</dd>
@@ -64,17 +64,17 @@ function format(value: string) {
             <time :datetime="info.account.created_at">{{ format(info.account.created_at) }}</time>
           </dd>
         </div>
-      </dl>
+      </UiDetailList>
     </UiCard>
 
     <AccountMembership :membership="info.membership" overview />
 
     <UiCard as="section" surface="auto" class="account-panel account-panel--wide">
-      <h2 class="account-panel__title">
+      <h2 class="ui-section-title">
         <SiteIcon name="security" />{{ t("accountCenter.security") }}
       </h2>
       <UiDivider decorative />
-      <dl class="account-facts">
+      <UiDetailList>
         <div>
           <dt>{{ t("accountCenter.passkeyInventory") }}</dt>
           <dd data-testid="account-passkey-status" :data-state="state">
@@ -99,7 +99,7 @@ function format(value: string) {
           </dd>
         </div>
         <AccountPermissions :controller="permissions" />
-      </dl>
+      </UiDetailList>
     </UiCard>
   </UiGrid>
 </template>

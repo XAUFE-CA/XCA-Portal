@@ -54,7 +54,7 @@ const menu = useLinkMenu(() => t("contextMenu.footer"), {
         <p class="site-footer__meta">
           <span class="site-footer__shared-ui">
             {{ t("footer.sharedUiLead") }}
-            <a v-bind="external" class="ui-breadcrumb__link" :href="SITE.links.sharedUi">{{
+            <a v-bind="external" class="ui-hover-link" :href="SITE.links.sharedUi">{{
               t("footer.sharedUi")
             }}</a>
             {{ t("footer.sharedUiTail") }}
@@ -64,7 +64,7 @@ const menu = useLinkMenu(() => t("contextMenu.footer"), {
               {{ t("footer.buildLabel") }}
               <a
                 v-bind="external"
-                class="ui-breadcrumb__link site-footer__build-status"
+                class="ui-hover-link site-footer__build-status"
                 :href="SITE.links.repository"
                 >{{
                   t("footer.buildStatus")
@@ -72,7 +72,7 @@ const menu = useLinkMenu(() => t("contextMenu.footer"), {
               >
               <a
                 v-bind="external"
-                class="ui-breadcrumb__link site-footer__build-commit"
+                class="ui-hover-link site-footer__build-commit"
                 :href="build.commitUrl"
                 :aria-label="t('footer.buildCommitLabel', { sha: build.shortSha })"
                 >{{
@@ -92,20 +92,20 @@ const menu = useLinkMenu(() => t("contextMenu.footer"), {
     <div class="site-footer__bottom">
       <p class="site-footer__copyright">
         <span>{{ t("footer.copyright", { years }) }}</span>
-        <a v-bind="external" class="ui-breadcrumb__link" :href="SITE.links.organization">{{
+        <a v-bind="external" class="ui-hover-link" :href="SITE.links.organization">{{
           t("footer.copyrightOrg")
         }}</a>
         <span aria-hidden="true">|</span>
-        <a v-bind="external" class="ui-breadcrumb__link" :href="SITE.links.author">{{
+        <a v-bind="external" class="ui-hover-link" :href="SITE.links.author">{{
           t("footer.copyrightAuthor")
         }}</a>
         <span aria-hidden="true">|</span>
         <span class="site-footer__legal">
-          <NuxtLink class="ui-breadcrumb__link" :to="SITE.links.privacy">{{
+          <NuxtLink class="ui-hover-link" :to="SITE.links.privacy">{{
             t("footer.legalPrivacy")
           }}</NuxtLink>
           <span aria-hidden="true">·</span>
-          <NuxtLink class="ui-breadcrumb__link" :to="SITE.links.terms">{{
+          <NuxtLink class="ui-hover-link" :to="SITE.links.terms">{{
             t("footer.legalTerms")
           }}</NuxtLink>
         </span>
@@ -113,14 +113,14 @@ const menu = useLinkMenu(() => t("contextMenu.footer"), {
       <p class="site-footer__licenses">
         <span class="site-footer__license">
           {{ t("footer.licenseCodeLead") }}
-          <a v-bind="external" class="ui-breadcrumb__link" :href="SITE.links.license">{{
+          <a v-bind="external" class="ui-hover-link" :href="SITE.links.license">{{
             t("footer.licenseCode")
           }}</a>
           {{ t("footer.licenseCodeTail") }}
         </span>
         <span class="site-footer__license">
           {{ t("footer.licenseContentLead") }}
-          <a v-bind="external" class="ui-breadcrumb__link" :href="SITE.links.contentLicense">
+          <a v-bind="external" class="ui-hover-link" :href="SITE.links.contentLicense">
             {{ t("footer.licenseContent") }}
           </a>
           {{ t("footer.licenseContentTail") }}
@@ -128,7 +128,7 @@ const menu = useLinkMenu(() => t("contextMenu.footer"), {
       </p>
       <p class="site-footer__filing">
         <span>{{ t("footer.icpLead") }}</span>
-        <a v-bind="external" class="ui-breadcrumb__link" :href="SITE.links.icpRegistry">{{
+        <a v-bind="external" class="ui-hover-link" :href="SITE.links.icpRegistry">{{
           SITE.filing.icpNumber
         }}</a>
       </p>

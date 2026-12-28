@@ -10,14 +10,13 @@ import { ACCOUNT_ROUTE, SITE } from "~/config/site";
 const QUICK_REVERSAL_WINDOW_MS = 1000;
 const PAGE_SELECTOR = ".site-main";
 const CAPTURE_ATTRIBUTE = "data-xca-route-capture";
-const GLASS_PAUSE_ATTRIBUTE = "data-xca-route-glass-pause";
 const HEADER_RESIZE_TARGETS =
   ".site-header__brand, .site-navigation [data-neoverse-size-motion], .site-preference-group:first-child [data-neoverse-size-motion]";
 type ActiveRouteCapture = {
   transition: ViewTransition;
   navigation: RouteLocationNormalized | undefined;
 };
-let glassPauses = 0;
+let samplingOwner: ViewTransition | undefined;
 
 // Chrome can resample the live header glass as white while it captures the incoming route
 // snapshot; an in-flight language width animation keeps the glass repainting and makes that
@@ -37,24 +36,6 @@ function headerIsResizing(): boolean {
           animation.effect.getKeyframes().some((frame) => "width" in frame),
       ),
   );
-}
-
-function pauseHeaderGlass(force = false): (() => void) | undefined {
-  // The width animation may finish before the incoming capture; the resize it started is
-  // still the trigger, so the caller decides whether the capture needs the opaque plane.
-  // 宽度动画可能在进入截取前结束，但触发它的是同一次尺寸变化；由调用方决定该次截取
-  // 是否需要不透明底面。
-  if (!force && !headerIsResizing()) return undefined;
-  const root = document.documentElement;
-  glassPauses += 1;
-  root.setAttribute(GLASS_PAUSE_ATTRIBUTE, "");
-  let released = false;
-  return () => {
-    if (released) return;
-    released = true;
-    glassPauses = Math.max(glassPauses - 1, 0);
-    if (glassPauses === 0) root.removeAttribute(GLASS_PAUSE_ATTRIBUTE);
-  };
 }
 
 // Keep the opaque fallback through the frame that paints the incoming snapshot; sampling
@@ -229,12 +210,16 @@ function pauseHeaderForTransition(
 ): void {
   // Resolve immediately before the incoming snapshot is taken, not after its promise resolves.
   // 在进入快照截取前立即暂停，而不是等其 Promise 解析后才切换。
-  const resume = pauseHeaderGlass(true);
-  if (!resume) return;
-  if (!active) {
-    resume();
-    return;
-  }
+  if (!active) return;
+  const header = document.querySelector<HTMLElement>(".site-header");
+  if (!header) return;
+  samplingOwner = active;
+  header.dataset.neoverseGlassSampling = "paused";
+  const resume = () => {
+    if (samplingOwner !== active) return;
+    samplingOwner = undefined;
+    delete header.dataset.neoverseGlassSampling;
+  };
   resumeHeaderGlassAfterCapture(active, resume, waitForMorph, () => {
     if (!isCurrent()) return;
     const page = document.querySelector<HTMLElement>(PAGE_SELECTOR);

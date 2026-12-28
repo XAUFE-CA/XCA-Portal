@@ -310,7 +310,10 @@ test("the chapter rail springs gently into place on a multi-chapter jump", async
   const plate = rail.locator(".ui-navigation-selection");
   await expect(plate).toHaveAttribute("data-ready", "true");
   const travel = await plate.evaluate(async (indicator) => {
-    const position = () => new DOMMatrixReadOnly(getComputedStyle(indicator).transform).m42;
+    const track = indicator.closest("nav");
+    if (!track) throw new Error("Missing chapter navigation");
+    const position = () =>
+      indicator.getBoundingClientRect().top - track.getBoundingClientRect().top;
     const origin = position();
     window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
     const deadline = performance.now() + 3_000;
@@ -318,12 +321,10 @@ test("the chapter rail springs gently into place on a multi-chapter jump", async
       const { promise, resolve } = Promise.withResolvers<number>();
       requestAnimationFrame(resolve);
       await promise;
-      const motion = indicator
-        .getAnimations()
-        .find(
-          (animation) =>
-            animation instanceof CSSTransition && animation.transitionProperty === "transform",
-        );
+      const motion = indicator.getAnimations().find(({ effect }) => {
+        if (!(effect instanceof KeyframeEffect)) return false;
+        return effect.getKeyframes().some((frame) => "translate" in frame || "transform" in frame);
+      });
       if (!motion) continue;
       const duration = Number(motion.effect?.getComputedTiming().duration);
       motion.pause();

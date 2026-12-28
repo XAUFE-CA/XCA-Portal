@@ -30,7 +30,7 @@ test("the preview notice stays dismissed across reloads until its copy changes",
   await page.keyboard.press("Escape");
   await expect(notice).toBeHidden();
   await expect(page.locator(".site-preview-notice")).toBeAttached();
-  await page.getByRole("tab", { name: zh["nav.about"], exact: true }).click();
+  await page.getByRole("link", { name: zh["nav.about"], exact: true }).click();
   await expect(page).toHaveURL(/\/about$/);
   await expect(notice).toBeHidden();
   await page.reload();

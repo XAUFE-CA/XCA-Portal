@@ -63,7 +63,7 @@ onMounted(load);
   <UiStack as="section" :gap="4" data-testid="account-activity-passport">
     <UiStack as="header" direction="row" align="center" justify="between" wrap="wrap" :gap="3">
       <UiStack :gap="1">
-        <h2 class="account-panel__title">
+        <h2 class="ui-section-title">
           <SiteIcon name="ticket" aria-hidden="true" />
           {{ t("activity.passport.heading") }}
         </h2>
@@ -131,9 +131,9 @@ onMounted(load);
                 </UiBadge>
                 <span class="account-panel__hint">{{ categoryNames(item.categories) }}</span>
               </UiStack>
-              <h3 class="account-panel__title">
+              <h3 class="ui-section-title">
                 <SiteIcon name="activities" aria-hidden="true" />
-                <NuxtLink :to="`/activities/${item.activity_slug}`">
+                <NuxtLink class="ui-hover-link" :to="`/activities/${item.activity_slug}`">
                   {{ item.activity_title }}
                 </NuxtLink>
               </h3>

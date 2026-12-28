@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { neoverseUi } from "@neoverse-ui/vue/vite";
 import { readBuildInfo } from "./scripts/build/build-info";
 import { compilePortalDocuments } from "./scripts/build/portal-documents";
 
@@ -77,35 +78,9 @@ export default defineNuxtConfig({
     "/vibe": { redirect: "/showcase" },
     "/vibe/submit": { redirect: "/showcase/submit" },
   },
-  // Neoverse-UI CSS is already prefixed; Nuxt Autoprefixer misparses its @supports clause.
-  // Neoverse-UI 样式已带前缀；Nuxt 的 Autoprefixer 会误解析其 @supports 子句。
-  postcss: { plugins: { autoprefixer: false } },
-  // Vue resolves once from the portal manifest; shared UI packages install from npm.
-  // Vue 由门户清单统一解析，共享 UI 包从 npm 安装。
   vite: {
-    resolve: {
-      dedupe: ["vue"],
-    },
-  },
-  // Nuxt 4.7.1 still sets the CSS sourcemap option Vite 8.4 deprecated; move it before Vite reads the config.
-  // Nuxt 4.7.1 仍设置 Vite 8.4 已弃用的 CSS sourcemap 选项；在 Vite 读取配置前迁移它。
-  hooks: {
-    "vite:extendConfig"(config) {
-      const vite = config as {
-        css?: { devSourcemap?: boolean };
-        dev?: { sourcemap?: boolean | { js?: boolean; css?: boolean } };
-      };
-      const css = vite.css;
-      if (!css || css.devSourcemap === undefined) return;
-      vite.dev ??= {};
-      const dev = vite.dev;
-      if (dev.sourcemap && typeof dev.sourcemap === "object") {
-        dev.sourcemap.css = css.devSourcemap;
-      } else {
-        dev.sourcemap = { css: css.devSourcemap };
-      }
-      delete css.devSourcemap;
-    },
+    plugins: [neoverseUi()],
+    resolve: { dedupe: ["vue"] },
   },
   css: [
     "@neoverse-ui/vue/index.css",

@@ -19,7 +19,7 @@ defineProps<{
   variant?: "preview" | "detail";
   compact?: boolean;
 }>();
-const { categoryNames } = useActivityCategories();
+const { categoryNames, loading } = useActivityCategories();
 const { locale, t } = useSiteLocale();
 </script>
 
@@ -43,7 +43,9 @@ const { locale, t } = useSiteLocale();
       <UiBadge v-if="item.featured" size="sm" variant="info" data-testid="activity-featured-item">{{
         t("activity.featured")
       }}</UiBadge>
-      <span class="activity-category">{{ categoryNames(item.categories) }}</span>
+      <UiBadge v-if="!loading && item.categories.length" variant="info" size="sm">
+        {{ categoryNames(item.categories) }}
+      </UiBadge>
       <template v-if="variant">
         <span>{{ t(`activity.format.${item.format}`) }}</span>
         <span v-if="variant === 'detail'">{{ t(`activity.visibility.${item.visibility}`) }}</span>
@@ -61,7 +63,9 @@ const { locale, t } = useSiteLocale();
     </div>
     <h1 v-if="variant === 'detail'">{{ item.title }}</h1>
     <h2 v-else-if="variant === 'preview'">{{ item.title }}</h2>
-    <h3 v-else><NuxtLink :to="`/activities/${item.slug}`">{{ item.title }}</NuxtLink></h3>
+    <h3 v-else>
+      <NuxtLink class="ui-hover-link" :to="`/activities/${item.slug}`">{{ item.title }}</NuxtLink>
+    </h3>
     <slot />
     <div class="activity-meta activity-facts">
       <span v-if="variant"
@@ -98,12 +102,5 @@ const { locale, t } = useSiteLocale();
 .activity-labels {
   gap: var(--neoverse-space-2);
   font-size: var(--neoverse-font-size-xs);
-}
-.activity-category:not(:empty) {
-  color: var(--neoverse-effect-status-info-text);
-  background: var(--neoverse-badge-info-background);
-  padding: 0.16em 0.6em;
-  border-radius: var(--neoverse-radius-sm);
-  font-weight: var(--neoverse-font-weight-semibold);
 }
 </style>

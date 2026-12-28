@@ -2,6 +2,7 @@
 import {
   UiBadge,
   UiCard,
+  UiDetailList,
   UiDivider,
   UiGrid,
   UiSkeleton,
@@ -28,7 +29,7 @@ withDefaults(
 
 <template>
   <UiSkeleton v-if="variant === 'line'" class="placeholder-line" :lines="1" />
-  <dl v-else-if="variant === 'details'" class="account-facts">
+  <UiDetailList v-else-if="variant === 'details'">
     <div v-for="row in access ? 2 : 3" :key="row">
       <dt><UiSkeleton :width="access ? '13ch' : '8ch'" :lines="1" /></dt>
       <dd>
@@ -42,7 +43,7 @@ withDefaults(
         <UiSkeleton v-else :width="row === 2 ? '9ch' : '13ch'" :lines="1" />
       </dd>
     </div>
-  </dl>
+  </UiDetailList>
   <UiStack
     v-else-if="variant === 'permissions'"
     direction="row"
@@ -98,7 +99,13 @@ withDefaults(
     </UiStack>
     <UiSkeleton variant="rect" width="9ch" height="var(--neoverse-button-height-sm)" />
   </UiStack>
-  <UiTable v-else class="admin-table placeholder-table" :hoverable="false">
+  <UiTable
+    v-else
+    class="admin-table placeholder-table"
+    stacked
+    glass-nesting="inherit"
+    :hoverable="false"
+  >
     <thead>
       <tr>
         <th v-for="column in columns" :key="column" scope="col">

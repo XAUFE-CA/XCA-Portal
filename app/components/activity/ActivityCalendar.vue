@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiSurface } from "@neoverse-ui/vue";
+import { presence, UiButton, UiSurface } from "@neoverse-ui/vue";
 import { computed } from "vue";
 import { NuxtLink } from "#components";
 import type { ActivityGroups } from "~/features/activity/schedule";
@@ -34,7 +34,7 @@ const cells = computed(() => {
 </script>
 
 <template>
-  <div :key="month.getTime()" class="activity-calendar-grid activity-arrive">
+  <div :key="month.getTime()" class="activity-calendar-grid nv-appear" v-bind="presence('rise')">
     <p class="activity-calendar-empty">{{ t("activity.empty") }}</p>
     <div v-for="day in weekdays" :key="day" class="activity-calendar-weekday">{{ day }}</div>
     <UiSurface
@@ -44,30 +44,27 @@ const cells = computed(() => {
       class="activity-calendar-cell"
       :class="{ 'activity-calendar-cell--muted': !cell.inMonth }"
     >
-      <UiSurface
+      <UiButton
         v-if="cell.items"
-        as="button"
-        :surface="cell.key === selected ? 'auto' : 'none'"
-        type="button"
-        class="activity-calendar-day activity-text-button"
+        :variant="cell.key === selected ? 'secondary' : 'ghost'"
+        size="sm"
+        class="activity-calendar-day"
         :aria-label="cell.label"
         :aria-pressed="cell.key === selected"
         @click="emit('select', cell.key)"
       >
         {{ cell.day }} <span aria-hidden="true">→</span>
-      </UiSurface>
+      </UiButton>
       <span v-else class="activity-calendar-day">{{ cell.day }}</span>
-      <UiSurface
+      <NuxtLink
         v-for="item in cell.items"
-        :as="NuxtLink"
-        surface="auto"
         :key="item.id"
         :to="`/activities/${item.slug}`"
-        class="activity-calendar-link"
+        class="activity-calendar-link ui-hover-wash"
         :title="item.title"
       >
         {{ item.title }}
-      </UiSurface>
+      </NuxtLink>
     </UiSurface>
   </div>
 </template>

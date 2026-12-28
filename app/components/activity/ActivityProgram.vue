@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiBadge } from "@neoverse-ui/vue";
+import { presence, UiBadge } from "@neoverse-ui/vue";
 import { computed } from "vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import { agendaTiming, liveActivity, minute } from "~/features/activity/schedule";
@@ -28,7 +28,7 @@ const rows = computed(() =>
 </script>
 
 <template>
-  <section class="program activity-arrive">
+  <section class="program nv-appear" v-bind="presence('rise')">
     <header class="activity-toolbar">
       <h3>{{ t("activity.tabAgenda") }}</h3>
       <span v-if="live" class="program-live">

@@ -83,9 +83,13 @@ useSeoMeta({ title, robots: "noindex,nofollow" });
         <p class="oidc-secondary">{{ t(`oidc.${view.status}Hint`) }}</p>
         <p v-if="view.status === 'consent'" class="oidc-legal">
           {{ t("oidc.legalLead") }}
-          <NuxtLink :to="SITE.links.privacy">{{ t("footer.legalPrivacy") }}</NuxtLink>
+          <NuxtLink class="ui-hover-underline" :to="SITE.links.privacy">{{
+            t("footer.legalPrivacy")
+          }}</NuxtLink>
           <span aria-hidden="true">·</span>
-          <NuxtLink :to="SITE.links.terms">{{ t("footer.legalTerms") }}</NuxtLink>
+          <NuxtLink class="ui-hover-underline" :to="SITE.links.terms">{{
+            t("footer.legalTerms")
+          }}</NuxtLink>
         </p>
         <UiNotice v-if="writesReady === false" variant="warning" role="status">
           {{ t("oidc.blocked") }}

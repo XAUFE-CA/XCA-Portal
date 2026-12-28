@@ -54,7 +54,6 @@ useSeoMeta({ title: () => t("vibe.submit") });
 
 <style scoped>
 .vibe-submission {
-  --neoverse-badge-label-optical-offset: var(--neoverse-space-0);
   --vibe-disclosure-height: 3.375rem;
   max-inline-size: 72rem;
   padding-block: var(--neoverse-space-8) var(--neoverse-space-10);

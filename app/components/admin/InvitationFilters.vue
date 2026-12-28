@@ -46,6 +46,7 @@ function reset() {
     autocomplete="off"
     class="admin-stack admin-inset"
     :aria-label="t('adminInvitations.filters')"
+    novalidate
     @submit.prevent="apply"
   >
     <div class="invitation-filter-bar">

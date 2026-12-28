@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   UiButton,
+  UiDetailList,
   UiDivider,
   UiField,
   UiInput,
@@ -110,7 +111,7 @@ function review() {
     @submit.prevent="review"
   >
     <header class="admin-heading">
-      <h2 id="invitation-heading" ref="heading" class="admin-title" tabindex="-1">
+      <h2 id="invitation-heading" ref="heading" class="ui-section-title" tabindex="-1">
         <SiteIcon :name="row ? 'close' : 'invitations'" aria-hidden="true" />
         {{ t(row ? "adminInvitations.revoke" : "adminInvitations.create") }}
       </h2>
@@ -125,7 +126,7 @@ function review() {
     <UiNotice v-if="failure" role="alert" variant="warning" data-testid="invitation-failure">{{
       t(failure.key, { line: failure.line ?? 0 })
     }}</UiNotice>
-    <dl v-if="row" class="admin-facts">
+    <UiDetailList v-if="row" variant="grid" inset>
       <div>
         <dt>{{ t("adminInvitations.id") }}</dt>
         <dd>{{ row.id }}</dd>
@@ -138,7 +139,7 @@ function review() {
         <dt>{{ t("adminInvitations.preset") }}</dt>
         <dd>{{ describePreset(t, row) }}</dd>
       </div>
-    </dl>
+    </UiDetailList>
     <template v-else>
       <InvitationIdentity
         v-if="mode === 'single'"

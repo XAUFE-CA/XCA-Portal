@@ -74,6 +74,12 @@ html[data-xca-about-page] body {
   z-index: 2;
   padding: var(--neoverse-space-3);
 }
+@media (prefers-reduced-motion: no-preference) {
+  .about-rail__contents {
+    --neoverse-motion-selection-duration: var(--neoverse-motion-state-duration);
+    --neoverse-motion-spatial-easing: var(--neoverse-motion-easing-spring-soft);
+  }
+}
 .about-rail__skeleton {
   display: grid;
   gap: var(--neoverse-space-3);
@@ -162,13 +168,12 @@ html[data-xca-about-page] body {
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .about-card__banner img {
-    transition: transform var(--neoverse-motion-duration-expressive)
-      var(--neoverse-motion-easing-emphasized);
+    transition: scale var(--neoverse-motion-spatial-duration) var(--neoverse-motion-spatial-easing);
   }
   .about-card__banner-trigger:hover img,
   .about-card__banner-trigger:focus-visible:not(:where([data-neoverse-focus-origin="pointer"]))
     img {
-    transform: scale(1.012);
+    scale: calc(1 / var(--neoverse-surface-interactive-active-scale));
   }
 }
 .about-card__banner-skeleton {

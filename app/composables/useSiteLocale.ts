@@ -1,7 +1,7 @@
 import { animateAppearanceChange, stopAppearanceTransition } from "@neoverse-ui/motion";
+import { getOverlayPhase, waitForOverlayExit } from "@neoverse-ui/overlay-runtime";
 import { nextTick } from "vue";
 import { createTranslator, isSiteLocale, type SiteLocale } from "~/i18n";
-import { hasOpenTopLayerSurface, waitForTopLayerClose } from "~/utils/top-layer";
 
 // Only the latest browser selection may commit after snapshot or top-layer handoff.
 // 等待快照或顶层交接时，只提交浏览器中最后一次选择。
@@ -50,8 +50,8 @@ export function useSiteLocale() {
     };
     // A kept-open popover cannot sample glass through a document snapshot.
     // 持续打开的浮层无法透过文档快照采样玻璃背景。
-    if (hasOpenTopLayerSurface()) void waitForTopLayerClose().then(commit);
-    else commit(true);
+    if (getOverlayPhase(document) === "closed") commit(true);
+    else void waitForOverlayExit(document).then((phase) => commit(phase === "closed"));
   }
 
   return { locale, selectedLocale, t, setLocale };

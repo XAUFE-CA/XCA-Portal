@@ -25,17 +25,19 @@ test("the banner opens from its own thumbnail and regains focus without a pointe
   await page.keyboard.press("Shift+Tab");
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveCSS("outline-style", "solid");
-  await trigger.locator("img:visible").evaluate((image: HTMLImageElement) => image.decode());
+  const thumbnail = trigger.locator("img:visible");
+  await expect(thumbnail).toHaveCount(1);
 
   await trigger.click();
-  const preview = page.getByRole("dialog");
+  const preview = page.getByRole("dialog", { name: /横幅|banner/i });
   await expect(preview).toBeVisible();
-  await expect(preview).toHaveAttribute("data-neoverse-image-preview-shared", "");
+  await expect(preview.getByRole("img")).toBeVisible();
+  await expect(thumbnail).toHaveCSS("opacity", "0");
   await expect(preview.locator(".ui-image-preview__toolbar")).toHaveCSS(
     "backdrop-filter",
     /blur\(/,
   );
-  const zoomIn = preview.getByRole("button").nth(1);
+  const zoomIn = preview.getByRole("button", { name: "放大" });
   await zoomIn.focus();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Tab");
@@ -54,8 +56,9 @@ test("the banner opens from its own thumbnail and regains focus without a pointe
   await page.mouse.up();
   await expect(image).toHaveCSS("transform", "matrix(1.5, 0, 0, 1.5, 32, 24)");
 
-  await preview.getByRole("button").last().click();
+  await preview.getByRole("button", { name: "关闭预览" }).click();
   await expect(preview).toBeHidden();
+  await expect(thumbnail).toHaveCSS("opacity", "1");
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveCSS("outline-style", "none");
 });
@@ -67,7 +70,7 @@ test("closing the banner holds the page still and clips the return below the sti
   await page.goto("/about");
   const banner = page.locator(".about-card__banner");
   const trigger = banner.locator(".about-card__banner-trigger");
-  await trigger.locator("img:visible").evaluate((image: HTMLImageElement) => image.decode());
+  await expect(trigger.locator("img:visible")).toHaveCount(1);
 
   await banner.evaluate((card) =>
     window.scrollTo({ top: scrollY + card.getBoundingClientRect().top - 10, behavior: "instant" }),
@@ -80,7 +83,7 @@ test("closing the banner holds the page still and clips the return below the sti
   const scrollBeforeClick = await page.evaluate(() => window.scrollY);
 
   await trigger.click({ position: { x: 40, y: 180 } });
-  const preview = page.getByRole("dialog");
+  const preview = page.getByRole("dialog", { name: /横幅|banner/i });
   await expect(preview).toBeVisible();
   const image = preview.getByRole("img");
   await image.evaluate((element: HTMLElement) => {
@@ -92,7 +95,7 @@ test("closing the banner holds the page still and clips the return below the sti
     };
   });
 
-  await preview.getByRole("button").last().click();
+  await preview.getByRole("button", { name: "关闭预览" }).click();
   await page.mouse.wheel(0, 550);
   const visibleReturnTop = await image.evaluate(async (element: HTMLElement) => {
     const motion = element
@@ -215,7 +218,7 @@ test("opening the banner preview keeps the thumbnail rim behind the sticky heade
   await page.goto("/about");
   const banner = page.locator(".about-card__banner");
   const trigger = banner.getByRole("button");
-  await trigger.locator("img:visible").evaluate((image: HTMLImageElement) => image.decode());
+  await expect(trigger.locator("img:visible")).toHaveCount(1);
   const topLayerAtRim = () =>
     banner.evaluate((card) => {
       const { left, top } = card.getBoundingClientRect();
@@ -232,7 +235,7 @@ test("opening the banner preview keeps the thumbnail rim behind the sticky heade
   await expect.poll(topLayerAtRim).toBe("header");
 
   await trigger.click();
-  const preview = page.getByRole("dialog");
+  const preview = page.getByRole("dialog", { name: /横幅|banner/i });
   await expect(preview).toBeVisible();
   expect(await topLayerAtRim()).toBe("dialog");
   expect(await rimFilter()).toBe("none");
@@ -651,9 +654,9 @@ test("light Aurora Glass avoids nested rail blur, pauses inert blur behind previ
 
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   const trigger = page.locator(".about-card__banner-trigger");
-  await trigger.locator("img:visible").evaluate((image: HTMLImageElement) => image.decode());
+  await expect(trigger.locator("img:visible")).toHaveCount(1);
   await trigger.click();
-  const preview = page.getByRole("dialog");
+  const preview = page.getByRole("dialog", { name: /横幅|banner/i });
   await expect(preview).toBeVisible();
   await expect(page.locator(".site-header")).toHaveCSS("backdrop-filter", "none");
   await expect(railPanel).toHaveCSS("backdrop-filter", "none");
@@ -663,7 +666,7 @@ test("light Aurora Glass avoids nested rail blur, pauses inert blur behind previ
     /blur\(/,
   );
 
-  await preview.getByRole("button").last().click();
+  await preview.getByRole("button", { name: "关闭预览" }).click();
   await expect(preview).toBeHidden();
   await expect(page.locator(".site-header")).toHaveCSS("backdrop-filter", /blur\(/);
   await expect(railPanel).toHaveCSS("backdrop-filter", /blur\(/);

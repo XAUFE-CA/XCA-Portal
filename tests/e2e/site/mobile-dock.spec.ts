@@ -18,8 +18,8 @@ test("the mobile dock only adds the account tab for a member and keeps the share
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/about", { waitUntil: "domcontentloaded" });
   const dock = page.locator(".site-navigation--dock");
-  const list = dock.getByRole("tablist");
-  const tabs = list.getByRole("tab");
+  const list = dock.locator(".site-navigation__dock");
+  const tabs = list.getByRole("link");
   const publicTabs = ["门户首页", "活动中心", "创意大厅", "关于学社"];
   await expect(tabs).toHaveText(publicTabs);
   const guestWidth = (await list.boundingBox())?.width ?? 0;
@@ -49,10 +49,13 @@ test("the mobile dock only adds the account tab for a member and keeps the share
   expect(resized).toBe(true);
   await expect(tabs.last()).toHaveClass(/nv-appear/);
   await expect(tabs).toHaveText([...publicTabs, "个人中心"]);
-  await expect(list.locator(".ui-tabs__indicator")).toHaveAttribute("data-ready", "true");
+  await expect(list.locator(".ui-control-surface__indicator")).toHaveAttribute(
+    "data-ready",
+    "true",
+  );
   const geometry = await list.evaluate((node) => {
     const box = node.getBoundingClientRect();
-    const boxes = Array.from(node.querySelectorAll("[role=tab]"), (button) =>
+    const boxes = Array.from(node.querySelectorAll("a[href]"), (button) =>
       button.getBoundingClientRect(),
     );
     const widths = boxes.map((tab) => tab.width);
@@ -69,8 +72,8 @@ test("the mobile dock only adds the account tab for a member and keeps the share
   expect(geometry.width).toBeGreaterThan(guestWidth);
   expect(geometry.width - guestWidth).toBeCloseTo(geometry.tabStep, 0);
   expect(geometry.height).toBeLessThanOrEqual(60);
-  const iconSize = await tabs.first().evaluate((tab) => getComputedStyle(tab, "::after").width);
-  expect(Number.parseFloat(iconSize)).toBeGreaterThanOrEqual(20);
+  const icon = await tabs.first().locator("svg").boundingBox();
+  expect(icon?.width).toBeGreaterThanOrEqual(20);
   expect(geometry.centered && geometry.equal).toBe(true);
   expect(geometry.bottomGap).toBeGreaterThanOrEqual(20);
   expect(geometry.material).toContain("blur(");
@@ -80,7 +83,7 @@ test("the mobile dock only adds the account tab for a member and keeps the share
   await expect(tabs.last()).toBeInViewport({ ratio: 1 });
   await tabs.last().click();
   await expect(page).toHaveURL(/\/account$/);
-  await expect(tabs.last()).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.last()).toHaveAttribute("aria-current", "page");
   await page.setViewportSize({ width: 768, height: 844 });
   await expect(page.locator(".site-header .site-navigation")).toBeVisible();
   await expect(dock).toHaveCount(0);
@@ -131,9 +134,9 @@ test.describe("before hydration", () => {
     await page.reload({ waitUntil: "domcontentloaded" });
     const dock = page.locator(".site-header-wrap > .site-navigation");
     await expect(dock).toHaveCSS("position", "fixed");
-    await expect(dock.getByRole("tab", { name: "关于学社" })).toHaveAttribute(
-      "aria-selected",
-      "true",
+    await expect(dock.getByRole("link", { name: "关于学社" })).toHaveAttribute(
+      "aria-current",
+      "page",
     );
     const box = await dock.boundingBox();
     expect(box?.y).toBeGreaterThan(700);
@@ -158,7 +161,7 @@ test("the first mobile visit to About keeps the original Dock while the content 
     const dock = page.locator(".site-navigation--dock");
     await expect(dock).toBeVisible();
     const before = await dock.elementHandle();
-    await dock.getByRole("tab", { name: "关于学社" }).tap();
+    await dock.getByRole("link", { name: "关于学社" }).tap();
     await expect(page).toHaveURL(/\/about$/);
     await expect(dock).toBeVisible();
     await expect(page.locator("html")).not.toHaveAttribute("data-xca-route-capture");
@@ -179,8 +182,11 @@ test("rapid taps interrupt loading pages without losing the live Dock", async ({
   });
   await page.goto("/about", { waitUntil: "domcontentloaded" });
   const dock = page.locator(".site-navigation--dock");
-  await expect(dock.locator(".ui-tabs__indicator")).toHaveAttribute("data-ready", "true");
-  const tabs = dock.getByRole("tab");
+  await expect(dock.locator(".ui-control-surface__indicator")).toHaveAttribute(
+    "data-ready",
+    "true",
+  );
+  const tabs = dock.getByRole("link");
   const points = await tabs.evaluateAll((items) =>
     items.map((item) => {
       const box = item.getBoundingClientRect();
@@ -219,12 +225,12 @@ test("rapid taps interrupt loading pages without losing the live Dock", async ({
     }
     await expect(page).toHaveURL(/\/$/);
     await expect(page.locator(".xca-terminal-hero")).toBeVisible();
-    await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+    await expect(tabs.first()).toHaveAttribute("aria-current", "page");
     await tabs.nth(3).tap();
     await expect(page).toHaveURL(/\/about$/);
     await page.goBack();
     await expect(page).toHaveURL(/\/$/);
-    await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+    await expect(tabs.first()).toHaveAttribute("aria-current", "page");
     expect(await monitor.evaluate((stop) => stop())).toEqual([]);
   } finally {
     release.resolve();
@@ -253,9 +259,9 @@ test("touch-drag moves the shared Dock slider before opening the destination on 
     });
   });
   const dock = page.locator(".site-navigation--dock");
-  const home = dock.getByRole("tab", { name: "门户首页", exact: true });
-  const about = dock.getByRole("tab", { name: "关于学社", exact: true });
-  const indicator = dock.locator(".ui-tabs__indicator");
+  const home = dock.getByRole("link", { name: "门户首页", exact: true });
+  const about = dock.getByRole("link", { name: "关于学社", exact: true });
+  const indicator = dock.locator(".ui-control-surface__indicator");
   await expect(indicator).toHaveAttribute("data-ready", "true");
   const origin = await about.boundingBox();
   const target = await home.boundingBox();
@@ -284,13 +290,13 @@ test("touch-drag moves the shared Dock slider before opening the destination on 
   const root = page.locator("html");
   await expect(root).toHaveAttribute("data-test-dock-route-held", "");
   await expect(page).toHaveURL(/\/about$/);
-  await expect(home).toHaveAttribute("aria-selected", "true", { timeout: 1800 });
+  await expect(home).toHaveAttribute("aria-current", "page", { timeout: 1800 });
   await expect
     .poll(async () => (await indicator.boundingBox())?.x ?? originalX)
     .toBeLessThan(originalX - 10);
   await page.evaluate(() => document.dispatchEvent(new Event("release-dock-route")));
   await expect(page).toHaveURL(/\/$/);
-  await expect(home).toHaveAttribute("aria-selected", "true");
+  await expect(home).toHaveAttribute("aria-current", "page");
   await expect(indicator).not.toHaveAttribute("data-dragging");
 });
 
@@ -301,7 +307,7 @@ test("long-pressing Dock content does not open a menu or select text", async ({
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/about", { waitUntil: "domcontentloaded" });
   const dock = page.locator(".site-navigation--dock");
-  const selected = dock.getByRole("tab", { name: "关于学社", exact: true });
+  const selected = dock.getByRole("link", { name: "关于学社", exact: true });
   await expect(selected).toBeVisible();
   const box = await selected.boundingBox();
   if (!box) throw new Error("The active tab must be laid out");
@@ -328,7 +334,7 @@ test("long-pressing Dock content does not open a menu or select text", async ({
     dockSelection: "none",
     labelSelection: "none",
   });
-  await dock.getByRole("tab", { name: "门户首页", exact: true }).tap();
+  await dock.getByRole("link", { name: "门户首页", exact: true }).tap();
   await expect(page).toHaveURL(/\/$/);
 });
 

@@ -18,7 +18,8 @@ import AccountSkeletonHeading from "./AccountSkeletonHeading.vue";
 
 defineProps<{ section: AccountSection; setup?: boolean; settings?: boolean }>();
 const { t } = useSiteLocale();
-const avatarSize = "calc(var(--neoverse-avatar-size-lg) + var(--neoverse-space-2))";
+const avatarSize =
+  "calc(var(--neoverse-avatar-size-lg) + 2 * var(--neoverse-profile-card-halo-padding))";
 const overviewPanels = ["profile", "organization", "security"] as const;
 const profileFields = [
   ["realName", "accountName"],
@@ -29,21 +30,23 @@ const profileFields = [
 <template>
   <template v-if="section === 'overview'">
     <UiGrid :columns="{ base: 1, lg: 3 }" responsive-to="container" :gap="4">
-      <UiCard as="section" surface="auto" class="account-identity">
+      <UiCard as="section" class="ui-profile-card" data-layout="responsive">
         <UiSkeleton variant="avatar" :width="avatarSize" />
-        <div class="account-identity__body">
-          <h2 class="account-identity__name"><UiSkeleton width="100%" :lines="1" /></h2>
-          <p class="account-identity__handle"><UiSkeleton :lines="1" /></p>
-          <UiStatusIndicator loading><UiSkeleton width="8ch" :lines="1" /></UiStatusIndicator>
-          <p class="account-identity__bio"><UiSkeleton :lines="1" /></p>
+        <div class="ui-profile-card__body">
+          <h2 class="ui-profile-card__name"><UiSkeleton width="100%" :lines="1" /></h2>
+          <p class="ui-profile-card__subtitle"><UiSkeleton :lines="1" /></p>
+          <div class="ui-profile-card__status">
+            <UiStatusIndicator loading><UiSkeleton width="8ch" :lines="1" /></UiStatusIndicator>
+          </div>
+          <p class="ui-profile-card__description"><UiSkeleton :lines="1" /></p>
         </div>
-        <UiSkeleton
-          v-if="!settings"
-          class="placeholder-edit"
-          variant="rect"
-          width="var(--neoverse-space-24)"
-          height="var(--neoverse-button-height-md)"
-        />
+        <div v-if="!settings" class="ui-profile-card__actions">
+          <UiSkeleton
+            variant="rect"
+            width="var(--neoverse-space-24)"
+            height="var(--neoverse-button-height-md)"
+          />
+        </div>
       </UiCard>
       <UiGrid
         v-if="!settings"
@@ -60,7 +63,7 @@ const profileFields = [
           :class="{ 'account-panel--wide': panel === 'security' }"
           surface="auto"
         >
-          <h2 class="account-panel__title">
+          <h2 class="ui-section-title">
             <SiteIcon :name="panel" aria-hidden="true" />
             <UiSkeleton width="8ch" :lines="1" />
           </h2>
@@ -189,19 +192,14 @@ const profileFields = [
 </template>
 
 <style scoped>
-.account-identity h2 {
+.ui-profile-card__name {
   inline-size: min(11ch, 75%);
 }
-.account-identity p:first-of-type {
+.ui-profile-card__subtitle {
   inline-size: min(16ch, 64%);
 }
-.account-identity p:last-of-type {
+.ui-profile-card__description {
   inline-size: min(24ch, 92%);
-}
-@media (max-width: 38rem) {
-  .placeholder-edit {
-    display: none;
-  }
 }
 @media (min-width: 40rem) {
   .account-profile__actions > * {

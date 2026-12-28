@@ -455,7 +455,7 @@ test("admin pages share one glass renderer without duplicate blur", async ({ pag
   await expect(page.locator("canvas[data-neoverse-glass-renderer-canvas]")).toHaveCount(1);
   await expect(panel).toHaveCSS("backdrop-filter", /blur\(/);
   await expect(table).toHaveCSS("backdrop-filter", "none");
-  await expect(panel.locator("[data-ui-table-region]")).toHaveCSS("box-shadow", "none");
+  await expect(panel.locator("[data-ui-table-region]:has(a)")).toHaveCSS("box-shadow", "none");
   const input = page.locator('.admin-panel input[name="operator"]');
   await expect(input).toHaveCSS("backdrop-filter", /blur\(/);
   const edgeSampling = await page
@@ -502,13 +502,14 @@ test.describe("audit time filters", () => {
     await apply.click();
     await expect(page.getByRole("form").getByRole("alert")).toContainText("23:59");
     await time.fill("0129");
-    const adjust = page.getByRole("button", { name: /调整开始时间/ });
+    const adjust = page.getByRole("button", { name: "调整开始时间（本地时间）", exact: true });
     const hour = page.getByRole("listbox", { name: "小时" });
     const minute = page.getByRole("listbox", { name: "分钟" });
     await adjust.click();
     await hour.getByRole("option", { name: "02", exact: true }).click();
     await expect(hour.getByRole("option", { selected: true })).toHaveText("02");
     await page.getByRole("button", { name: "取消", exact: true }).click();
+    await expect(adjust).toBeFocused();
     await expect(time).toHaveValue("01:29");
     await adjust.click();
     await expect(hour.getByRole("option", { selected: true })).toHaveText("01");
@@ -522,6 +523,7 @@ test.describe("audit time filters", () => {
     await from.click();
     await page.getByRole("button", { name: "清除日期" }).click();
     await expect(time).toBeDisabled();
+    await expect(adjust).toBeDisabled();
     await expect(time).toHaveValue("");
     const [cleared] = await Promise.all([page.waitForRequest(audit), apply.click()]);
     expect(new URL(cleared.url()).searchParams.has("from")).toBe(false);
@@ -673,10 +675,9 @@ test("mobile admin navigation follows effective permissions and ignores a late r
     await expect(page.getByRole("button", { name: "Back to account" })).toBeInViewport();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("radiogroup")).toHaveCount(0);
-    await expect(page.getByRole("tab", { name: "Account" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    await expect(
+      page.locator(".site-navigation").getByRole("link", { name: "Account" }),
+    ).toHaveAttribute("aria-current", "page");
     await page.locator(".site-menu").getByRole("button").click();
     await expect(page.getByRole("radiogroup", { name: "Language" })).toHaveCount(1);
     await expect(page.getByRole("radiogroup", { name: "Theme" })).toHaveCount(1);

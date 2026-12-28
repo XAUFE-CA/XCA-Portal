@@ -3,6 +3,7 @@ import {
   UiAvatar,
   UiButton,
   UiCard,
+  UiDetailList,
   UiEmptyState,
   UiNotice,
   UiStatusIndicator,
@@ -43,7 +44,7 @@ const dates = computed(
 <template>
   <section class="admin-stack" data-testid="admin-member-detail">
     <header class="admin-heading">
-      <NuxtLink class="admin-back" to="/admin/members">
+      <NuxtLink class="admin-back ui-hover-link" to="/admin/members">
         <SiteIcon name="chevron" aria-hidden="true" />{{ t("adminMembers.back") }}
       </NuxtLink>
       <h2>{{ t("adminMembers.detail") }}</h2>
@@ -69,7 +70,7 @@ const dates = computed(
               {{ t("adminMembers.retryRead") }}
             </UiButton>
           </header>
-          <dl class="admin-facts member-facts">
+          <UiDetailList variant="grid" inset class="member-facts">
             <div>
               <dt>{{ t("adminMembers.id") }}</dt>
               <dd>{{ member.user_id }}</dd>
@@ -113,7 +114,7 @@ const dates = computed(
               <dt>{{ t("adminMembers.version") }}</dt>
               <dd>{{ member.version }}</dd>
             </div>
-          </dl>
+          </UiDetailList>
           <p>{{ t("adminMembers.detailHint") }}</p>
         </UiCard>
         <MemberEditor
@@ -122,7 +123,7 @@ const dates = computed(
           @refresh="refresh"
         />
         <UiCard as="section" surface="auto" class="admin-panel admin-stack">
-          <h2 class="admin-title">
+          <h2 class="ui-section-title">
             <SiteIcon name="clock" aria-hidden="true" />{{ t("adminMembers.history") }}
           </h2>
           <p>{{ t("adminMembers.historyLimit") }}</p>
@@ -130,6 +131,8 @@ const dates = computed(
           <UiTable
             v-if="member.status_history.length"
             class="admin-table"
+            stacked
+            glass-nesting="inherit"
             :aria-label="t('adminMembers.statusHistory')"
           >
             <thead>
@@ -160,6 +163,8 @@ const dates = computed(
           <UiTable
             v-if="member.department_history.length"
             class="admin-table"
+            stacked
+            glass-nesting="inherit"
             :aria-label="t('adminMembers.departmentHistory')"
           >
             <thead>

@@ -1,3 +1,4 @@
+import { cssTimeToMilliseconds } from "@neoverse-ui/motion";
 import { onBeforeUnmount, onMounted, type Ref, ref, watch } from "vue";
 
 let measureContext: CanvasRenderingContext2D | null = null;
@@ -52,10 +53,10 @@ function measureCaret(
   const sameLine = motion.text === textValue && Math.abs(lineTop - motion.lineTop) < 0.5;
   const distance = motion.ready && sameLine ? Math.hypot(x - motion.x, targetY - motion.y) : 0;
   if (distance > 0.5 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    const raw = style.getPropertyValue("--neoverse-motion-caret-glide-duration") || "200ms";
-    const parsed = Number.parseFloat(raw);
-    const cap =
-      Number.isFinite(parsed) && parsed > 0 ? (raw.endsWith("ms") ? parsed : parsed * 1000) : 200;
+    const glide = cssTimeToMilliseconds(
+      style.getPropertyValue("--neoverse-motion-caret-glide-duration"),
+    );
+    const cap = glide > 0 ? glide : 200;
     const duration = Math.round(Math.min(cap, Math.max(80, distance * 1.8)));
     caret.style.transition = `transform ${duration}ms var(--neoverse-motion-easing-standard, linear)`;
   } else {

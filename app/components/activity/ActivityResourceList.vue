@@ -34,14 +34,12 @@ function displayHost(raw: string) {
 
 <template>
   <ul class="resource-list" data-testid="activity-resource-list">
-    <li v-for="(res, idx) in items" :key="idx">
-      <UiSurface
-        as="a"
-        surface="auto"
+    <UiSurface v-for="(res, idx) in items" :key="idx" as="li" surface="auto">
+      <a
         :href="res.url"
         target="_blank"
         rel="noopener noreferrer"
-        class="resource-card"
+        class="resource-card ui-hover-wash"
         data-testid="activity-resource-card"
       >
         <div class="resource-main">
@@ -54,8 +52,8 @@ function displayHost(raw: string) {
           <span class="resource-host">{{ displayHost(res.url) }}</span>
         </div>
         <span class="resource-arrow" aria-hidden="true">↗</span>
-      </UiSurface>
-    </li>
+      </a>
+    </UiSurface>
   </ul>
 </template>
 
@@ -75,13 +73,7 @@ function displayHost(raw: string) {
   align-items: center;
   gap: var(--neoverse-space-3);
   padding: var(--neoverse-space-3) var(--neoverse-space-4);
-  border-radius: var(--neoverse-radius-lg);
-  color: inherit;
-  text-decoration: none;
-}
-
-.resource-card:focus-visible {
-  background: var(--neoverse-color-accent-soft);
+  border-radius: inherit;
 }
 
 .resource-main {
@@ -122,31 +114,5 @@ function displayHost(raw: string) {
   color: var(--neoverse-color-text-secondary);
   font-size: var(--neoverse-font-size-md);
   line-height: 1;
-}
-
-@media (hover: hover) {
-  .resource-card:hover {
-    background: var(--neoverse-color-accent-soft);
-  }
-  .resource-card:hover :is(.resource-title, .resource-arrow) {
-    color: var(--neoverse-prose-link-foreground);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .resource-card,
-  .resource-title,
-  .resource-arrow {
-    transition:
-      background-color var(--neoverse-motion-duration-fast) var(--neoverse-motion-easing-standard),
-      color var(--neoverse-motion-duration-fast) var(--neoverse-motion-easing-standard),
-      transform var(--neoverse-motion-duration-fast) var(--neoverse-motion-easing-standard);
-  }
-}
-
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .resource-card:hover .resource-arrow {
-    transform: translate(2px, -2px);
-  }
 }
 </style>

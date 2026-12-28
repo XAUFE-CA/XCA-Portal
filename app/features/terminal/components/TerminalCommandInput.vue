@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { type TerminalPromptSegment, UiTerminalPrompt } from "@neoverse-ui/vue";
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import type { PromptIdentity } from "../core/types";
 
 const props = defineProps<{ identity: PromptIdentity; label: string; suggestion?: string }>();
 const command = defineModel<string>({ required: true });
+const prompt = ref<InstanceType<typeof UiTerminalPrompt> | null>(null);
+defineExpose({ inputElement: computed(() => prompt.value?.inputElement ?? null) });
 const segments = computed<TerminalPromptSegment[]>(() => [
   {
     id: "host",
@@ -20,6 +22,7 @@ const segments = computed<TerminalPromptSegment[]>(() => [
 
 <template>
   <UiTerminalPrompt
+    ref="prompt"
     v-model="command"
     :label="label"
     :segments="segments"

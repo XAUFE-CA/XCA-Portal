@@ -95,7 +95,7 @@ function finish(result?: InvitationResult, requestIds?: string[]) {
     <template v-if="id !== undefined">
       <NuxtLink
         to="/admin/invitations"
-        class="admin-back"
+        class="admin-back ui-hover-link"
         data-testid="invitation-back"
         no-prefetch
       >

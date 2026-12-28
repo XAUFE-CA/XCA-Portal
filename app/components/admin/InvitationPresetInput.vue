@@ -52,7 +52,7 @@ function toggle(slug: Department, checked: boolean) {
 
 <template>
   <UiStack direction="column" :gap="3" class="invitation-preset" :data-testid="name">
-    <h3 class="admin-title">
+    <h3 class="ui-section-title">
       <SiteIcon name="roles" aria-hidden="true" />
       {{ title }}
     </h3>

@@ -48,7 +48,7 @@ const accountSidebar = useState("xca-account-sidebar", () => true);
          文档滚动条参与服务端渲染，使共享样式表在首帧即移除原生条；通过 Teleport 移到 body
          可避免继承站点布局容器的裁剪和层叠隔离。 -->
     <Teleport to="body">
-      <UiScrollbar class="xca-document-scrollbar" :refresh-key="route.fullPath" />
+      <UiScrollbar class="xca-document-scrollbar" />
     </Teleport>
   </div>
 </template>

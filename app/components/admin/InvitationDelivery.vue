@@ -41,7 +41,7 @@ async function copy(id: string) {
 </script>
 
 <template>
-  <h2 ref="heading" class="admin-title" tabindex="-1">
+  <h2 ref="heading" class="ui-section-title" tabindex="-1">
     <SiteIcon name="check" aria-hidden="true" />
     {{
       rows.length > 1

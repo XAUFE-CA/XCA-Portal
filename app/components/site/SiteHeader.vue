@@ -29,24 +29,6 @@ const mobileMenuOpen = ref(false);
 const headerWrap = ref<HTMLElement | null>(null);
 let stopControlMotion: (() => void) | undefined;
 watch(
-  [headerWrap, compactHeader, mobileMenuOpen],
-  ([root]) => {
-    stopControlMotion?.();
-    stopControlMotion = root
-      ? attachLayoutSizeMotion(root, {
-          targets:
-            ".site-header__brand, .site-header .site-navigation [data-neoverse-size-motion], .site-preference-group:first-child [data-neoverse-size-motion]",
-          // The account attribute lets the navigation tabs resize when the account tab joins
-          // or leaves the list, so the surviving tabs slide instead of jumping.
-          // 账号属性让导航标签在个人中心标签加入或离开时改变尺寸，使既有标签滑动而不是跳变。
-          attributes: ["data-xca-locale", "data-xca-account"],
-          rootAttributesOnly: true,
-        })
-      : undefined;
-  },
-  { flush: "post" },
-);
-watch(
   () => route.path,
   () => {
     mobileMenuOpen.value = false;
@@ -102,6 +84,12 @@ onMounted(() => {
   mounted.value = true;
   headerQuery.addEventListener("change", updateResponsiveLayout);
   if (headerWrap.value) {
+    stopControlMotion = attachLayoutSizeMotion(headerWrap.value, {
+      targets:
+        ".site-header__brand, .site-header .site-navigation [data-neoverse-size-motion], .site-preference-group:first-child [data-neoverse-size-motion], .site-navigation__dock",
+      attributes: ["data-xca-locale", "data-xca-account"],
+      rootAttributesOnly: true,
+    });
     headerObserver = new ResizeObserver(() => {
       const height = headerWrap.value?.offsetHeight ?? 0;
       if (!height || height === lastHeaderHeight) return;
@@ -175,19 +163,7 @@ onBeforeUnmount(() => {
     :data-xca-account="authenticated ? 'member' : 'guest'"
   >
     <a class="skip-link" href="#main-content">{{ t("nav.skip") }}</a>
-    <!-- Fallback popovers stay inside this layout surface instead of the native top layer.
-         回退弹层保留在此布局层内，而非原生顶层。 -->
-    <!-- The bar follows the document material and, under Aurora Glass, asks the shared UI
-         for the painted stroke that refraction cannot supply without backdrop light.
-         顶栏跟随文档材质；在极光玻璃下，折射在背后没有内容时无法成边，因此启用共享 UI 的绘制描边。 -->
-    <UiSurface
-      as="header"
-      surface="auto"
-      content-overflow="visible"
-      id="xca-header-surface"
-      class="site-header"
-      data-neoverse-glass-edge-stroke
-    >
+    <UiSurface as="header" surface="auto" id="xca-header-surface" class="site-header">
       <div class="site-header__brand">
         <SiteLogo />
         <UiBadge size="sm" variant="info" class="site-brand-tag">
@@ -220,7 +196,7 @@ onBeforeUnmount(() => {
     <Teleport to="#xca-header-surface" :disabled="!mounted || docked">
       <SiteHeaderNavigation
         :account="authenticated"
-        :docked="docked"
+        :docked="mounted ? docked : undefined"
         :keyboard-open="keyboardOpen"
         @navigate="mobileMenuOpen = false"
       />

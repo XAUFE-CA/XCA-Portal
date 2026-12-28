@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  presence,
   UiAction,
   UiBadge,
   UiButton,
@@ -13,7 +14,7 @@ import {
   UiSkeleton,
   UiTabs,
 } from "@neoverse-ui/vue";
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
 import { NuxtLink } from "#components";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import SkeletonReveal from "~/components/site/SkeletonReveal.vue";
@@ -30,6 +31,8 @@ const { t } = useSiteLocale();
 const menu = useCoverMenu("activity");
 const directory = useActivityCategories();
 const scope = ref("all");
+const panelId = useId();
+const narrow = ref(false);
 const calendar = ref<Date>();
 const mine = ref(false);
 const defaultFilters = { category: "", sort: "starts_asc" };
@@ -61,6 +64,7 @@ const registrations = computed(() =>
 const results = computed(() => (mine.value ? registrations.value : activities.value));
 const scopeOptions = computed(() =>
   (["all", "upcoming", "ongoing", "past"] as const).map((value) => ({
+    id: `${panelId}-${value}`,
     value,
     label: t(`activity.scope.${value}`),
   })),
@@ -74,6 +78,17 @@ const sortOptions = computed(() => [
   { value: "starts_desc", label: t("activity.sortDesc") },
 ]);
 const filtered = computed(() => !!filters.value.category || filters.value.sort !== "starts_asc");
+
+let layout: MediaQueryList;
+function resize() {
+  narrow.value = layout.matches;
+}
+onMounted(() => {
+  layout = window.matchMedia("(max-width: 38rem)");
+  resize();
+  layout.addEventListener("change", resize);
+});
+onBeforeUnmount(() => layout.removeEventListener("change", resize));
 
 function applySearch() {
   if (!invalidSearch.value) search.value = draft.value.trim();
@@ -118,7 +133,8 @@ watch([scope, filters, search], load);
           :aria-label="t('activity.mine')"
           :title="t('activity.mine')"
           :aria-pressed="actor ? mine : undefined"
-          variant="secondary"
+          :variant="actor && mine ? 'primary' : 'secondary'"
+          size="lg"
           @click="actor && (mine = !mine)"
         >
           <template #leading><SiteIcon name="ticket" /></template>
@@ -127,7 +143,7 @@ watch([scope, filters, search], load);
             registrations.length
           }}</UiBadge>
         </UiAction>
-        <UiButton data-testid="activity-scan" @click="scanning = true">
+        <UiButton size="lg" data-testid="activity-scan" @click="scanning = true">
           <template #leading><SiteIcon name="scan" /></template>
           {{ t("activity.scan.title") }}
         </UiButton>
@@ -139,6 +155,8 @@ watch([scope, filters, search], load);
         v-model="scope"
         variant="pill"
         :options="scopeOptions"
+        :stretch="narrow"
+        :panel-id="panelId"
         v-bind="{ ariaLabel: t('activity.scopeLabel') }"
       />
       <form
@@ -156,10 +174,9 @@ watch([scope, filters, search], load);
         />
         <UiButton
           type="button"
-          variant="secondary"
+          :variant="filtered ? 'primary' : 'secondary'"
           :aria-label="t('activity.filters')"
           aria-haspopup="dialog"
-          :class="{ 'activity-filtered': filtered }"
           @click="editing = { ...filters }"
         >
           <template #leading><SiteIcon name="filter" /></template>
@@ -208,45 +225,53 @@ watch([scope, filters, search], load);
     <UiNotice v-if="invalidSearch" role="alert" variant="warning">{{
       t("activity.searchTooLong")
     }}</UiNotice>
-    <div v-if="filtered" class="activity-inline-actions activity-muted activity-arrive">
+    <div
+      v-if="filtered"
+      class="activity-inline-actions activity-muted nv-appear"
+      v-bind="presence('rise')"
+    >
       <span v-if="filters.category">{{ directory.categoryNames([filters.category]) }}</span>
       <span v-if="filters.sort === 'starts_desc'">{{ t("activity.sortDesc") }}</span>
       <UiButton size="sm" variant="ghost" @click="filters = defaultFilters">{{
         t("activity.resetFilters")
       }}</UiButton>
     </div>
-    <SkeletonReveal class="activity-stack" :loading="loading" :label="t('activity.loading')">
-      <template #skeleton>
-        <UiSkeleton variant="rect" height="5.5rem" effect="none" />
-        <div v-for="row in 3" :key="row" class="activity-row">
-          <UiSkeleton class="activity-date" width="3rem" effect="none" />
-          <UiCard class="activity-panel" surface="auto">
-            <UiSkeleton width="30%" effect="none" />
-            <UiSkeleton variant="title" width="65%" effect="none" />
-            <UiSkeleton width="50%" effect="none" />
-          </UiCard>
-        </div>
-      </template>
-      <UiCard v-if="unavailable" class="activity-panel" surface="auto">
-        <UiNotice variant="warning" role="status">{{ t("activity.unavailable") }}</UiNotice>
-        <div><UiButton variant="secondary" @click="load">{{ t("activity.retry") }}</UiButton></div>
-      </UiCard>
-      <section v-else :ref="menu.regionRef">
-        <ActivityTimeline
-          :key="String(mine)"
-          v-model:calendar="calendar"
-          :activities="results"
-          :revision="revision"
-        >
-          <UiEmptyState :title="t('activity.empty')" data-testid="activity-empty">
-            <template v-if="filtered || mine || search || scope !== 'all'" #action>
-              <UiButton variant="secondary" @click="resetFilters">{{
-                t("activity.resetFilters")
-              }}</UiButton>
-            </template>
-          </UiEmptyState>
-        </ActivityTimeline>
-      </section>
-    </SkeletonReveal>
+    <div :id="panelId" role="tabpanel" :aria-labelledby="`${panelId}-${scope}`">
+      <SkeletonReveal class="activity-stack" :loading="loading" :label="t('activity.loading')">
+        <template #skeleton>
+          <UiSkeleton variant="rect" height="5.5rem" effect="none" />
+          <div v-for="row in 3" :key="row" class="activity-row">
+            <UiSkeleton class="activity-date" width="3rem" effect="none" />
+            <UiCard class="activity-panel" surface="auto">
+              <UiSkeleton width="30%" effect="none" />
+              <UiSkeleton variant="title" width="65%" effect="none" />
+              <UiSkeleton width="50%" effect="none" />
+            </UiCard>
+          </div>
+        </template>
+        <UiCard v-if="unavailable" class="activity-panel" surface="auto">
+          <UiNotice variant="warning" role="status">{{ t("activity.unavailable") }}</UiNotice>
+          <div>
+            <UiButton variant="secondary" @click="load">{{ t("activity.retry") }}</UiButton>
+          </div>
+        </UiCard>
+        <section v-else :ref="menu.regionRef">
+          <ActivityTimeline
+            :key="String(mine)"
+            v-model:calendar="calendar"
+            :activities="results"
+            :revision="revision"
+          >
+            <UiEmptyState :title="t('activity.empty')" data-testid="activity-empty">
+              <template v-if="filtered || mine || search || scope !== 'all'" #action>
+                <UiButton variant="secondary" @click="resetFilters">{{
+                  t("activity.resetFilters")
+                }}</UiButton>
+              </template>
+            </UiEmptyState>
+          </ActivityTimeline>
+        </section>
+      </SkeletonReveal>
+    </div>
   </div>
 </template>

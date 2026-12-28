@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { UiAvatar, UiBadge, UiButton, UiCard, UiEmptyState, UiTable } from "@neoverse-ui/vue";
+import {
+  UiAvatar,
+  UiBadge,
+  UiButton,
+  UiCard,
+  UiEmptyState,
+  UiPagination,
+  UiTable,
+} from "@neoverse-ui/vue";
 import InvitationFilters from "~/components/admin/InvitationFilters.vue";
 import InvitationReadState from "~/components/admin/InvitationReadState.vue";
 import InvitationStatus from "~/components/admin/InvitationStatus.vue";
@@ -39,7 +47,7 @@ function page(next: boolean) {
     <InvitationFilters :applied="selection.filters" @apply="apply" />
     <header class="admin-heading">
       <div class="admin-actions">
-        <h2 class="admin-title">
+        <h2 class="ui-section-title">
           <SiteIcon name="invitations" aria-hidden="true" />
           {{ t("adminInvitations.results") }}
         </h2>
@@ -64,6 +72,8 @@ function page(next: boolean) {
         <UiTable
           v-if="data.invitations.length"
           class="admin-table"
+          stacked
+          glass-nesting="inherit"
           :aria-label="t('adminInvitations.results')"
         >
           <thead>
@@ -82,7 +92,7 @@ function page(next: boolean) {
                   <UiAvatar :name="row.login_name" size="sm" shape="circle" aria-hidden="true" />
                   <div>
                     <NuxtLink
-                      class="invitation-login"
+                      class="invitation-login ui-hover-underline"
                       :to="{ path: '/admin/invitations', query: { id: row.id } }"
                       no-prefetch
                       data-testid="invitation-detail"
@@ -114,21 +124,18 @@ function page(next: boolean) {
         </UiEmptyState>
       </template>
     </InvitationReadState>
-    <nav
+    <UiPagination
       v-if="selection.cursors.length || data?.next_cursor"
-      class="admin-actions"
-      :aria-label="t('adminInvitations.pagination')"
-    >
-      <UiButton variant="secondary" :disabled="!selection.cursors.length" @click="page(false)">{{
-        t("adminMembers.previous")
-      }}</UiButton>
-      <span role="status">{{
-        t("adminMembers.page", { page: selection.cursors.length + 1 })
-      }}</span>
-      <UiButton variant="secondary" :disabled="!data?.next_cursor" @click="page(true)">{{
-        t("adminMembers.next")
-      }}</UiButton>
-    </nav>
+      class="admin-pagination"
+      v-bind="{ ariaLabel: t('adminInvitations.pagination') }"
+      :page="selection.cursors.length + 1"
+      :has-previous="!!selection.cursors.length"
+      :has-next="!!data?.next_cursor"
+      :previous-label="t('adminMembers.previous')"
+      :next-label="t('adminMembers.next')"
+      :format-page-label="(page) => t('adminMembers.page', { page })"
+      @update:page="page($event > selection.cursors.length + 1)"
+    />
   </UiCard>
 </template>
 

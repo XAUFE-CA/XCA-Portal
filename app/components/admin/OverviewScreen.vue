@@ -56,7 +56,7 @@ const assignmentIcons = { total: "roles", effective: "security", revoked: "close
         :gap="4"
       >
         <UiCard as="section" surface="auto" class="admin-panel admin-stack">
-          <h3 class="admin-title">
+          <h3 class="ui-section-title">
             <SiteIcon name="clock" aria-hidden="true" />{{ t("adminOverview.pending") }}
           </h3>
           <UiGrid
@@ -71,6 +71,7 @@ const assignmentIcons = { total: "roles", effective: "security", revoked: "close
               <UiAvatar :name="member.login_name" shape="circle" size="sm" aria-hidden="true" />
               <NuxtLink
                 v-if="isUUID(member.user_id)"
+                class="ui-hover-underline"
                 :to="`/admin/members/${member.user_id}`"
                 :prefetch="false"
                 >{{
@@ -86,7 +87,7 @@ const assignmentIcons = { total: "roles", effective: "security", revoked: "close
         </UiCard>
         <UiCard v-if="can('invitation.read')" surface="auto" class="admin-panel admin-heading">
           <div v-if="membership.active_invitations != null">
-            <h3 class="admin-title">
+            <h3 class="ui-section-title">
               <SiteIcon name="invitations" aria-hidden="true" />{{
                 t("adminOverview.activeInvitations")
               }}
@@ -112,12 +113,17 @@ const assignmentIcons = { total: "roles", effective: "security", revoked: "close
         <UiStatCard
           v-for="(icon, key) in assignmentIcons"
           :key="key"
-          :data-metric="key"
           :label="t(`adminOverview.${key}`)"
           :value="rbac[key]"
         >
           <template #label>
-            <span class="admin-title">
+            <span
+              class="ui-section-title"
+              :class="{
+                'ui-section-title--success': key === 'effective',
+                'ui-section-title--neutral': key === 'revoked',
+              }"
+            >
               <SiteIcon :name="icon" aria-hidden="true" />
               {{ t(`adminOverview.${key}`) }}
             </span>
@@ -132,7 +138,7 @@ const assignmentIcons = { total: "roles", effective: "security", revoked: "close
       surface="auto"
       class="admin-panel admin-stack"
     >
-      <h2 class="admin-title">
+      <h2 class="ui-section-title">
         <SiteIcon name="audit" aria-hidden="true" />{{ t("adminOverview.membershipRecent") }}
       </h2>
       <AuditEvents
@@ -146,7 +152,7 @@ const assignmentIcons = { total: "roles", effective: "security", revoked: "close
       surface="auto"
       class="admin-panel admin-stack"
     >
-      <h2 class="admin-title">
+      <h2 class="ui-section-title">
         <SiteIcon name="security" aria-hidden="true" />{{ t("adminOverview.rbacRecent") }}
       </h2>
       <AuditEvents
@@ -166,14 +172,6 @@ const assignmentIcons = { total: "roles", effective: "security", revoked: "close
 <style scoped>
 .admin-overview {
   gap: var(--neoverse-space-6);
-}
-[data-metric="effective"] svg {
-  color: var(--neoverse-badge-success-foreground);
-  background: var(--neoverse-badge-success-background);
-}
-[data-metric="revoked"] svg {
-  color: var(--neoverse-badge-foreground);
-  background: var(--neoverse-badge-background);
 }
 .overview-pending {
   margin: 0;

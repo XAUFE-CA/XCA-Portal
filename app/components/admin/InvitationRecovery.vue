@@ -32,7 +32,7 @@ const active = computed(() => data.value?.invitations.some((row) => row.status =
     data-testid="invitation-recovery"
     aria-live="polite"
   >
-    <h3 class="admin-title">
+    <h3 class="ui-section-title">
       <SiteIcon name="reload" aria-hidden="true" />
       {{ t("adminInvitations.recovery") }}
     </h3>
@@ -40,7 +40,10 @@ const active = computed(() => data.value?.invitations.some((row) => row.status =
       <template v-if="data?.invitations.length">
         <div v-for="row in data.invitations" :key="row.id" class="admin-inset invitation-match">
           <div class="admin-heading">
-            <NuxtLink :to="{ path: '/admin/invitations', query: { id: row.id } }" no-prefetch
+            <NuxtLink
+              class="ui-hover-underline"
+              :to="{ path: '/admin/invitations', query: { id: row.id } }"
+              no-prefetch
               >{{ row.login_name }} · {{ row.masked_email }}</NuxtLink
             >
             <InvitationStatus :status="row.status" />

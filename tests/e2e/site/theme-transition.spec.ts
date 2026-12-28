@@ -19,6 +19,7 @@ function recordThemeTransitions(page: Page) {
       opacity: number[];
       maskImages: string[];
       revealCenter: string;
+      menuVisible: boolean;
       finished: boolean;
       rootName: string;
       contentName: string;
@@ -34,6 +35,9 @@ function recordThemeTransitions(page: Page) {
         opacity: [] as number[],
         maskImages: [] as string[],
         revealCenter: "",
+        menuVisible: [...document.querySelectorAll('[role="menu"]')].some(
+          (menu) => menu.getClientRects().length > 0,
+        ),
         finished: false,
         rootName: "",
         contentName: "",
@@ -105,6 +109,7 @@ async function latestTransition(page: Page) {
         opacity: number[];
         maskImages: string[];
         revealCenter: string;
+        menuVisible: boolean;
         rootName: string;
         contentName: string;
         clip: string;
@@ -221,25 +226,28 @@ async function releasePinnedReveal(page: Page) {
   });
 }
 
-test("the title bar keeps the outgoing palette until the theme reveal reaches it", async ({
+test("the fixed switch paints live while the rest of the header waits for the reveal", async ({
   page,
 }) => {
   await openLightPage(page, "/about");
   await page.evaluate(() => document.fonts.ready);
-  const header = page.locator(".site-header");
-  if (!(await header.boundingBox())) throw new Error("The title bar is required");
-  // Sample the theme pill itself: a live cutout there would show the incoming
-  // palette while the rest of the title bar still holds the outgoing one.
-  // 直接采样主题胶囊：若该处被实时抠出，标题栏尚未换色时这里会先露出新配色。
-  const controlBox = await page.locator(".site-theme-control").boundingBox();
-  if (!controlBox) throw new Error("The theme control is required");
-  const clip = {
-    x: Math.round(controlBox.x + controlBox.width / 2 - 3),
-    y: Math.round(controlBox.y + 4),
+  const header = await page.locator(".site-header").boundingBox();
+  const control = await page.locator(".site-theme-control").boundingBox();
+  if (!header || !control) throw new Error("The header and theme control are required");
+  const pill = {
+    x: Math.round(control.x + control.width / 2 - 3),
+    y: Math.round(control.y + 4),
     width: 6,
     height: 6,
   };
-  const before = await sampleRegionBrightness(page, clip);
+  const bar = {
+    x: Math.round(header.x + header.width / 2 - 3),
+    y: Math.round(header.y + 10),
+    width: 6,
+    height: 6,
+  };
+  const lightBar = await sampleRegionBrightness(page, bar);
+  const lightPill = await sampleRegionBrightness(page, pill);
   await pinThemeReveal(page);
   await page.getByRole("radio", { name: "深色", exact: true }).click();
   await page.waitForFunction(() =>
@@ -247,12 +255,14 @@ test("the title bar keeps the outgoing palette until the theme reveal reaches it
       .getAnimations()
       .some((candidate) => candidate.playState === "paused" && candidate.currentTime === 0),
   );
-  const early = await sampleRegionBrightness(page, clip);
+  const livePill = await sampleRegionBrightness(page, pill);
+  const pausedBar = await sampleRegionBrightness(page, bar);
   await releasePinnedReveal(page);
   await settled(page, "dark");
-  const after = await sampleRegionBrightness(page, clip);
-  expect(before - after).toBeGreaterThan(60);
-  expect(Math.abs(early - before)).toBeLessThan(20);
+  const darkBar = await sampleRegionBrightness(page, bar);
+  expect(lightPill - livePill).toBeGreaterThan(60);
+  expect(lightBar - darkBar).toBeGreaterThan(60);
+  expect(Math.abs(pausedBar - lightBar)).toBeLessThan(20);
 });
 
 test("a floating title bar keeps the outgoing palette until the reveal reaches it", async ({
@@ -367,31 +377,9 @@ test("rapid dark and system reversals reuse one capture without moving the layou
       requestAnimationFrame(resolve);
       return promise;
     };
-    const liveButtons = [...group.querySelectorAll<HTMLButtonElement>('button[role="radio"]')];
-    const measureMirrorDrift = () => {
-      const mirrorButtons = [
-        ...document.querySelectorAll<HTMLButtonElement>(
-          '[data-neoverse-appearance-mirror] button[role="radio"]',
-        ),
-      ];
-      if (mirrorButtons.length !== liveButtons.length) return 0;
-      return Math.max(
-        ...liveButtons.flatMap((button, index) => {
-          const live = button.getBoundingClientRect();
-          const cloned = mirrorButtons[index]?.getBoundingClientRect();
-          if (!cloned) return [0];
-          return [
-            Math.abs(cloned.x - live.x),
-            Math.abs(cloned.y - live.y),
-            Math.abs(cloned.width - live.width),
-            Math.abs(cloned.height - live.height),
-          ];
-        }),
-      );
-    };
     const before = measure();
     const frames: number[][] = [];
-    const mirrorDrifts: number[] = [];
+    const selections: boolean[] = [];
     system.click();
     const root = document.documentElement;
     for (
@@ -409,13 +397,14 @@ test("rapid dark and system reversals reuse one capture without moving the layou
       await nextFrame();
       await nextFrame();
       frames.push(measure());
-      mirrorDrifts.push(measureMirrorDrift());
+      const selected = index % 2 === 0 ? dark : system;
+      selections.push(selected.getAttribute("aria-checked") === "true" && selected.isConnected);
     }
-    return { before, frames, maxMirrorDrift: Math.max(0, ...mirrorDrifts) };
+    return { before, frames, selections };
   });
   await settled(page, "system");
   expect(await transitionCount(page)).toBe(1);
-  expect(result.maxMirrorDrift).toBeLessThan(0.5);
+  expect(result.selections.every(Boolean)).toBe(true);
   for (const frame of result.frames) {
     const delta = frame.map((value, index) => Math.abs(value - (result.before[index] ?? 0)));
     expect(Math.max(...delta)).toBeLessThan(0.5);
@@ -454,6 +443,7 @@ test("theme chosen from the context menu reveals from where the menu opened", as
   // 揭示因此从访客按下的位置展开，而不是页头。
   expect(await transitionCount(page)).toBe(1);
   const transition = await latestTransition(page);
+  expect(transition.menuVisible).toBe(false);
   expect(transition.appearanceMotion).toBe("theme-reveal");
   expect(parseFloat(transition.duration)).toBeGreaterThan(0);
   expect(transition.maskImages.some((mask) => mask.includes("radial-gradient"))).toBe(true);
@@ -544,7 +534,9 @@ test("reduced motion switches immediately without a view transition", async ({ p
   expect(await transitionCount(page)).toBe(0);
 });
 
-test("without View Transitions the shared semantic colors interpolate", async ({ page }) => {
+test("without View Transitions the fixed switch paints once and the menu interpolates colors", async ({
+  page,
+}) => {
   await page.addInitScript(() =>
     Object.defineProperty(document, "startViewTransition", {
       value: undefined,
@@ -553,53 +545,54 @@ test("without View Transitions the shared semantic colors interpolate", async ({
   );
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
   await setThemePreference(page, "light");
-  await page.goto("/");
-  await expect(page.locator(".site-theme-control .ui-segmented-control__slider")).toHaveAttribute(
-    "data-ready",
-    "true",
-  );
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".xca-terminal-hero--intro")).toHaveCount(0);
-  await expect(page.getByRole("radio", { name: "浅色", exact: true })).toBeChecked();
-  // Step the shared color transitions by time instead of sampling frames: a software-rendered
-  // runner delivers too few frames to observe the interpolation window. The transition runs on
-  // the semantic tokens, so measure the token the page canvas resolves.
-  // 按时间推进共享颜色过渡，而不是逐帧采样：软件渲染运行器给出的帧不足以观察插值窗口。
-  // 过渡发生在语义 token 上，因此测量页面画布所使用的那个 token。
-  const colors = await page.evaluate(async () => {
-    const canvas = () =>
-      getComputedStyle(document.documentElement)
-        .getPropertyValue("--neoverse-color-surface-canvas")
-        .trim();
-    const result = [canvas()];
-    const dark = [
-      ...document.querySelectorAll<HTMLElement>(".site-theme-control [role=radio]"),
-    ].find((el) => (el.getAttribute("aria-label") ?? el.textContent)?.trim() === "深色");
-    if (!dark) throw new Error("Dark theme control is missing");
-    dark.click();
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    // Only token transitions take part in the stepping: ambient animations such as the
-    // shared caret breathe would otherwise stretch the span past the colour window.
-    // 只有 token 过渡参与步进：否则共享光标呼吸等环境动画会把采样式跨度拉长到颜色窗口之外。
-    const animations = document
-      .getAnimations()
-      .filter((animation): animation is CSSTransition => animation instanceof CSSTransition);
-    if (!animations.length) throw new Error("The theme change must animate its colors");
-    const span = Math.max(
-      ...animations.map((animation) => Number(animation.effect?.getComputedTiming().duration ?? 0)),
-    );
-    if (!(span > 0)) throw new Error("Theme color transitions need a finite duration");
-    for (const animation of animations) animation.pause();
-    for (const share of [0.2, 0.4, 0.6, 0.8, 1]) {
-      for (const animation of animations) animation.currentTime = span * share;
-      result.push(canvas());
-    }
-    for (const animation of animations) animation.play();
-    return result;
-  });
-  expect(colors.at(-1)).not.toBe(colors[0]);
-  expect(new Set(colors).size).toBeGreaterThan(3);
+  await page.goto("/about");
+  const root = page.locator("html");
+  const light = await root.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await page.getByRole("radio", { name: "深色" }).click();
+  await expect(page.getByRole("radio", { name: "深色" })).toBeChecked();
+  await expect(root).not.toHaveAttribute("data-neoverse-theme-transitioning");
+  const dark = await root.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(dark).not.toBe(light);
   await settled(page, "dark");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".site-menu").getByRole("button").click();
+  const option = page.locator(".site-menu").getByRole("radio", { name: "浅色" });
+  await expect(option).toBeVisible();
+  // The compact switch lives in a popover. Step only the canvas token, not unrelated transitions.
+  // 紧凑控件位于浮层中。只推进画布颜色过渡，避免被无关动效干扰。
+  const colors = await option.evaluate(async (button) => {
+    if (!(button instanceof HTMLButtonElement)) throw new Error("Expected a theme button");
+    const root = document.documentElement;
+    button.click();
+    for (let frame = 0; frame < 30; frame++) {
+      const fade = root
+        .getAnimations()
+        .find(
+          (effect) =>
+            effect instanceof CSSTransition &&
+            effect.transitionProperty === "--neoverse-color-surface-canvas",
+        );
+      if (fade) {
+        const duration = Number(fade.effect?.getComputedTiming().duration);
+        fade.pause();
+        const samples = [0, 0.25, 0.5, 0.75, 1].map((share) => {
+          fade.currentTime = duration * share;
+          return getComputedStyle(root).backgroundColor;
+        });
+        fade.finish();
+        return samples;
+      }
+      const { promise, resolve } = Promise.withResolvers<number>();
+      requestAnimationFrame(resolve);
+      await promise;
+    }
+    throw new Error("The menu did not animate the page palette");
+  });
+  expect(colors[0]).toBe(dark);
+  expect(colors.at(-1)).toBe(light);
+  expect(new Set(colors).size).toBeGreaterThan(3);
+  await settled(page, "light");
 });
 
 test("system mode resolves correctly and restoration does not animate", async ({ page }) => {

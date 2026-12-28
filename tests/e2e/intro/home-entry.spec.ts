@@ -598,7 +598,7 @@ test("the touch toast waits for the CA mark and can skip from its journey", asyn
   await expect(hint).toBeHidden();
   await expect(skip).toBeVisible({ timeout: SCENE_TIMEOUT });
   await expect(page.locator(".xca-terminal-hero--logo")).toHaveCount(1);
-  await expect(hint).toHaveAttribute("data-presentation", "compact");
+  await expect(hint).toHaveAttribute("data-presentation", "action-only");
   await expect(hint.getByRole("button", { name: "关闭提示" })).toHaveCount(0);
   await expect(skip).toHaveCSS("text-decoration-line", "underline");
   await expect(skip).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
@@ -609,7 +609,7 @@ test("the touch toast waits for the CA mark and can skip from its journey", asyn
   // 44px 的点按区不得撑大紧凑提示条的可见表面。
   const hintLayout = await hint.evaluate((node) => {
     const surface = node.querySelector(".ui-toast__surface");
-    const skip = node.querySelector(".xca-intro-touch-skip");
+    const skip = node.querySelector("button");
     if (!(surface instanceof HTMLElement) || !(skip instanceof HTMLElement))
       throw new Error("The touch skip hint lost its surface or action");
     const surfaceBox = surface.getBoundingClientRect();

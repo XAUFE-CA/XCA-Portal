@@ -78,8 +78,8 @@ function recordViewTransitions(page: Page) {
               Number(animation.effect?.getComputedTiming().duration ?? 0),
             ),
           );
-          record.glassPaused = root.hasAttribute("data-xca-route-glass-pause");
           const surface = document.querySelector(".site-header");
+          record.glassPaused = surface?.getAttribute("data-neoverse-glass-sampling") === "paused";
           record.headerBackdrop = surface ? getComputedStyle(surface).backdropFilter : "";
           record.headerBackground = surface ? getComputedStyle(surface).backgroundColor : "";
           record.captured = true;
@@ -271,12 +271,12 @@ async function recordGlassPauseWindows(page: Page) {
     new MutationObserver(() => {
       events.push({
         at: performance.now(),
-        paused: document.documentElement.hasAttribute("data-xca-route-glass-pause"),
+        paused: !!document.querySelector('.site-header[data-neoverse-glass-sampling="paused"]'),
         path: location.pathname,
       });
     }).observe(document, {
       attributes: true,
-      attributeFilter: ["data-xca-route-glass-pause"],
+      attributeFilter: ["data-neoverse-glass-sampling"],
       subtree: true,
     });
   });
@@ -354,11 +354,7 @@ test("a header width animation pauses glass sampling only for the route capture"
   // The paused plane stays opaque instead of letting the page text show through.
   // 暂停期间底面保持不透明，页面文字不会透出。
   expect(transition.headerBackground).not.toMatch(/\/\s*0?\.\d+\)/);
-  await expect
-    .poll(() =>
-      page.evaluate(() => document.documentElement.hasAttribute("data-xca-route-glass-pause")),
-    )
-    .toBe(false);
+  await expect(page.locator(".site-header")).not.toHaveAttribute("data-neoverse-glass-sampling");
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -400,11 +396,7 @@ test("a floating header uses the opaque route capture fallback even without a re
   expect(transition.glassPaused).toBe(true);
   expect(transition.headerBackdrop).toBe("none");
   expect(transition.headerBackground).not.toMatch(/\/\s*0?\.\d+\)/);
-  await expect
-    .poll(() =>
-      page.evaluate(() => document.documentElement.hasAttribute("data-xca-route-glass-pause")),
-    )
-    .toBe(false);
+  await expect(page.locator(".site-header")).not.toHaveAttribute("data-neoverse-glass-sampling");
   await expect
     .poll(() =>
       page.evaluate(() => {

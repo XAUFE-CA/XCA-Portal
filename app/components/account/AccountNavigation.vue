@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { UiAction, UiCard, UiDivider, UiNavigationItem, UiSkeleton } from "@neoverse-ui/vue";
-import { computed, onBeforeUnmount, onMounted, onUpdated, ref } from "vue";
+import { computed } from "vue";
 import { NuxtLink } from "#components";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import { ACCOUNT_ROUTE, SITE } from "~/config/site";
@@ -69,21 +69,6 @@ const groups = computed(() => {
   }
   return groups;
 });
-
-const rail = ref<HTMLElement>();
-function revealCurrent() {
-  rail.value
-    ?.querySelector<HTMLElement>('a[aria-current="page"]')
-    ?.scrollIntoView({ block: "nearest" });
-}
-if (!props.settings && !props.loading) {
-  onMounted(() => {
-    revealCurrent();
-    window.addEventListener("resize", revealCurrent);
-  });
-  onUpdated(revealCurrent);
-  onBeforeUnmount(() => window.removeEventListener("resize", revealCurrent));
-}
 </script>
 
 <template>
@@ -124,7 +109,7 @@ if (!props.settings && !props.loading) {
       </UiCard>
     </div>
   </template>
-  <div v-else ref="rail">
+  <div v-else>
     <nav
       v-for="group in groups"
       :key="group.label"
@@ -157,6 +142,7 @@ if (!props.settings && !props.loading) {
           :compact="compact"
           :stretch="!compact"
           :prefetch="false"
+          wrap-label
           indicator-placement="start"
         >
           <template #icon><SiteIcon :name="entry.icon" /></template>
@@ -211,9 +197,6 @@ if (!props.settings && !props.loading) {
   color: var(--neoverse-color-text-muted);
   font-size: var(--neoverse-font-size-xs);
   line-height: var(--neoverse-line-height-snug);
-}
-.workspace-group > a {
-  scroll-margin-block: var(--neoverse-sidebar-gap);
 }
 .workspace-group--compact {
   justify-items: center;

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { UiDatePicker, UiField } from "@neoverse-ui/vue";
-import { computed, watch } from "vue";
-import AuditClock from "~/components/admin/AuditClock.vue";
+import { parseTimeInput } from "@neoverse-ui/overlay-runtime";
+import { UiDatePicker, UiField, UiTimePicker } from "@neoverse-ui/vue";
+import { computed, useId, watch } from "vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { timeFields } from "~/features/admin/audit";
 
@@ -11,11 +11,12 @@ const to = defineModel<string>("to", { required: true });
 const models = { from, to };
 const emit = defineEmits<{ "update:invalid": [invalid: boolean] }>();
 const { t, locale } = useSiteLocale();
+const rangeId = useId();
 const bounds = computed(() =>
   timeFields.map((field) => {
     const date = models[field].value.slice(0, 10);
     const time = models[field].value.slice(11);
-    const invalid = !!date && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+    const invalid = !!date && !parseTimeInput(time);
     const label = props.labels?.[field] ?? t(`adminAudit.${field}`);
     return { field, label, date, time, invalid };
   }),
@@ -32,13 +33,15 @@ watch(
     <UiField
       v-for="{ field, label, date, time, invalid } in bounds"
       :key="field"
+      v-slot="{ controlAttrs }"
+      :control-id="`${rangeId}-${field}`"
       :label="label"
       :required="required"
     >
       <div class="audit-bound">
         <UiDatePicker
+          v-bind="controlAttrs"
           :model-value="date || null"
-          :aria-label="label"
           :locale="locale"
           :placeholder="t('adminAudit.selectDate')"
           :year-label="t('adminAudit.year')"
@@ -49,10 +52,15 @@ watch(
           :clear-label="t('adminAudit.clearDate')"
           @update:model-value="models[field].value = $event ? `${$event}T${time || '00:00'}` : ''"
         />
-        <AuditClock
-          :label="label"
+        <UiTimePicker
+          :aria-label="label"
+          :adjust-label="t('adminAudit.adjustTime', { label })"
+          :hour-label="t('adminAudit.hour')"
+          :minute-label="t('adminAudit.minute')"
+          :cancel-label="t('interaction.cancel')"
+          :confirm-label="t('adminAudit.done')"
           :disabled="!date"
-          :invalid="invalid"
+          :validation="invalid ? 'error' : 'none'"
           :model-value="time"
           @update:model-value="models[field].value = `${date}T${$event}`"
         />

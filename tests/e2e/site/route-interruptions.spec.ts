@@ -341,14 +341,17 @@ test("narrow-screen navigation respects reduced motion and preserves the termina
   await input.fill("echo draft");
   const menu = page.getByRole("button", { name: "菜单", exact: true });
   await menu.click();
-  await page.getByRole("tab", { name: "关于学社", exact: true }).click();
+  await page.getByRole("link", { name: "关于学社", exact: true }).click();
   await expect(page.getByRole("heading", { name: "关于我们", level: 1 })).toBeVisible();
   await page.evaluate(() =>
     window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
   );
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   await menu.click();
-  await page.getByRole("tab", { name: "门户首页", exact: true }).click();
+  await page
+    .locator(".site-navigation")
+    .getByRole("link", { name: "门户首页", exact: true })
+    .click();
   await expect(page).toHaveURL(/\/$/);
   await expect(input).toHaveValue("echo draft");
   await expect(page.locator(".about-card")).toHaveCount(0);

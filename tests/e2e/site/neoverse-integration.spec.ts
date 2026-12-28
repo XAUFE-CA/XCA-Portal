@@ -34,7 +34,7 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(page.locator(".site-navigation--dock")).toBeVisible();
     await expect(page.locator(".site-menu .site-navigation")).toHaveCount(0);
-    await page.getByRole("tab", { name: "Home", exact: true }).click();
+    await page.locator(".site-navigation").getByRole("link", { name: "Home", exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

@@ -86,7 +86,7 @@ function group(id: string) {
 <template>
   <UiCard v-if="unavailable" surface="auto" class="admin-panel admin-stack">
     <UiNotice variant="warning" role="status">{{ t("adminAudit.detailError") }}</UiNotice>
-    <NuxtLink class="admin-back" to="/admin/audit" :prefetch="false">
+    <NuxtLink class="admin-back ui-hover-link" to="/admin/audit" :prefetch="false">
       <SiteIcon name="chevron" aria-hidden="true" />
       {{ t("adminAudit.back") }}
     </NuxtLink>

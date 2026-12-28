@@ -331,6 +331,40 @@ test("the banner is hidden until it replaces the skeleton", async ({ page }) => 
   await expect(skeleton).toHaveCount(0);
 });
 
+test("a slow banner opens the preview on the first frame and stays closed after dismissal", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
+  const image = Promise.withResolvers<void>();
+  await page.route("**/xca-banner-light.webp", async (route) => {
+    await image.promise;
+    await route.fulfill({ contentType: "image/svg+xml", body: bannerImage });
+  });
+  const banner = page.locator(".about-card__banner");
+  const preview = page.getByRole("dialog", { name: /横幅|banner/i });
+  try {
+    await page.goto("/about", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#about-hero")).toHaveAttribute("data-about-phase", "active");
+    const opened = await banner.getByRole("button").evaluate(async (trigger: HTMLButtonElement) => {
+      trigger.click();
+      const { promise, resolve } = Promise.withResolvers<number>();
+      requestAnimationFrame(resolve);
+      await promise;
+      return document.querySelector("dialog:modal") !== null;
+    });
+    expect(opened).toBe(true);
+    await expect(preview.getByRole("button", { name: "关闭预览" })).toBeVisible();
+    await expect(preview.getByRole("img")).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog:modal")).toHaveCount(0);
+  } finally {
+    image.resolve();
+  }
+  await expect(banner.locator(".about-card__banner-skeleton--light")).toHaveCount(0);
+  await expect(banner.locator(".about-card__banner-light")).toBeVisible();
+  await expect(preview).toBeHidden();
+});
+
 test("banner loading settles independently when the theme changes", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   const light = Promise.withResolvers<void>();

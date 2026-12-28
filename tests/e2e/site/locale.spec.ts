@@ -105,11 +105,17 @@ function measureHeaderIssues() {
   const docked = window.matchMedia("(max-width: 38rem)").matches;
   if (!docked) selectors.push(".site-navigation");
   else {
-    const list = document.querySelector(".site-navigation--dock .ui-tabs__list");
+    const list = document.querySelector(".site-navigation--dock .site-navigation__dock");
     if (!list) throw new Error("The mobile navigation dock is missing");
     const box = list.getBoundingClientRect();
     if (Math.abs(box.left + box.width / 2 - window.innerWidth / 2) > 1)
       issues.push("off-centre dock");
+    const links = list.querySelectorAll("a[href]");
+    if (!links.length) issues.push("missing dock links");
+    for (const link of links) {
+      const rect = link.getBoundingClientRect();
+      if (rect.left < 0 || rect.right > window.innerWidth) issues.push("offscreen dock link");
+    }
   }
   const groups = selectors.map((selector) => {
     const group = header.querySelector(selector);
@@ -120,7 +126,7 @@ function measureHeaderIssues() {
   // The bar centres the navigation on its own midline, not on the space left between the
   // brand and the settings, so unequal localized widths never shift it sideways.
   // 顶栏以自身中线居中导航，而不是以标识与设置之间的剩余空间居中，两侧宽度不等也不会偏移。
-  const surface = header.querySelector<HTMLElement>(":scope > .site-navigation .ui-tabs__list");
+  const surface = header.querySelector<HTMLElement>(":scope > .site-navigation [role=tablist]");
   if (surface) {
     const bar = header.getBoundingClientRect();
     const anchor = surface.getBoundingClientRect();

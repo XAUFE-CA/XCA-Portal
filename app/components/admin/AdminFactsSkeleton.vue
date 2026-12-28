@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiSkeleton } from "@neoverse-ui/vue";
+import { UiDetailList, UiSkeleton } from "@neoverse-ui/vue";
 
 defineProps<{ variant: "members" | "invitations" | "audit" }>();
 const groups = { members: [6], invitations: [4, 5], audit: [5, 6, 3] } as const;
@@ -13,8 +13,9 @@ const groups = { members: [6], invitations: [4, 5], audit: [5, 6, 3] } as const;
     </div>
     <UiSkeleton variant="rect" width="10ch" height="var(--neoverse-button-height-md)" />
   </header>
-  <dl
-    class="admin-facts"
+  <UiDetailList
+    variant="grid"
+    inset
     v-for="(count, group) in groups[variant]"
     :key="group"
     :class="{
@@ -33,7 +34,7 @@ const groups = { members: [6], invitations: [4, 5], audit: [5, 6, 3] } as const;
       <dt><UiSkeleton width="36%" :lines="1" /></dt>
       <dd><UiSkeleton width="72%" :lines="1" /></dd>
     </div>
-  </dl>
+  </UiDetailList>
   <UiSkeleton v-if="variant === 'members'" width="68%" :lines="1" />
   <div v-else class="admin-actions">
     <UiSkeleton variant="rect" width="12ch" height="var(--neoverse-button-height-md)" />

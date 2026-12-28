@@ -37,7 +37,7 @@ bun run dev
 
 `dev` 直接启动 Nuxt；`build`、`typecheck`、`check` 和 `test:e2e` 都使用已安装依赖。包依赖声明变化时先执行 `bun install` 更新锁文件。
 
-`nuxt.config.ts` 按普通包解析共享 UI，只保留 Vue 的去重声明，不再维护本地别名、依赖预打包例外或来源一致性检查。升级共享 UI 前先确认所选版本包含门户使用的公开组件与接口（包括 `UiTerminalEcho`）。发布包的 `index.css` 是压缩后的消费端样式，`theme.css`、`components.css` 与 `prose.css` 随包导出，门户按包导出路径引用，不从兄弟仓库复制。
+`nuxt.config.ts` 使用 `@neoverse-ui/vue/vite` 提供的 `neoverseUi()` 插件，并保留 Vue 去重声明。升级共享 UI 前先确认所选版本包含门户使用的公开组件与接口（包括 `UiTerminalEcho`）。发布包的 `index.css` 是压缩后的消费端样式，`theme.css`、`components.css` 与 `prose.css` 随包导出，门户按包导出路径引用，不从兄弟仓库复制。
 
 ## 命令与端口
 
@@ -62,7 +62,7 @@ bun run dev
 
 ## 工具链与依赖维护
 
-版本以 manifest 与锁文件为准，不在文档维护另一份“最新版本”列表。预编译的 Neoverse-UI 样式关闭 Nuxt 重复 Autoprefixer 处理，该配置及原因维护在 `nuxt.config.ts`。升级 TypeScript、vue-tsc 或使用编译器 API 的检查脚本时，复验应用类型、检查脚本类型、单元测试与构建。
+版本以 manifest 与锁文件为准，不在文档维护另一份“最新版本”列表。升级 TypeScript、vue-tsc 或使用编译器 API 的检查脚本时，复验应用类型、检查脚本类型、单元测试与构建。
 
 检查更新与安全审计使用公开 registry，避免未提供审计接口的镜像影响结果：
 

@@ -65,7 +65,7 @@ watch(status, (state) => {
           :columns="{ base: 1, lg: 3 }"
           :gap="4"
         >
-          <AccountIdentity :info="info" />
+          <AccountIdentity :info="info" :settings="settings" />
           <AccountOverview
             v-if="!settings"
             :info="info"

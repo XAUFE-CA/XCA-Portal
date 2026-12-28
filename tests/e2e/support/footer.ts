@@ -93,8 +93,8 @@ export async function markWhite(page: Page, selector: string): Promise<[number, 
   }, selector);
 }
 
-/** Read the shared breadcrumb plate painted behind a footer link.
- *  读取脚注链接背后绘制的共享面包屑底板。 */
+/** Read the shared plate painted behind a footer link.
+ *  读取脚注链接背后绘制的共享底板。 */
 export function linkPlate(link: Locator) {
   return link.evaluate((node) => {
     const style = getComputedStyle(node, "::after");

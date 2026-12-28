@@ -283,7 +283,8 @@ test("activity date picker preserves local time and rejects invalid ranges", asy
   await page.getByTestId("admin-act-slug").fill("calendar-choice");
   const today = page.getByRole("button", { name: "今天", exact: true });
   for (const name of ["开始时间", "结束时间"]) {
-    await page.getByRole("button", { name, exact: true }).click();
+    await expect(page.getByRole("button", { name, exact: true })).toBeEnabled();
+    await page.locator("label").filter({ hasText: name }).click();
     await today.click();
     await expect(today).toBeHidden();
   }
@@ -294,6 +295,8 @@ test("activity date picker preserves local time and rejects invalid ranges", asy
   await end.fill("1030");
   await save.click();
   await expect(page.getByRole("alert")).toContainText("23:59");
+  await start.clear();
+  await expect(end).toHaveValue("10:30");
   await start.fill("1030");
   await save.click();
   await expect(page.getByRole("alert")).toContainText("结束时间须晚于开始时间");
@@ -341,6 +344,9 @@ test("checkpoint rotation accepts whole seconds and rejects invalid input withou
   await expect(interval).toHaveValue("30");
   for (const value of ["", "0", "7", "8.5", "1e2", "121"]) {
     await interval.fill(value);
+    await interval.blur();
+    await expect(interval).toHaveValue(value);
+    await expect(interval).toHaveAttribute("aria-invalid", "true");
     await expect(create).toBeDisabled();
     await expect(page.getByText("请输入 8 至 120 之间的整数秒数。")).toBeVisible();
   }
@@ -444,9 +450,12 @@ test("phone filters and calendar controls fit without scrolling sideways", async
   await expect(past).toBeInViewport({ ratio: 1 });
   await past.click();
   await expect(past).toHaveAttribute("aria-selected", "true");
+  const panel = page.getByRole("tabpanel", { name: "历史活动" });
+  await expect(panel).toBeVisible();
+  await expect(past).toHaveAttribute("aria-controls", (await panel.getAttribute("id")) ?? "");
   const scopes = page.getByTestId("activity-center").getByRole("tablist");
-  await expect(scopes).toHaveCSS("scrollbar-width", "none");
   expect(await scopes.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  expect(await scopes.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
   await page.getByRole("button", { name: "日历", exact: true }).click();
   const calendar = page.getByTestId("activity-calendar");
   await calendar.scrollIntoViewIfNeeded();
@@ -561,10 +570,10 @@ test("Activity Pass separates optional, revoked and pending marks from required 
   await page.goto(`/activities/${slug}`);
   const header = page.locator(".site-header");
   await expect(header).toHaveCSS("backdrop-filter", /blur\(/);
-  const tabs = page.locator(".activity-tabs");
-  const clearance = await tabs.evaluate((el) => {
-    const control = el.firstElementChild;
-    return control ? el.getBoundingClientRect().bottom - control.getBoundingClientRect().bottom : 0;
+  const clearance = await page.locator(".activity-detail-tabs").evaluate((el) => {
+    const content = el.parentElement?.querySelector(".activity-stack");
+    if (!content) throw new Error("Missing activity tab content");
+    return content.getBoundingClientRect().top - el.getBoundingClientRect().bottom;
   });
   expect(clearance).toBeGreaterThanOrEqual(14);
   await page.getByTestId("activity-view-pass-btn").click();
@@ -666,12 +675,7 @@ test("activity detail explains closed registration and prevents an impossible ca
 }) => {
   await page.route(`**/api/v1/activities/${slug}`, (route) =>
     route.fulfill({
-      json: {
-        ...activity,
-        status: "completed",
-        registration_open: false,
-        pulse_open: false,
-      },
+      json: { ...activity, status: "completed", registration_open: false, pulse_open: false },
     }),
   );
   await page.setViewportSize({ width: 375, height: 812 });
@@ -683,7 +687,9 @@ test("activity detail explains closed registration and prevents an impossible ca
   await page.getByRole("option", { name: "活动议程" }).click();
   await expect(page.getByText("暂未配置议程安排。")).toBeVisible();
   await fits(page);
-  await page.getByRole("tab", { name: "活动中心", selected: true }).click();
+  const activities = page.locator(".site-navigation").getByRole("link", { name: "活动中心" });
+  await expect(activities).toHaveAttribute("aria-current", "page");
+  await activities.click();
   await expect(page.getByRole("link", { name: title })).toBeVisible();
   await aligned(
     page.getByPlaceholder(/搜索活动/),
