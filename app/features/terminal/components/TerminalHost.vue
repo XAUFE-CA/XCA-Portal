@@ -472,6 +472,7 @@ defineExpose({
       :intro="intro"
       :intro-stage="introStage"
       :running="running"
+      :interaction="interaction?.type"
       :application="!!application"
     />
     <span class="xca-terminal-sr-only" aria-live="polite">{{

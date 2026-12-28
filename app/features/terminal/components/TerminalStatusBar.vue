@@ -8,6 +8,7 @@ const props = defineProps<{
   intro: boolean;
   introStage: string;
   running: boolean;
+  interaction: "menu" | "prompt" | undefined;
   application: boolean;
 }>();
 const { t } = useSiteLocale();
@@ -21,7 +22,7 @@ const introDetails = computed(() => {
 <template>
   <UiTerminalLine class="xca-terminal-statusbar" kind="status" tone="muted">
     <span class="xca-terminal-statusbar__context">
-      <span>{{ t(application ? "terminal.tui" : "terminal.shell") }}</span>
+      <span>{{ t(application || interaction ? "terminal.tui" : "terminal.shell") }}</span>
       <span class="xca-terminal-statusbar__directory" :title="directory">{{ directory }}</span>
     </span>
     <span class="xca-terminal-statusbar__meta xca-terminal-chrome-swap">
@@ -61,7 +62,10 @@ const introDetails = computed(() => {
         <span class="xca-terminal-statusbar__columns">
           {{ columns }} {{ t("terminal.columns") }}
         </span>
-        <span v-if="running" class="xca-terminal-statusbar__running">{{
+        <span v-if="interaction">{{
+          t(interaction === "menu" ? "interaction.selecting" : "interaction.typing")
+        }}</span>
+        <span v-else-if="running" class="xca-terminal-statusbar__running">{{
           t("terminal.running")
         }}</span>
         <span v-else class="xca-terminal-statusbar__shortcuts">{{ t("terminal.shortcuts") }}</span>

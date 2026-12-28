@@ -77,7 +77,7 @@ async function acceptCorrectedCode({ page }: PlaywrightTestArgs) {
   const field = page.locator("#xca-interaction-input");
   await expect(field).toBeFocused();
   await expect(field).toBeInViewport();
-  const cancel = page.locator(".xca-terminal-interaction__footer button");
+  const cancel = page.locator(".xca-terminal-interaction__footer button[type=button]");
   const dock = page.locator(".site-navigation--dock");
   await expect(dock).toBeVisible();
   const actions = await cancel.boundingBox();
@@ -291,6 +291,22 @@ test("guest uses the terminal to choose Passkey or explicitly request an email",
       json: { flow_id: "abcdefghijklmnopqrstuvwxyz012345", expires_at: "2030-01-01T00:10:00Z" },
     });
   });
+  const attempts: string[] = [];
+  await page.route(`**${auth}/email/verify`, (route) => {
+    const { flow_id, code } = route.request().postDataJSON();
+    attempts.push(flow_id);
+    return code === "012345"
+      ? route.fulfill({
+          json: {
+            identity: {
+              user_id: "db150477-8c7d-41a7-b5e5-c13e6bbfe112",
+              user: "member",
+              label: "Member",
+            },
+          },
+        })
+      : route.fulfill({ status: 400, json: { error: { code: "invalid_or_expired_code" } } });
+  });
   const removed = await page.request.get("/auth/login");
   expect(removed.status()).toBe(404);
   await page.goto("/account");
@@ -316,13 +332,25 @@ test("guest uses the terminal to choose Passkey or explicitly request an email",
 
   await command.fill("login");
   await command.press("Enter");
-  await methods.filter({ hasText: /邮件验证码|email code/i }).click();
+  await expect(methods.first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(methods.filter({ hasText: /邮件验证码|email code/i })).toBeFocused();
+  await page.keyboard.press("Enter");
   expect(emails).toBe(0);
   const field = page.locator("#xca-interaction-input");
   await field.fill("guest@example.invalid");
   await field.press("Enter");
-  await expect.poll(() => emails).toBe(1);
-  await expect(field).toBeVisible();
+  await expect(field).toHaveAttribute("autocomplete", "one-time-code");
+  await field.fill("654321");
+  await field.press("Enter");
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("");
+  await field.fill("012345");
+  await field.press("Enter");
+  await expect(page.locator(".xca-terminal-prompt").last()).toContainText("member");
+  expect(emails).toBe(1);
+  expect(attempts).toEqual(Array(2).fill("abcdefghijklmnopqrstuvwxyz012345"));
 });
 
 for (const width of [1440, 390]) {
@@ -391,7 +419,8 @@ test("without WebAuthn the terminal offers email, TOTP and invitation", async ({
   await expect(methods.filter({ hasText: /TOTP/ })).toBeVisible();
   await expect(methods.filter({ hasText: /使用邀请|Invitation/i })).toBeVisible();
   await expect(methods.filter({ hasText: /通行密钥|Passkey/ })).toHaveCount(0);
-  await methods.filter({ hasText: /TOTP/ }).click();
+  await expect(methods.first()).toBeFocused();
+  await page.keyboard.press("2");
   const field = page.locator("#xca-interaction-input");
   await expect(field).toHaveAttribute("type", "email");
   await field.fill("guest@example.invalid");
@@ -404,6 +433,10 @@ test("without WebAuthn the terminal offers email, TOTP and invitation", async ({
   await field.fill("012345");
   await field.press("Enter");
   await expect(page.getByText(/验证码无效或已过期|The code is invalid or expired/i)).toBeVisible();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("");
+  await field.press("Escape");
+  await expect(command).toBeFocused();
   expect(writes).toEqual([`${auth}/totp/login`]);
 });
 

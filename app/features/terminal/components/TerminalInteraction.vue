@@ -1,12 +1,14 @@
 <script setup lang="ts">
-const { t } = useSiteLocale();
-
-import { UiButton, UiField, UiInput, UiTerminalLine } from "@neoverse-ui/vue";
-import { nextTick, ref, watch } from "vue";
+import { UiButton, UiInput, UiTerminalLine } from "@neoverse-ui/vue";
+import { computed, nextTick, ref, watch } from "vue";
 import type { TerminalInteraction } from "../core/types";
 
 const props = defineProps<{ interaction: TerminalInteraction; cancel: () => void }>();
+const { t } = useSiteLocale();
 const value = ref("");
+const error = computed(() =>
+  props.interaction.type === "prompt" && !value.value ? props.interaction.error : undefined,
+);
 const selected = ref(0);
 const region = ref<HTMLElement>();
 watch(
@@ -41,11 +43,16 @@ function keydown(event: KeyboardEvent) {
     props.cancel();
     return;
   }
-  if (
-    props.interaction.type !== "menu" ||
-    !["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)
-  )
+  if (props.interaction.type !== "menu" || event.ctrlKey || event.altKey || event.metaKey) return;
+  if (/^[1-9]$/.test(event.key) && !event.repeat) {
+    const item = props.interaction.items[Number(event.key) - 1];
+    if (item) {
+      event.preventDefault();
+      props.interaction.select(item.id);
+    }
     return;
+  }
+  if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
   event.preventDefault();
   const length = props.interaction.items.length;
   selected.value =
@@ -67,60 +74,72 @@ function keydown(event: KeyboardEvent) {
     @keydown="keydown"
     @click.stop
   >
-    <template v-if="interaction.type === 'menu'">
-      <UiTerminalLine
-        class="xca-terminal-line xca-terminal-interaction__title"
-        kind="command"
-        :text="interaction.title"
-      />
-      <div class="xca-terminal-menu" role="menu" :aria-label="interaction.title">
-        <UiButton
-          v-for="(item, index) in interaction.items"
-          :key="item.id"
-          role="menuitem"
-          :tabindex="selected === index ? 0 : -1"
-          data-menu-item
-          :class="[
-            'xca-terminal-menu__item',
-            { 'xca-terminal-menu__item--selected': selected === index },
-          ]"
-          variant="ghost"
-          size="sm"
-          @focus="selected = index"
-          @click="interaction.type === 'menu' && interaction.select(item.id)"
-        >
-          <span class="xca-terminal-menu__marker" aria-hidden="true">{{
-            selected === index ? "❯" : "·"
-          }}</span>
-          <span class="xca-terminal-menu__label">{{ item.label }}</span>
-          <UiTerminalLine
-            v-if="item.description"
-            class="xca-terminal-menu__description"
-            tone="muted"
-            :text="item.description"
-          />
-        </UiButton>
-      </div>
-    </template>
     <form
-      v-else
       autocomplete="off"
       @input.capture="syncField"
       @change="syncField"
       @submit.prevent="submit"
     >
-      <UiField
-        v-slot="{ controlAttrs }"
-        control-id="xca-interaction-input"
-        :label="interaction.label"
-        :description="interaction.description"
-        :validation="interaction.error ? 'error' : 'none'"
-        :message="interaction.error"
-      >
-        <div class="xca-terminal-interaction__input">
+      <UiTerminalLine class="xca-terminal-interaction__title" kind="command">
+        <span class="xca-terminal-interaction__marker" aria-hidden="true">?</span>
+        <span v-if="interaction.type === 'menu'">{{ interaction.title }}</span>
+        <label v-else for="xca-interaction-input">{{ interaction.label }}</label>
+      </UiTerminalLine>
+      <template v-if="interaction.type === 'menu'">
+        <div class="xca-terminal-menu" role="menu" :aria-label="interaction.title">
+          <UiButton
+            v-for="(item, index) in interaction.items"
+            :key="item.id"
+            role="menuitem"
+            :tabindex="selected === index ? 0 : -1"
+            data-menu-item
+            :class="[
+              'xca-terminal-menu__item',
+              { 'xca-terminal-menu__item--selected': selected === index },
+            ]"
+            variant="ghost"
+            size="sm"
+            @focus="selected = index"
+            @click="interaction.type === 'menu' && interaction.select(item.id)"
+          >
+            <span class="xca-terminal-interaction__marker" aria-hidden="true">{{
+              selected === index ? "❯" : ""
+            }}</span>
+            <span v-if="index < 9" class="xca-terminal-menu__key" aria-hidden="true"
+              >[{{ index + 1 }}]</span
+            >
+            <span class="xca-terminal-menu__label">{{ item.label }}</span>
+            <UiTerminalLine
+              v-if="item.description"
+              class="xca-terminal-menu__description"
+              tone="muted"
+              :text="item.description"
+            />
+          </UiButton>
+        </div>
+      </template>
+      <template v-else>
+        <UiTerminalLine
+          v-if="interaction.description"
+          id="xca-interaction-hint"
+          class="xca-terminal-interaction__hint"
+          tone="muted"
+          :text="interaction.description"
+        />
+        <div class="xca-terminal-interaction__input" :data-kind="interaction.kind">
+          <span class="xca-terminal-interaction__marker" aria-hidden="true">❯</span>
           <UiInput
-            v-bind="controlAttrs"
+            id="xca-interaction-input"
+            class="xca-terminal-interaction__field"
             :model-value="value"
+            :validation="error ? 'error' : 'none'"
+            :aria-describedby="
+              error
+                ? 'xca-interaction-error'
+                : interaction.description
+                  ? 'xca-interaction-hint'
+                  : undefined
+            "
             :type="
               interaction.kind === 'secret'
                 ? 'password'
@@ -134,26 +153,33 @@ function keydown(event: KeyboardEvent) {
             :spellcheck="false"
             :autocomplete="interaction.kind === 'otp' ? 'one-time-code' : 'off'"
             :pattern="interaction.kind === 'otp' ? '[0-9]{6}' : undefined"
-            :required="interaction.kind === 'email' || interaction.kind === 'otp'"
+            :required="interaction.kind !== 'text'"
           />
-          <UiButton type="submit" size="sm">{{
-            interaction.submitLabel ?? t("interaction.continue")
-          }}</UiButton>
         </div>
-      </UiField>
+        <UiTerminalLine
+          v-if="error"
+          id="xca-interaction-error"
+          role="alert"
+          tone="error"
+          class="xca-terminal-interaction__hint"
+          :text="error"
+        />
+      </template>
+      <div class="xca-terminal-interaction__footer">
+        <UiTerminalLine
+          v-if="interaction.type === 'menu'"
+          tone="muted"
+          :text="t('interaction.choose')"
+        />
+        <UiButton v-else variant="ghost" type="submit" size="sm">
+          <span aria-hidden="true">[Enter]&nbsp;</span>
+          {{ interaction.submitLabel ?? t("interaction.continue") }}
+        </UiButton>
+        <UiButton variant="ghost" size="sm" @click="cancel()">
+          <span aria-hidden="true">[Esc]&nbsp;</span>
+          {{ t("interaction.cancel") }}
+        </UiButton>
+      </div>
     </form>
-    <div class="xca-terminal-interaction__footer">
-      <UiButton
-        variant="ghost"
-        size="sm"
-        @click="
-          value = '';
-          cancel();
-        "
-        >{{
-          t("interaction.cancel")
-        }}</UiButton
-      >
-    </div>
   </section>
 </template>

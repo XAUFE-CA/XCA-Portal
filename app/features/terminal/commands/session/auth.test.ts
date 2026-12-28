@@ -40,7 +40,7 @@ function client(): AuthClient {
     revalidateSession: async () => ({ ok: true, value: null }),
     requestCode: async () => ({
       ok: true,
-      value: { flow_id: "flow", expires_at: "2030-01-01T00:00:00Z" },
+      value: { flow_id: "flow", expires_at: new Date(Date.now() + 600_000).toISOString() },
     }),
     verifyCode: async () => ({ ok: true, value: identity }),
     verifyTotp: async () => ({ ok: true, value: identity }),
@@ -70,16 +70,16 @@ function menu(session: TerminalSession) {
 
 test("login keeps invitation and OTP out of transcript, history, draft and completion", async () => {
   const api = client();
-  let sentInvitation = "";
-  let sentCode = "";
-  api.requestCode = async (input) => {
-    sentInvitation = input.invitation ?? "";
-    return { ok: true, value: { flow_id: "flow", expires_at: "2030-01-01T00:00:00Z" } };
+  const invitations: (string | undefined)[] = [];
+  const request = api.requestCode;
+  api.requestCode = (input, signal) => {
+    invitations.push(input.invitation);
+    return request(input, signal);
   };
-  api.verifyCode = async (input) => {
-    sentCode = input.code;
-    return { ok: true, value: identity };
-  };
+  api.verifyCode = async ({ code }) =>
+    code === "123456"
+      ? { ok: true, value: identity }
+      : { ok: false, code: "invalid_or_expired_code" };
   const session = sessionWith(createTerminalAuth(api));
   const work = session.execute("login");
   await tick();
@@ -90,14 +90,17 @@ test("login keeps invitation and OTP out of transcript, history, draft and compl
   expect(prompt(session).kind).toBe("secret");
   prompt(session).submit("private-invitation");
   await tick();
+  prompt(session).submit("654321");
+  await tick();
   expect(prompt(session).kind).toBe("otp");
+  expect(prompt(session).error).toContain("invalid or expired");
   prompt(session).submit("123456");
   await work;
-  expect(sentInvitation).toBe("private-invitation");
-  expect(sentCode).toBe("123456");
+  expect(invitations).toEqual(["private-invitation"]);
   expect(session.identity().user).toBe("member");
   const visible = JSON.stringify([session.entries, session.history]);
   expect(visible).not.toContain("private-invitation");
+  expect(visible).not.toContain("654321");
   expect(visible).not.toContain("123456");
   expect(visible).not.toContain("member@example.test");
   expect(session.history).toEqual(["login"]);
@@ -138,16 +141,18 @@ test("authenticator login never sends email or saves the address or code", async
   expect(visible).not.toContain("by email");
 });
 
-test("an invalid authenticator code does not trigger an email or a second login attempt", async () => {
+test("invalid TOTP waits for a fresh code with the same email, without sending mail", async () => {
   const api = client();
-  const requests: string[] = [];
+  const requests: unknown[] = [];
   api.requestCode = async () => {
     requests.push("email");
     return failure;
   };
-  api.verifyTotp = async () => {
-    requests.push("totp");
-    return { ok: false, code: "invalid_or_expired_code" };
+  api.verifyTotp = async (input) => {
+    requests.push(input);
+    return input.code === "012345"
+      ? { ok: true, value: identity }
+      : { ok: false, code: "invalid_or_expired_code" };
   };
   const session = sessionWith(createTerminalAuth(api));
   const login = session.execute("login");
@@ -157,10 +162,17 @@ test("an invalid authenticator code does not trigger an email or a second login 
   prompt(session).submit("member@example.test");
   await tick();
   prompt(session).submit("123456");
-  await login;
-  expect(requests).toEqual(["totp"]);
+  await tick();
+  expect(prompt(session).error).toContain("invalid or expired");
   expect(session.identity().user).toBe("guest");
-  expect(JSON.stringify(session.entries)).toContain("The code is invalid or expired.");
+  expect(requests).toEqual([{ email: "member@example.test", code: "123456" }]);
+  prompt(session).submit("012345");
+  await login;
+  expect(requests).toEqual([
+    { email: "member@example.test", code: "123456" },
+    { email: "member@example.test", code: "012345" },
+  ]);
+  expect(session.identity().user).toBe("member");
 });
 
 test("a link asks for the invited email directly and only sends after confirmation", async () => {
@@ -312,25 +324,38 @@ test("failed identity queries and logout preserve identity; confirmed guest clea
   expect(session.identity().user).toBe("guest");
 });
 
-test("verification errors stay public and a repeated login does not repeat the welcome", async () => {
+test("email corrections reuse one challenge and a repeated login does not repeat the welcome", async () => {
   const api = client();
-  api.verifyCode = async () => ({ ok: false, code: "invalid_or_expired_code" });
+  let sent = 0;
+  const attempts: string[] = [];
+  api.requestCode = async () => ({
+    ok: true,
+    value: { flow_id: `flow-${++sent}`, expires_at: new Date(Date.now() + 600_000).toISOString() },
+  });
+  api.verifyCode = async ({ code, flow_id }) => {
+    attempts.push(flow_id);
+    return code === "012345"
+      ? { ok: true, value: identity }
+      : { ok: false, code: "invalid_or_expired_code" };
+  };
   const session = sessionWith(createTerminalAuth(api));
-  async function login() {
-    const work = session.execute("login");
-    await tick();
-    menu(session).select("existing");
-    await tick();
-    prompt(session).submit("member@example.test");
-    await tick();
-    prompt(session).submit("123456");
-    await work;
-  }
-  await login();
+  const work = session.execute("login");
+  await tick();
+  menu(session).select("existing");
+  await tick();
+  prompt(session).submit("member@example.test");
+  await tick();
+  prompt(session).submit("123456");
+  await tick();
+  expect(prompt(session).error).toContain("invalid or expired");
   expect(session.identity().user).toBe("guest");
-  expect(JSON.stringify(session.entries)).toContain("The code is invalid or expired.");
-  api.verifyCode = async () => ({ ok: true, value: identity });
-  await login();
+  expect(attempts).toEqual(["flow-1"]);
+  prompt(session).submit("012345");
+  await work;
+  expect(sent).toBe(1);
+  expect(attempts).toEqual(["flow-1", "flow-1"]);
+  expect(session.history).toEqual(["login"]);
+  expect(session.identity().user).toBe("member");
   api.getSession = async () => ({ ok: true, value: identity });
   await session.execute("login");
   expect(session.interaction).toBeNull();
@@ -338,6 +363,37 @@ test("verification errors stay public and a repeated login does not repeat the w
   expect(JSON.stringify(session.entries).match(/Welcome, Member/g)?.length).toBe(1);
   await session.execute("logout");
   expect(session.identity().user).toBe("guest");
+});
+
+test("email verification stops on expiry, exhaustion, rate limits and uncertain results", async () => {
+  for (const reason of ["expired", "exhausted", "rate_limited", "service_unavailable"] as const) {
+    const api = client();
+    if (reason === "expired")
+      api.requestCode = async () => ({
+        ok: true,
+        value: { flow_id: "expired", expires_at: new Date(0).toISOString() },
+      });
+    api.verifyCode = async () => ({
+      ok: false,
+      code: reason === "expired" || reason === "exhausted" ? "invalid_or_expired_code" : reason,
+    });
+    const session = sessionWith(createTerminalAuth(api));
+    const login = session.execute("login");
+    await tick();
+    menu(session).select("existing");
+    await tick();
+    prompt(session).submit("member@example.test");
+    await tick();
+    for (let i = 0; i < (reason === "exhausted" ? 5 : 1); i++) {
+      expect(prompt(session).kind).toBe("otp");
+      prompt(session).submit("123456");
+      await tick();
+    }
+    expect(session.interaction).toBeNull();
+    await login;
+    expect(session.identity().user).toBe("guest");
+    expect(session.entries.at(-1)).toMatchObject({ type: "line", tone: "error" });
+  }
 });
 
 test("a newer identity notification is not overwritten by an older query", async () => {
