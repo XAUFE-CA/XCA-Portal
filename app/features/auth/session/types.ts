@@ -1,4 +1,5 @@
 import type { components } from "../../../../backend/api/openapi.generated";
+import type { GitHubChange, GitHubCompletion, GitHubResult } from "./github";
 import type { AcceptedCode, AuthIdentity, AuthResult, Fetcher, PasskeyAuthResult } from "./http";
 
 export type AuthSnapshot = {
@@ -35,6 +36,7 @@ export interface AuthClient {
     input: components["schemas"]["PasskeyAuthenticationRequest"],
     signal?: AbortSignal,
   ): Promise<PasskeyAuthResult<AuthIdentity>>;
+  finishGitHub(command: GitHubChange, signal: AbortSignal): Promise<GitHubResult<GitHubCompletion>>;
   coordinateSensitive<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<AuthResult<T>>;
   notifySessionChange(): void;
   logout(signal?: AbortSignal, expectedUser?: string): Promise<AuthResult<null>>;

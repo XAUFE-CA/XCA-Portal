@@ -27,6 +27,7 @@ map $xca___SITE___policy $xca___SITE___operation {
 map $xca___SITE___policy $xca___SITE___user {
     default "";
     browser $http_x_xca_expected_user;
+    stepup $http_x_xca_expected_user;
 }
 map "$request_method:$request_uri" $xca___SITE___pulse {
     default "";
@@ -65,7 +66,7 @@ server {
     if ($xca___SITE___policy = blocked) { return 404; }
     if ($xca___SITE___policy = method) { return 405; }
     if ($xca___SITE___policy = encoded) { return 415; }
-    if ($xca_route !~ ^(page|browser|public|client)$) { return 400; }
+    if ($xca_route !~ ^(page|browser|stepup|public|client)$) { return 400; }
 
     client_max_body_size 1m;
     client_header_timeout 10s;

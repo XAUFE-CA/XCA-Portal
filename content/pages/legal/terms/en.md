@@ -40,7 +40,7 @@ The Privacy Policy applies to the processing of personal information. If these T
 
 ### 2.1 Current service
 
-The Portal provides public pages, a browser terminal, the Activity Center, the Showcase, session management and the account center. Invited accounts can sign in using an email OTP or, where enabled, TOTP or a Passkey. The Activity Center offers browsing, registration, waitlists, XCA Pulse check-in and projection. The Showcase displays approved projects and accepts submissions from active members.
+The Portal provides public pages, a browser terminal, the Activity Center, the Showcase, session management and the account center. Invited accounts can sign in using an email OTP or, where enabled, an enrolled authenticator app (TOTP), a Passkey or a linked GitHub account. The Activity Center offers browsing, registration, waitlists, XCA Pulse check-in and projection. The Showcase displays approved projects and accepts submissions from active members.
 
 The account center provides your profile, membership, activity records, “My submissions”, “Security” and “Authorized apps”. In Administration, content administrators use “Review projects” to review submissions and “Content audit” to view related actions. Where unified identity is enabled, the Portal offers OIDC authorization to apps reviewed and registered by XCA.
 
@@ -56,7 +56,7 @@ The Portal does not provide roles, membership, departments, invitations, profile
 
 The Portal does not currently provide public registration, password sign-in, password recovery, paid features, comments, open public submissions or general file uploads. Only the covers described in Section 5.7 may be uploaded where enabled for a deployment. The Portal does not accept uploads of source files, profile avatars, speaker photos, or activity material files; activity resources are provided as HTTPS links.
 
-Authentication is passwordless: currently a one-time code sent to the bound email address, with authenticator apps (TOTP) and Passkeys supported where enabled. The Portal does not accept third-party OIDC account sign-in, and signing in to a registered application through unified identity does not constitute Portal membership or administrative permission. When other authentication or service methods are enabled, the Portal will explain them separately.
+GitHub OAuth only signs you in to a linked Portal account. It cannot register an account, activate an invitation or grant membership or administrative permissions. The Portal does not accept third-party OIDC account sign-in.
 
 ### 2.4 Accounts and membership
 
@@ -97,6 +97,8 @@ An invitation is bound to the target email address and may be used only by the i
 Protect access to your bound email account, safeguard invitation codes, verification codes, session credentials, authenticator secrets, recovery codes and Passkey authenticators, and do not disclose authentication credentials to others. If you discover unauthorized use of your account or lose your Passkey, contact XCA immediately under Section 11.
 
 To remove an authenticator app, you need recent email verification and must confirm with a TOTP or recovery code. Removal invalidates all Portal sessions started with TOTP for your account and their linked authorized app sessions. It does not end Portal sessions started by other methods and may not end local app sessions.
+
+Only link a GitHub account you control. If you have not verified your identity recently, use an email code, an enrolled Passkey or an authenticator app code to link or unlink an account. Unlinking invalidates Portal sessions started through that link and their associated authorized app sessions. If you signed in through that link, the Portal issues a replacement session for the browser you just verified. Unlinking does not sign you out of GitHub or revoke your grant there. You can revoke the grant separately in your GitHub application settings.
 
 ### 3.3 Suspension and appeals
 

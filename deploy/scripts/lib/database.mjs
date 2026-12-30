@@ -15,8 +15,8 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 import { buildSanitizedDockerEnv, parsePostgresURL } from "./env.mjs";
 import { digestFile, privatePath } from "./journal.mjs";
-import { galleryPurgeChecks, runtimeGrants } from "./runtime-grants.mjs";
-export const MAX_SCHEMA = 24;
+import { galleryPurgeChecks, oauthChecks, publicFields, runtimeGrants } from "./runtime-grants.mjs";
+export const MAX_SCHEMA = 25;
 
 export function assertSafeIdentifier(value, label) {
   if (typeof value !== "string" || !/^[a-z][a-z0-9_]{0,62}$/.test(value)) {
@@ -235,10 +235,7 @@ export function readSchema(ctx) {
 function checkStructure(ctx, version) {
   const [compatible, legacyAccess, reviewer, mediaRule] = query(
     ctx,
-    `WITH fields AS (
-    SELECT c.relname, a.attname FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid
-    WHERE c.relnamespace='public'::regnamespace AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped
-  ) SELECT EXISTS (SELECT FROM fields WHERE relname='account_profiles' AND attname='version')
+    `${publicFields} SELECT EXISTS (SELECT FROM fields WHERE relname='account_profiles' AND attname='version')
     AND (SELECT count(*) FROM fields WHERE relname='invitations'
       AND attname IN ('account_type','department_slugs','approval_assignment_id','roles','approval_access_id','approval_activity_id'))=${version >= 12 ? 6 : 3}
     AND (SELECT count(*) FROM fields WHERE (relname='account_profiles' AND attname IN ('college','major','class_name'))
@@ -273,6 +270,7 @@ function checkStructure(ctx, version) {
       AND indexrelid IN (to_regclass('gallery.gallery_due_purge'),to_regclass('gallery.gallery_successors'))
       AND indisvalid AND indpred IS NOT NULL AND NOT indisunique)=${version >= 24 ? 2 : 0}
     AND ${galleryPurgeChecks(version)}
+    AND ${oauthChecks(version)}
     AND (to_regclass('public.totp_credentials') IS NOT NULL)=${version >= 23}
     AND (SELECT count(*) FROM fields WHERE (relname='passkey_step_up' AND attname='totp_id')
       OR (relname='totp_credentials' AND attname IN ('user_id','id','sealed_secret','setup_session_id',

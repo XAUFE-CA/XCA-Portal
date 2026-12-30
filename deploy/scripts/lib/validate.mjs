@@ -49,6 +49,8 @@ export const COMPOSE_MANAGED_KEYS = [
   "OIDC_ISSUER",
   "OIDC_KEY_ENCRYPTION_KEY",
   "TOTP_ENCRYPTION_KEY",
+  "GITHUB_OAUTH_CLIENT_ID",
+  "GITHUB_OAUTH_CLIENT_SECRET",
   "PASSKEY_MANAGEMENT_ENABLED",
   "PASSKEY_AUTHENTICATION_ENABLED",
   "WEBAUTHN_RP_ID",
@@ -98,7 +100,13 @@ export function redactSecrets(text, secrets = []) {
     const encoded = encodeURIComponent(secret);
     if (encoded && encoded !== secret) out = out.replaceAll(encoded, "<REDACTED>");
   }
-  return out.replaceAll(/(postgres(?:ql)?:\/\/)[^@\s/]*@/gi, "$1<REDACTED>@");
+  return out
+    .replaceAll(/(postgres(?:ql)?:\/\/)[^@\s/]*@/gi, "$1<REDACTED>@")
+    .replaceAll(
+      /(\/api\/v1\/auth\/oauth\/github\/callback|github\.com\/login\/oauth\/authorize)\?\S*/gi,
+      "$1?<REDACTED>",
+    )
+    .replaceAll(/#github=[A-Za-z0-9_-]+/g, "#github=<REDACTED>");
 }
 
 export function isProductionTarget(values, options = {}) {
@@ -368,6 +376,22 @@ function validateOidcSettings(values, errors) {
   validateEncryptionKey(values, errors, "OIDC_KEY_ENCRYPTION_KEY");
 }
 
+function validateGitHubSettings(values, errors) {
+  const id = values.GITHUB_OAUTH_CLIENT_ID;
+  const secret = values.GITHUB_OAUTH_CLIENT_SECRET;
+  if (!id && !secret) return;
+  for (const name of ["GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET"]) {
+    const value = values[name];
+    if (!value || !/^[A-Za-z0-9._~-]{1,255}$/.test(value) || value.includes("CHANGE_ME")) {
+      errors.push(`${name} is missing or invalid`);
+    }
+  }
+  if (secret === id) errors.push("GITHUB_OAUTH_CLIENT_SECRET must differ from the client ID");
+  if (URL.parse(values.PUBLIC_ORIGIN)?.origin !== values.PUBLIC_ORIGIN) {
+    errors.push("GitHub OAuth requires a canonical PUBLIC_ORIGIN");
+  }
+}
+
 function validateEncryptionKey(values, errors, name) {
   const raw = values[name];
   const key = decodeBase64Secret(raw);
@@ -530,6 +554,7 @@ export function validateEnv(values, checkCertFile, options = {}) {
   if (values.PUBLIC_ORIGIN) validateOrigin(values.PUBLIC_ORIGIN, errors);
   validateFeatureSettings(values, errors);
   validateOidcSettings(values, errors);
+  validateGitHubSettings(values, errors);
   if (values.TOTP_ENCRYPTION_KEY) {
     validateEncryptionKey(values, errors, "TOTP_ENCRYPTION_KEY");
     if (values.TOTP_ENCRYPTION_KEY === values.OIDC_KEY_ENCRYPTION_KEY) {

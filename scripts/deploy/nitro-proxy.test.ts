@@ -181,6 +181,85 @@ test("cover relay preserves binary bytes and refuses a content coding before for
   expect(calls).toBe(1);
 });
 
+test("GitHub callback keeps the query only upstream and returns the same-origin fragment", async () => {
+  const path = "/api/v1/auth/oauth/github/callback";
+  const query = "?code=private%2Bcode&state=private%2Fstate";
+  const location = `/account?section=security#github=${"a".repeat(42)}Q`;
+  const visits: string[] = [];
+  const observed: string[] = [];
+  const upstream = createServer((req, res) => {
+    visits.push(`${req.url} ${req.headers.cookie}`);
+    res.writeHead(303, { Location: location, "Referrer-Policy": "unsafe-url" }).end();
+  });
+  const response = await relay(
+    upstream,
+    new Request(`https://portal.xcac.net${path}${query}`, {
+      headers: { cookie: "__Host-xca_github=browser" },
+    }),
+    (event) => {
+      observed.push(event.path, event.node.req.url ?? "", getRequestURL(event).href);
+    },
+  );
+  expect(visits).toEqual([`${path}${query} __Host-xca_github=browser`]);
+  expect(response.status).toBe(303);
+  expect(response.headers.get("location")).toBe(location);
+  expectPrivate(response);
+  expect(observed).toContain(path);
+  expect(observed.join(" ")).not.toContain("?");
+});
+
+test("GitHub verification relays the private email cooldown, proof and replacement session", async () => {
+  const origin = "https://portal.xcac.net";
+  const policy = "; Path=/; HttpOnly; Secure; SameSite=Lax";
+  const proof = `__Host-xca_github_verify=proof${policy}`;
+  const session = `__Host-xca_session=rotated${policy}`;
+  const cookie = "__Host-xca_session=original";
+  for (const [route, status, result, body] of [
+    ["github/step-up/options", 202, null, '{"method":"email"}'],
+    [
+      "github/step-up/verify",
+      204,
+      proof,
+      '{"method":"email","flow_id":"challenge","code":"123456"}',
+    ],
+    ["unbind", 204, session, '{"binding_id":"binding"}'],
+  ] as const) {
+    const path = `/api/v1/auth/oauth/${route}`;
+    const unlink = route === "unbind";
+    const headers = {
+      origin,
+      cookie: unlink ? `${cookie}; __Host-xca_github_verify=proof` : cookie,
+      "content-type": "application/json",
+      "x-xca-expected-user": "account",
+      ...(unlink ? { "x-xca-auth-operation": "operation" } : {}),
+    };
+    const upstream = createServer(async (req, res) => {
+      if (
+        req.url !== path ||
+        req.method !== "POST" ||
+        req.headers.cookie !== headers.cookie ||
+        req.headers.origin !== origin ||
+        req.headers["x-xca-expected-user"] !== "account" ||
+        req.headers["x-xca-auth-operation"] !== (unlink ? "operation" : undefined) ||
+        (await readForm(req)) !== body
+      ) {
+        res.writeHead(400).end();
+        return;
+      }
+      if (result) res.writeHead(status, { "Set-Cookie": result }).end();
+      else res.writeHead(status, { "Retry-After": "60" }).end("{}");
+    });
+    const response = await relay(
+      upstream,
+      new Request(origin + path, { method: "POST", headers, body }),
+    );
+    expectPrivate(response);
+    expect(response.status).toBe(status);
+    expect(response.headers.getSetCookie()).toEqual(result ? [result] : []);
+    expect(response.headers.get("retry-after")).toBe(status === 202 ? "60" : null);
+  }
+});
+
 describe("OIDC protocol relay", () => {
   test("H3 preserves redirect status and cookies without following or copying private headers", async () => {
     const visits: string[] = [];

@@ -19,6 +19,7 @@ const (
 	StepUpRegister   = "register"
 	StepUpRevoke     = "revoke"
 	reauthentication = "oidc_reauth"
+	githubManagement = "github_manage"
 )
 
 var (
@@ -124,10 +125,25 @@ func (p *Passkeys) VerifyReauthentication(ctx context.Context, token, flowID str
 		return auth.ErrInvalidRequest
 	}
 	target := hex.EncodeToString(request)
-	return p.verifyStepUp(ctx, token, reauthentication, flowID, response, &target, finish)
+	return p.verifyStepUp(ctx, token, reauthentication, flowID, response, &target, func(tx pgx.Tx, user, _ string) error {
+		return finish(tx, user)
+	})
 }
 
-func (p *Passkeys) verifyStepUp(ctx context.Context, token, purpose, flowID string, response *protocol.CredentialAssertionResponse, target *string, finish func(pgx.Tx, string) error) error {
+func (p *Passkeys) GitHubOptions(ctx context.Context, token string, request [32]byte) (*PasskeyAuthenticationOptions, error) {
+	target := hex.EncodeToString(request[:])
+	return p.stepUpOptions(ctx, token, githubManagement, &target)
+}
+
+func (p *Passkeys) VerifyGitHub(ctx context.Context, token, flowID string, request [32]byte, response *protocol.CredentialAssertionResponse, finish func(pgx.Tx, string, string) error) error {
+	if finish == nil {
+		return auth.ErrInvalidRequest
+	}
+	target := hex.EncodeToString(request[:])
+	return p.verifyStepUp(ctx, token, githubManagement, flowID, response, &target, finish)
+}
+
+func (p *Passkeys) verifyStepUp(ctx context.Context, token, purpose, flowID string, response *protocol.CredentialAssertionResponse, target *string, finish func(pgx.Tx, string, string) error) error {
 	flow, err := decodeStepUpID(flowID)
 	if err != nil {
 		return auth.ErrInvalidRequest
@@ -176,8 +192,8 @@ func (p *Passkeys) verifyStepUp(ctx context.Context, token, purpose, flowID stri
 		return auth.ErrUnavailable
 	}
 	if finish != nil {
-		// A fresh authentication is consumed here, never converted to a management proof.
-		// 重新认证在本事务中消费，不生成管理操作证明。
+		// Consume the challenge atomically with the caller's purpose-specific authorization.
+		// 断言挑战与调用方指定用途的授权在同一事务中完成。
 		tag, err := tx.Exec(ctx, `DELETE FROM passkey_step_up WHERE flow_id=$1 AND expires_at>clock_timestamp()`, flow)
 		if err != nil {
 			return auth.ErrUnavailable
@@ -185,7 +201,7 @@ func (p *Passkeys) verifyStepUp(ctx context.Context, token, purpose, flowID stri
 		if tag.RowsAffected() != 1 {
 			return ErrPasskeyInvalidStepUp
 		}
-		if err := finish(tx, actor.userID); err != nil {
+		if err := finish(tx, actor.userID, user.recordID); err != nil {
 			return err
 		}
 		return p.commitAuthorized(ctx, tx, actor, nil)

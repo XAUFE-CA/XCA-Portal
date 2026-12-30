@@ -45,6 +45,7 @@ function client(): AuthClient {
     verifyCode: async () => ({ ok: true, value: identity }),
     verifyTotp: async () => ({ ok: true, value: identity }),
     verifyPasskey: async () => ({ ok: false, code: "service_unavailable" }),
+    finishGitHub: async () => failure,
     coordinateSensitive: async <T>(task: () => Promise<T>) => ({
       ok: true,
       value: await task(),

@@ -12,7 +12,14 @@ const NEW = `sha256:${"b".repeat(64)}`;
 const REPO = "ghcr.io/xaufe-ca/xca-portal-backend@";
 const tag = (digest: string) => `sha-${digest.slice(7, 19)}`;
 const identity = (digest: string) => `sha256:${digest === OLD ? "1".repeat(64) : "2".repeat(64)}`;
-const secrets = ["private-SMTP", "private-mig", "private-proxy", "private-token", "private-app"];
+const secrets = [
+  "private-SMTP",
+  "private-mig",
+  "private-proxy",
+  "private-token",
+  "private-app",
+  "private-github",
+];
 const cmd = ["--digest", NEW, "--yes"];
 const maintenance = [...cmd, "--approve-migration", NEW];
 const user = "65532:65532";
@@ -213,6 +220,8 @@ class Host {
   docker(args: string[], env: Record<string, string> = {}) {
     const { XCA_BACKEND_IMAGE: image, ...settings } = env;
     const values = parseEnvFile(this.config);
+    for (const key of ["GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET"])
+      settings[key] = values[key] ?? "";
     for (const key of Object.keys(this.media))
       if (!settings[key] && values[key]) settings[key] = values[key];
     this.calls.push(args.join(" "));
@@ -249,7 +258,7 @@ class Host {
       this.changes.push("migrate");
       if (this.failure === "migration")
         throw new Error(
-          `guard rejected ${dbUrl("mig")} private-app private-SMTP\nX-XCA-Proxy-Secret: private-proxy\nAuthorization: Bearer private-token`,
+          `guard rejected ${dbUrl("mig")} private-app private-SMTP\nX-XCA-Proxy-Secret: private-proxy\nAuthorization: Bearer private-token\nGITHUB_OAUTH_CLIENT_SECRET=private-github`,
         );
       this.schema = this.target;
     } else throw new Error("Unexpected Docker operation");

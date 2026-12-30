@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { assertReleaseIndex } from "../../../scripts/ci/package-retention.mjs";
+import { MAX_SCHEMA } from "./database.mjs";
 import { downloadManifest, matches, official, REPOSITORY, validateManifest } from "./manifest.mjs";
 import { parseImageReference } from "./validate.mjs";
 
@@ -283,6 +284,7 @@ function migrationChain(ctx, revision) {
     tree = gitTree(ctx, entries[0].sha);
   }
   const files = [];
+  let oauthRollback = false;
   for (const entry of tree) {
     if (typeof entry?.path !== "string") throw new Error("Invalid migration tree entry");
     if (!entry.path.endsWith(".sql")) continue;
@@ -294,7 +296,14 @@ function migrationChain(ctx, revision) {
     ) {
       throw new Error("Invalid migration filename or blob identity");
     }
+    const version = Number(entry.path.slice(0, 6));
+    if (version > MAX_SCHEMA) throw new Error("Unrecognized migration chain in verified source");
     if (entry.path.endsWith(".up.sql")) files.push(entry);
+    else if (version === 25) {
+      if (oauthRollback || entry.path !== "000025_github_oauth.down.sql")
+        throw new Error("Unrecognized migration chain in verified source");
+      oauthRollback = true;
+    }
   }
   files.sort((a, b) => Number(a.path.slice(0, 6)) - Number(b.path.slice(0, 6)));
   if (!files.length || files.some((entry, i) => Number(entry.path.slice(0, 6)) !== i + 1)) {
@@ -302,7 +311,9 @@ function migrationChain(ctx, revision) {
   }
   if (
     (files.length >= 23 && files[22].path !== "000023_totp.up.sql") ||
-    (files.length >= 24 && files[23].path !== "000024_gallery_lifecycle.up.sql")
+    (files.length >= 24 && files[23].path !== "000024_gallery_lifecycle.up.sql") ||
+    (files.length >= 25 && files[24].path !== "000025_github_oauth.up.sql") ||
+    oauthRollback !== files.length >= 25
   ) {
     throw new Error("Unrecognized migration chain in verified source");
   }

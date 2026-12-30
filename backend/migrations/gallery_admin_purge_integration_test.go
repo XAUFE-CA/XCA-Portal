@@ -30,7 +30,7 @@ func TestGalleryAdminPurgeUpgradeAndRollback(t *testing.T) {
 	passkey := strings.Replace(insertStepUp, "$3,true,", "$3,false,", 1)
 	target := strings.Repeat("a", 64)
 	assertPostgresCode(t, app, "23514", passkey, "11", purpose, target)
-	if err := migrations.Up(dsn); err != nil {
+	if err := migrations.MigrateTo(dsn, 24); err != nil {
 		t.Fatal(err)
 	}
 	if err := migrations.CheckRoleSchema(t.Context(), pool); err != nil {
@@ -65,7 +65,7 @@ func TestGalleryAdminPurgeUpgradeAndRollback(t *testing.T) {
 		AND to_regprocedure('gallery.admin_purge_project(uuid,text)') IS NULL AND NOT EXISTS (SELECT FROM permissions WHERE id='gallery.purge')
 		AND (SELECT last_step=1 FROM totp_credentials)`)
 	assertPostgresCode(t, app, "23514", passkey, "11", purpose, target)
-	if err := migrations.Up(dsn); err != nil {
+	if err := migrations.MigrateTo(dsn, 24); err != nil {
 		t.Fatal(err)
 	}
 	execPreset(t, app, `INSERT INTO gallery.projects(author_id,request_id,content,status)
@@ -80,7 +80,7 @@ func TestGalleryAdminPurgeScopeAndAudit(t *testing.T) {
 	dsn := testdb.New(t)
 	owner := connect(t, dsn)
 	app, _, _ := mediaRuntime(t, dsn, owner)
-	if err := migrations.Up(dsn); err != nil {
+	if err := migrations.MigrateTo(dsn, 24); err != nil {
 		t.Fatal(err)
 	}
 	execPreset(t, app, `INSERT INTO users(email,login_name,display_name) VALUES

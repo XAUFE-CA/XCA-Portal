@@ -27,6 +27,11 @@ map $uri $xca_prod_authorization {
     ~^/api/v1/oidc/(token|userinfo|revoke)$ $http_authorization;
 }
 
+map $uri $xca_prod_operation {
+    default $http_x_xca_auth_operation;
+    ~^/api/v1/auth/oauth/github/step-up/(options|verify)$ "";
+}
+
 map $uri $xca_prod_cookie {
     default $http_cookie;
     ~^/api/v1/oidc/(token|userinfo|revoke|jwks|openid-configuration|oauth-authorization-server)$ "";
@@ -103,7 +108,7 @@ server {
         proxy_set_header Accept $http_accept;
         proxy_set_header Content-Type $http_content_type;
         proxy_set_header Origin $http_origin;
-        proxy_set_header X-XCA-Auth-Operation $http_x_xca_auth_operation;
+        proxy_set_header X-XCA-Auth-Operation $xca_prod_operation;
         proxy_set_header X-XCA-Expected-User $http_x_xca_expected_user;
         proxy_set_header Authorization $xca_prod_authorization;
         proxy_set_header Cookie $xca_prod_cookie;

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { MAX_SCHEMA } from "./database.mjs";
 
 export const REPOSITORY = "XAUFE-CA/XCA-Portal";
 const FILE = "portal-release.json";
@@ -59,7 +60,9 @@ export function validateManifest(data, revision) {
     ]) ||
     data.version !== 1 ||
     data.minCli !== 1 ||
-    ![22, 23, 24].includes(data.schema) ||
+    !Number.isInteger(data.schema) ||
+    data.schema < 22 ||
+    data.schema > MAX_SCHEMA ||
     !matches(SHA, data.revision) ||
     data.revision !== revision ||
     !matches(RUN, data.compatibility)

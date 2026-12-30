@@ -6,14 +6,14 @@ Status: adopted
 
 本手册替代 [v11 历史手册](history/production-v11.md)。适用于已配置正式基础设施的 `xca_production`，不创建、重置或降级数据库。只使用同一版本的仓库、门户产物和经 [供应链核验](../../docs/architecture/backend-deployment.md#容器镜像与-ghcr-供应链安全) 的后端镜像摘要。不得直接在正式环境演练。
 
-已有受管 v20 环境完成预检、独立恢复演练、维护审批和入口隔离后，使用新版本 [部署 CLI](updates.md#日常更新与自动化) 执行 `xca update`，选取已签名的 v24 发布并另行确认完整迁移摘要。以下分步命令供首次接入或需中途审查的维护窗口使用。
+受管环境完成预检、独立恢复演练、维护审批和入口隔离后，使用新版 [部署 CLI](updates.md#日常更新与自动化) 执行 `xca update`，选取已签名的 v25 发布并另行确认完整迁移摘要。以下分步命令供首次接入或需中途审查的维护窗口使用。
 
 | 目标 | 执行路径 |
 | --- | --- |
-| 正式 v11 至 v23 升至 v24 | 只读预检 → 停写与备份 → 选定发布镜像 → 必要时离线恢复 → 迁移与上线 → 权限验收 |
+| 正式 v11 至 v24 升至 v25 | 只读预检 → 停写与备份 → 选定发布镜像 → 必要时离线恢复 → 迁移与上线 → 权限验收 |
 | 首次部署 | 先按 [部署入口](../README.md) 配置独立空库、部署变量与代理。只读预检 → 确认空库与备份 → 选定发布镜像 → 迁移与上线 → 首位全局管理员 → 权限验收 |
-| 已在 v24，需要受控恢复 | 只读预检 → 停写与备份 → 核实当前 v24 镜像 → 受控恢复 → 启动同版服务 → 权限验收 |
-| 正常增授角色 | 只读预检，核实同版 v24 和可用备份，按 [日常授权](#日常授权) 另行审批。不执行初始化或恢复 |
+| 已在 v25，需要受控恢复 | 只读预检 → 停写与备份 → 核实当前 v25 镜像 → 受控恢复 → 启动同版服务 → 权限验收 |
+| 正常增授角色 | 只读预检，核实同版 v25 和可用备份，按 [日常授权](#日常授权) 另行审批。不执行初始化或恢复 |
 
 ## 只读预检
 
@@ -66,7 +66,7 @@ check_start() {
 check_gallery() {
   local version reviewer=membership_admin
   version=$(schema_version)
-  if [[ $version == 24:false ]]; then reviewer=content_admin; fi
+  if [[ $version == 2[45]:false ]]; then reviewer=content_admin; fi
   [[ $(db_read "SELECT to_regclass('gallery.access') IS NULL
     AND (SELECT count(*)=1 AND bool_and(role_id='$reviewer')
       FROM public.role_permissions WHERE permission_id='gallery.review')
@@ -78,7 +78,7 @@ check_gallery() {
     AND has_table_privilege('xca_prod_app','gallery.reviews','SELECT')
     AND has_table_privilege('xca_prod_app','gallery.reviews','INSERT')
     AND NOT has_table_privilege('xca_prod_app','gallery.reviews','UPDATE,DELETE,TRUNCATE')") == t ]]
-  if [[ $version == 24:false ]]; then
+  if [[ $version == 2[45]:false ]]; then
     [[ $(db_read "SELECT has_column_privilege('xca_prod_app','gallery.projects','purge_at','UPDATE')
       AND NOT has_column_privilege('xca_prod_app','gallery.projects','purged_at','UPDATE')
       AND NOT has_column_privilege('xca_prod_app','gallery.projects','content','UPDATE')
@@ -107,7 +107,7 @@ check_media() {
   local types="'image/jpeg'::text, 'image/png'::text"
   case "$1" in
     21) ;;
-    22|23|24) types+=", 'image/webp'::text" ;;
+    22|23|24|25) types+=", 'image/webp'::text" ;;
     *) return 1 ;;
   esac
   [[ $(db_read "SELECT pg_get_expr(conbin,conrelid) FROM pg_constraint
@@ -125,6 +125,19 @@ check_media() {
     AND NOT EXISTS (SELECT FROM (VALUES ('media.deletions'),('media.quotas')) t(rel)
       CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('DELETE')) p(op)
       WHERE NOT has_table_privilege('xca_prod_app',rel,op))") == t ]]
+}
+check_github() {
+  local sql
+  sql=$(node --input-type=module <<'JS'
+import { oauthChecks, runtimeGrants } from './deploy/scripts/lib/runtime-grants.mjs';
+console.log(`WITH fields AS (
+  SELECT c.relname, a.attname FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid
+  WHERE c.relnamespace='public'::regnamespace AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped
+) SELECT ${oauthChecks(25)} AND (${runtimeGrants('xca_prod_app', 25)})
+  FROM public.schema_migrations WHERE NOT dirty AND version=25`);
+JS
+  )
+  [[ $(db_read "$sql") == t ]]
 }
 docker context show
 prod config
@@ -154,20 +167,21 @@ JS
 prod status
 START=$(schema_version)
 case "$START" in
-  1[1-9]:false|2[0-4]:false) printf '版本与中断状态：%s\n' "$START" ;;
+  1[1-9]:false|2[0-5]:false) printf '版本与中断状态：%s\n' "$START" ;;
   '')
     [[ $(db_read "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename<>'schema_migrations'") == 0 ]]
     printf '版本表为空，仅限确认为新建的空库\n' ;;
   *) printf '版本异常，停止\n' >&2; exit 1 ;;
 esac
-if [[ $START == 2[3-4]:false ]]; then
+if [[ $START == 2[3-5]:false ]]; then
   [[ $(db_read "SELECT to_regclass('public.totp_credentials') IS NOT NULL") == t ]]
 fi
-if [[ $START == 2[0-4]:false ]]; then check_gallery; fi
-if [[ $START == 2[1-4]:false ]]; then check_media "${START%:*}"; fi
+if [[ $START == 2[0-5]:false ]]; then check_gallery; fi
+if [[ $START == 2[1-5]:false ]]; then check_media "${START%:*}"; fi
+if [[ $START == 25:false ]]; then check_github; fi
 ```
 
-未发布草案 v23 至 v27 与正式迁移链不兼容，同号也不能沿用。若结构不符，停止操作，保留数据库和私有卷，先在隔离副本核对备份和新增数据。不得手改版本、删除记录或直接覆盖原库。
+未发布草案不能沿用，即使版本号相同。v25 须通过 GitHub 结构、二次认证约束和运行角色权限核验。若核验失败，停止操作，保留数据库和私有卷，先在隔离副本核对备份和新增数据。不得手改版本、删除记录或直接覆盖原库。
 
 旧版创意大厅 v11 缺少正式邀请预设，旧版创意大厅 v14 缺少正式活动分类。先在隔离副本按 [创意大厅升级说明](../../docs/architecture/backend-deployment.md#创意大厅授权) 核实结构与升级路径。
 
@@ -177,7 +191,7 @@ v20 保留作品和审核记录，删除 `gallery.access`，不把旧授权转�
 
 ### 只读核对全局管理员
 
-以下函数适用于干净的正式 v11 至 v24。统计所有 `access_admin` 历史、当前未撤销数、启用账户的未撤销数及账户和成员均有效、全局分配齐全的人数。v11 至 v23 要求原三项分配，v24 还要求 `content_admin`。判断恢复资格看历史与完整人数，不能只看角色目录或单项分配。空库只定义函数，不查询业务表。
+以下函数适用于干净的正式 v11 至 v25。统计所有 `access_admin` 历史、当前未撤销数、启用账户的未撤销数及账户和成员均有效、全局分配齐全的人数。v11 至 v23 要求原三项分配，v24 起还要求 `content_admin`。判断恢复资格看历史与完整人数，不能只看角色目录或单项分配。空库只定义函数，不查询业务表。
 
 ```bash
 FULL_SQL="SELECT u.id FROM public.users u
@@ -186,7 +200,7 @@ FULL_SQL="SELECT u.id FROM public.users u
   WHERE u.status='active' AND m.status='active' AND a.scope='global'
     AND a.revoked_at IS NULL AND a.role_id IN ('access_admin','activity_admin','content_admin','membership_admin')
   GROUP BY u.id HAVING count(DISTINCT a.role_id)=(
-    SELECT CASE WHEN version=24 THEN 4 WHEN version BETWEEN 11 AND 23 THEN 3 END
+    SELECT CASE WHEN version BETWEEN 24 AND 25 THEN 4 WHEN version BETWEEN 11 AND 23 THEN 3 END
     FROM public.schema_migrations WHERE NOT dirty)"
 check_admins() {
   local row
@@ -245,13 +259,13 @@ prod backup --container "$PG_CONTAINER" --os-user "$PG_OS_USER" \
 (cd "$BACKUP_DIR" && sha256sum -c "$DUMP.sha256")
 ```
 
-起点为 v21 至 v24 时，`prod backup` 自动生成 [配对归档](updates.md#私有卷备份与恢复)。保持停写，核对部署记录中的卷标识、`.media.tar` 和 `.pair` 的校验值。缺卷或任一校验失败立即停止。日常 v20 → v24 升级可在完成审批与恢复演练后使用 [受管更新](updates.md#迁移审批)，不要与本节分步流程交叉执行。
+起点为 v21 至 v25 时，`prod backup` 自动生成 [配对归档](updates.md#私有卷备份与恢复)。保持停写，核对部署记录中的卷标识、`.media.tar` 和 `.pair` 的校验值。缺卷或任一校验失败立即停止。日常升级可在完成审批与恢复演练后使用 [受管更新](updates.md#迁移审批)，不要与本节分步流程交叉执行。
 
 将备份、校验值和版本记录按审批要求隔离保管。归档目录和校验和通过不等于恢复成功。先验证可在独立实例恢复并核对原权限、成员及历史，再授权后续变更。预检人数变化须重新审批。
 
 ## 选定发布镜像
 
-正式升级和首次部署使用核验过的 v24 镜像。已在 v24 做应急恢复时沿用核实过的当前摘要，不切换版本。只更新镜像引用，不运行初始化脚本，不更换密钥、数据库、项目名或网络。
+正式升级和首次部署使用核验过的 v25 镜像。已在 v25 做应急恢复时沿用核实过的当前摘要，不切换版本。只更新镜像引用，不运行初始化脚本，不更换密钥、数据库、项目名或网络。
 
 ```bash
 read -r -p '已核验且获批的后端镜像摘要（含 sha256:）：' DIGEST
@@ -262,7 +276,7 @@ import { loadMergedEnv } from './deploy/scripts/deploy.mjs';
 import { updateImageReference } from './deploy/scripts/lib/env.mjs';
 const [app, migration, image, start] = process.argv.slice(2);
 const current = () => loadMergedEnv([app, migration]).XCA_BACKEND_IMAGE;
-if (start !== '24:false' && current() !== image) updateImageReference(app, image);
+if (start !== '25:false' && current() !== image) updateImageReference(app, image);
 if (current() !== image) throw new Error('镜像摘要不符');
 JS
 prod config
@@ -275,14 +289,14 @@ Compose 将 `APP_ENV` 固定为 `production`。`xcactl` 使用 `xca_prod_app`，
 
 ## 受控恢复
 
-仅适用于已有角色管理员历史但有效全局管理员为零的停写库。v24 应急恢复也使用同一命令。没有历史或已有完整管理员时跳过本节。
+仅适用于已有角色管理员历史但有效全局管理员为零的停写库。v25 应急恢复也使用同一命令。没有历史或已有完整管理员时跳过本节。
 
-新版 CLI 在 v11 至 v23 只接受 `rbac bootstrap` 和 `rbac recover`，其他 RBAC 命令均返回冲突，避免按四角色条件误判旧库的最后一位全局管理员。**正式升级期间只允许使用 `rbac recover` 离线恢复。** 首次初始化与日常授权必须等到 v24，不能启动旧版 Web 补授。
+新版 CLI 在 v11 至 v23 只接受 `rbac bootstrap` 和 `rbac recover`，其他 RBAC 命令均返回冲突，避免按四角色条件误判旧库的最后一位全局管理员。**正式升级期间只允许使用 `rbac recover` 离线恢复。** 首次初始化与日常授权必须等到 v25，不能启动旧版 Web 补授。
 
 依据独立审批记录核实目标账户 UUID，不能使用邀请 UUID、用户名或角色分配 UUID。目标必须是启用账户，无成员关系或已有有效成员资格。不能借恢复清除 `pending`、`suspended`、`left` 或账户停用。无合格人选时保持停写并升级处理，不能直接写库。`OP` 对应可追溯主机身份，原因填写变更依据，不含私人资料、邮箱或凭据。
 
 ```bash
-[[ $START == 1[1-9]:false || $START == 2[0-4]:false ]]
+[[ $START == 1[1-9]:false || $START == 2[0-5]:false ]]
 check_start
 check_admins
 (( HISTORY > 0 && FULL == 0 ))
@@ -307,11 +321,11 @@ db_read "SELECT e.correlation_id, e.actor_source, e.operation, e.role_id, e.afte
   ORDER BY e.occurred_at, e.id"
 ```
 
-核实目标具有当前库版本要求的全部分配，保留关联 UUID。v11 至 v23 离线恢复原三项角色，升级至 v24 时再补授内容管理员。v24 应急恢复直接建立四项分配，跳过迁移，转到 [启动与切换](#启动与切换)。恢复已经是独立提交的写入，不能用恢复前备份直接覆盖。
+核实目标具有当前库版本要求的全部分配，保留关联 UUID。v11 至 v23 离线恢复原三项角色，执行 v24 迁移时再补授内容管理员。v24 和 v25 直接建立四项分配，只有 v25 跳过迁移，转到 [启动与切换](#启动与切换)。恢复已经是独立提交的写入，不能用恢复前备份直接覆盖。
 
-## 迁移至 v24
+## 迁移至 v25
 
-仅限正式 v11 至 v23 或按模板建好的新空库。`migrate up` 会执行全部待用迁移。已有数据库在迁移前再次只读核对完整授权，保留邀请、分配、审计、作品、审核记录和封面计数。旧版有授权历史却仍无完整管理员时不得继续。
+仅限正式 v11 至 v24 或按模板建好的新空库。`migrate up` 会执行全部待用迁移。已有数据库在迁移前再次只读核对完整授权，保留邀请、分配、审计、作品、审核记录和封面计数。旧版有授权历史却仍无完整管理员时不得继续。
 
 按 [个人资料升级检查](../../docs/architecture/backend-deployment.md#个人资料升级检查) 排除非正式 v13、v14 结构，核对 [活动分类与签到节点](../../docs/architecture/activities.md#运维与回退交接) 升级和回退条件。
 
@@ -321,16 +335,20 @@ v21 先执行 [迁移 000022](../../backend/migrations/000022_media_webp.up.sql)
 
 v22 及更早版本和新库执行 [v23 TOTP 迁移](../../backend/migrations/000023_totp.up.sql)，即使未启用 TOTP 也须执行。迁移增加加密凭据和恢复码摘要存储，允许会话、二次认证和签到记录区分 TOTP，不自动绑定账户或变更既有会话。
 
-所有起点最后执行 [v24 作品生命周期迁移](../../backend/migrations/000024_gallery_lifecycle.up.sql)。正式 v23 仅执行此步，保留原 TOTP 密钥与凭据。迁移同时加入作品修订、回收站、作者和内容管理员永久删除，不改变原投稿、审核记录或封面绑定。
+v23 及更早版本和新库执行 [v24 作品生命周期迁移](../../backend/migrations/000024_gallery_lifecycle.up.sql)，保留原 TOTP 密钥与凭据。迁移同时加入作品修订、回收站、作者和内容管理员永久删除，不改变原投稿、审核记录或封面绑定。
 
 - 迁移仅为原有效全局管理员逐人补授 `content_admin` 并审计。`activity_admin` 与 `membership_admin` 可能是分别授予的，不按现行运营管理员预设补权。原审核人如需继续审核，须明确审批包括永久删除和内容审计在内的三项权限，再按 [日常授权](#日常授权) 授予内容管理员。
 - 核对历史邀请的角色集合和审批依据不变，`approval_content_id` 均为 `NULL`。按 [预设与历史](../../docs/architecture/admin.md#预设与历史) 区分可按原集合激活的邀请与须重发的旧全局管理员邀请。不得直接改写邀请。
 - 按 [创意大厅授权](../../docs/architecture/backend-deployment.md#创意大厅授权) 核对三项清理函数和两张操作记录表的权限。`gallery.review`、`gallery.purge` 和 `gallery.audit.read` 只授予 `content_admin`。
 
+v24 及更早版本和新库执行 [v25 GitHub 登录与绑定二次认证迁移](../../backend/migrations/000025_github_oauth.up.sql)，即使未启用 GitHub 登录也须执行。迁移在同一事务中创建绑定、授权流程和操作结果表，更新会话与操作约束，并为 `passkey_step_up_intent` 增加 `github_manage` 用途。迁移不建立绑定，不改已有会话。
+
+确认 API 运行角色可读写授权流程、建立和解除绑定、读取和追加操作结果，不可改写会话的绑定来源，也不能修改或删除操作结果。
+
 停写并备份后核对新连接的 `gallery.app_role`，包括从 v20 升级。新库由 `pg-init` 设置。已有正式库若未设置，由获批的数据库管理员执行 `ALTER DATABASE xca_production SET gallery.app_role TO 'xca_prod_app'`，再以新连接核对。配置不符时先核查角色和现有授权，不直接覆盖。
 
 ```bash
-[[ $START == 1[1-9]:false || $START == 2[0-3]:false || -z $START ]]
+[[ $START == 1[1-9]:false || $START == 2[0-4]:false || -z $START ]]
 check_start
 gallery_counts() {
   db_read "SELECT (SELECT count(*) FROM gallery.projects), (SELECT count(*) FROM gallery.reviews)"
@@ -356,7 +374,7 @@ EXPECT_CLOSED=0
 BEFORE_GRANTS=0
 BEFORE_GALLERY='0|0'
 BEFORE_TOTP=0
-if [[ $START == 23:false ]]; then
+if [[ $START == 2[34]:false ]]; then
   BEFORE_TOTP=$(db_read 'SELECT count(*) FROM public.totp_credentials')
 fi
 if [[ -n $START ]]; then
@@ -375,24 +393,38 @@ if [[ -n $START ]]; then
   if [[ $HAS_GALLERY == t ]]; then BEFORE_GALLERY=$(gallery_counts); fi
 fi
 [[ $(db_read "SELECT current_setting('gallery.app_role', true)") == xca_prod_app ]]
-if [[ $START == 2[1-3]:false ]]; then
+if [[ $START == 2[1-4]:false ]]; then
   check_media "${START%:*}"
   BEFORE_MEDIA=$(media_counts)
 else
   [[ $(db_read "SELECT to_regnamespace('media') IS NULL") == t ]]
   BEFORE_MEDIA='0|0|0|0|0|0'
 fi
-read -r -p '备份恢复及角色预检已通过，输入 migrate-000024：' CONFIRM
-[[ $CONFIRM == migrate-000024 ]]
+lifecycle_counts() {
+  db_read "SELECT (SELECT count(*) FROM gallery.admin_purges),
+    (SELECT count(*) FROM gallery.author_actions), (SELECT count(approval_content_id) FROM public.invitations),
+    (SELECT count(*) FROM public.role_assignments WHERE role_id='content_admin')"
+}
+github_counts() {
+  db_read "SELECT (SELECT count(*) FROM public.oauth_bindings),
+    (SELECT count(*) FROM public.oauth_flows), (SELECT count(*) FROM public.oauth_operation_effects),
+    (SELECT count(*) FROM public.auth_operations WHERE kind='oauth_manage'),
+    (SELECT count(*) FROM public.sessions WHERE authentication_method='oauth_github')"
+}
+BEFORE_LIFECYCLE="0|0|0|$EXPECT_FULL"
+if [[ $START == 24:false ]]; then BEFORE_LIFECYCLE=$(lifecycle_counts); fi
+read -r -p '备份恢复及角色预检已通过，输入 migrate-000025：' CONFIRM
+[[ $CONFIRM == migrate-000025 ]]
 prod migrate
-[[ $(schema_version) == 24:false ]]
+[[ $(schema_version) == 25:false ]]
 check_gallery
-check_media 24
+check_media 25
+check_github
 [[ $(db_read 'SELECT count(*) FROM public.totp_credentials') == "$BEFORE_TOTP" ]]
-[[ $(db_read 'SELECT NOT EXISTS (SELECT FROM gallery.admin_purges)') == t ]]
+[[ $(lifecycle_counts) == "$BEFORE_LIFECYCLE" ]]
 [[ $(media_counts) == "$BEFORE_MEDIA" ]]
 [[ $(gallery_counts) == "$BEFORE_GALLERY" ]]
-[[ $(db_read 'SELECT NOT EXISTS (SELECT FROM gallery.author_actions)') == t ]]
+[[ $(github_counts) == '0|0|0|0|0' ]]
 check_admins
 (( FULL == EXPECT_FULL && OPEN == EXPECT_OPEN ))
 [[ $(db_read "SELECT count(*)=4 AND bool_and(requires_active_member
@@ -404,13 +436,15 @@ check_admins
   AND count(*) FILTER (WHERE role_id='activity_admin')=5
   AND count(*) FILTER (WHERE role_id='content_admin')=3
   AND count(*) FILTER (WHERE role_id='membership_admin')=7 FROM public.role_permissions") == t ]]
-[[ $(db_read 'SELECT count(*) FROM public.role_assignments') == $((BEFORE_GRANTS + EXPECT_FULL)) ]]
-[[ $(db_read "SELECT count(*) FROM public.role_assignments WHERE role_id='content_admin'") == "$EXPECT_FULL" ]]
-[[ $(db_read "SELECT count(DISTINCT r.id) FROM public.role_assignments r
-  JOIN public.audit_events e ON e.role_assignment_id=r.id JOIN ($FULL_SQL) f ON f.id=r.user_id
-  WHERE r.role_id='content_admin' AND r.grant_operator='migration-v24' AND r.revoked_at IS NULL
-    AND e.operation='role.granted' AND e.actor_source='cli' AND e.operator='migration-v24'") == "$EXPECT_FULL" ]]
-[[ $(db_read 'SELECT count(approval_content_id) FROM public.invitations') == 0 ]]
+if [[ $START == 24:false ]]; then
+  [[ $(db_read 'SELECT count(*) FROM public.role_assignments') == "$BEFORE_GRANTS" ]]
+else
+  [[ $(db_read 'SELECT count(*) FROM public.role_assignments') == $((BEFORE_GRANTS + EXPECT_FULL)) ]]
+  [[ $(db_read "SELECT count(DISTINCT r.id) FROM public.role_assignments r
+    JOIN public.audit_events e ON e.role_assignment_id=r.id JOIN ($FULL_SQL) f ON f.id=r.user_id
+    WHERE r.role_id='content_admin' AND r.grant_operator='migration-v24' AND r.revoked_at IS NULL
+      AND e.operation='role.granted' AND e.actor_source='cli' AND e.operator='migration-v24'") == "$EXPECT_FULL" ]]
+fi
 if [[ $START == 11:false || -z $START ]]; then
   [[ $(db_read 'SELECT count(*) FROM public.invitations WHERE cardinality(roles)<>0 OR approval_access_id IS NOT NULL OR approval_activity_id IS NOT NULL') == 0 ]]
 fi
@@ -424,19 +458,20 @@ fi
 
 ## 启动与切换
 
-确认 `24:false` 后再启动。v23 及更早的 API 不识别四角色授权、邀请审批和管理删除证明，不得与新版混跑。`prod up` 会再次执行 `migrate up`，没有待执行迁移时不重复应用。启动前必须核对原卷，启动后执行 `prod check` 并按 [封面代理验收](../README.md#封面代理验收) 复核。
+确认 `25:false` 且 `check_github` 通过后再启动，旧版 API 不得与新版混跑。`prod up` 会再次执行 `migrate up`，没有待执行迁移时不重复应用。启动前必须核对原卷，启动后执行 `prod check` 并按 [封面代理验收](../README.md#封面代理验收) 复核。同步更新 [GitHub OAuth 代理配置](../README.md#github-oauth-登录)。启用 GitHub 登录或已有绑定时，在隔离入口完成 [绑定验收](../README.md#github-绑定验收)。
 
 核对 [私有卷与上传开关](updates.md#私有卷与上传开关)，首次升级保持两个入口关闭。首次启用 OIDC 的环境先按 [OIDC 部署交接](../README.md#6-oidc-部署交接) 完成独立准备，不给日常 CLI 注入专用凭据。
 
 ```bash
-[[ $(schema_version) == 24:false ]]
+[[ $(schema_version) == 25:false ]]
 check_gallery
-check_media 24
+check_media 25
+check_github
 prod up
 prod status
 curl -fsS http://127.0.0.1:8080/healthz
 curl -fsS http://127.0.0.1:8080/readyz
-[[ $(schema_version) == 24:false ]]
+[[ $(schema_version) == 25:false ]]
 check_admins
 ```
 
@@ -448,10 +483,10 @@ check_admins
 
 ## 首位全局管理员
 
-仅限 `24:false` 且从未建立过角色管理员分配。已完成受控恢复或已有全局管理员时跳过。若已有独立核实的启用账户，跳过邀请创建。否则先签发普通邀请，不发邮件，不包含成员、部门或角色。确认进程参数和容器访问受控后操作。
+仅限 `25:false` 且从未建立过角色管理员分配。已完成受控恢复或已有全局管理员时跳过。若已有独立核实的启用账户，跳过邀请创建。否则先签发普通邀请，不发邮件，不包含成员、部门或角色。确认进程参数和容器访问受控后操作。
 
 ```bash
-[[ $(schema_version) == 24:false ]]
+[[ $(schema_version) == 25:false ]]
 check_admins
 (( HISTORY == 0 ))
 read -r -p '运维操作者标识：' OP
@@ -469,7 +504,7 @@ unset EMAIL LOGIN DISPLAY_NAME REASON
 3. 运维人员独立核实身份和授予全部四项职责的审批。无成员记录时命令在同一事务内创建 `pending`、确认 `active`，再授予三项普通角色，最后授予 `access_admin`。已有 `active` 关系直接复用。没有独立的成员初始化步骤。
 
 ```bash
-[[ $(schema_version) == 24:false ]]
+[[ $(schema_version) == 25:false ]]
 check_admins
 (( HISTORY == 0 ))
 read_target
@@ -487,10 +522,10 @@ check_target
 
 需要第二位全局管理员时，先核实其身份、有效成员资格、职责审批与可用认证方式。未激活邀请不计入管理员人数。
 
-以下仅供另行批准的日常 CLI 授权，确认使用当前正式 v24 配置及镜像。`grant-bundle` 不能创建成员或替代恢复。不要在生产环境重复执行以验证幂等性。
+以下仅供另行批准的日常 CLI 授权，确认使用当前正式 v25 配置及镜像。`grant-bundle` 不能创建成员或替代恢复。不要在生产环境重复执行以验证幂等性。
 
 ```bash
-[[ $(schema_version) == 24:false ]]
+[[ $(schema_version) == 25:false ]]
 check_admins
 (( FULL > 0 ))
 read_target
@@ -531,7 +566,9 @@ check_target
 - 账户或邀请的用户名含大写字母时，禁止从 v19 回退到 v18，历史邀请也计入。[个人资料回退限制](../../docs/architecture/backend-deployment.md#个人资料升级检查) 还保护成员档案状态、真实姓名和已填写的学院、专业及班级，回退不恢复原邮箱。
 - [v20 退至 v19](../../backend/migrations/000020_gallery_rbac.down.sql) 会移除 `gallery.review` 并重建空的 `gallery.access`，不会还原旧授权。仅在另行审批的隔离实例演练，先核对 `gallery.app_role`，再核对作品、审核记录和空表的只读权限。继续退至 v17 会删除创意大厅三张表，须先保全数据并验证备份。
 - [活动回退限制](../../docs/architecture/activities.md#运维与回退交接) 保护多分类关联、分类变更和节点删除审计。
-- 封面异常时关闭相应用途的新上传，保留现有读取、权限核对、清理与私有卷。优先使用兼容 v24 的修复版本。数据库回退只在另行获批的隔离实例停写演练。
+- 封面异常时关闭相应用途的新上传，保留现有读取、权限核对、清理与私有卷。优先使用兼容 v25 的修复版本。数据库回退只在另行获批的隔离实例停写演练。
+- GitHub 登录异常时先关闭该入口，保留邮箱登录与解绑。[v25 退至 v24](../../backend/migrations/000025_github_oauth.down.sql) 要求 `oauth_bindings`、`oauth_flows`、`oauth_operation_effects` 为空，且没有 `oauth_github` 会话或 `oauth_manage` 操作记录。已撤销的会话和未清理的过期流程也计入。任一记录存在时拒绝回退，保留 v25 和全部证明。不得删除记录绕过限制。
+- 允许回退时，一步恢复 v24 约束，只清除 `github_manage` 临时证明，保留其他证明和非 OAuth 凭据。回退后不得继续使用 v25 的 API 和门户。镜像回滚不会执行此迁移。
 - [v24 退至 v23](../../backend/migrations/000024_gallery_lifecycle.down.sql) 同时撤销角色与作品生命周期变更。存在任何 `content_admin` 分配或 `approval_content_id` 非空的邀请时禁止回退。迁移补授、已撤销分配和新签发的所有带角色邀请均计入，包括只预设成员管理员或活动管理员及已使用、已过期、已撤销的邀请。
 - 回退至 v23 还要求 `gallery.author_actions` 和 `gallery.admin_purges` 为空，`public.passkey_step_up` 没有 `gallery_purge` 证明。所有投稿的 `revision_of`、`root_id`、`cover_source_id`、`purge_at` 和 `purged_at` 均须为空。不得删除记录或清空字段绕过检查，回退不能恢复已清空的内容或封面。
 - [v23 退至 v22](../../backend/migrations/000023_totp.down.sql) 前，确认 `SELECT EXISTS (SELECT FROM public.totp_credentials) OR EXISTS (SELECT FROM public.activity_attendance WHERE verification_method IN ('qr_totp','code_totp'))` 返回 `f`。未确认的绑定和已撤销的签到也计入。不得删除凭据或改写签到历史来绕过检查。回退将保留原 TOTP 登录会话，但把认证方式置空，不改记为邮件 OTP 或 Passkey。

@@ -6,6 +6,7 @@ import {
   assertSafeIdentifier,
   checkRestoredSchema,
   discover,
+  MAX_SCHEMA,
   postgresAdmin,
   query,
   readSchema,
@@ -21,6 +22,7 @@ import {
 } from "./env.mjs";
 import { privatePath } from "./journal.mjs";
 import { checkIsolation, restoreMedia, verifyPair } from "./media-archive.mjs";
+import { oauthChecks, publicFields, withoutOAuth } from "./runtime-grants.mjs";
 
 function escapeSqlLiteral(value) {
   return value.replaceAll("'", "''");
@@ -115,17 +117,27 @@ DECLARE obj record;
   current_version bigint;
 BEGIN
   current_version := (SELECT version FROM public.schema_migrations);
-  IF EXISTS (SELECT FROM public.schema_migrations WHERE dirty) OR current_version > 24 OR
+  IF EXISTS (SELECT FROM public.schema_migrations WHERE dirty) OR current_version > ${MAX_SCHEMA} OR
+     (${publicFields} SELECT CASE WHEN current_version >= 25 THEN ${oauthChecks(25)}
+       ELSE ${withoutOAuth} END) IS NOT TRUE OR
      (coalesce(current_version, 0) >= 23) <> (to_regclass('public.totp_credentials') IS NOT NULL) OR
-     (coalesce(current_version, 0) = 24) <> EXISTS (
+     (coalesce(current_version, 0) >= 24) <> EXISTS (
        SELECT FROM pg_attribute WHERE attrelid=to_regclass('public.invitations')
          AND attname='approval_content_id' AND NOT attisdropped
      ) OR
-     (coalesce(current_version, 0) = 24) <> EXISTS (
+     (coalesce(current_version, 0) >= 24) <> EXISTS (
        SELECT FROM pg_attribute WHERE attrelid=to_regclass('gallery.projects')
          AND attname='revision_of' AND NOT attisdropped
      ) THEN
     RAISE EXCEPTION 'Unrecognized PostgreSQL schema';
+  END IF;
+  IF current_version >= 25 THEN
+    REVOKE ALL ON TABLE public.oauth_bindings, public.oauth_flows, public.oauth_operation_effects,
+      public.sessions FROM PUBLIC, "${appRole}";
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.oauth_bindings, public.oauth_flows TO "${appRole}";
+    GRANT SELECT, INSERT ON public.oauth_operation_effects TO "${appRole}";
+    GRANT SELECT, INSERT, DELETE, UPDATE (id, session_digest, user_id, created_at, last_used_at,
+      expires_at, revoked_at, otp_verified_at, authentication_method) ON public.sessions TO "${appRole}";
   END IF;
   IF to_regclass('public.invitations') IS NOT NULL THEN
     REVOKE ALL ON TABLE public.invitations FROM PUBLIC, "${appRole}";
@@ -159,7 +171,7 @@ BEGIN
     GRANT USAGE ON SCHEMA gallery TO "${appRole}";
     GRANT SELECT, INSERT, UPDATE (status) ON gallery.projects TO "${appRole}";
     GRANT SELECT, INSERT ON gallery.reviews TO "${appRole}";
-    IF current_version = 24 THEN
+    IF current_version >= 24 THEN
       REVOKE ALL ON TABLE gallery.author_actions FROM PUBLIC, "${appRole}";
       REVOKE ALL ON FUNCTION gallery.purge_trash() FROM PUBLIC, "${appRole}";
       GRANT UPDATE (purge_at) ON gallery.projects TO "${appRole}";
@@ -259,7 +271,7 @@ export function buildPostRestorePrivilegeSql(dbName, migratorRole, appRole) {
     `    ALTER TABLE gallery.projects OWNER TO "${migratorRole}";`,
     `    ALTER TABLE IF EXISTS gallery.access OWNER TO "${migratorRole}";`,
     `    ALTER TABLE gallery.reviews OWNER TO "${migratorRole}";`,
-    "    IF EXISTS (SELECT FROM public.schema_migrations WHERE version = 24 AND NOT dirty) THEN",
+    "    IF EXISTS (SELECT FROM public.schema_migrations WHERE version >= 24 AND NOT dirty) THEN",
     `      ALTER TABLE gallery.author_actions OWNER TO "${migratorRole}";`,
     `      ALTER FUNCTION gallery.purge_trash() OWNER TO "${migratorRole}";`,
     `      ALTER FUNCTION gallery.purge_project(uuid,uuid,text) OWNER TO "${migratorRole}";`,

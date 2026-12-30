@@ -14,36 +14,38 @@ import (
 )
 
 type Config struct {
-	Environment       string
-	ListenAddr        string
-	DatabaseURL       string
-	MailTransport     string
-	SMTPHost          string
-	SMTPPort          int
-	SMTPTLSMode       string
-	SMTPUsername      string
-	SMTPPassword      string
-	SMTPTimeout       time.Duration
-	MailFrom          string
-	OTPHMACKey        []byte
-	OTPKeyVersion     int
-	OTPPreviousKeys   map[int][]byte
-	RateLimitHMACKey  []byte
-	OTPLimits         OTPLimits
-	PublicOrigin      string
-	OIDCIssuer        string
-	OIDCKey           []byte
-	TOTPEncryptionKey []byte
-	Passkeys          PasskeyConfig
-	Media             MediaConfig
-	TrustedProxies    []netip.Prefix
-	SessionTTL        time.Duration
-	ReadTimeout       time.Duration
-	WriteTimeout      time.Duration
-	IdleTimeout       time.Duration
-	ShutdownTimeout   time.Duration
-	DependencyTimeout time.Duration
-	MaxBodyBytes      int64
+	Environment        string
+	ListenAddr         string
+	DatabaseURL        string
+	MailTransport      string
+	SMTPHost           string
+	SMTPPort           int
+	SMTPTLSMode        string
+	SMTPUsername       string
+	SMTPPassword       string
+	SMTPTimeout        time.Duration
+	MailFrom           string
+	OTPHMACKey         []byte
+	OTPKeyVersion      int
+	OTPPreviousKeys    map[int][]byte
+	RateLimitHMACKey   []byte
+	OTPLimits          OTPLimits
+	PublicOrigin       string
+	OIDCIssuer         string
+	OIDCKey            []byte
+	GitHubClientID     string
+	GitHubClientSecret string
+	TOTPEncryptionKey  []byte
+	Passkeys           PasskeyConfig
+	Media              MediaConfig
+	TrustedProxies     []netip.Prefix
+	SessionTTL         time.Duration
+	ReadTimeout        time.Duration
+	WriteTimeout       time.Duration
+	IdleTimeout        time.Duration
+	ShutdownTimeout    time.Duration
+	DependencyTimeout  time.Duration
+	MaxBodyBytes       int64
 }
 
 const defaultSMTPTimeout = 15 * time.Second
@@ -94,6 +96,9 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		return c, err
 	}
 	if err := loadOIDC(&c, lookup); err != nil {
+		return c, err
+	}
+	if err := loadGitHub(&c, lookup); err != nil {
 		return c, err
 	}
 	const totpKey = "TOTP_ENCRYPTION_KEY"
@@ -275,6 +280,47 @@ func validateOrigin(raw string, production bool) error {
 		return invalid("PUBLIC_ORIGIN")
 	}
 	return nil
+}
+
+func validAuthOrigin(origin string) bool {
+	u, err := url.Parse(origin)
+	if err != nil || u.String() != origin || strings.ToLower(u.Host) != u.Host || strings.HasSuffix(u.Host, ":") ||
+		(u.Scheme == "http" && (u.Port() == "80" || (u.Hostname() != "localhost" && !net.ParseIP(u.Hostname()).IsLoopback()))) ||
+		(u.Scheme == "https" && u.Port() == "443") {
+		return false
+	}
+	return true
+}
+
+func loadGitHub(c *Config, lookup func(string) (string, bool)) error {
+	const idName, secretName = "GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET"
+	id, secret := value(lookup, idName, ""), value(lookup, secretName, "")
+	if id == "" && secret == "" {
+		return nil
+	}
+	if !validGitHubCredential(id) {
+		return invalid(idName)
+	}
+	if !validGitHubCredential(secret) || secret == id {
+		return invalid(secretName)
+	}
+	if !validAuthOrigin(c.PublicOrigin) {
+		return invalid("PUBLIC_ORIGIN")
+	}
+	c.GitHubClientID, c.GitHubClientSecret = id, secret
+	return nil
+}
+
+func validGitHubCredential(s string) bool {
+	if s == "" || len(s) > 255 || strings.Contains(s, "CHANGE_ME") {
+		return false
+	}
+	for _, r := range s {
+		if !isASCIIAlnum(r) && !strings.ContainsRune("-._~", r) {
+			return false
+		}
+	}
+	return true
 }
 
 func proxies(raw string) ([]netip.Prefix, error) {

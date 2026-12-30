@@ -18,6 +18,7 @@ export const authCommands: CommandDefinition[] = [
       const previous = ctx.identity().user;
       const result = await ctx.services.auth.login(ctx, signal);
       if (!result.ok) return [authError(result, ctx)];
+      if ("redirecting" in result) return;
       if (!ctx.setIdentity(result.value)) return [];
       const name = result.value.user;
       if (previous !== name) {

@@ -25,12 +25,13 @@ import TerminalHost from "~/features/terminal/components/TerminalHost.vue";
 import type { TerminalServices } from "~/features/terminal/core/types";
 import type { MessageKey } from "~/i18n";
 import HeroTitle from "./HeroTitle.vue";
+import { useGitHubLogin } from "./useGitHubLogin";
 import { useHeroSubtitle } from "./useHeroSubtitle";
 import { useOidcLogin } from "./useOidcLogin";
 
 const { locale, setLocale, t } = useSiteLocale();
 const route = useRoute();
-const { $invitationLink } = useNuxtApp();
+const { $invitationLink, $githubReturn } = useNuxtApp();
 // Finish the current subtitle before pausing it while the terminal is in use.
 // 使用终端时，副标题打完当前句再暂停。
 const terminalEngaged = ref(false);
@@ -56,7 +57,7 @@ const {
   toggleExpanded,
 } = useIntroPresentation(
   () => session.registry.list().length,
-  () => $invitationLink.value !== undefined,
+  () => $invitationLink.value !== undefined || $githubReturn.value?.purpose === "login",
 );
 const {
   variants: subtitleVariants,
@@ -172,6 +173,8 @@ const services: TerminalServices = {
 };
 const session = markRaw(useTerminalSession(services));
 const { arrival, cancel, cancelFailed, resumeAfterLogin } = useOidcLogin(session);
+const githubNotice = useGitHubLogin();
+const cancelCommand = () => session.cancel();
 let terminalArrival = false;
 let terminalFocusFrame = 0;
 let activating = false;
@@ -241,7 +244,11 @@ onMounted(() => {
   restoreTerminalOnMount(session);
   const auth = getAuthClient();
   services.auth = resumeAfterLogin(
-    createTerminalAuth(auth, () => $invitationLink.value ?? undefined),
+    createTerminalAuth(
+      auth,
+      () => $invitationLink.value ?? undefined,
+      () => arrival.value?.request,
+    ),
   );
   const syncAuth = (snapshot: AuthSnapshot) => {
     $invitationLink.value?.sync(snapshot);
@@ -285,9 +292,11 @@ onMounted(() => {
     { immediate: true, flush: "sync" },
   );
   document.addEventListener("pointerdown", resumeTitleOutsideTerminal);
+  window.addEventListener("pagehide", cancelCommand);
 });
 onBeforeRouteLeave(() => {
   $invitationLink.value = undefined;
+  cancelCommand();
 });
 onBeforeUnmount(() => {
   $invitationLink.value = undefined;
@@ -298,6 +307,7 @@ onBeforeUnmount(() => {
   session.syncIdentity(null);
   stopAuth?.();
   document.removeEventListener("pointerdown", resumeTitleOutsideTerminal);
+  window.removeEventListener("pagehide", cancelCommand);
 });
 </script>
 
@@ -390,6 +400,14 @@ onBeforeUnmount(() => {
       :dismiss-label="t('contextMenu.dismiss')"
       :duration="0"
       @update:open="invitationNotice = undefined"
+    />
+    <UiToast
+      v-if="githubNotice"
+      :open="true"
+      :message="t(githubNotice)"
+      :dismiss-label="t('contextMenu.dismiss')"
+      :duration="0"
+      @update:open="githubNotice = undefined"
     />
     <UiToast
       v-if="cancelFailed"

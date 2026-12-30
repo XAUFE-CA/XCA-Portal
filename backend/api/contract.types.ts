@@ -44,6 +44,27 @@ export type ContractAssertions = [
       components["schemas"]["EmailCodeAccepted"]
     >
   >,
+  Assert<
+    Equal<
+      operations[
+        | "getOAuthStepUpOptions"
+        | "verifyOAuthStepUp"]["parameters"]["header"]["X-XCA-Expected-User"],
+      string
+    >
+  >,
+  Assert<
+    Equal<
+      operations["verifyOAuthStepUp"]["requestBody"]["content"]["application/json"],
+      | { method: "email"; flow_id: string; code: string }
+      | { method: "totp"; code: string }
+      | {
+          method: "passkey";
+          flow_id: string;
+          credential: components["schemas"]["PasskeyAssertionCredential"];
+        }
+    >
+  >,
+  Assert<Equal<operations["verifyOAuthStepUp"]["responses"][204]["content"], undefined>>,
   Assert<Equal<operations["logout"]["responses"][204]["content"], undefined>>,
   Assert<
     Equal<

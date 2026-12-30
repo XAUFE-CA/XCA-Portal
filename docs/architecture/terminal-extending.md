@@ -116,12 +116,12 @@ interface AuthGateway {
   login(
     context: Pick<CommandContext, "ask" | "choose" | "write" | "t">,
     signal: AbortSignal,
-  ): Promise<AuthResult<AuthIdentity>>;
+  ): Promise<AuthResult<AuthIdentity> | { ok: true; redirecting: true }>;
   logout(signal: AbortSignal): Promise<AuthResult<null>>;
 }
 ```
 
-`AuthResult` 用判别联合区分成功和公开错误。手动执行 `login` 时可选择邮件验证码、验证器应用（TOTP）或邀请激活。浏览器和服务端支持 Passkey 时，菜单还提供 Passkey 登录。
+`AuthResult` 用判别联合区分成功和公开错误。手动执行 `login` 时可选择邮件验证码、验证器应用（TOTP）或邀请激活。浏览器和服务端支持 Passkey 时，菜单还提供 Passkey 登录。站点启用 [GitHub 登录](accounts.md#github-登录) 后可选择 GitHub。`redirecting: true` 只表示即将跳转，不能据此显示登录成功或继续应用授权。返回门户并确认登录成功后才恢复原请求。
 
 菜单支持按数字直接选择，也可以用 ↑↓ 移动、Enter 确认。输入时显示当前步骤，Esc 取消。选择 TOTP 后，输入账号邮箱和已绑定验证器应用中的 6 位验证码。终端不发送邮件，验证失败也不自动改用其他登录方式。[邀请链接](admin.md#创建交付与激活) 直接进入受邀邮箱输入，不执行命令行草稿，不自动发送验证码。
 

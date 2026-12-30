@@ -31,6 +31,7 @@ export function compose(ctx, image, args, timeout = 30000) {
 const mediaPath = "/var/lib/xca";
 const caPath = "/etc/xca/certs/postgres-ca.crt";
 const uploadFlags = ["GALLERY_UPLOADS_ENABLED", "ACTIVITY_UPLOADS_ENABLED"];
+const githubKeys = ["GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET"];
 const mediaKeys = ["MEDIA_ROOT", ...uploadFlags, ...Object.keys(limits)];
 
 function validMounts(config, env) {
@@ -70,6 +71,9 @@ export function model(ctx, image) {
     migrate.image !== image ||
     api.environment.DATABASE_URL !== env.API_DATABASE_URL ||
     migrate.environment.DATABASE_URL !== env.MIGRATE_DATABASE_URL ||
+    githubKeys.some(
+      (key) => api.environment[key] !== (env[key] ?? "") || Object.hasOwn(migrate.environment, key),
+    ) ||
     api.environment.APP_ENV !== "production" ||
     migrate.environment.APP_ENV !== "production" ||
     config.networks.postgres_net.name !== env.POSTGRES_NETWORK ||
@@ -127,10 +131,16 @@ function environmentMatches(ctx, api, actual, legacy) {
   const previousLimits =
     api === ctx.previousModel &&
     Object.keys(limits).every((key) => !actual.has(key) && !ctx.env[key]);
+  // Older containers omit both variables when GitHub login is disabled.
+  // 未启用 GitHub 登录时，旧容器可能没有这两个变量。
+  const previousGitHub =
+    api === ctx.previousModel &&
+    githubKeys.every((key) => !actual.has(key) && !api.environment[key]);
   return !Object.entries(api.environment).some(
     ([key, value]) =>
       !(legacy && mediaKeys.includes(key)) &&
       !(previousLimits && Object.hasOwn(limits, key)) &&
+      !(previousGitHub && githubKeys.includes(key)) &&
       actual.get(key) !== value,
   );
 }

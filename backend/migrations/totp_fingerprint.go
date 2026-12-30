@@ -7,6 +7,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+const totpProofRule = `((totp_id IS NULL) OR ((operation_target IS NOT NULL) AND (credential_id IS NULL) AND (NOT verified_by_otp) AND (purpose <> 'oidc_reauth'::text)))`
+
 const totpStructureFingerprint = `WITH objects AS (
 	SELECT oid,relname FROM pg_catalog.pg_class WHERE relnamespace=to_regnamespace($1) AND relkind='r'
 	AND relname IN ('users','sessions','totp_credentials','passkey_step_up','activity_attendance')
@@ -37,7 +39,9 @@ const totpStructureFingerprint = `WITH objects AS (
 )
 SELECT (SELECT count(*)=2 FROM methods)
 AND EXISTS (SELECT FROM rules WHERE relname='sessions' AND conname='sessions_authentication_method_check'
-	AND rule=CASE WHEN $2 THEN $rule$(authentication_method = ANY (ARRAY['email_otp'::text, 'passkey'::text, 'totp'::text]))$rule$
+	AND rule=CASE WHEN COALESCE($3::boolean, EXISTS (SELECT FROM actual WHERE relname='sessions' AND attname='oauth_binding_id'))
+	THEN $rule$` + githubSessionRule + `$rule$
+	WHEN $2 THEN $rule$(authentication_method = ANY (ARRAY['email_otp'::text, 'passkey'::text, 'totp'::text]))$rule$
 	ELSE $rule$(authentication_method = ANY (ARRAY['email_otp'::text, 'passkey'::text]))$rule$ END)
 AND EXISTS (SELECT FROM rules WHERE relname='activity_attendance' AND conname='activity_attendance_verification_method_check'
 	AND rule=CASE WHEN $2 THEN $rule$(verification_method = ANY (ARRAY['qr'::text, 'code'::text, 'qr_passkey'::text, 'code_passkey'::text, 'manual'::text, 'qr_totp'::text, 'code_totp'::text]))$rule$
@@ -58,7 +62,7 @@ AND EXISTS (SELECT FROM rules WHERE relname='totp_credentials' AND conname='totp
 AND EXISTS (SELECT FROM rules WHERE relname='totp_credentials' AND conname='totp_credentials_state'
 	AND rule='(((setup_session_id IS NOT NULL) AND (confirmed_at IS NULL) AND (last_step IS NULL) AND (cardinality(recovery_digests) = 0)) OR ((setup_session_id IS NULL) AND (confirmed_at IS NOT NULL) AND (last_step IS NOT NULL) AND (cardinality(recovery_digests) <= 10)))')
 AND EXISTS (SELECT FROM rules WHERE relname='passkey_step_up' AND conname='passkey_step_up_totp'
-	AND rule=$rule$((totp_id IS NULL) OR ((operation_target IS NOT NULL) AND (credential_id IS NULL) AND (NOT verified_by_otp) AND (purpose <> 'oidc_reauth'::text)))$rule$)
+	AND rule=$rule$` + totpProofRule + `$rule$)
 ELSE to_regclass(format('%I.totp_credentials',$1)) IS NULL AND NOT EXISTS (
 	SELECT FROM actual WHERE relname='passkey_step_up' AND attname='totp_id') END`
 
@@ -73,7 +77,9 @@ func CheckTOTPSchema(ctx context.Context, pool *pgxpool.Pool) error {
 	) AND has_column_privilege('public.passkey_step_up','totp_id','SELECT')
 	AND has_column_privilege('public.passkey_step_up','totp_id','INSERT')`
 	var compatible bool
-	if err := pool.QueryRow(ctx, query, "public", true).Scan(&compatible); err != nil || !compatible {
+	// The runtime login cannot read schema_migrations, so match the method check to the source column.
+	// 运行角色不能读取迁移版本表，按会话来源列核对登录方式约束。
+	if err := pool.QueryRow(ctx, query, "public", true, nil).Scan(&compatible); err != nil || !compatible {
 		return errors.New("cannot verify TOTP schema 000023; run migrate up and check permissions before starting the API")
 	}
 	return nil

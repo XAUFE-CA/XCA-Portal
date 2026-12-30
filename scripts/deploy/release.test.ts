@@ -463,15 +463,9 @@ test("an incomplete, redirected or non-linear migration tree fails closed", () =
     (data) => {
       data.first.sha = "invalid";
     },
-    (data) => {
-      data.second.path = "003_next.up.sql";
-    },
-    (data) => {
-      data.second.path = "000003_gap.up.sql";
-    },
-    (data) => {
-      data.second.path = "000001_duplicate.up.sql";
-    },
+    (data) => Object.assign(data.second, { path: "003_next.up.sql" }),
+    (data) => Object.assign(data.second, { path: "000003_gap.up.sql" }),
+    (data) => Object.assign(data.second, { path: "000001_duplicate.up.sql" }),
     (data) => {
       data.tree.tree = [];
     },
@@ -563,7 +557,7 @@ const frontend = "ghcr.io/xaufe-ca/xca-portal-frontend";
 const portalTag = `portal-${revision}`;
 const filename = "portal-release.json";
 
-function portal() {
+function portal(schema = 25) {
   const { ctx, data } = fixture({ DEPLOY_GHCR_MIRROR: mirror });
   const run = ctx.run;
   const platforms = {
@@ -573,17 +567,18 @@ function portal() {
   const document = {
     version: 1,
     minCli: 1,
-    schema: 24,
+    schema,
     revision,
     compatibility: `${source}/actions/runs/123`,
     frontend: { image: `${frontend}@${digest}`, revision: root, platforms: { ...platforms } },
     backend: { image, revision, platforms },
   };
-  const files = data.tree.tree;
-  for (let i = 3; i <= 22; i++) {
-    files.push(blob(`${String(i).padStart(6, "0")}_extra.up.sql`, root));
+  const names = ["totp", "gallery_lifecycle", "github_oauth"];
+  for (let i = 3; i <= schema; i++) {
+    const name = names[i - 23] ?? "extra";
+    data.tree.tree.push(blob(`${String(i).padStart(6, "0")}_${name}.up.sql`, root));
   }
-  files.push(blob("000023_totp.up.sql", root), blob("000024_gallery_lifecycle.up.sql", root));
+  if (schema >= 25) data.tree.tree.push(blob("000025_github_oauth.down.sql", root));
   const text = () => `${JSON.stringify(document)}\n`;
   const pin = () => `sha256:${createHash("sha256").update(text()).digest("hex")}`;
   const options = { duplicate: false, replace: false, signer: revision, timeout: "" };
@@ -632,17 +627,24 @@ test("portal release binds exact attachment bytes, tag and certified source befo
   expect(() => resolveManifest(ctx)).toThrow("source");
 });
 
-test("a signed release with a conflicting migration at the same version is rejected", () => {
-  const { ctx, data } = portal();
-  data.tree.tree.splice(-2, 1, blob("000023_gallery_revisions.up.sql", root));
-  expect(() => verifyCombination(ctx, resolveManifest(ctx), "target")).toThrow("migration chain");
-});
-
-test("pinned releases remain verifiable as baselines for a gallery lifecycle upgrade", () => {
-  for (const schema of [22, 23] as const) {
-    const { ctx, document, pin } = portal();
-    document.schema = schema;
-    expect(resolveManifest(ctx, { release: portalTag, manifestDigest: pin() }).schema).toBe(schema);
+test("signed releases require the reviewed migration names and the matching GitHub OAuth rollback", () => {
+  for (const version of [23, 24, 25]) {
+    const { ctx, data } = portal();
+    const file = data.tree.tree.find((item) => item.path.startsWith(`0000${version}_`));
+    if (file) file.path = `0000${version}_gallery_revisions.up.sql`;
+    expect(() => verifyCombination(ctx, resolveManifest(ctx), "target")).toThrow("migration chain");
+  }
+  for (const { ctx } of changed(portal, [
+    ({ data }) => data.tree.tree.pop(),
+    ({ data }) => data.tree.tree.push(blob("000025_conflict.down.sql", root)),
+    ({ data }) => data.tree.tree.push(blob("000026_future.up.sql", root)),
+    ({ data }) => data.tree.tree.push(blob("000026_future.down.sql", root)),
+  ]))
+    expect(() => verifyRelease(ctx, { digest })).toThrow("migration chain");
+  for (const schema of [22, 23, 24, 25]) {
+    const { ctx, pin } = portal(schema);
+    const manifest = resolveManifest(ctx, { release: portalTag, manifestDigest: pin() });
+    expect(verifyCombination(ctx, manifest, "current").backend.migrations).toHaveLength(schema);
   }
 });
 
@@ -650,7 +652,7 @@ test("signed portal manifests still require compatible metadata and role-specifi
   for (const { ctx } of changed(portal, [
     ({ document }) => Object.assign(document, { minCli: 2 }),
     ({ document }) => Object.assign(document, { schema: 21 }),
-    ({ document }) => Object.assign(document, { schema: 25 }),
+    ({ document }) => Object.assign(document, { schema: 26 }),
     ({ document }) => Object.assign(document, { compatibility: `${document.compatibility}/other` }),
     ({ document }) => Object.assign(document.frontend, { image }),
     ({ document }) => Object.assign(document.backend, { image: `${mirrored}@${digest}` }),
@@ -661,7 +663,7 @@ test("signed portal manifests still require compatible metadata and role-specifi
 
 test("pre-publication checks cannot authorize deploying an unsigned combination", () => {
   const { ctx, document } = portal();
-  const candidate = { ...document, version: 1, minCli: 1, schema: 24 } as const;
+  const candidate = { ...document, version: 1, minCli: 1, schema: 25 } as const;
   expect(verifyCandidateImages(ctx, candidate, "target").frontend.revision).toBe(root);
   expect(() =>
     verifyCombination(ctx, { ...candidate, release: portalTag, manifestDigest: digest }, "target"),
@@ -673,7 +675,7 @@ test("reused frontend keeps its own certified commit, mirrored pull and labels",
   const manifest = resolveManifest(ctx);
   expect(() => verifyCombination(ctx, { ...manifest }, "target")).toThrow("unverified");
   const pair = verifyCombination(ctx, manifest, "target");
-  expect(pair.backend.migrations).toHaveLength(24);
+  expect(pair.backend.migrations.at(-1)).toBe("000025_github_oauth.up.sql");
   expect(pair.frontend.revision).toBe(root);
   expect(pair.frontend.migrations).toEqual([]);
   expect(pair.frontend.image).toBe(`${mirror}/xaufe-ca/xca-portal-frontend@${digest}`);

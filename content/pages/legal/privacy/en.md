@@ -49,7 +49,7 @@ To prevent abuse, the server identifies source IPs from trusted proxy informatio
 
 ### 2.2 Accounts, authentication, and profiles
 
-Accounts require an invitation. Sign in with a code sent to your bound email or, where enabled, enroll and use an authenticator app (TOTP) or Passkey. Changing your email requires verification of both addresses. The Portal does not process account passwords or offer password recovery or third-party OIDC sign-in. Passkey verification takes place on your device. The Portal receives no private keys, fingerprints, facial images or other biometric data.
+Accounts require an invitation. Sign in with a code sent to your bound email or, where enabled, an enrolled authenticator app (TOTP), a Passkey or a linked GitHub account. Changing your email requires verification of both addresses. The Portal does not process account passwords or offer password recovery or third-party OIDC sign-in. Passkey verification takes place on your device. The Portal receives no private keys, fingerprints, facial images or other biometric data.
 
 | Data | Source | Purpose |
 | --- | --- | --- |
@@ -65,6 +65,7 @@ Accounts require an invitation. Sign in with a code sent to your bound email or,
 | Authentication and Passkey operation records | Verification, sign-out or Passkey management | Record a random operation ID, type, status and time to prevent cancelled requests from taking effect and verify reversals. Sign-in verification also records a session digest. Passkey registration and revocation record the initiating session digest and credential record ID. |
 | Passkey credentials | Registered under Security | Store a random account identifier, public-key credential, signature counter, backup and user-verification states, label, and registration, use and revocation times for passwordless sign-in and credential management |
 | TOTP credentials | Enrolled in account security | Store the encrypted shared secret, enrollment time, last accepted time step and recovery code digests for sign-in, step-up verification, replay prevention and removal. The browser creates the setup QR code locally. |
+| GitHub sign-in | You choose to link or sign in with GitHub | Identify the link by the numeric account ID returned by GitHub and record when you linked and last signed in. The Portal extracts only this ID from public profile data. It does not match email addresses or usernames or store authorization codes, access tokens or other GitHub profile data. |
 
 The Portal does not store plaintext verification codes, invitation credentials, or session credentials. Email addresses, invitation codes and verification codes entered through authentication flows do not enter terminal history, terminal output or Portal application logs; information entered manually in ordinary commands may enter history.
 
@@ -136,6 +137,8 @@ The Portal does not use third-party advertising or analytics cookies. The storag
 | --- | --- | --- |
 | `__Host-xca_session` | Cookie, 24 hours by default | Maintain the sign-in session; production requires `Secure`, `HttpOnly`, `SameSite=Lax`, and no `Domain` |
 | `__Host-xca_oidc` | Cookie, 5 minutes | Stores a temporary ID during application authorization or sign-out confirmation, invalid after confirmation; production requires `Secure`, `HttpOnly`, `SameSite=Lax`, and no `Domain` |
+| `__Host-xca_github` | Cookie, 5 minutes | Match the callback to the initiating browser and, if applicable, carry the ID of a pending app authorization request. Production requires `Secure`, `HttpOnly`, `SameSite=Lax`, and no `Domain`. |
+| `__Host-xca_github_verify` | Cookie, 5 minutes by default, up to 15 minutes | Remember recent verification in this session only for managing your GitHub link. Production requires `Secure`, `HttpOnly`, `SameSite=Lax`, and no `Domain`. |
 | `xca-theme` | Cookie, 1 year | Store the light, dark, or system theme choice |
 | `xca-locale` | Cookie, 1 year | Store the interface language |
 | `xca-intro-session` | Session storage, current tab | Record whether the full intro has been shown during this page load |
@@ -233,6 +236,7 @@ When the reverse proxy template's `Referrer-Policy: no-referrer` is in effect, e
 | `fonts.googleapis.com` and `fonts.gstatic.com` | Automatic preconnection and footer font requests on page load | IP address on preconnection; resource requests also include browser identifier and request URL | Font preconnection and display |
 | `assets.shenshijun.space` | Direct banner display on About, or server fetch for clipboard copy | Direct display sends browser IP and identifiers; copy sends a server request | Banner display and clipboard relay |
 | Frontend hosting and content delivery, reverse proxies, and backend proxies | Requesting pages, static assets, or APIs | IP, request metadata, and forwarded content (including covers) | Hosting, public static caching and proxying (no caching of APIs or private responses) |
+| GitHub | You choose to link or sign in with GitHub | IP address, browser information, GitHub sign-in status, app ID, callback URL, random request identifier and authorization checks, potentially processed abroad. The Portal does not send your Portal email, username or session credentials. | Verify the GitHub account and return the authorization result |
 | GitHub | Clicking project, organization, code license, security policy, or contribution links | IP, browser identifier, and network details processed under GitHub's policy | Project and code license links |
 | `creativecommons.org` | Clicking the footer content license link | IP and browser identifier | View the CC BY-NC-SA 4.0 license |
 | `beian.miit.gov.cn` | Clicking the footer ICP filing link | IP and browser identifier | Look up filing details |
@@ -275,7 +279,9 @@ Before providing personal information abroad, XCA must verify the recipient and 
 | Role assignments and operation audits | Retained for the period required for security audit, dispute handling, or legal obligations; not automatically deleted with the account |
 | Passkey credentials | Valid until revocation or account deletion. Revocation records follow audit needs. Expired challenges are cleared every 5 minutes. |
 | TOTP credentials | Unconfirmed enrollments expire 10 minutes after creation and are cleared on schedule. Confirmed credentials stay until removal or account deletion. Removal invalidates all Portal sessions started with TOTP for that account and their linked authorized app sessions, but may not end local app sessions. |
-| Authentication and Passkey operation records | No automatic expiry. Operations staff remove records once no longer needed for audits or disputes. Not used to restore sessions. |
+| GitHub authorization and account link | Flows expire 5 minutes after initiation and are deleted on completion or during scheduled cleanup after expiry. The link lasts until unlinking or account deletion. Unlinking invalidates Portal sessions created through the link and their authorized app sessions. It may not end local app sessions and does not revoke the grant on GitHub. |
+| GitHub link verification | Records the account, session, method, credential ID or email verification result, digest of the random browser token, and expiry. Verification lasts 5 minutes by default, at most 15 minutes, and ends on sign-out. Expired records are cleared every 5 minutes. |
+| Authentication operations and records for reversing Passkey and GitHub linking operations | No automatic expiry. Operations staff remove records once no longer needed for audits or disputes. Not used to restore sessions. |
 | Step-up proof | At most 2 minutes (capped by recent email verification lifetime where applicable), void once used, expired, or signed out; expired rows clear every 5 minutes |
 
 ### 5.2 Logs and backups

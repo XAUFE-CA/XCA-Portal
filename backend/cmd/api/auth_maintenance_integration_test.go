@@ -33,11 +33,20 @@ func TestAuthMaintenanceRetainsLiveState(t *testing.T) {
   INSERT INTO email_challenges(flow_id, email, otp_digest, key_version, expires_at, created_at)
   VALUES ('expired', 'test@example.invalid', decode(repeat('ab', 32), 'hex'), 1, now() - interval '1 minute', now() - interval '10 minutes'),
   ('live', 'test@example.invalid', decode(repeat('cd', 32), 'hex'), 1, now() + interval '1 minute', now());
+  INSERT INTO oauth_flows(state_digest,browser_digest,client_id,redirect_uri,created_at,expires_at)
+  SELECT decode(repeat(c,32),'hex'),decode(repeat(d,32),'hex'),'client','https://portal.example/api/v1/auth/oauth/github/callback',
+    now()-age,now()-age+interval '5 minutes'
+  FROM (VALUES ('01','02',interval '6 minutes'),('03','04',interval '1 minute')) AS fixtures(c,d,age);
  `)
 	if err != nil {
 		t.Fatal(err)
 	}
 	authMaintenanceOnce(ctx, pool, 5*time.Second, (config.Config{}).EmailLimits(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	var live bool
+	err = pool.QueryRow(ctx, `SELECT count(*)=1 AND bool_and(expires_at>clock_timestamp()) FROM oauth_flows`).Scan(&live)
+	if err != nil || !live {
+		t.Fatalf("expected only the live OAuth flow: %v", err)
+	}
 	var limits, challenges string
 	err = pool.QueryRow(ctx, `SELECT COALESCE((SELECT string_agg(scope, ',') FROM auth_rate_limits), ''),
   COALESCE((SELECT string_agg(flow_id, ',') FROM email_challenges), '')`).Scan(&limits, &challenges)

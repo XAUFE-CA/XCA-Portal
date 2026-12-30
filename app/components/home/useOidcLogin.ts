@@ -11,6 +11,10 @@ function currentRequest() {
   if (pathname === "/" && !search) return /^#oidc=([A-Za-z0-9_-]{43})$/.exec(hash)?.[1];
 }
 
+export function returnToConsent(request: string) {
+  window.location.replace(`${window.location.origin}/auth/consent#${request}`);
+}
+
 export function useOidcLogin(session: TerminalSession) {
   const router = useRouter();
   const arrival = ref<Arrival>();
@@ -55,9 +59,16 @@ export function useOidcLogin(session: TerminalSession) {
         const flow = arrival.value;
         if (flow) flow.login = signal;
         const result = await auth.login(ctx, signal);
-        if (result.ok && !signal.aborted && flow && !flow.cancelling && active(flow)) {
+        if (
+          result.ok &&
+          !("redirecting" in result) &&
+          !signal.aborted &&
+          flow &&
+          !flow.cancelling &&
+          active(flow)
+        ) {
           arrival.value = undefined;
-          window.location.replace(`${window.location.origin}/auth/consent#${flow.request}`);
+          returnToConsent(flow.request);
         }
         return result;
       },

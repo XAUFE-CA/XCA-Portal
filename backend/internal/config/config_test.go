@@ -61,6 +61,32 @@ func TestSMTPTimeoutIsIndependentOfHTTPAndDependencyTimeouts(t *testing.T) {
 	}
 }
 
+func TestGitHubOAuthCredentials(t *testing.T) {
+	const id, secret = "GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET"
+	env := testEnv()
+	env[id], env[secret] = "", ""
+	if c, err := loadMap(env); err != nil || c.GitHubClientID != "" || c.GitHubClientSecret != "" {
+		t.Fatal("blank GitHub credentials must leave login disabled")
+	}
+	env[id], env[secret] = "Ov23.example-id", "private-test-credential"
+	if c, err := loadMap(env); err != nil || c.GitHubClientID != env[id] || c.GitHubClientSecret != env[secret] || c.OIDCIssuer != "" {
+		t.Fatalf("independent GitHub credentials rejected: %v", err)
+	}
+	for _, bad := range []struct{ key, value string }{
+		{id, ""}, {secret, ""}, {id, " client"}, {secret, env[secret] + "\n"},
+		{secret, env[id]}, {secret, "CHANGE_ME"}, {secret, "${HOST_SECRET}"},
+		{"PUBLIC_ORIGIN", "http://portal.example.org"}, {"PUBLIC_ORIGIN", "https://portal.example.org:443"},
+	} {
+		previous := env[bad.key]
+		env[bad.key] = bad.value
+		c, err := loadMap(env)
+		if err == nil || err.Error() != invalid(bad.key).Error() || c.GitHubClientSecret != "" {
+			t.Errorf("unsafe GitHub configuration or diagnostic for %s", bad.key)
+		}
+		env[bad.key] = previous
+	}
+}
+
 func TestTOTPEncryptionKey(t *testing.T) {
 	env := testEnv()
 	const name = "TOTP_ENCRYPTION_KEY"

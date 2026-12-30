@@ -41,6 +41,9 @@ func authMaintenanceOnce(parent context.Context, pool *pgxpool.Pool, timeout tim
   ), email AS (
    DELETE FROM email_challenges WHERE flow_id IN (SELECT flow_id FROM email_challenges
     WHERE expires_at <= statement_timestamp() ORDER BY expires_at LIMIT 1000 FOR UPDATE SKIP LOCKED)
+  ), oauth AS (
+   DELETE FROM oauth_flows WHERE state_digest IN (SELECT state_digest FROM oauth_flows
+    WHERE expires_at <= statement_timestamp() ORDER BY expires_at LIMIT 1000 FOR UPDATE SKIP LOCKED)
   ), pending_totp AS (
    DELETE FROM totp_credentials WHERE id IN (SELECT id FROM totp_credentials
     WHERE confirmed_at IS NULL AND created_at <= statement_timestamp()-interval '10 minutes'

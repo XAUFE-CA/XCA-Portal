@@ -1,15 +1,17 @@
 import { getPasskeyWorkflow, type PasskeyWorkflow } from "../auth/passkey/workflow";
 import { type AuthClient, getAuthClient } from "../auth/session/client";
+import { startGitHub } from "../auth/session/github-start";
 import { type AcceptedCode, type AuthIdentity, type AuthResult, send } from "../auth/session/http";
 import type { InvitationLink } from "../auth/session/invitation-link";
 import { TERMINAL } from "./config";
-import type { AuthGateway, CommandContext } from "./core/types";
+import type { AuthGateway, CommandContext, LoginResult } from "./core/types";
 
 type LoginContext = Pick<CommandContext, "ask" | "choose" | "write" | "t">;
 
 export function createTerminalAuth(
   client: AuthClient = getAuthClient(),
   invitation?: () => InvitationLink | undefined,
+  oidcRequest?: () => string | undefined,
 ): AuthGateway {
   return {
     getSession: (signal) => client.getSessionForDisplay?.(signal) ?? client.getSession(signal),
@@ -19,7 +21,7 @@ export function createTerminalAuth(
     },
     async login(ctx, signal) {
       const link = invitation?.();
-      if (!link?.pending) return login(client, ctx, signal);
+      if (!link?.pending) return login(client, ctx, signal, undefined, oidcRequest?.());
       const discard = () => link.clear();
       signal.addEventListener("abort", discard, { once: true });
       try {
@@ -47,6 +49,7 @@ async function loginCapabilities(signal: AbortSignal) {
   return {
     passkey: "authentication" in flags && flags.authentication === true,
     totp: "totp" in flags && flags.totp === true,
+    github: "github" in flags && flags.github === true,
   };
 }
 
@@ -55,7 +58,8 @@ async function login(
   ctx: LoginContext,
   signal: AbortSignal,
   link?: InvitationLink,
-): Promise<AuthResult<AuthIdentity>> {
+  oidcRequest?: string,
+): Promise<LoginResult> {
   const session = await client.getSession(signal);
   if (!session.ok) return session;
   if (session.value) {
@@ -75,11 +79,14 @@ async function login(
     ...(passkeyAvailable ? [{ id: "passkey", label: ctx.t("passkey.login") }] : []),
     { id: "existing", label: ctx.t("account.emailMethod") },
     ...(!passkeys || capabilities?.totp ? [{ id: "totp", label: ctx.t("auth.totpMethod") }] : []),
+    ...(capabilities?.github ? [{ id: "github", label: ctx.t("github.login") }] : []),
     { id: "invitation", label: ctx.t("auth.invitation") },
   ]);
   signal.throwIfAborted();
   if (method === "passkey" && passkeys) return loginWithPasskey(client, ctx, signal, passkeys);
   if (method === "totp") return loginWithTotp(client, ctx, signal);
+  if (method === "github" && capabilities?.github)
+    return loginWithGitHub(client, signal, oidcRequest);
   if (method !== "existing" && method !== "invitation")
     return { ok: false, code: "invalid_request" };
   const activate = method === "invitation";
@@ -93,6 +100,25 @@ async function login(
     );
   }
   return verified;
+}
+
+async function loginWithGitHub(
+  client: AuthClient,
+  signal: AbortSignal,
+  oidcRequest?: string,
+): Promise<LoginResult> {
+  const current = window.location.href;
+  const result = await startGitHub(client, { purpose: "login", oidcRequest }, signal);
+  signal.throwIfAborted();
+  if (!result.ok) {
+    if (result.code === "already_authenticated" || result.code === "write_coordination_unavailable")
+      return { ok: false, code: result.code };
+    if (result.code === "rate_limited") return result;
+    return { ok: false, code: "service_unavailable" };
+  }
+  if (current !== window.location.href) return { ok: false, code: "invalid_request" };
+  window.location.assign(result.value.href);
+  return { ok: true, redirecting: true };
 }
 
 async function loginWithPasskey(

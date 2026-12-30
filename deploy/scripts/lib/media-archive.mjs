@@ -1,6 +1,6 @@
 import { closeSync, fstatSync, fsyncSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
-import { runArchive } from "./database.mjs";
+import { MAX_SCHEMA, runArchive } from "./database.mjs";
 import { checkSpace, digestFile, privatePath } from "./journal.mjs";
 import { checkMedia, createMedia, helper, limits, mediaName, requireFresh } from "./media.mjs";
 
@@ -123,7 +123,9 @@ export function verifyPair(ctx, dump, sha) {
     manifest.project === ctx.env.COMPOSE_PROJECT_NAME ||
     manifest.volume !== `${manifest.project}_media` ||
     manifest.database !== sha ||
-    ![21, 22, 23, 24].includes(manifest.schema) ||
+    !Number.isInteger(manifest.schema) ||
+    manifest.schema < 21 ||
+    manifest.schema > MAX_SCHEMA ||
     !Number.isSafeInteger(manifest.files) ||
     manifest.files < 0
   )

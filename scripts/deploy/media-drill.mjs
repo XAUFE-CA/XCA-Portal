@@ -75,7 +75,7 @@ async function isolated() {
     options: { container: id },
     run: (_, args) => docker(args),
     db,
-    record: { id: randomUUID(), previousSchema: 24 },
+    record: { id: randomUUID(), previousSchema: db.MAX_SCHEMA },
     minBytes: 1048576,
   };
   for (let i = 0; i < 60; i++) {
@@ -108,7 +108,9 @@ func main(){
  case "20": err=migrations.MigrateTo(dsn,20)
  case "22": err=migrations.MigrateTo(dsn,22)
  case "23": err=migrations.MigrateTo(dsn,23)
- case "24": err=migrations.Up(dsn)
+ case "24": err=migrations.MigrateTo(dsn,24)
+ case "up": err=migrations.Up(dsn)
+ case "down": err=migrations.Down(dsn)
  default: panic("unsupported drill version")
  }
  if err!=nil{panic(err)}
@@ -136,15 +138,15 @@ func main(){
  ALTER TABLE schema_migrations OWNER TO migrator;
  ALTER DEFAULT PRIVILEGES FOR ROLE migrator IN SCHEMA public GRANT SELECT,INSERT,UPDATE,DELETE ON TABLES TO runtime;`,
   );
-  db.checkMigration(ctx, 0, true, 24);
+  db.checkMigration(ctx, 0, true, db.MAX_SCHEMA);
   run("20");
   sql(ctx, "GRANT UPDATE ON gallery.projects TO runtime;");
-  assert.throws(() => db.checkMigration(ctx, 20, true, 24), /runtime role privileges/);
+  assert.throws(() => db.checkMigration(ctx, 20, true, db.MAX_SCHEMA), /runtime role privileges/);
   sql(
     ctx,
     "REVOKE UPDATE ON gallery.projects FROM runtime; GRANT UPDATE (status) ON gallery.projects TO runtime;",
   );
-  db.checkMigration(ctx, 20, true, 24);
+  db.checkMigration(ctx, 20, true, db.MAX_SCHEMA);
   createMedia(ctx);
   checkMedia(ctx, { write: true, empty: true });
   run("22");
@@ -211,7 +213,67 @@ func main(){
   sql(ctx, `GRANT EXECUTE ON FUNCTION ${purge} TO runtime, PUBLIC;`);
   assert.throws(() => db.checkMigration(ctx, 24, true), /Unrecognized PostgreSQL schema/);
   sql(ctx, `REVOKE EXECUTE ON FUNCTION ${purge} FROM PUBLIC;`);
-  db.checkMigration(ctx, 24, true);
+  drillOAuth(ctx, run);
+}
+
+function drillOAuth(ctx, run) {
+  const intent = () =>
+    sql(
+      ctx,
+      `SELECT pg_get_expr(conbin,conrelid) FROM pg_constraint
+       WHERE conrelid='passkey_step_up'::regclass AND conname='passkey_step_up_intent'`,
+    );
+  const previous = intent();
+  db.checkMigration(ctx, 24, true, 25);
+  run("up");
+  db.checkMigration(ctx, 25, true);
+  const current = intent();
+  for (const grant of [
+    "UPDATE (oauth_binding_id) ON sessions",
+    "UPDATE (effect) ON oauth_operation_effects",
+    "DELETE ON oauth_operation_effects",
+  ]) {
+    sql(ctx, `GRANT ${grant} TO runtime;`);
+    assert.throws(() => db.checkMigration(ctx, 25, true), /runtime role privileges/);
+    sql(ctx, `REVOKE ${grant} FROM runtime;`);
+  }
+  sql(ctx, "REVOKE DELETE ON oauth_flows FROM runtime;");
+  assert.throws(() => db.checkMigration(ctx, 25, true), /runtime role privileges/);
+  sql(ctx, "GRANT DELETE ON oauth_flows TO runtime;");
+  sql(
+    ctx,
+    "ALTER TABLE sessions ADD CONSTRAINT stale_methods CHECK (authentication_method IN ('email_otp','passkey','totp'));",
+  );
+  assert.throws(() => db.checkMigration(ctx, 25, true), /Unrecognized PostgreSQL schema/);
+  sql(ctx, "ALTER TABLE sessions DROP CONSTRAINT stale_methods;");
+  const rejectIntent = () => {
+    assert.throws(() => db.checkMigration(ctx, 25, true), /Unrecognized PostgreSQL schema/);
+    assert.throws(() => db.checkRestoredSchema(ctx), /Unrecognized PostgreSQL schema/);
+  };
+  sql(
+    ctx,
+    "ALTER TABLE passkey_step_up ADD CONSTRAINT stale_intent CHECK (purpose <> 'github_manage') NOT VALID;",
+  );
+  rejectIntent();
+  sql(ctx, "ALTER TABLE passkey_step_up DROP CONSTRAINT stale_intent;");
+  const drop = "ALTER TABLE passkey_step_up DROP CONSTRAINT passkey_step_up_intent;";
+  const add = (rule) =>
+    `ALTER TABLE passkey_step_up ADD CONSTRAINT passkey_step_up_intent CHECK (${rule});`;
+  sql(ctx, drop);
+  rejectIntent();
+  for (const rule of [previous, `${current} OR purpose='github_manage'`]) {
+    sql(ctx, add(rule));
+    rejectIntent();
+    sql(ctx, drop);
+  }
+  sql(ctx, add(current));
+  db.checkMigration(ctx, 25, true);
+  run("down");
+  db.checkMigration(ctx, 24, true, 25);
+  assert.equal(intent(), previous);
+  run("up");
+  db.checkMigration(ctx, 25, true);
+  assert.equal(intent(), current);
 }
 
 async function drill() {
@@ -290,7 +352,7 @@ async function drill() {
   assert.equal(cli("--dry-run").readOnly, true);
   assert.equal(db.readSchema(dest).version, 0);
   const result = cli("--confirm");
-  assert.equal(result.targetSchema, 24);
+  assert.equal(result.targetSchema, db.MAX_SCHEMA);
   assert.equal(result.restored.sourceDeployment, source.record.id);
   assert.equal(
     JSON.parse(
@@ -308,9 +370,11 @@ async function drill() {
     ORDER BY 1`;
   assert.equal(sql(dest, functions), sql(source, functions));
   assert.equal(sql(dest, events), before);
-  db.checkMigration(dest, 24, true);
+  db.checkMigration(dest, db.MAX_SCHEMA, true);
   assert.throws(() => restore({}), /existing media volume|nonempty|empty database/);
-  console.log("PASS v20 → v22 → v23 → v24, private volume, paired backup and isolated restore");
+  console.log(
+    "PASS v20 → v22 → v23 → v24 ⇄ v25, private volume, paired backup and isolated restore",
+  );
 }
 
 function cleanup() {

@@ -16,7 +16,7 @@ function release(n: number, api: string, portal: string): ReleaseManifest {
   return {
     version: 1,
     minCli: 1,
-    schema: 24,
+    schema: 25,
     revision,
     release: `portal-${revision}`,
     manifestDigest: `sha256:${String(n).repeat(64)}`,
@@ -40,7 +40,7 @@ const adopt = ["--adopt-portal", ...args(original)];
 
 function deployment() {
   const host = fixture();
-  host.initial = host.schema = host.target = 24;
+  host.initial = host.schema = host.target = original.schema;
   let active = "";
   const events: string[] = [];
   const imageId = `sha256:${"2".repeat(64)}`;

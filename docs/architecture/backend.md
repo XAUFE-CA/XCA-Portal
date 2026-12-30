@@ -19,8 +19,9 @@ backend/
   internal/audit/      结构化操作事件与事务内操作来源
   internal/auth/       认证用例共享的身份类型与错误
     emailcode/         邮件验证码、邀请激活与投递
+    oauth/             GitHub 登录与绑定
     passkey/           Passkey 注册、登录与凭据管理
-    ratelimit/         邮件验证码与 Passkey 共用的限流计数
+    ratelimit/         认证限流
     session/           会话持久化、操作取消与事务补偿
   internal/gallery/    作品校验、投稿、审核与公开查询
   internal/media/      封面校验与重编码、私有数据卷、上传回执、绑定与过期清理
@@ -140,13 +141,15 @@ go run ./cmd/xcactl revoke --id INVITATION_ID --operator shift-a --reason "Appli
 
 验证码验证锁定流程，仅读取服务端保存的邀请预设，不从激活请求接收账户类型、部门、角色或审批信息。成员邀请还须在事务中 [复核原始角色分配和当前权限](authorization.md#邀请审批)。邀请消费、账户创建、预设要求的成员状态转换、部门分配、逐项授权、历史、审计和会话摘要同时提交。任一步失败均回滚，不返回审批者、部门或角色详情，事务提交后才设置 Cookie。
 
-同一账户允许在不同设备建立独立会话。OTP 和 Passkey 登录入口收到有效会话时返回 `409 already_authenticated`，不生成登录流程或替换会话。切换账户须明确注销，浏览器在会话未确认时不发起登录。每次登录生成独立随机凭证。数据库保存会话凭证的 SHA-256 摘要，不保存原文。邮件 OTP 登录与邀请激活签发会话时，在同一事务写入 `otp_verified_at`；迁移前的会话保留空值，不补写认证时间。浏览器查询每次验证会话是否有效，最近使用时间最多每分钟更新一次，不延长会话或 OTP 认证时间。停用账户使全部会话不能通过校验。门户注销撤销当前会话与关联的提供方会话，不影响其他设备；应用本地会话由各应用处理 [后通道退出通知](oidc.md) 后撤销。
+不同设备可建立独立会话。登录入口收到有效会话时返回 `409 already_authenticated`，不生成流程或替换会话。切换账户须先注销，浏览器在会话未确认时不发起登录。每次登录生成独立随机凭证，数据库只保存 SHA-256 摘要。邮件 OTP 登录与邀请激活签发会话时，同事务写入 `otp_verified_at`，不为旧会话补写。每次查询都核验会话，最近使用时间最多每分钟更新一次，不延长会话或 OTP 认证时间。停用账户使全部会话失效。门户注销撤销当前会话与关联的提供方会话，不影响其他设备；应用收到 [后通道退出通知](oidc.md) 后撤销本地会话。
 
-会话、OTP 和 Passkey 登录共用身份结构。`identity.user_id` 是账户 UUID，`user` 与 `label` 均为当前用户名，只用于展示。[首次填写成员档案](accounts.md#首次填写成员档案) 前返回 `profile_setup_required: true`，不返回真实姓名或学籍。游客的 `identity` 为 `null`。前后端须配套升级；缺少 UUID 的旧响应不能作为已验证身份。
+所有登录方式（含 [GitHub](accounts.md#github-登录)）共用会话身份结构。`identity.user_id` 是账户 UUID，`user` 与 `label` 均为当前用户名，只用于展示。[首次填写成员档案](accounts.md#首次填写成员档案) 前返回 `profile_setup_required: true`，不返回真实姓名或学籍。游客的 `identity` 为 `null`。缺少 UUID 的旧响应不能作为已验证身份。
 
 `GET /api/v1/auth/session` 在访问 PostgreSQL 前独立限流，不占用邮件 OTP 或 Passkey 的额度。每来源每秒 6 次，允许短时 24 次；每进程每秒 150 次，允许短时 300 次。IPv4 按地址、IPv6 按 `/64` 计；仅使用可信代理传递的来源，不能确认时回退至连接地址。计数留在进程内且来源表有上限，不对数据库写入限流记录。超限返回 `429 rate_limited`、`Retry-After` 与 `Cache-Control: no-store`。多实例不共享此额度，部署时仍需在入口配置整体防护并核对真实客户端地址传递。
 
-浏览器每次验证码验证或注销必须使用新的 `X-XCA-Auth-Operation` 随机 UUID。验证事务及注销事务在 `auth_operations` 记录操作标识，主键锁保证与 `POST /api/v1/auth/operations/abandon` 串行化。取消屏障先到时，迟到的原操作无法提交。原验证先提交时，屏障会在确认前撤销它签发的会话；原注销先提交时，屏障等其结束后才返回。屏障异常时，客户端必须阻止新的身份写入，不能用单次 Session 查询替代。客户端只在同源存储中暂存随机操作标识，不存放 Session Cookie、OTP 或其他认证凭证。多个同源标签页的写入使用浏览器 Web Locks 串行化，缺少该能力或运行环境限制其使用时，会话和凭据仍可读取，门户显示明确的本地限制提示并停止认证写入。跨标签页通知不提供原子互斥，不作为替代锁。生产部署应在 HTTPS 下验证这些能力及 Cookie 响应顺序。
+浏览器每次登录验证、注销、确认 GitHub 绑定或解绑都必须使用新的 `X-XCA-Auth-Operation` 随机 UUID。[GitHub 绑定管理](accounts.md#github-登录) 的二次验证本身不签发会话，不使用操作标识。验证事务及注销事务在 `auth_operations` 记录操作标识，主键锁保证与 `POST /api/v1/auth/operations/abandon` 串行化。取消屏障先到时，迟到的原操作无法提交。原验证先提交时，屏障会在确认前撤销它签发的会话，包括解绑时换发的会话；原注销先提交时，屏障等其结束后才返回。
+
+屏障异常时，客户端必须阻止新的身份写入，不能用单次 Session 查询替代。客户端只在同源存储中暂存随机操作标识，不存放 Session Cookie、OTP 或其他认证凭证。多个同源标签页的写入使用浏览器 Web Locks 串行化，缺少该能力或运行环境限制其使用时，会话和凭据仍可读取，门户显示明确的本地限制提示并停止认证写入。跨标签页通知不提供原子互斥，不作为替代锁。生产部署应在 HTTPS 下验证这些能力及 Cookie 响应顺序。
 
 `000002_passkeys` 增加 `passkey_credentials`、`passkey_challenges`、`passkey_operation_effects` 和账户的可空 `webauthn_user_handle`。注册挑战关联账户和会话。凭据按 RP ID 与原始凭据 ID 唯一，撤销后仍占用该标识。操作效果表为已提交的管理操作保留补偿依据。注册排除查询使用覆盖有效及已撤销凭据的索引。
 

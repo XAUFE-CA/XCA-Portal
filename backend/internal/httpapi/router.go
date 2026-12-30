@@ -6,6 +6,7 @@ import (
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/account"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/activity"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/emailcode"
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/oauth"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/passkey"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/session"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/totp"
@@ -31,6 +32,7 @@ type router struct {
 	provider   http.Handler
 	auth       http.Handler
 	totp       http.Handler
+	oauth      http.Handler
 	passkeys   http.Handler
 	probes     http.Handler
 	rbac       http.Handler
@@ -49,6 +51,7 @@ func NewAuthHandler(pool *pgxpool.Pool, service *emailcode.Service, cfg config.C
 	if err != nil {
 		return nil, err
 	}
+	github := oauth.New(pool, &cfg)
 	return &router{
 		provider:   oidchttp.New(pool, cookies, &cfg, service, passkeys),
 		activities: activityhttp.New(activities, passkeys, cookies, &cfg),
@@ -58,6 +61,7 @@ func NewAuthHandler(pool *pgxpool.Pool, service *emailcode.Service, cfg config.C
 		accounts:   accounthttp.New(account.NewWithProfileCodes(pool, service), cookies, &cfg),
 		auth:       authhttp.New(service, sessions, passkeys.ManagementEnabled(), &cfg, cookies),
 		totp:       authhttp.NewTOTP(totp.New(pool, &cfg), sessions, &cfg, cookies),
+		oauth:      authhttp.NewOAuth(github, oauth.NewVerifier(github, service, passkeys), sessions, &cfg, cookies),
 		passkeys:   passkeyhttp.New(passkeys, &cfg, cookies, sessions),
 		probes:     NewHandler(pool.Ping, cfg.DependencyTimeout, cfg.MaxBodyBytes),
 	}, nil
@@ -90,6 +94,9 @@ func (h *router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		passkeyhttp.AuthenticationOptionsPath, passkeyhttp.AuthenticationVerifyPath, passkeyhttp.CapabilitiesPath,
 		passkeyhttp.StepUpOptionsPath, passkeyhttp.StepUpVerifyPath:
 		h.passkeys.ServeHTTP(w, r)
+	case authhttp.OAuthBindings, authhttp.GitHubStart, authhttp.GitHubCallback, authhttp.OAuthFinish, authhttp.OAuthUnbind,
+		authhttp.GitHubStepUpOptions, authhttp.GitHubStepUpVerify:
+		h.oauth.ServeHTTP(w, r)
 	case authhttp.TOTPStatus, authhttp.TOTPSetup, authhttp.TOTPConfirm, authhttp.TOTPDisable, authhttp.TOTPLogin:
 		h.totp.ServeHTTP(w, r)
 	case authhttp.EmailCodePath, authhttp.EmailVerifyPath, authhttp.SessionPath, authhttp.LogoutPath, authhttp.AbandonPath:

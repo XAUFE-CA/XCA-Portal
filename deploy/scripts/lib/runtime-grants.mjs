@@ -83,6 +83,72 @@ export function galleryPurgeChecks(version) {
       FROM pg_constraint WHERE conrelid=to_regclass('gallery.author_actions') AND contype='c')`;
 }
 
+export const publicFields = `WITH fields AS (
+    SELECT c.relname, a.attname FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid
+    WHERE c.relnamespace='public'::regnamespace AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped
+  )`;
+
+const proofRules = `(SELECT conname, convalidated, conenforced, pg_get_expr(conbin,conrelid) AS rule
+    FROM pg_constraint k WHERE k.contype='c' AND k.conrelid=to_regclass('public.passkey_step_up')
+    AND EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid=k.conrelid AND a.attnum=ANY(k.conkey)
+      AND a.attname IN ('purpose','operation_target','verified_by_otp','credential_id','totp_id'))) checks`;
+
+export const withoutOAuth = `to_regclass('public.oauth_flows') IS NULL
+    AND to_regclass('public.oauth_bindings') IS NULL
+    AND to_regclass('public.oauth_operation_effects') IS NULL
+    AND NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass('public.sessions')
+      AND attname='oauth_binding_id' AND NOT attisdropped)
+    AND NOT EXISTS (SELECT FROM ${proofRules} WHERE strpos(rule,'''github_manage''')>0)`;
+
+// Match both PostgreSQL 18 proof rules before applying grants or accepting a restored database.
+// 设置权限或接受恢复库前，按 PostgreSQL 18 的表达式核对两项证明约束。
+const target = `(operation_target IS NOT NULL) AND ((operation_target COLLATE "C") ~ '^[0-9a-f]{64}$'::text)`;
+const githubStepUp = `(SELECT count(*)=2 AND bool_and(convalidated AND conenforced)
+    AND bool_or(conname='passkey_step_up_totp' AND rule=$rule$((totp_id IS NULL) OR ((operation_target IS NOT NULL) AND (credential_id IS NULL) AND (NOT verified_by_otp) AND (purpose <> 'oidc_reauth'::text)))$rule$)
+    AND bool_or(conname='passkey_step_up_intent' AND rule=(
+      $rule$(((purpose = ANY (ARRAY['oidc_reauth'::text, 'activity_checkin'::text, 'rbac_full_admin'::text, 'invitation_full_admin'::text, 'gallery_purge'::text]))$rule$
+      || $rule$ AND (NOT verified_by_otp) AND ${target})$rule$
+      || $rule$ OR ((purpose = ANY (ARRAY['register'::text, 'revoke'::text])) AND (operation_target IS NULL) AND (NOT verified_by_otp))$rule$
+      || $rule$ OR ((purpose = ANY (ARRAY['rbac_grant'::text, 'rbac_revoke'::text, 'membership_status'::text, 'invitation_create'::text, 'invitation_revoke'::text, $rule$
+      || $rule$'activity_cancel'::text, 'activity_archive'::text, 'activity_organizer'::text, 'activity_attendance_override'::text, 'github_manage'::text$rule$
+      || $rule$])) AND ${target} AND ((NOT verified_by_otp) OR (credential_id IS NULL))))$rule$))
+    FROM ${proofRules})`;
+
+export function oauthChecks(version) {
+  const enabled = version >= 25;
+  const methods = ["email_otp", "passkey"];
+  if (version >= 23) methods.push("totp");
+  if (enabled) methods.push("oauth_github");
+  const kinds = ["verify", "logout", "abandon", "passkey_manage"];
+  if (enabled) kinds.push("oauth_manage");
+  const check = (table, column, allowed) =>
+    `(SELECT count(*)=1 AND bool_and(k.convalidated AND k.conenforced AND k.conname='${table}_${column}_check'
+      AND pg_get_expr(k.conbin,k.conrelid)=$rule$(${column} = ANY (ARRAY['${allowed.join("'::text, '")}'::text]))$rule$)
+      FROM pg_constraint k JOIN pg_attribute a ON a.attrelid=k.conrelid AND k.conkey=ARRAY[a.attnum]
+      WHERE k.contype='c' AND k.conrelid=to_regclass('public.${table}') AND a.attname='${column}')`;
+  const common = `${check("sessions", "authentication_method", methods)}
+    AND ${check("auth_operations", "kind", kinds)}`;
+  if (!enabled) return `${common} AND ${withoutOAuth}`;
+  return `${common}
+    AND ${githubStepUp}
+    AND EXISTS (SELECT FROM fields WHERE relname='sessions' AND attname='oauth_binding_id')
+    AND (SELECT count(*)=23 FROM fields WHERE
+      (relname='oauth_bindings' AND attname IN ('id','user_id','provider','namespace','subject','created_at','last_used_at'))
+      OR (relname='oauth_flows' AND attname IN ('state_digest','browser_digest','client_id','redirect_uri','user_id',
+        'session_id','created_at','expires_at','claimed','result_digest','subject','binding_id'))
+      OR (relname='oauth_operation_effects' AND attname IN ('operation_id','actor_session_digest','binding_id','effect')))
+    AND EXISTS (SELECT FROM pg_attribute a JOIN pg_constraint k ON k.conrelid=a.attrelid AND k.conkey=ARRAY[a.attnum]
+      WHERE a.attrelid=to_regclass('public.sessions') AND a.attname='oauth_binding_id' AND NOT a.attisdropped
+      AND a.atttypid='uuid'::regtype AND NOT a.attnotnull AND NOT a.atthasdef AND k.contype='f'
+      AND k.confrelid=to_regclass('public.oauth_bindings') AND k.confdeltype='n' AND k.convalidated AND k.conenforced)
+    AND (SELECT count(*)=4 FROM pg_constraint WHERE convalidated AND conenforced AND NOT condeferrable AND contype='u'
+      AND (conrelid,pg_get_constraintdef(oid)) IN (
+        (to_regclass('public.oauth_bindings'),'UNIQUE (provider, namespace, subject)'),
+        (to_regclass('public.oauth_bindings'),'UNIQUE (user_id, provider)'),
+        (to_regclass('public.oauth_flows'),'UNIQUE (browser_digest)'),
+        (to_regclass('public.oauth_flows'),'UNIQUE (result_digest)')))`;
+}
+
 // Compare effective privileges, including those inherited through PUBLIC or another role.
 // 比对实际生效的权限，包含从 PUBLIC 或其他角色继承的权限。
 export function runtimeGrants(role, version) {
@@ -126,6 +192,20 @@ export function runtimeGrants(role, version) {
       `has_function_privilege(r.oid,'${purgeTrash}','EXECUTE')`,
       `has_function_privilege(r.oid,'${purgeProject}','EXECUTE')`,
       `has_function_privilege(r.oid,'${adminPurge}','EXECUTE')`,
+    );
+  }
+  if (version >= 25) {
+    tables.push(
+      ["public.oauth_bindings", [], true],
+      ["public.oauth_flows", [], true],
+      ["public.oauth_operation_effects", [], false],
+    );
+    checks.push(
+      "has_column_privilege(r.oid,'public.sessions','oauth_binding_id','SELECT')",
+      "has_column_privilege(r.oid,'public.sessions','oauth_binding_id','INSERT')",
+      "has_column_privilege(r.oid,'public.sessions','revoked_at','UPDATE')",
+      "NOT has_column_privilege(r.oid,'public.sessions','oauth_binding_id','UPDATE,REFERENCES')",
+      "NOT has_table_privilege(r.oid,'public.sessions','TRUNCATE,TRIGGER,MAINTAIN')",
     );
   }
   for (const schema of version >= 21 ? ["gallery", "media"] : ["gallery"]) {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { UiButton, UiCard, UiNotice, UiStack } from "@neoverse-ui/vue";
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import AccountGitHub from "~/components/account/AccountGitHub.vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
 import AccountTotp from "~/components/account/AccountTotp.vue";
 import AuthSessionStatus from "~/components/auth/AuthSessionStatus.vue";
@@ -164,7 +165,7 @@ async function logout(recover = false) {
   await withCeremony("logout", async (signal, phase) => {
     phase("submit");
     if (recover) emit("recovery", true);
-    const result = await getAuthClient().logout(signal);
+    const result = await getAuthClient().logout(signal, snapshot.value.identity?.user_id);
     if (!result.ok) {
       if (recover) emit("recovery", false);
       return showError(result.code);
@@ -227,6 +228,15 @@ onBeforeUnmount(() => {
       :writes-ready="writesReady"
       @refresh="getAuthClient().getSession()"
       @logout="logout()"
+    />
+
+    <AccountGitHub
+      v-if="snapshot.status === 'authenticated' && snapshot.identity"
+      :key="snapshot.identity.user_id"
+      :identity="snapshot.identity"
+      :disabled="writesReady !== true || (running !== '' && running !== 'github')"
+      @busy="running = $event ? 'github' : ''"
+      @read-only="writesReady = false"
     />
 
     <AccountTotp

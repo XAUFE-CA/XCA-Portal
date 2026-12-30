@@ -59,6 +59,7 @@ export async function send(
         method: body === undefined ? "GET" : "POST",
         credentials: "same-origin",
         referrerPolicy: "origin",
+        redirect: "error",
         cache: "no-store",
         signal: requestSignal,
         ...(body === undefined

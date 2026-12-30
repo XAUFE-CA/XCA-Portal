@@ -8,13 +8,17 @@ Status: adopted
 
 [官方套件](https://openid.net/certification/connect_op_testing/) 在独立 TLS 网络使用静态机密客户端、发现元数据、授权码和默认响应模式。先执行 `oidcc-ensure-request-with-valid-pkce-succeeds`，以官方兑换、验签及声明检查为准。通过后再分组执行 Basic、Config 和退出计划。记录官方原始结果与人工证据，独立客户端、数据库和浏览器专项不能代替官方验收。专项通过不代表获得 OpenID 认证。
 
-[作品投稿](../../tests/e2e/passkey/gallery-session.spec.ts) 和 [活动封面](../../tests/e2e/passkey/activity-cover.spec.ts) 使用真实 Go 后端。站点分片用受控响应覆盖没有图片能力的旧版本与关闭上传的版本。部署单测使用隔离配置和模拟服务。涉及迁移、卷和归档的修改另在仓库根目录运行 `node scripts/deploy/media-drill.mjs`。该演练要求本机已缓存 [测试镜像](../../backend/compose.test.yaml) 中的 PostgreSQL，使用两个断网容器，检查 v20 → v24、管理删除函数和审计表权限、缺图、配对校验、空目标与重复恢复保护，只回收本次创建的资源。
+[作品投稿](../../tests/e2e/passkey/gallery-session.spec.ts) 和 [活动封面](../../tests/e2e/passkey/activity-cover.spec.ts) 使用真实 Go 后端。站点分片用受控响应覆盖没有图片能力的旧版本与关闭上传的版本。部署单测使用隔离配置和模拟服务。涉及迁移、卷和归档的修改另在仓库根目录运行 `node scripts/deploy/media-drill.mjs`。该演练要求本机已缓存 [测试镜像](../../backend/compose.test.yaml) 中的 PostgreSQL，使用两个断网容器，检查 v20 至 v25 升级、v25 退至 v24 后重新升级、证明用途约束、管理删除函数和审计表权限、缺图、配对校验、空目标与重复恢复保护，只回收本次创建的资源。
+
+[GitHub 登录](../../backend/internal/auth/oauth/oauth_integration_test.go) 使用隔离的 PostgreSQL 和受控的 GitHub 响应，不使用真实凭据。[迁移测试](../../backend/migrations/oauth_integration_test.go) 核对 v24 升至 v25 后的绑定、会话与二次认证约束。存在 OAuth 绑定、流程、操作结果、会话或管理操作时须拒绝回退并保持 v25。允许退至 v24 时只清除 `github_manage` 临时证明，保留其他证明和非 OAuth 凭据。
+
+绑定与解绑须覆盖邮箱验证码、已登记的 Passkey 和 TOTP、取消与失效、授权返回时再次验证，以及解除当前登录绑定时的会话替换。真实 HTTPS 回调须另按 [GitHub 绑定验收](../../deploy/README.md#github-绑定验收) 核验。
 
 [内容管理员永久删除作品](../../backend/migrations/gallery_admin_purge_integration_test.go) 使用隔离的 PostgreSQL 验证 v23 升级、运行角色权限、专用证明和审计记录的回退保护、名称精确匹配与历史版本清理。并发用例在原稿行锁释放后核对新提交的修订能阻止删除。
 
 [验证器应用](../../tests/e2e/passkey/totp-security.spec.ts) 在隔离环境中验证绑定、跨标签页退出、动态码登录和恢复码解绑。Go 集成测试覆盖没有可用 Passkey 时的高风险验证、绑定等待期、近期邮箱验证、一次性消费和凭据撤销。
 
-自托管门户使用 `node scripts/build/smoke-nitro.mjs .output` 核对开发代理和禁用代理两种模式。镜像启动后按[本机验收](../../deploy/README.md#自托管门户的本机验收)检查实际页面。`node scripts/deploy/nginx-drill.mjs` 单独演练 Nginx，不能代替真实 EO 和 Go 联调。
+自托管门户使用 `node scripts/build/smoke-nitro.mjs .output` 核对开发代理和禁用代理两种模式。镜像启动后按 [本机验收](../../deploy/README.md#自托管门户的本机验收) 检查实际页面。`node scripts/deploy/nginx-drill.mjs` 单独演练 Nginx，核对 GitHub 绑定二次认证的请求头、邮件重发间隔、证明与会话 Cookie 的返回范围，不能代替真实 EO 和 Go 联调。
 
 ## 层级
 

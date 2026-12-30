@@ -92,6 +92,10 @@ func (h *emailCodeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	writeEmailChallenge(w, challenge)
+}
+
+func writeEmailChallenge(w http.ResponseWriter, challenge emailcode.Challenge) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Retry-After", strconv.Itoa(challenge.RetryAfterSeconds))
 	w.WriteHeader(http.StatusAccepted)

@@ -72,12 +72,13 @@ export type AuthResult<T> =
         | "write_coordination_unavailable";
       retryAfterSeconds?: number;
     };
+export type LoginResult = AuthResult<AuthIdentity> | { ok: true; redirecting: true };
 export interface AuthGateway {
   getSession(signal: AbortSignal): Promise<AuthResult<AuthIdentity | null>>;
   login(
     context: Pick<CommandContext, "ask" | "choose" | "write" | "t">,
     signal: AbortSignal,
-  ): Promise<AuthResult<AuthIdentity>>;
+  ): Promise<LoginResult>;
   logout(signal: AbortSignal): Promise<AuthResult<null>>;
 }
 export interface TerminalServices {

@@ -188,6 +188,9 @@ func run(logger *slog.Logger) error {
 	if err == nil {
 		err = migrations.CheckGalleryAdminPurgeSchema(startup, pool)
 	}
+	if err == nil {
+		err = migrations.CheckOAuthSchema(startup, pool)
+	}
 	cancelStartup()
 	if err != nil {
 		return err

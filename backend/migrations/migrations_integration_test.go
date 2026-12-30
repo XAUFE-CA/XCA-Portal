@@ -20,7 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const latestMigration = 24
+const latestMigration = 25
 
 func assertBlockedRollback(t *testing.T, dsn string, owner *pgx.Conn, version int, reason string) {
 	t.Helper()

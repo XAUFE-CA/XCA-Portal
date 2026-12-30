@@ -69,6 +69,11 @@ func (s *Sessions) Abandon(ctx context.Context, id, token string, allowPasskeys 
 			return "", err
 		}
 	}
+	if kind == "oauth_manage" {
+		if err := abandonOAuthEffect(ctx, tx, id, token); err != nil {
+			return "", err
+		}
+	}
 	if _, err := tx.Exec(ctx, `UPDATE auth_operations SET state = 'abandoned'
 		WHERE id = $1::uuid`, id); err != nil {
 		return "", auth.ErrUnavailable

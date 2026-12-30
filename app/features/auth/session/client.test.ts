@@ -496,9 +496,9 @@ it("rejects overlapping identity writes before they reach the server", async () 
   });
   const writing = client.verifyCode({ flow_id: "flow", code: "012345" });
   expect(await client.logout()).toEqual({ ok: false, code: "service_unavailable" });
-  expect(paths).toEqual(["/api/v1/auth/email/verify"]);
   verification.resolve(json({ identity }));
   await writing;
+  expect(paths).toEqual(["/api/v1/auth/email/verify"]);
   expect(client.getSnapshot().identity).toEqual(identity);
 });
 

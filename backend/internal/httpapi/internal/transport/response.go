@@ -41,6 +41,10 @@ type publicIdentity struct {
 }
 
 func WriteIdentity(w http.ResponseWriter, id *auth.Identity) {
+	WriteLogin(w, id, "")
+}
+
+func WriteLogin(w http.ResponseWriter, id *auth.Identity, oidcRequest string) {
 	var identity *publicIdentity
 	if id != nil {
 		identity = &publicIdentity{
@@ -50,6 +54,7 @@ func WriteIdentity(w http.ResponseWriter, id *auth.Identity) {
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(struct {
-		Identity *publicIdentity `json:"identity"`
-	}{identity})
+		Identity    *publicIdentity `json:"identity"`
+		OIDCRequest string          `json:"oidc_request,omitempty"`
+	}{identity, oidcRequest})
 }

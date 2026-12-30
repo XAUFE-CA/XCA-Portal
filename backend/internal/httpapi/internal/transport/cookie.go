@@ -31,7 +31,11 @@ func (s SessionCookie) Cookie(token string, clear bool) *http.Cookie {
 }
 
 func (s SessionCookie) Token(r *http.Request) string {
-	cookies := r.CookiesNamed(s.name)
+	return CookieValue(r, s.name)
+}
+
+func CookieValue(r *http.Request, name string) string {
+	cookies := r.CookiesNamed(name)
 	if len(cookies) != 1 {
 		return ""
 	}

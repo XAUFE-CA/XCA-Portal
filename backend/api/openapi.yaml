@@ -1425,11 +1425,12 @@ paths:
   /api/v1/auth/operations/abandon:
     post:
       operationId: abandonAuthOperation
-      summary: Fence an interrupted identity or Passkey management write
+      summary: Fence an interrupted identity, OAuth binding or Passkey management write
       description: >-
         A durable database barrier prevents the interrupted write from committing
-        after acknowledgment. If email or Passkey sign-in already committed, this
-        revokes the session it issued without requiring a session cookie. Only
+        after acknowledgment. If sign-in already committed, this revokes the
+        session it issued without requiring a session cookie. For OAuth management,
+        only a newly created binding is undone; unbinding is never reversed. Only
         an existing Passkey registration or revocation operation requires its
         original session cookie and enabled Passkey management; otherwise the
         request returns the same 404 as an unavailable credential. A committed
@@ -1467,10 +1468,250 @@ paths:
           $ref: "#/components/responses/InvalidRequest"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /api/v1/auth/oauth/bindings:
+    get:
+      operationId: getOAuthBindings
+      summary: Read the signed-in account's GitHub binding even when login is disabled
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/OptionalOrigin"
+        - $ref: "#/components/parameters/MediaExpectedUser"
+      responses:
+        "200":
+          description: Deployment switch, available verification methods and binding metadata, without external identifiers.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OAuthBindings" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/InvalidOrigin" }
+        "405": { $ref: "#/components/responses/PasskeyMethodNotAllowed" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/auth/oauth/github/step-up/options:
+    post:
+      operationId: getOAuthStepUpOptions
+      summary: Request an email code or Passkey challenge for GitHub binding management
+      description: Uses only the signed-in account. Omit X-XCA-Auth-Operation. Available even when GitHub login is disabled.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/MediaExpectedUser"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OAuthStepUpOptionsRequest" }
+      responses:
+        "200":
+          description: Passkey challenge for the current account and session.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PasskeyAuthenticationOptions" }
+        "202":
+          description: Code requested for the account's email address.
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailCodeAccepted" }
+        "400": { $ref: "#/components/responses/RBACInvalid" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/InvalidOrigin" }
+        "405": { $ref: "#/components/responses/PasskeyMethodNotAllowed" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/PasskeyUnsupportedMedia" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/auth/oauth/github/step-up/verify:
+    post:
+      operationId: verifyOAuthStepUp
+      summary: Verify an email code, authenticator code or Passkey for GitHub binding management
+      description: Does not sign in or replace the portal session. Omit X-XCA-Auth-Operation. Available even when GitHub login is disabled.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/MediaExpectedUser"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OAuthStepUpVerifyRequest" }
+      responses:
+        "204":
+          description: The current browser may resume the requested binding action in the same session.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Set-Cookie:
+              required: true
+              description: Host-only __Host-xca_github_verify with Secure, HttpOnly, SameSite=Lax, Path=/ and Max-Age matching the recent verification window (default 300 seconds). Local development uses xca_github_verify_dev without Secure.
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/RBACInvalid" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/InvalidOrigin" }
+        "405": { $ref: "#/components/responses/PasskeyMethodNotAllowed" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/PasskeyUnsupportedMedia" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/auth/oauth/github/start:
+    post:
+      operationId: startGitHubOAuth
+      summary: Start a five-minute GitHub authorization in the current browser
+      description: Login requires a guest without X-XCA-Expected-User. Binding requires a session, X-XCA-Expected-User and recent verification independent of GitHub.
+      security: [{}, { sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/ExpectedUser"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OAuthStartRequest" }
+      responses:
+        "200":
+          description: Navigate to the returned URL in the current tab.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Set-Cookie:
+              required: true
+              description: Host-only __Host-xca_github with Secure, HttpOnly, SameSite=Lax, Path=/ and Max-Age=300. Local development uses xca_github_dev without Secure.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OAuthStartResponse" }
+        "400": { $ref: "#/components/responses/OAuthInvalid" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/OAuthForbidden" }
+        "404": { $ref: "#/components/responses/OAuthDisabled" }
+        "405": { $ref: "#/components/responses/PasskeyMethodNotAllowed" }
+        "409": { $ref: "#/components/responses/OAuthConflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/PasskeyUnsupportedMedia" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/auth/oauth/github/callback:
+    get:
+      operationId: callbackGitHubOAuth
+      summary: Receive a top-level GitHub redirect without issuing a session or binding
+      description: Requires the flow cookie and state, plus either code or access_denied with optional diagnostics. Failure never reflects provider data.
+      security: []
+      parameters:
+        - in: query
+          name: state
+          required: true
+          schema: { $ref: "#/components/schemas/OAuthHandle" }
+        - in: query
+          name: code
+          schema: { type: string, minLength: 1, maxLength: 1024 }
+        - in: query
+          name: error
+          schema: { type: string, enum: [access_denied] }
+        - in: query
+          name: error_description
+          schema: { type: string, minLength: 1, maxLength: 1024 }
+        - in: query
+          name: error_uri
+          schema: { type: string, minLength: 1, maxLength: 1024 }
+      responses:
+        "303":
+          description: Continue on the portal with a browser-bound single-use handle or a fixed failure marker.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Referrer-Policy:
+              required: true
+              schema: { type: string, enum: [no-referrer] }
+            Location:
+              required: true
+              schema:
+                type: string
+                pattern: '^/(account\?section=security)?#github=([A-Za-z0-9_-]{43}|invalid|denied|unavailable)$'
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "404": { $ref: "#/components/responses/OAuthDisabled" }
+        "405": { $ref: "#/components/responses/PasskeyMethodNotAllowed" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/auth/oauth/finish:
+    post:
+      operationId: finishOAuth
+      summary: Consume the result to sign in or confirm a new GitHub binding
+      description: Requires the original flow cookie. Login requires a guest without X-XCA-Expected-User. Binding requires the original session, X-XCA-Expected-User and recent verification independent of GitHub.
+      security: [{}, { sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/ExpectedUser"
+        - $ref: "#/components/parameters/OperationID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OAuthFinishRequest" }
+      responses:
+        "200":
+          description: Signed in. Only the originating login can resume an OIDC interaction.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OAuthLoginResponse" }
+        "204":
+          description: Binding confirmed without changing the session.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+        "400": { $ref: "#/components/responses/OAuthInvalid" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/OAuthForbidden" }
+        "404": { $ref: "#/components/responses/OAuthDisabled" }
+        "405": { $ref: "#/components/responses/PasskeyMethodNotAllowed" }
+        "409": { $ref: "#/components/responses/OAuthConflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/PasskeyUnsupportedMedia" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/auth/oauth/unbind:
+    post:
+      operationId: unbindOAuth
+      summary: Remove a specific binding and revoke sessions issued through it
+      description: Requires recent verification independent of GitHub. Available even when GitHub login is disabled.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/MediaExpectedUser"
+        - $ref: "#/components/parameters/OperationID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OAuthUnbindRequest" }
+      responses:
+        "204":
+          description: Binding removed.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Set-Cookie:
+              description: Replacement session cookie only when the current session was issued through the removed binding.
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/OAuthInvalid" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/OAuthForbidden" }
+        "405": { $ref: "#/components/responses/PasskeyMethodNotAllowed" }
+        "409": { $ref: "#/components/responses/OAuthConflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/PasskeyUnsupportedMedia" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /api/v1/auth/passkeys/capabilities:
     get:
       operationId: getPasskeyCapabilities
-      summary: Read deployment switches for Passkey and authenticator sign-in
+      summary: Read deployment switches for Passkey, authenticator and GitHub sign-in
       description: Returns deployment switches only, without account, session, or credential data.
       security: []
       parameters:
@@ -1495,6 +1736,10 @@ paths:
                   totp:
                     type: boolean
                     description: Present and true when authenticator login is enabled.
+                  github:
+                    type: boolean
+                    enum: [true]
+                    description: Present only when GitHub login is enabled.
         "403":
           $ref: "#/components/responses/InvalidOrigin"
         "405":
@@ -3869,7 +4114,7 @@ components:
       name: X-XCA-Auth-Operation
       in: header
       required: true
-      description: Fresh random UUID per verification, logout, or Passkey revocation; orders interrupted writes.
+      description: Fresh random UUID per verification, logout, OAuth finish or unbind, or Passkey revocation; orders interrupted writes.
       schema:
         type: string
         format: uuid
@@ -5072,7 +5317,8 @@ components:
       properties:
         id: { type: string, format: uuid }
         status: { $ref: "#/components/schemas/AccountStatus" }
-        authentication_method: { type: string, enum: [email_otp, passkey, totp, unknown] }
+        authentication_method:
+          { type: string, enum: [email_otp, passkey, totp, oauth_github, unknown] }
         created_at: { type: string, format: date-time }
     AccountProfileCodeRequest:
       type: object
@@ -5201,6 +5447,107 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Department"
+    OAuthHandle:
+      type: string
+      pattern: "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    OAuthBinding:
+      type: object
+      additionalProperties: false
+      required: [id, provider, created_at, last_used_at]
+      properties:
+        id: { type: string, format: uuid }
+        provider: { type: string, enum: [github] }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: [string, "null"], format: date-time }
+    OAuthBindings:
+      type: object
+      additionalProperties: false
+      required: [user_id, enabled, verification, binding]
+      properties:
+        user_id: { type: string, format: uuid }
+        enabled: { type: boolean }
+        verification:
+          description: Enabled methods enrolled by this account. Email verification is always available.
+          type: object
+          additionalProperties: false
+          required: [passkey, totp]
+          properties:
+            passkey: { type: boolean }
+            totp: { type: boolean }
+        binding:
+          oneOf:
+            - $ref: "#/components/schemas/OAuthBinding"
+            - type: "null"
+    OAuthStepUpOptionsRequest:
+      type: object
+      additionalProperties: false
+      required: [method]
+      properties:
+        method: { type: string, enum: [email, passkey] }
+    OAuthStepUpVerifyRequest:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [method, flow_id, code]
+          properties:
+            method: { type: string, enum: [email] }
+            flow_id: { $ref: "#/components/schemas/FlowId" }
+            code: { type: string, pattern: "^[0-9]{6}$" }
+        - type: object
+          additionalProperties: false
+          required: [method, code]
+          properties:
+            method: { type: string, enum: [totp] }
+            code: { $ref: "#/components/schemas/TOTPCode" }
+        - type: object
+          additionalProperties: false
+          required: [method, flow_id, credential]
+          properties:
+            method: { type: string, enum: [passkey] }
+            flow_id: { $ref: "#/components/schemas/OAuthHandle" }
+            credential: { $ref: "#/components/schemas/PasskeyAssertionCredential" }
+    OAuthStartRequest:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [purpose]
+          properties:
+            purpose: { type: string, enum: [login] }
+            oidc_request: { $ref: "#/components/schemas/OAuthHandle" }
+        - type: object
+          additionalProperties: false
+          required: [purpose]
+          properties:
+            purpose: { type: string, enum: [bind] }
+    OAuthStartResponse:
+      type: object
+      additionalProperties: false
+      required: [authorization_url]
+      properties:
+        authorization_url:
+          type: string
+          format: uri
+          pattern: '^https://github\.com/login/oauth/authorize\?'
+    OAuthFinishRequest:
+      type: object
+      additionalProperties: false
+      required: [purpose, handle]
+      properties:
+        purpose: { type: string, enum: [login, bind] }
+        handle: { $ref: "#/components/schemas/OAuthHandle" }
+    OAuthLoginResponse:
+      type: object
+      additionalProperties: false
+      required: [identity]
+      properties:
+        identity: { $ref: "#/components/schemas/Identity" }
+        oidc_request: { $ref: "#/components/schemas/OAuthHandle" }
+    OAuthUnbindRequest:
+      type: object
+      additionalProperties: false
+      required: [binding_id]
+      properties:
+        binding_id: { type: string, format: uuid }
     PasskeyBase64url:
       type: string
       pattern: "^[A-Za-z0-9_-]+$"
@@ -7123,6 +7470,54 @@ components:
                   code:
                     type: string
                     enum: [profile_version_conflict, login_name_unavailable]
+    OAuthInvalid:
+      description: Invalid request or unusable authorization result.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/PasskeyAuthenticationVerifyError" }
+    OAuthDisabled:
+      description: GitHub authorization is disabled.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/InvalidRequestError" }
+    OAuthForbidden:
+      description: Invalid origin or missing recent verification. Only step_up_required permits resuming the action after verification. No change was committed, no flow was consumed and browser cookies are retained.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [error]
+            properties:
+              error:
+                type: object
+                additionalProperties: false
+                required: [code]
+                properties:
+                  code: { type: string, enum: [invalid_request, step_up_required] }
+    OAuthConflict:
+      description: The browser is already signed in or the requested binding change conflicts with existing data.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [error]
+            properties:
+              error:
+                type: object
+                additionalProperties: false
+                required: [code]
+                properties:
+                  code: { type: string, enum: [already_authenticated, oauth_conflict] }
     AccountAuthenticationRequired:
       description: No valid session for an active account.
       headers:

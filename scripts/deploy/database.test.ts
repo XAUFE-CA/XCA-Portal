@@ -368,6 +368,7 @@ test("restored media archives must match their own version before administrator 
     [22, jpegPngWebp],
     [23, jpegPngWebp],
     [24, jpegPngWebp],
+    [25, jpegPngWebp],
   ] as const) {
     state.row = `${version}|false`;
     const reviewer = version >= 24 ? "content_admin" : "membership_admin";
@@ -385,8 +386,10 @@ test("restored media archives must match their own version before administrator 
     state.row = `${version}|true`;
     expect(() => checkRestoredSchema(ctx)).toThrow(/dirty/);
   }
-  state.row = `${MAX_SCHEMA + 1}|false`;
+  state.row = "26|false";
   expect(() => checkRestoredSchema(ctx)).toThrow(/Unsupported/);
+  expect(() => checkMigration(ctx, 26, false)).toThrow(/Unsupported/);
+  expect(() => checkMigration(ctx, 25, false, 26)).toThrow(/Unsupported migration target/);
 });
 
 test("backup publishes only a fully read archive and its SHA-256 sidecar with private modes", () => {

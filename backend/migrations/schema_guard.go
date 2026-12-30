@@ -29,6 +29,7 @@ const (
 	mediaWebPMigration        = 22
 	totpMigration             = 23
 	galleryLifecycleMigration = 24
+	githubOAuthMigration      = 25
 )
 
 func (g schemaGuard) Version() (int, bool, error) {
@@ -36,7 +37,7 @@ func (g schemaGuard) Version() (int, bool, error) {
 	if err != nil || dirty {
 		return version, dirty, err
 	}
-	if version >= 3 && version <= galleryLifecycleMigration {
+	if version >= 3 && version <= githubOAuthMigration {
 		version, err = g.resolveGalleryVersion(version)
 		if err != nil {
 			return version, dirty, err
@@ -44,7 +45,7 @@ func (g schemaGuard) Version() (int, bool, error) {
 	}
 	switch version {
 	case database.NilVersion, 1, 2, 3:
-	case 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, galleryMigration, loginCaseMigration, galleryRBACMigration, mediaMigration, mediaWebPMigration, totpMigration, galleryLifecycleMigration:
+	case 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, galleryMigration, loginCaseMigration, galleryRBACMigration, mediaMigration, mediaWebPMigration, totpMigration, galleryLifecycleMigration, githubOAuthMigration:
 		err = g.checkAccountProfileVersion()
 		if err == nil && version >= 5 {
 			err = g.checkRBACSchema(version)
@@ -127,7 +128,7 @@ func (g schemaGuard) resolveGalleryVersion(version int) (int, error) {
 // Reject incompatible rows before marking the target dirty, while the migration lock is held.
 // 在迁移锁内、目标版本标记为未完成之前拒绝无法保留的记录。
 func (g schemaGuard) SetVersion(version int, dirty bool) error {
-	if dirty && version >= 8 && version < galleryLifecycleMigration {
+	if dirty && version >= 8 && version < githubOAuthMigration {
 		current, _, err := g.Driver.Version()
 		if err != nil {
 			return err
@@ -209,6 +210,12 @@ func (g schemaGuard) checkTransition(current, target int) error {
 			OR EXISTS (SELECT FROM %[1]s.invitations WHERE approval_content_id IS NOT NULL)
 			OR EXISTS (SELECT FROM %[1]s.passkey_step_up WHERE purpose='gallery_purge')`
 		reason = "gallery lifecycle records or proofs require migration 000024; rollback would discard protected data"
+	case current == githubOAuthMigration && target == galleryLifecycleMigration:
+		query = `SELECT EXISTS (SELECT FROM %[1]s.oauth_bindings) OR EXISTS (SELECT FROM %[1]s.oauth_flows)
+			OR EXISTS (SELECT FROM %[1]s.oauth_operation_effects)
+			OR EXISTS (SELECT FROM %[1]s.auth_operations WHERE kind='oauth_manage')
+			OR EXISTS (SELECT FROM %[1]s.sessions WHERE authentication_method='oauth_github')`
+		reason = "OAuth bindings, flows, operations or sessions require migration 000025; disable GitHub login instead of discarding authentication data"
 	default:
 		return nil
 	}
@@ -233,7 +240,9 @@ func (g schemaGuard) checkRBACSchema(version int) error {
 	audit, invitations, oidc, activities := version >= 6, version >= 7, version >= 8, version >= 10
 	presets := version >= 11
 	stage := "D3 RBAC"
-	if version >= galleryLifecycleMigration {
+	if version >= githubOAuthMigration {
+		stage = "GitHub OAuth"
+	} else if version >= galleryLifecycleMigration {
 		stage = "gallery lifecycle"
 	} else if version >= totpMigration {
 		stage = "TOTP"
@@ -318,9 +327,12 @@ func (g schemaGuard) checkRBACSchema(version int) error {
 		return err
 	}
 	if activities {
-		if err := verify(totpStructureFingerprint, g.schema, version >= totpMigration); err != nil {
+		if err := verify(totpStructureFingerprint, g.schema, version >= totpMigration, version >= githubOAuthMigration); err != nil {
 			return err
 		}
+	}
+	if err := verify(oauthStructureFingerprint, g.schema, version >= githubOAuthMigration); err != nil {
+		return err
 	}
 	if version >= galleryMigration {
 		for _, fingerprint := range [...]string{galleryRevisionFingerprint, galleryTrashFingerprint, galleryAdminPurgeFingerprint} {

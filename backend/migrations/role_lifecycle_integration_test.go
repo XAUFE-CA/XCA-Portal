@@ -85,6 +85,9 @@ func TestWebAccessRequiresFullActorAndEndsWithAnOrdinaryGrant(t *testing.T) {
 			FROM role_assignments a JOIN users u ON u.id=a.user_id WHERE u.login_name='second' AND a.revoked_at IS NULL`)
 		execPreset(t, c, `ROLLBACK`)
 	}
+	if err := migrations.MigrateTo(dsn, 24); err != nil {
+		t.Fatal(err)
+	}
 	assertBlockedRollback(t, dsn, owner, 24, galleryRollbackReason)
 }
 

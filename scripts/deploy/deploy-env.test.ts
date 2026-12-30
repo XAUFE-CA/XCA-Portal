@@ -127,6 +127,24 @@ test("OIDC requires the canonical portal origin and an isolated encryption key",
   expect(() => validate({ OTP_PREVIOUS_HMAC_KEYS: `1:${key}` })).toThrow(/OIDC_KEY_ENCRYPTION_KEY/);
 });
 
+test("GitHub OAuth requires a complete private pair and canonical portal callback origin", () => {
+  const base = makeValidValues("/etc/xca/pg.crt", {
+    GITHUB_OAUTH_CLIENT_ID: "Ov23.example-id",
+    GITHUB_OAUTH_CLIENT_SECRET: "private-test-credential",
+  });
+  const validate = (changes: Record<string, string>) => validateEnv({ ...base, ...changes }, false);
+  validate({});
+  for (const key of ["GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET"]) {
+    for (const invalid of ["", "CHANGE_ME", " leading", "$HOST_SECRET", "bad\nkey"]) {
+      expect(() => validate({ [key]: invalid })).toThrow(key);
+    }
+  }
+  expect(() => validate({ GITHUB_OAUTH_CLIENT_SECRET: "Ov23.example-id" })).toThrow(
+    "GITHUB_OAUTH_CLIENT_SECRET",
+  );
+  expect(() => validate({ PUBLIC_ORIGIN: `${base.PUBLIC_ORIGIN}:443` })).toThrow("PUBLIC_ORIGIN");
+});
+
 test("TOTP accepts an independent key without OIDC and rejects reused keys", () => {
   const base = makeValidValues("/etc/xca/pg.crt");
   const key = Buffer.alloc(32, "xy").toString("base64");
@@ -254,6 +272,15 @@ test("redactSecrets strips database passwords and secrets from diagnostic text",
   expect(redacted).toContain("<REDACTED>");
 });
 
+test("GitHub diagnostics omit callback queries, browser handles and authorization state", () => {
+  const raw = [
+    "GET /api/v1/auth/oauth/github/callback?code=private-code&state=private-state",
+    "Location: /account?section=security#github=private-handle",
+    "https://github.com/login/oauth/authorize?client_id=test&state=private-state",
+  ];
+  expect(redactSecrets(raw.join("\n"))).not.toContain("private-");
+});
+
 test("promptSecret does not echo typed password or reveal existing password", async () => {
   const input = new PassThrough();
   const chunks: string[] = [];
@@ -315,6 +342,33 @@ test("initEnvironment is idempotent and supports explicit OTP rotation", async (
   expect(rotated.OTP_HMAC_KEY).not.toBe(first.OTP_HMAC_KEY);
 });
 
+test("reinitialization keeps GitHub credentials out of proxy and migration files", async () => {
+  const dir = makeTempDir();
+  const envFile = join(dir, "staging.env");
+  const migrateEnvFile = join(dir, "staging.migrate.env");
+  const proxySecretFile = join(dir, "staging.proxy.env");
+  writeFileSync(
+    envFile,
+    "GITHUB_OAUTH_CLIENT_ID=dedicated-id\nGITHUB_OAUTH_CLIENT_SECRET=private-credential\n",
+  );
+  await initEnvironment(DEPLOY_DIR, {
+    env: "staging",
+    envFile,
+    migrateEnvFile,
+    proxySecretFile,
+    nonInteractive: true,
+    rotateOtp: true,
+  });
+  const runtime = parseEnvFile(envFile);
+  expect(runtime.GITHUB_OAUTH_CLIENT_ID).toBe("dedicated-id");
+  expect(runtime.GITHUB_OAUTH_CLIENT_SECRET).toBe("private-credential");
+  for (const path of [migrateEnvFile, proxySecretFile]) {
+    const other = parseEnvFile(path);
+    expect(other.GITHUB_OAUTH_CLIENT_ID).toBeUndefined();
+    expect(other.GITHUB_OAUTH_CLIENT_SECRET).toBeUndefined();
+  }
+});
+
 test("buildSanitizedDockerEnv strips host overrides for Compose-managed keys", () => {
   const sanitized = buildSanitizedDockerEnv({
     PATH: "/usr/bin",
@@ -325,6 +379,8 @@ test("buildSanitizedDockerEnv strips host overrides for Compose-managed keys", (
     OIDC_ISSUER: "https://evil.invalid",
     OIDC_KEY_ENCRYPTION_KEY: "host-key",
     TOTP_ENCRYPTION_KEY: "host-key",
+    GITHUB_OAUTH_CLIENT_ID: "host-id",
+    GITHUB_OAUTH_CLIENT_SECRET: "host-secret",
     SMTP_TIMEOUT: "3s",
     OTP_DAILY_MAIL_BUDGET: "999",
     OTP_MONTHLY_MAIL_BUDGET: "9999",

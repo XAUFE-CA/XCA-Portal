@@ -10,11 +10,11 @@
 
 正式门户使用 `portal.xcac.net`，由 EdgeOne Makers 同源代理至 `api.xcac.net`。`xca.shenshijun.space` 是过渡域名，正式 HTTPS 验收后再配置永久重定向。涉及实际云服务器、DNS、既有 PostgreSQL 配置、宝塔 Nginx 或真实凭据的操作，须先完成变更评审与授权。
 
-**正式环境必须先按手册核对版本、停写和备份。** 下列预览示例不替代正式环境操作。`up` 仅接受空库或 v24，现有服务按 [更新手册](runbooks/updates.md) 使用 `xca update`。
+**正式环境必须先按手册核对版本、停写和备份。** 下列预览示例不替代正式环境操作。`up` 仅接受空库或结构与权限核验通过的 v25，现有服务按 [更新手册](runbooks/updates.md) 使用 `xca update`。
 
 从 v21 起只给 `api` 挂载按项目隔离的 [封面私有卷](runbooks/updates.md#私有卷与上传开关)。`GALLERY_UPLOADS_ENABLED` 和 `ACTIVITY_UPLOADS_ENABLED` 默认关闭。CLI 使用 `uploads` 管理开关和容量，跨版本更新自动停写并执行 [配对备份](runbooks/updates.md#私有卷备份与恢复)。
 
-部署当前 API 前先 [迁移至 v24](runbooks/production.md#迁移至-v24)，即使不开启 TOTP 也要执行。先盘点 [角色分配与历史邀请](../docs/architecture/backend-deployment.md#邀请预设升级检查)，迁移只为原有效全局管理员补授内容管理员。迁移保留原作与审核历史，修订通过后沿用原公开地址。新上传的作品和活动封面保存为 WebP，v21 的 JPEG、PNG 文件和回执不转换。
+部署当前 API 前先 [迁移至 v25](runbooks/production.md#迁移至-v25)，即使不开启 TOTP 或 GitHub 登录也要执行。v25 同时支持 GitHub 登录与绑定二次认证，不改已有会话。升级前须盘点 [角色分配与历史邀请](../docs/architecture/backend-deployment.md#邀请预设升级检查)，v24 只为原有效全局管理员补授内容管理员。迁移保留原作与审核历史，修订通过后沿用原公开地址。新上传的作品和活动封面保存为 WebP，v21 的 JPEG、PNG 文件和回执不转换。
 
 ## 自托管门户的本机验收
 
@@ -82,6 +82,22 @@ node deploy/scripts/deploy.mjs init --env staging --non-interactive --rotate-pro
 ```
 
 SMTP 服务商尚未确定前，保留 `SMTP_*` 的 `CHANGE_ME` 占位，不虚构凭据；确定后填入真实服务商主机、端口（`465` 对应 `implicit` 或 `587` 对应 `starttls`）、凭据与发件地址。
+
+### GitHub OAuth 登录
+
+默认关闭。开发、预览与正式环境分别登记仅供本门户登录的 [GitHub OAuth App](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)，分开保管密钥和数据库。只访问 [公开信息](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)，不申请邮箱、仓库或组织权限。不要复用曾申请其他权限的应用。
+
+1. 将 Homepage URL 设为本环境的 `PUBLIC_ORIGIN`。Authorization callback URL 为 `PUBLIC_ORIGIN` 加 `/api/v1/auth/oauth/github/callback`。正式地址是 `https://portal.xcac.net/api/v1/auth/oauth/github/callback`，不是 API 域名。允许 Go 服务通过 HTTPS 访问 `github.com` 和 `api.github.com`。
+2. 自托管门户同时更新 [门户模板](nginx/portal.conf.template) 和 [portal.js](nginx/portal.js)。Makers 回源使用对应的 [API 模板](#5-宝塔-nginx-与-edgeone-makers-配置)。校验配置后重新加载 Nginx。在所有代理、日志和追踪系统中禁用认证缓存，不记录查询串、请求或响应正文、Cookie、`Referer` 和 `Location`。核对 `no-store`、`no-referrer`，确认回调只向门户首页或账号安全页返回 `303`，不在回调中设置会话 Cookie。
+3. 在仓库外权限为 `0600` 的 API 运行配置中同时填写 `GITHUB_OAUTH_CLIENT_ID` 和 `GITHUB_OAUTH_CLIENT_SECRET`。仅 `api` 容器接收这两项。不得将密钥放入门户、构建环境、命令行或工单。按维护流程停写、备份、校验配置并重建 API 容器。轮换时先验证新密钥，再在 GitHub 撤销旧密钥。
+4. 先在预览环境用受控账户完成以下验收，再审批正式启用。暂停时同时清空两项并重建 API 容器，阻止新授权和未完成的流程。已有绑定仍可查看、验证并解除，邮箱登录不受影响。
+
+#### GitHub 绑定验收
+
+- 用邮箱验证码登录后，在账号安全页绑定 GitHub，核对真实 HTTPS 回调和拒绝授权两条路径。近期验证有效时不重复询问。退出后用 GitHub 登录，确认仅浏览账号安全页不会弹窗或发信。GitHub 登录本身不能证明有权变更绑定。
+- 近期验证失效后发起绑定或解绑。收到 `403 step_up_required` 时应在当前页面弹出二次认证对话框，不要求退出。邮箱验证码始终可选，Passkey 和验证器应用动态码（TOTP）只在相应功能开启且当前账户已登记时可选。分别验证三种方式、取消、错误码和账号切换。只有验证成功才继续原操作一次。授权返回时证明已过期但流程仍有效的，也应在验证后继续完成绑定。
+- 同源 `POST /api/v1/auth/oauth/github/step-up/options` 和 `POST /api/v1/auth/oauth/github/step-up/verify` 保留 `Origin`、`Content-Type`、Cookie 和 `X-XCA-Expected-User`，不传 `X-XCA-Auth-Operation`。申请邮件返回 `202` 和 `Retry-After`，获取 Passkey 挑战返回 `200`。验证成功返回 `204`，只设置 `__Host-xca_github_verify`（`Secure`、`HttpOnly`、`SameSite=Lax`、`Path=/`、无 `Domain`），时限取 `PASSKEY_RECENT_OTP_WINDOW`，默认 5 分钟。验证失败不得设置 Cookie。
+- 用 GitHub 登录后在当前会话解绑，确认 `POST /api/v1/auth/oauth/unbind` 保留操作标识，`204` 响应可设置新的 `__Host-xca_session`。刷新后仍为同一账户，原绑定产生的旧会话及关联 OIDC 会话失效。另在暂停 GitHub 登录后验证仍能通过二次认证解绑。
 
 ## 2. 私有 PKI 与 PQC 证书管理
 

@@ -138,7 +138,7 @@ func TestContentRoleUpgradeGrantsOnlyExistingGlobalAdministrators(t *testing.T) 
 		CREATE TEMP TABLE original_assignments AS TABLE role_assignments;
 		CREATE TEMP TABLE original_audit AS TABLE audit_events;`)
 	for range 2 {
-		if err := migrations.Up(dsn); err != nil {
+		if err := migrations.MigrateTo(dsn, 24); err != nil {
 			t.Fatal(err)
 		}
 		assertMigrationVersion(t, c, 24)
@@ -164,7 +164,7 @@ func TestContentRoleUpgradeGrantsOnlyExistingGlobalAdministrators(t *testing.T) 
 
 func TestContentRoleRollbackRetainsRevokedHistory(t *testing.T) {
 	dsn := testdb.New(t)
-	if err := migrations.Up(dsn); err != nil {
+	if err := migrations.MigrateTo(dsn, 24); err != nil {
 		t.Fatal(err)
 	}
 	c := connect(t, dsn)
@@ -179,7 +179,7 @@ func TestContentRoleRollbackRetainsRevokedHistory(t *testing.T) {
 		AND NOT EXISTS (SELECT FROM information_schema.columns WHERE table_schema=current_schema()
 			AND table_name='invitations' AND column_name='approval_content_id')
 		AND (SELECT role_id='membership_admin' FROM role_permissions WHERE permission_id='gallery.review')`)
-	if err := migrations.Up(dsn); err != nil {
+	if err := migrations.MigrateTo(dsn, 24); err != nil {
 		t.Fatal(err)
 	}
 	execPreset(t, c, grantApproverContent)

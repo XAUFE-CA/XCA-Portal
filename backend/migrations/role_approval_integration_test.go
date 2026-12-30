@@ -33,7 +33,7 @@ const revokeActivity = `UPDATE role_assignments SET revoked_at=clock_timestamp()
 
 func TestRoleInvitationRequiresOriginalGlobalApprovals(t *testing.T) {
 	dsn := testdb.New(t)
-	if err := migrations.Up(dsn); err != nil {
+	if err := migrations.MigrateTo(dsn, 24); err != nil {
 		t.Fatal(err)
 	}
 	c := connect(t, dsn)

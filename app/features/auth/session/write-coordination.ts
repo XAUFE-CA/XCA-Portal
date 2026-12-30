@@ -1,19 +1,73 @@
 import { deferred } from "../../../utils/deferred";
+import { type Fetcher, send } from "./http";
 import type { AuthClientOptions } from "./types";
 
 // Only a cancellation correlation ID is shared across tabs, never session credentials.
 // 跨标签仅共享取消操作 ID，不存放任何认证凭证。
-export function pendingOperation(storage: AuthClientOptions["storage"]) {
-  let store = storage;
-  try {
-    store ??= typeof window === "undefined" ? undefined : window.localStorage;
-    const id = store?.getItem("xca-auth-operation-v1");
-    if (id && /^[0-9a-f-]{36}$/.test(id)) return { store, id };
-  } catch {
-    // Storage is optional; the in-memory barrier still protects the active tab.
-    // 存储不可用时仍由内存中的记录保护当前标签页。
+const operationKey = "xca-auth-operation-v1";
+
+export class OperationBarrier {
+  readonly storage: AuthClientOptions["storage"];
+  private local?: string;
+
+  constructor(storage: AuthClientOptions["storage"]) {
+    try {
+      this.storage = storage ?? (typeof window === "undefined" ? undefined : window.localStorage);
+    } catch {
+      // Browser writes require durable storage.
+      // 浏览器写入必须能持久保存操作标识。
+    }
   }
-  return { store, id: undefined };
+
+  get pending() {
+    try {
+      return Boolean(this.storage?.getItem(operationKey) ?? this.local);
+    } catch {
+      return true;
+    }
+  }
+
+  begin() {
+    if (!this.storage && typeof window !== "undefined") return;
+    const id = crypto.randomUUID();
+    try {
+      if (this.storage) this.storage.setItem(operationKey, id);
+      else this.local = id;
+      return id;
+    } catch {
+      return;
+    }
+  }
+
+  clear() {
+    try {
+      this.storage?.removeItem(operationKey);
+      this.local = undefined;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async settle(fetcher: Fetcher, timeoutMs: number, signal?: AbortSignal) {
+    // Use the current ID under the lock, not a snapshot taken while another tab was writing.
+    // 取得锁后读取当前标识，不能沿用其他标签页写入期间读到的快照。
+    let operation: string | undefined;
+    try {
+      operation = this.storage?.getItem(operationKey) ?? this.local;
+    } catch {
+      return false;
+    }
+    if (!operation) return true;
+    const result = await send(
+      fetcher,
+      "/api/v1/auth/operations/abandon",
+      { operation_id: operation },
+      signal,
+      timeoutMs,
+    );
+    return result?.response.status === 204 && this.clear();
+  }
 }
 
 const WRITE_LOCK = "xca-auth-identity-write-v1";

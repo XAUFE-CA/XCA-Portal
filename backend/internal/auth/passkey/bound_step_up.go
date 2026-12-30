@@ -104,39 +104,14 @@ func (p *Passkeys) BoundOTPProof(ctx context.Context, token, purpose, target str
 // BoundTOTPProof never accepts a recovery code or a previous login as the dynamic factor.
 // 动态码证明只接受新动态码，不接受恢复码或先前登录记录。
 func (p *Passkeys) BoundTOTPProof(ctx context.Context, token, purpose, target, code string) (string, error) {
-	if !validBoundIntent(purpose, target) || !totp.ValidCode(code) {
+	if !validBoundIntent(purpose, target) {
 		return "", auth.ErrInvalidRequest
 	}
-	if p == nil || len(p.totpKey) != 32 {
-		return "", totp.ErrNotReady
-	}
-	if err := p.reserveStepUp(ctx, token, totpProof, "", nil); err != nil {
-		return "", err
-	}
-	tx, digest, err := p.beginFor(ctx, token, totpProof)
-	if err != nil {
-		return "", err
-	}
-	defer tx.Rollback(context.Background())
-	actor, err := p.lockActor(ctx, tx, digest, false)
-	if err != nil {
-		return "", err
-	}
 	dual := highRisk(purpose)
-	var recheck func() error
-	if dual {
-		recheck = func() error { return p.checkRecent(ctx, tx, actor) }
-		if err := recheck(); err != nil {
-			return "", err
-		}
-	}
-	id, err := totp.Accept(ctx, tx, p.totpKey, actor.userID, code, dual)
-	if err != nil {
-		return "", err
-	}
 	var flow [32]byte
-	rand.Read(flow[:])
-	_, err = tx.Exec(ctx, `INSERT INTO passkey_step_up
+	err := p.withTOTP(ctx, token, code, dual, func(tx pgx.Tx, actor passkeyActor, id string) error {
+		rand.Read(flow[:])
+		_, err := tx.Exec(ctx, `INSERT INTO passkey_step_up
 		(flow_id,user_id,session_id,purpose,rp_id,origin,session_data,expires_at,operation_target,totp_id)
 		SELECT $1,s.user_id,s.id,$3,$4,$5,'{}',LEAST(s.expires_at,
 			CASE WHEN $8 THEN s.otp_verified_at+make_interval(secs=>$9) END,clock_timestamp()+make_interval(secs=>$10)),$6,$7
@@ -144,14 +119,63 @@ func (p *Passkeys) BoundTOTPProof(ctx context.Context, token, purpose, target, c
 		ON CONFLICT(session_id,purpose) DO UPDATE SET flow_id=excluded.flow_id,rp_id=excluded.rp_id,
 		origin=excluded.origin,session_data=excluded.session_data,expires_at=excluded.expires_at,
 		operation_target=excluded.operation_target,credential_id=NULL,verified_by_otp=false,totp_id=excluded.totp_id`,
-		flow[:], actor.sessionID, purpose, p.rpID, p.origin, target, id, dual, p.recentOTP.Seconds(), passkeyChallengeTTL.Seconds())
+			flow[:], actor.sessionID, purpose, p.rpID, p.origin, target, id, dual, p.recentOTP.Seconds(), passkeyChallengeTTL.Seconds())
+		if err != nil {
+			return auth.ErrUnavailable
+		}
+		return nil
+	})
 	if err != nil {
-		return "", auth.ErrUnavailable
-	}
-	if err := p.commitAuthorized(ctx, tx, actor, recheck); err != nil {
 		return "", err
 	}
 	return base64.RawURLEncoding.EncodeToString(flow[:]), nil
+}
+
+// WithVerifiedTOTP shares the online attempt budget and counter with other step-up operations.
+// 动态码二次验证共用尝试额度与凭据计数器。
+func (p *Passkeys) WithVerifiedTOTP(ctx context.Context, token, code string, finish func(pgx.Tx, string, string) error) error {
+	if finish == nil {
+		return auth.ErrInvalidRequest
+	}
+	return p.withTOTP(ctx, token, code, false, func(tx pgx.Tx, actor passkeyActor, id string) error {
+		return finish(tx, actor.userID, id)
+	})
+}
+
+func (p *Passkeys) withTOTP(ctx context.Context, token, code string, dual bool, finish func(pgx.Tx, passkeyActor, string) error) error {
+	if !totp.ValidCode(code) {
+		return auth.ErrInvalidRequest
+	}
+	if p == nil || len(p.totpKey) != 32 {
+		return totp.ErrNotReady
+	}
+	if err := p.reserveStepUp(ctx, token, totpProof, "", nil); err != nil {
+		return err
+	}
+	tx, digest, err := p.beginFor(ctx, token, totpProof)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(context.Background())
+	actor, err := p.lockActor(ctx, tx, digest, false)
+	if err != nil {
+		return err
+	}
+	var recheck func() error
+	if dual {
+		recheck = func() error { return p.checkRecent(ctx, tx, actor) }
+		if err := recheck(); err != nil {
+			return err
+		}
+	}
+	id, err := totp.Accept(ctx, tx, p.totpKey, actor.userID, code, dual)
+	if err != nil {
+		return err
+	}
+	if err := finish(tx, actor, id); err != nil {
+		return err
+	}
+	return p.commitAuthorized(ctx, tx, actor, recheck)
 }
 
 // ConsumeBoundStepUp consumes a verified intent inside the caller's business transaction.

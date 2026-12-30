@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { appendFileSync, writeFileSync } from "node:fs";
+import { MAX_SCHEMA } from "../../deploy/scripts/lib/database.mjs";
 import { official, REPOSITORY as repo } from "../../deploy/scripts/lib/manifest.mjs";
 import { resolveManifest, verifyCandidateImages } from "../../deploy/scripts/lib/release.mjs";
 import { commandRunner } from "../../deploy/scripts/lib/terminal.mjs";
@@ -80,7 +81,7 @@ function prepare() {
     version: 1,
     revision,
     minCli: 1,
-    schema: 24,
+    schema: MAX_SCHEMA,
     compatibility: `https://github.com/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`,
   };
   for (const role of roles) {

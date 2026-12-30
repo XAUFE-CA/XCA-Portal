@@ -232,6 +232,8 @@ func (p *Passkeys) beginFor(ctx context.Context, token, purpose string) (pgx.Tx,
 	switch purpose {
 	case reauthentication:
 		enabled = p.AuthenticationEnabled()
+	case githubManagement:
+		enabled = p.ManagementEnabled() || p.AuthenticationEnabled()
 	case totpProof:
 		enabled = p != nil && len(p.totpKey) == 32
 	}

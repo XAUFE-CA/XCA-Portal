@@ -592,10 +592,147 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Fence an interrupted identity or Passkey management write
-     * @description A durable database barrier prevents the interrupted write from committing after acknowledgment. If email or Passkey sign-in already committed, this revokes the session it issued without requiring a session cookie. Only an existing Passkey registration or revocation operation requires its original session cookie and enabled Passkey management; otherwise the request returns the same 404 as an unavailable credential. A committed registration is revoked by this call; a committed revocation stays revoked. Await 204 before starting a new write.
+     * Fence an interrupted identity, OAuth binding or Passkey management write
+     * @description A durable database barrier prevents the interrupted write from committing after acknowledgment. If sign-in already committed, this revokes the session it issued without requiring a session cookie. For OAuth management, only a newly created binding is undone; unbinding is never reversed. Only an existing Passkey registration or revocation operation requires its original session cookie and enabled Passkey management; otherwise the request returns the same 404 as an unavailable credential. A committed registration is revoked by this call; a committed revocation stays revoked. Await 204 before starting a new write.
      */
     post: operations["abandonAuthOperation"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/oauth/bindings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the signed-in account's GitHub binding even when login is disabled */
+    get: operations["getOAuthBindings"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/oauth/github/step-up/options": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Request an email code or Passkey challenge for GitHub binding management
+     * @description Uses only the signed-in account. Omit X-XCA-Auth-Operation. Available even when GitHub login is disabled.
+     */
+    post: operations["getOAuthStepUpOptions"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/oauth/github/step-up/verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Verify an email code, authenticator code or Passkey for GitHub binding management
+     * @description Does not sign in or replace the portal session. Omit X-XCA-Auth-Operation. Available even when GitHub login is disabled.
+     */
+    post: operations["verifyOAuthStepUp"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/oauth/github/start": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Start a five-minute GitHub authorization in the current browser
+     * @description Login requires a guest without X-XCA-Expected-User. Binding requires a session, X-XCA-Expected-User and recent verification independent of GitHub.
+     */
+    post: operations["startGitHubOAuth"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/oauth/github/callback": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Receive a top-level GitHub redirect without issuing a session or binding
+     * @description Requires the flow cookie and state, plus either code or access_denied with optional diagnostics. Failure never reflects provider data.
+     */
+    get: operations["callbackGitHubOAuth"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/oauth/finish": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Consume the result to sign in or confirm a new GitHub binding
+     * @description Requires the original flow cookie. Login requires a guest without X-XCA-Expected-User. Binding requires the original session, X-XCA-Expected-User and recent verification independent of GitHub.
+     */
+    post: operations["finishOAuth"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/oauth/unbind": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Remove a specific binding and revoke sessions issued through it
+     * @description Requires recent verification independent of GitHub. Available even when GitHub login is disabled.
+     */
+    post: operations["unbindOAuth"];
     delete?: never;
     options?: never;
     head?: never;
@@ -610,7 +747,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Read deployment switches for Passkey and authenticator sign-in
+     * Read deployment switches for Passkey, authenticator and GitHub sign-in
      * @description Returns deployment switches only, without account, session, or credential data.
      */
     get: operations["getPasskeyCapabilities"];
@@ -2592,7 +2729,7 @@ export interface components {
       id: string;
       status: components["schemas"]["AccountStatus"];
       /** @enum {string} */
-      authentication_method: "email_otp" | "passkey" | "totp" | "unknown";
+      authentication_method: "email_otp" | "passkey" | "totp" | "oauth_github" | "unknown";
       /** Format: date-time */
       created_at: string;
     };
@@ -2656,6 +2793,77 @@ export interface components {
     };
     DepartmentDirectory: {
       departments: components["schemas"]["Department"][];
+    };
+    OAuthHandle: string;
+    OAuthBinding: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      provider: "github";
+      /** Format: date-time */
+      created_at: string;
+      /** Format: date-time */
+      last_used_at: string | null;
+    };
+    OAuthBindings: {
+      /** Format: uuid */
+      user_id: string;
+      enabled: boolean;
+      /** @description Enabled methods enrolled by this account. Email verification is always available. */
+      verification: {
+        passkey: boolean;
+        totp: boolean;
+      };
+      binding: components["schemas"]["OAuthBinding"] | null;
+    };
+    OAuthStepUpOptionsRequest: {
+      /** @enum {string} */
+      method: "email" | "passkey";
+    };
+    OAuthStepUpVerifyRequest:
+      | {
+          /** @enum {string} */
+          method: "email";
+          flow_id: components["schemas"]["FlowId"];
+          code: string;
+        }
+      | {
+          /** @enum {string} */
+          method: "totp";
+          code: components["schemas"]["TOTPCode"];
+        }
+      | {
+          /** @enum {string} */
+          method: "passkey";
+          flow_id: components["schemas"]["OAuthHandle"];
+          credential: components["schemas"]["PasskeyAssertionCredential"];
+        };
+    OAuthStartRequest:
+      | {
+          /** @enum {string} */
+          purpose: "login";
+          oidc_request?: components["schemas"]["OAuthHandle"];
+        }
+      | {
+          /** @enum {string} */
+          purpose: "bind";
+        };
+    OAuthStartResponse: {
+      /** Format: uri */
+      authorization_url: string;
+    };
+    OAuthFinishRequest: {
+      /** @enum {string} */
+      purpose: "login" | "bind";
+      handle: components["schemas"]["OAuthHandle"];
+    };
+    OAuthLoginResponse: {
+      identity: components["schemas"]["Identity"];
+      oidc_request?: components["schemas"]["OAuthHandle"];
+    };
+    OAuthUnbindRequest: {
+      /** Format: uuid */
+      binding_id: string;
     };
     /** @description Unpadded base64url. */
     PasskeyBase64url: string;
@@ -3972,6 +4180,56 @@ export interface components {
         };
       };
     };
+    /** @description Invalid request or unusable authorization result. */
+    OAuthInvalid: {
+      headers: {
+        "Cache-Control": components["headers"]["NoStore"];
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["PasskeyAuthenticationVerifyError"];
+      };
+    };
+    /** @description GitHub authorization is disabled. */
+    OAuthDisabled: {
+      headers: {
+        "Cache-Control": components["headers"]["NoStore"];
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["InvalidRequestError"];
+      };
+    };
+    /** @description Invalid origin or missing recent verification. Only step_up_required permits resuming the action after verification. No change was committed, no flow was consumed and browser cookies are retained. */
+    OAuthForbidden: {
+      headers: {
+        "Cache-Control": components["headers"]["NoStore"];
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": {
+          error: {
+            /** @enum {string} */
+            code: "invalid_request" | "step_up_required";
+          };
+        };
+      };
+    };
+    /** @description The browser is already signed in or the requested binding change conflicts with existing data. */
+    OAuthConflict: {
+      headers: {
+        "Cache-Control": components["headers"]["NoStore"];
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": {
+          error: {
+            /** @enum {string} */
+            code: "already_authenticated" | "oauth_conflict";
+          };
+        };
+      };
+    };
     /** @description No valid session for an active account. */
     AccountAuthenticationRequired: {
       headers: {
@@ -4118,7 +4376,7 @@ export interface components {
     /** @description Continue strictly after the account UUID returned by the previous page. */
     DirectoryCursor: string;
     AdminPageLimit: number;
-    /** @description Fresh random UUID per verification, logout, or Passkey revocation; orders interrupted writes. */
+    /** @description Fresh random UUID per verification, logout, OAuth finish or unbind, or Passkey revocation; orders interrupted writes. */
     OperationID: string;
     /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
     Origin: string;
@@ -5283,7 +5541,7 @@ export interface operations {
       header: {
         /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
-        /** @description Fresh random UUID per verification, logout, or Passkey revocation; orders interrupted writes. */
+        /** @description Fresh random UUID per verification, logout, OAuth finish or unbind, or Passkey revocation; orders interrupted writes. */
         "X-XCA-Auth-Operation": components["parameters"]["OperationID"];
       };
       path?: never;
@@ -5358,6 +5616,293 @@ export interface operations {
       503: components["responses"]["Unavailable"];
     };
   };
+  getOAuthBindings: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description If supplied, must occur once and exactly match PUBLIC_ORIGIN. */
+        Origin?: components["parameters"]["OptionalOrigin"];
+        /** @description Supply the expected account once. The session determines identity. A mismatch returns 401; missing, malformed or repeated values return 400. */
+        "X-XCA-Expected-User": components["parameters"]["MediaExpectedUser"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deployment switch, available verification methods and binding metadata, without external identifiers. */
+      200: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OAuthBindings"];
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["InvalidOrigin"];
+      405: components["responses"]["PasskeyMethodNotAllowed"];
+      413: components["responses"]["TooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  getOAuthStepUpOptions: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
+        Origin: components["parameters"]["Origin"];
+        /** @description Supply the expected account once. The session determines identity. A mismatch returns 401; missing, malformed or repeated values return 400. */
+        "X-XCA-Expected-User": components["parameters"]["MediaExpectedUser"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OAuthStepUpOptionsRequest"];
+      };
+    };
+    responses: {
+      /** @description Passkey challenge for the current account and session. */
+      200: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PasskeyAuthenticationOptions"];
+        };
+      };
+      /** @description Code requested for the account's email address. */
+      202: {
+        headers: {
+          "Retry-After": components["headers"]["RetryAfter"];
+          "Cache-Control": components["headers"]["NoStore"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EmailCodeAccepted"];
+        };
+      };
+      400: components["responses"]["RBACInvalid"];
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["InvalidOrigin"];
+      405: components["responses"]["PasskeyMethodNotAllowed"];
+      413: components["responses"]["TooLarge"];
+      415: components["responses"]["PasskeyUnsupportedMedia"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  verifyOAuthStepUp: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
+        Origin: components["parameters"]["Origin"];
+        /** @description Supply the expected account once. The session determines identity. A mismatch returns 401; missing, malformed or repeated values return 400. */
+        "X-XCA-Expected-User": components["parameters"]["MediaExpectedUser"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OAuthStepUpVerifyRequest"];
+      };
+    };
+    responses: {
+      /** @description The current browser may resume the requested binding action in the same session. */
+      204: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          /** @description Host-only __Host-xca_github_verify with Secure, HttpOnly, SameSite=Lax, Path=/ and Max-Age matching the recent verification window (default 300 seconds). Local development uses xca_github_verify_dev without Secure. */
+          "Set-Cookie": string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["RBACInvalid"];
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["InvalidOrigin"];
+      405: components["responses"]["PasskeyMethodNotAllowed"];
+      413: components["responses"]["TooLarge"];
+      415: components["responses"]["PasskeyUnsupportedMedia"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  startGitHubOAuth: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
+        Origin: components["parameters"]["Origin"];
+        /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
+        "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OAuthStartRequest"];
+      };
+    };
+    responses: {
+      /** @description Navigate to the returned URL in the current tab. */
+      200: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          /** @description Host-only __Host-xca_github with Secure, HttpOnly, SameSite=Lax, Path=/ and Max-Age=300. Local development uses xca_github_dev without Secure. */
+          "Set-Cookie": string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OAuthStartResponse"];
+        };
+      };
+      400: components["responses"]["OAuthInvalid"];
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["OAuthForbidden"];
+      404: components["responses"]["OAuthDisabled"];
+      405: components["responses"]["PasskeyMethodNotAllowed"];
+      409: components["responses"]["OAuthConflict"];
+      413: components["responses"]["TooLarge"];
+      415: components["responses"]["PasskeyUnsupportedMedia"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  callbackGitHubOAuth: {
+    parameters: {
+      query: {
+        state: components["schemas"]["OAuthHandle"];
+        code?: string;
+        error?: "access_denied";
+        error_description?: string;
+        error_uri?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Continue on the portal with a browser-bound single-use handle or a fixed failure marker. */
+      303: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          "Referrer-Policy": "no-referrer";
+          Location: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["InvalidRequest"];
+      404: components["responses"]["OAuthDisabled"];
+      405: components["responses"]["PasskeyMethodNotAllowed"];
+      413: components["responses"]["TooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  finishOAuth: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
+        Origin: components["parameters"]["Origin"];
+        /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
+        "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
+        /** @description Fresh random UUID per verification, logout, OAuth finish or unbind, or Passkey revocation; orders interrupted writes. */
+        "X-XCA-Auth-Operation": components["parameters"]["OperationID"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OAuthFinishRequest"];
+      };
+    };
+    responses: {
+      /** @description Signed in. Only the originating login can resume an OIDC interaction. */
+      200: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          "Set-Cookie": components["headers"]["SessionCookie"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OAuthLoginResponse"];
+        };
+      };
+      /** @description Binding confirmed without changing the session. */
+      204: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["OAuthInvalid"];
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["OAuthForbidden"];
+      404: components["responses"]["OAuthDisabled"];
+      405: components["responses"]["PasskeyMethodNotAllowed"];
+      409: components["responses"]["OAuthConflict"];
+      413: components["responses"]["TooLarge"];
+      415: components["responses"]["PasskeyUnsupportedMedia"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  unbindOAuth: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
+        Origin: components["parameters"]["Origin"];
+        /** @description Supply the expected account once. The session determines identity. A mismatch returns 401; missing, malformed or repeated values return 400. */
+        "X-XCA-Expected-User": components["parameters"]["MediaExpectedUser"];
+        /** @description Fresh random UUID per verification, logout, OAuth finish or unbind, or Passkey revocation; orders interrupted writes. */
+        "X-XCA-Auth-Operation": components["parameters"]["OperationID"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OAuthUnbindRequest"];
+      };
+    };
+    responses: {
+      /** @description Binding removed. */
+      204: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          /** @description Replacement session cookie only when the current session was issued through the removed binding. */
+          "Set-Cookie"?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["OAuthInvalid"];
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["OAuthForbidden"];
+      405: components["responses"]["PasskeyMethodNotAllowed"];
+      409: components["responses"]["OAuthConflict"];
+      413: components["responses"]["TooLarge"];
+      415: components["responses"]["PasskeyUnsupportedMedia"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
   getPasskeyCapabilities: {
     parameters: {
       query?: never;
@@ -5382,6 +5927,11 @@ export interface operations {
             authentication: boolean;
             /** @description Present and true when authenticator login is enabled. */
             totp?: boolean;
+            /**
+             * @description Present only when GitHub login is enabled.
+             * @enum {boolean}
+             */
+            github?: true;
           };
         };
       };
@@ -5433,7 +5983,7 @@ export interface operations {
       header: {
         /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
-        /** @description Fresh random UUID per verification, logout, or Passkey revocation; orders interrupted writes. */
+        /** @description Fresh random UUID per verification, logout, OAuth finish or unbind, or Passkey revocation; orders interrupted writes. */
         "X-XCA-Auth-Operation": components["parameters"]["OperationID"];
       };
       path?: never;
@@ -5612,7 +6162,7 @@ export interface operations {
       header: {
         /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
-        /** @description Fresh random UUID per verification, logout, or Passkey revocation; orders interrupted writes. */
+        /** @description Fresh random UUID per verification, logout, OAuth finish or unbind, or Passkey revocation; orders interrupted writes. */
         "X-XCA-Auth-Operation": components["parameters"]["OperationID"];
       };
       path?: never;
@@ -5701,7 +6251,7 @@ export interface operations {
       header: {
         /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
-        /** @description Fresh random UUID per verification, logout, or Passkey revocation; orders interrupted writes. */
+        /** @description Fresh random UUID per verification, logout, OAuth finish or unbind, or Passkey revocation; orders interrupted writes. */
         "X-XCA-Auth-Operation": components["parameters"]["OperationID"];
       };
       path?: never;
@@ -5763,7 +6313,7 @@ export interface operations {
       header: {
         /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
-        /** @description Fresh random UUID per verification, logout, or Passkey revocation; orders interrupted writes. */
+        /** @description Fresh random UUID per verification, logout, OAuth finish or unbind, or Passkey revocation; orders interrupted writes. */
         "X-XCA-Auth-Operation": components["parameters"]["OperationID"];
       };
       path?: never;
@@ -5969,7 +6519,7 @@ export interface operations {
       header: {
         /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
         Origin: components["parameters"]["Origin"];
-        /** @description Fresh random UUID per verification, logout, or Passkey revocation; orders interrupted writes. */
+        /** @description Fresh random UUID per verification, logout, OAuth finish or unbind, or Passkey revocation; orders interrupted writes. */
         "X-XCA-Auth-Operation": components["parameters"]["OperationID"];
         /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
         "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];

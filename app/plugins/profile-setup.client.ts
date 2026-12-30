@@ -1,14 +1,17 @@
+import { watch } from "vue";
 import { ACCOUNT_ROUTE, PROFILE_SETUP_ROUTE } from "~/config/site";
 import { type AuthSnapshot, getAuthClient } from "~/features/auth/session/client";
 
 export default defineNuxtPlugin((app) => {
   const router = useRouter();
   const auth = getAuthClient();
+  const { $githubReturn } = useNuxtApp();
 
   // The explicit OIDC return and access to sign-out must remain available during setup.
   // 初始化期间保留单点登录的主动返回流程和退出登录入口。
   function redirect(session: AuthSnapshot) {
     if (
+      $githubReturn.value?.purpose === "login" ||
       session.status !== "authenticated" ||
       session.needsReconciliation ||
       !session.identity?.profile_setup_required
@@ -25,9 +28,11 @@ export default defineNuxtPlugin((app) => {
     const check = () => redirect(auth.getSnapshot());
     const unsubscribe = auth.subscribe(redirect);
     const stop = router.afterEach(check);
+    const stopReturn = watch($githubReturn, check);
     app.vueApp.onUnmount(() => {
       unsubscribe();
       stop();
+      stopReturn();
     });
     check();
   });
