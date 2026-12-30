@@ -87,7 +87,7 @@ function finish(result?: InvitationResult) {
               <UiAvatar :name="row.login_name" shape="circle" size="sm" aria-hidden="true" />
               <NuxtLink
                 v-if="row.user_id && admin.can('membership.read')"
-                class="ui-hover-underline"
+                class="ui-hover-link"
                 :to="`/admin/members/${row.user_id}`"
                 no-prefetch
                 >{{

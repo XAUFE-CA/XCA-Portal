@@ -5,6 +5,7 @@ export const accountSections = [
   "profile",
   "organization",
   "activities",
+  "submissions",
   "security",
   "applications",
 ] as const;

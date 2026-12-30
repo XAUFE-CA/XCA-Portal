@@ -108,7 +108,7 @@ const sharedCover = computed(
             >
               <a
                 v-if="entry.href"
-                class="ui-hover-underline"
+                class="ui-hover-link"
                 :href="entry.href"
                 target="_blank"
                 rel="noopener noreferrer"

@@ -6,14 +6,6 @@ import ProjectFieldSkeleton from "./ProjectFieldSkeleton.vue";
 </script>
 
 <template>
-  <div class="vibe-submission__section">
-    <UiSkeleton
-      variant="rect"
-      height="var(--vibe-disclosure-height)"
-      radius="var(--neoverse-disclosure-radius)"
-      effect="none"
-    />
-  </div>
   <div class="vibe-submission__layout">
     <UiSurface as="div" surface="auto" class="vibe-submission__form">
       <section class="vibe-submission__section">

@@ -50,9 +50,8 @@ for (const replace of [false, true]) {
       submitted = true;
       return route.fulfill({ json: { id: revision.id } });
     });
-    await page.goto("/showcase/submit");
-    await page.locator("summary").filter({ hasText: "我的投稿" }).click();
-    const edit = page.getByRole("button", { name: "编辑作品" });
+    await page.goto("/account?section=submissions");
+    const edit = page.getByRole("link", { name: "编辑作品" });
     await edit.click();
     const form = page.getByRole("form", { name: "作品信息" });
     const title = form.getByRole("textbox", { name: "作品名称" });
@@ -64,11 +63,12 @@ for (const replace of [false, true]) {
     await expect(preview).toHaveAttribute("src", published.thumbnail);
     await file.setInputFiles("tests/e2e/support/project-thumbnail.png");
     await expect(preview).toHaveAttribute("src", /^blob:/);
-    await form.getByRole("button", { name: "取消编辑" }).click();
-    await expect(title).toHaveValue("");
-    await expect(author).toHaveValue(member.profile.login_name);
-    await expect(preview).toHaveCount(0);
-    await page.getByRole("button", { name: "编辑对应原作" }).click();
+    await form.getByRole("link", { name: "取消编辑" }).click();
+    await expect(edit).toBeVisible();
+    await expect(form).toHaveCount(0);
+    await page.getByRole("link", { name: "编辑对应原作" }).click();
+    await expect(author).toHaveValue(published.author);
+    await expect(preview).toHaveAttribute("src", published.thumbnail);
     await expect(form.getByRole("textbox", { name: "当前版本" })).toHaveValue("1");
     await form.getByRole("textbox", { name: "当前版本" }).fill("2");
     if (replace) {
@@ -88,6 +88,7 @@ for (const replace of [false, true]) {
     expect(body.project).not.toHaveProperty("thumbnail");
     expect(body.thumbnailImageId).toBe(replace ? imageId : undefined);
     expect(uploads).toBe(replace ? 1 : 0);
+    await page.getByRole("link", { name: "查看我的投稿" }).click();
     await expect(page.getByText("修改稿待审核", { exact: true })).toBeVisible();
     await expect(edit).toHaveCount(0);
   });
@@ -106,9 +107,8 @@ test("a legacy credit stays private until the author chooses a handle for the re
     writes.push(route.request().postDataJSON());
     return route.fulfill({ json: { id: crypto.randomUUID() } });
   });
-  await page.goto("/showcase/submit");
-  await page.locator("summary").filter({ hasText: "我的投稿" }).click();
-  await page.getByRole("button", { name: "编辑作品" }).click();
+  await page.goto("/account?section=submissions");
+  await page.getByRole("link", { name: "编辑作品" }).click();
   const form = page.getByRole("form", { name: "作品信息" });
   const author = form.getByRole("textbox", { name: "作者" });
   const preview = page.getByRole("complementary", { name: "展示预览" });
@@ -172,12 +172,16 @@ test("compare revisions and withdraw the publication, not its alias", async ({ p
     return route.fulfill({ status: 204 });
   });
   await page.goto("/showcase/submit#reviews");
-  await page.locator("summary").filter({ hasText: "我的投稿" }).click();
+  await expect(page.getByRole("form", { name: "作品信息" })).toBeVisible();
+  await expect(page.getByText("作品审核")).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /投稿记录/ })).toHaveCount(0);
+  await expect(page.getByText("已替换")).toHaveCount(0);
+  expect(reads).toEqual(["mine"]);
+  await page.goto("/account?section=submissions");
   await expect(page.getByText("已替换")).toBeVisible();
   await expect(page.getByText("superseded")).toHaveCount(0);
-  await expect(page.getByText("作品审核")).toHaveCount(0);
-  await expect(page.getByRole("form", { name: "作品信息" })).toBeVisible();
-  expect(reads).toEqual(["mine"]);
+  await expect(page.getByRole("form", { name: "作品信息" })).toHaveCount(0);
+  expect(reads).toEqual(["mine", "mine"]);
   await page.goto("/admin/gallery-reviews");
   const queue = page.getByRole("table", { name: "作品列表" });
   await expect(queue.getByRole("row").filter({ hasText: "Proposed" })).toContainText("修改稿");
@@ -204,8 +208,8 @@ test("compare revisions and withdraw the publication, not its alias", async ({ p
   await expect(detail.getByRole("button", { name: "通过并发布" })).toBeEnabled();
   await page.goBack();
   await expect(detail).toHaveCount(0);
-  await expect(page.getByText(/^我的投稿/)).toHaveCount(0);
-  expect(reads).toEqual(["mine", "reviews"]);
+  await expect(page.getByRole("tab", { name: /投稿记录/ })).toHaveCount(0);
+  expect(reads).toEqual(["mine", "mine", "reviews"]);
   await page.getByRole("tab", { name: "已发布" }).click();
   await queue.getByRole("link", { name: "查看 Original" }).click();
   const publication = page.getByRole("article", { name: "Original" });
@@ -333,8 +337,7 @@ test("a former member can cancel, retry and withdraw a publication with a pendin
     attempts++;
     return route.fulfill({ status: attempts === 1 ? 503 : 204 });
   });
-  await page.goto("/showcase/submit");
-  await page.locator("summary").filter({ hasText: "我的投稿" }).click();
+  await page.goto("/account?section=submissions");
   const withdraw = page.getByRole("button", { name: "下架作品" });
   const dialog = page.getByRole("dialog", { name: "下架「Original」？" });
   await withdraw.click();
@@ -356,7 +359,7 @@ test("a former member can cancel, retry and withdraw a publication with a pendin
   await expect(page.getByText("已自主下架")).toBeVisible();
   await expect(page.getByText("原作已下架，修改稿已自动退回。")).toBeVisible();
   await expect(withdraw).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "编辑并重新送审" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "编辑并重新送审" })).toHaveCount(0);
 });
 
 test("only the latest author withdrawal can be resubmitted and never inherits its cover", async ({
@@ -386,11 +389,10 @@ test("only the latest author withdrawal can be resubmitted and never inherits it
     submitted = true;
     return route.fulfill({ json: { id: pending.id } });
   });
-  await page.goto("/showcase/submit");
-  await page.locator("summary").filter({ hasText: "我的投稿" }).click();
+  await page.goto("/account?section=submissions");
   await expect(page.getByText("Removed", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "删除作品" })).toHaveCount(1);
-  const edit = page.getByRole("button", { name: "编辑并重新送审" });
+  const edit = page.getByRole("link", { name: "编辑并重新送审" });
   await edit.click();
   const form = page.getByRole("form", { name: "作品信息" });
   await expect(form).toContainText("原封面不会保留");
@@ -405,6 +407,7 @@ test("only the latest author withdrawal can be resubmitted and never inherits it
   expect(body.project.version).toBe("3");
   expect(body.project).not.toHaveProperty("thumbnail");
   expect(body).not.toHaveProperty("thumbnailImageId");
+  await page.getByRole("link", { name: "查看我的投稿" }).click();
   await expect(page.getByText("修改稿待审核", { exact: true })).toBeVisible();
   await expect(edit).toHaveCount(0);
   await expect(page.getByRole("button", { name: "删除作品" })).toHaveCount(0);
@@ -434,8 +437,7 @@ test("a former member can cancel a submission, move it to Trash and restore it p
     writes.push([request.headers()["x-xca-expected-user"], request.postDataJSON()]);
     return route.fulfill({ status: writes.length === 2 ? 409 : 204 });
   });
-  await page.goto("/showcase/submit");
-  await page.locator("summary").filter({ hasText: "我的投稿" }).click();
+  await page.goto("/account?section=submissions");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const dialog = page.getByRole("dialog");
   await expect(button("删除作品")).toHaveCount(0);
@@ -457,15 +459,15 @@ test("a former member can cancel a submission, move it to Trash and restore it p
   await button("删除作品").click();
   await button("移入回收站").click();
   await expect(page.getByText("还没有投稿。")).toBeVisible();
-  await button("回收站（1）").click();
+  await page.getByRole("tab", { name: "回收站（1）" }).click();
   await expect(page.locator(`time[datetime="${purgeAt}"]`)).toContainText("2037");
   await expect(button("删除作品")).toHaveCount(0);
   await button("恢复作品").click();
   await expect(dialog).toContainText("非公开状态");
   await button("确认恢复").click();
-  await expect(button("回收站（0）")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "回收站（0）" })).toBeVisible();
   await expect(button("删除作品")).toBeVisible();
-  await expect(button("编辑后作为新投稿")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "编辑后作为新投稿" })).toHaveCount(0);
   expect(writes).toEqual(
     ["cancel_submission", "trash", "trash", "restore"].map((decision) => [
       member.account.id,
@@ -495,11 +497,10 @@ test("permanent deletion requires a fresh exact name for one project in Trash", 
     writes.push([request.headers()["x-xca-expected-user"], request.postDataJSON()]);
     return route.fulfill({ status: writes.length === 1 ? 409 : 204 });
   });
-  await page.goto("/showcase/submit");
-  await page.locator("summary").filter({ hasText: "我的投稿" }).click();
+  await page.goto("/account?section=submissions");
   const purge = page.getByRole("button", { name: "永久删除", exact: true });
   await expect(purge).toHaveCount(0);
-  await page.getByRole("button", { name: "回收站（2）" }).click();
+  await page.getByRole("tab", { name: "回收站（2）" }).click();
   await expect(purge).toHaveCount(2);
   const dialog = page.getByRole("dialog");
   const input = dialog.getByRole("textbox", { name: /完整作品名称/ });
@@ -560,12 +561,12 @@ test("returned submissions start fresh while replaced versions stay read-only ac
   await page.route("**/api/v1/gallery/projects", (route) =>
     route.fulfill({ json: { id: crypto.randomUUID() } }),
   );
-  await page.goto("/showcase/submit");
-  await page.locator("summary").filter({ hasText: "我的投稿" }).click();
+  await page.goto("/account?section=submissions");
   const history = page.getByRole("article").filter({ hasText: "已替换" });
   await expect(history).toContainText(old.name);
   await expect(history.getByRole("button")).toHaveCount(0);
-  await page.getByRole("button", { name: "编辑后作为新投稿" }).click();
+  await expect(history.getByRole("link")).toHaveCount(0);
+  await page.getByRole("link", { name: "编辑后作为新投稿" }).click();
   const form = page.getByRole("form", { name: "作品信息" });
   await expect(form.getByRole("textbox", { name: "作品名称" })).toHaveValue("Retry");
   await expect(form).toContainText("原封面不会保留");

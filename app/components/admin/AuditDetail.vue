@@ -123,7 +123,7 @@ watch(
             <dd>
               <NuxtLink
                 v-if="isUUID(event.upstream_event_id)"
-                class="ui-hover-underline"
+                class="ui-hover-link"
                 :to="auditDetailLink(event.upstream_event_id)"
                 :prefetch="false"
                 >{{

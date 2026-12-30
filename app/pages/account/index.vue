@@ -11,6 +11,7 @@ import AccountOverview from "~/components/account/AccountOverview.vue";
 import AccountProfileForm from "~/components/account/AccountProfileForm.vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
 import AccountSectionSkeleton from "~/components/account/AccountSectionSkeleton.vue";
+import AccountSubmissions from "~/components/account/AccountSubmissions.vue";
 import AccountActivitiesSection from "~/components/activity/AccountActivitiesSection.vue";
 import AuthPanel from "~/components/auth/AuthPanel.vue";
 import { TERMINAL_LOGIN_LINK } from "~/config/site";
@@ -84,6 +85,11 @@ watch(status, (state) => {
         <AccountMembership v-else-if="selected === 'organization'" :membership="info.membership" />
         <AccountActivitiesSection
           v-else-if="selected === 'activities'"
+          :user-id="info.account.id"
+        />
+        <AccountSubmissions
+          v-else-if="selected === 'submissions'"
+          :key="info.account.id"
           :user-id="info.account.id"
         />
         <AccountApplications

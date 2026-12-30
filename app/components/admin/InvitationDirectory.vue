@@ -92,7 +92,7 @@ function page(next: boolean) {
                   <UiAvatar :name="row.login_name" size="sm" shape="circle" aria-hidden="true" />
                   <div>
                     <NuxtLink
-                      class="invitation-login ui-hover-underline"
+                      class="invitation-login ui-hover-link"
                       :to="{ path: '/admin/invitations', query: { id: row.id } }"
                       no-prefetch
                       data-testid="invitation-detail"
@@ -141,7 +141,6 @@ function page(next: boolean) {
 
 <style scoped>
 .invitation-login {
-  display: block;
   font-weight: var(--neoverse-font-weight-semibold);
 }
 .invitation-secondary {

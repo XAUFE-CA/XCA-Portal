@@ -9,14 +9,20 @@ import VibeSubmission from "~/features/vibe-hall/VibeSubmission.vue";
 import VibeSubmissionSkeleton from "~/features/vibe-hall/VibeSubmissionSkeleton.vue";
 
 const { t } = useSiteLocale();
-const { account, refreshing, refresh: refreshAccount } = useGalleryAccount();
+const route = useRoute();
+const editId = computed(() => {
+  const id = route.query.edit;
+  if (id !== undefined) return typeof id === "string" ? id : "";
+});
+const title = computed(() => t(editId.value === undefined ? "vibe.submit" : "vibe.edit"));
+const { account, refresh: refreshAccount } = useGalleryAccount();
 const { data, status, refresh } = await useVibeContent();
 const loading = computed(() =>
   data.value
     ? account.value.state === "loading"
     : status.value === "idle" || status.value === "pending",
 );
-useSeoMeta({ title: () => t("vibe.submit") });
+useSeoMeta({ title });
 </script>
 
 <template>
@@ -31,15 +37,17 @@ useSeoMeta({ title: () => t("vibe.submit") });
       >
         {{ t("vibe.returnToHall") }}
       </UiAction>
-      <h1>{{ t("vibe.submit") }}</h1>
+      <h1>{{ title }}</h1>
     </header>
     <SkeletonReveal :loading="loading" :label="t('vibe.loading')">
       <template #skeleton><VibeSubmissionSkeleton /></template>
       <VibeSubmission
         v-if="data"
-        :key="account.session?.userId"
+        :key="
+          editId === undefined ? account.session?.userId : `${account.session?.userId}:${editId}`
+        "
         :account="account"
-        :refreshing="refreshing"
+        :edit-id="editId"
         :categories="data.catalogue.categories"
         @refresh="refreshAccount"
       />
@@ -54,7 +62,6 @@ useSeoMeta({ title: () => t("vibe.submit") });
 
 <style scoped>
 .vibe-submission {
-  --vibe-disclosure-height: 3.375rem;
   max-inline-size: 72rem;
   padding-block: var(--neoverse-space-8) var(--neoverse-space-10);
 }

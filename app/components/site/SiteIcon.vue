@@ -24,6 +24,7 @@ const icons = {
   members: "M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM3 20q0-6 7-6t7 6M17 5q5 3 0 6m2 3q3 2 3 6",
   roles: "M15 9a6 6 0 1 1-6-6 6 6 0 0 1 6 6Zm-2 4 8 8m-2-2 2-2m-6-2 2-2",
   audit: "M5 3h14v18H5ZM9 8h6m-6 4h6m-6 4h4",
+  submissions: "M6 3h15v14H6zM6 14l5-5 4 4 2-2 4 4M16 7h.01M3 7v13h14",
   galleryReviews: "M10 20H3V4h18v8M3 16l5-5 4 4 3-3M14 18l2.5 2.5L22 15M14 8h.01",
   galleryAudit: "M5 3h14v18H5ZM9 8h6m-6 6 2 2 4-4",
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2",

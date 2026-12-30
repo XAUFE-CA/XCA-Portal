@@ -166,6 +166,25 @@ const profileFields = [
     </UiStack>
     <AccountSkeletonBlocks variant="passport" />
   </UiStack>
+  <template v-else-if="section === 'submissions'">
+    <UiStack direction="row" justify="between" align="center" :gap="2">
+      <UiSkeleton
+        variant="rect"
+        width="min(75%, 16rem)"
+        height="var(--neoverse-button-height-md)"
+      />
+      <UiSkeleton variant="circle" width="var(--neoverse-button-height-md)" />
+    </UiStack>
+    <UiCard class="account-panel">
+      <template v-for="row in 2" :key="row">
+        <UiDivider v-if="row > 1" decorative />
+        <UiStack direction="row" align="center" :gap="4">
+          <UiSkeleton variant="rect" width="min(30%, 9rem)" height="4.5rem" />
+          <UiSkeleton width="50%" :lines="2" />
+        </UiStack>
+      </template>
+    </UiCard>
+  </template>
   <template v-else-if="section === 'applications'">
     <UiStack direction="row" align="center" justify="between" wrap="wrap" :gap="3">
       <p class="account-panel__hint">{{ t("accountApps.hint") }}</p>

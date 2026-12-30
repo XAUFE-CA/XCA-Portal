@@ -45,7 +45,7 @@ bun install
 bun run dev
 ```
 
-创意大厅默认连接门户 Go API。正式学社成员在 `/showcase/submit` 投稿，内容管理员从个人中心的“管理后台”进入[作品审核](docs/architecture/admin.md#管理模块)。访问条件见 [创意大厅](docs/architecture/backend.md#创意大厅)。封面上传由后端按用途启用。
+创意大厅默认连接门户 Go API。正式学社成员在 `/showcase/submit` 投稿，作者在[个人中心](docs/architecture/accounts.md#个人中心)的“我的投稿”查看审核进度和管理作品。内容管理员从“管理后台”进入[作品审核](docs/architecture/admin.md#管理模块)。访问条件见 [创意大厅](docs/architecture/backend.md#创意大厅)。封面上传由后端按用途启用。
 
 按 [Go 后端配置](docs/architecture/backend.md#配置) 将 `backend/.env.example` 复制为 `backend/.env`，填写本地数据库和密钥配置。在仓库根目录启动后端：
 

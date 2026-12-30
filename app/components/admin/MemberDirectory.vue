@@ -219,7 +219,7 @@ function page(next: boolean) {
                       aria-hidden="true"
                     />
                     <NuxtLink
-                      class="ui-hover-underline"
+                      class="ui-hover-link"
                       :to="`/admin/members/${member.user_id}`"
                       no-prefetch
                       >{{

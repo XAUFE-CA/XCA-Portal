@@ -71,7 +71,7 @@ const assignmentIcons = { total: "roles", effective: "security", revoked: "close
               <UiAvatar :name="member.login_name" shape="circle" size="sm" aria-hidden="true" />
               <NuxtLink
                 v-if="isUUID(member.user_id)"
-                class="ui-hover-underline"
+                class="ui-hover-link"
                 :to="`/admin/members/${member.user_id}`"
                 :prefetch="false"
                 >{{

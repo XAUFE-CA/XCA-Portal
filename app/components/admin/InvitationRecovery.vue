@@ -41,7 +41,7 @@ const active = computed(() => data.value?.invitations.some((row) => row.status =
         <div v-for="row in data.invitations" :key="row.id" class="admin-inset invitation-match">
           <div class="admin-heading">
             <NuxtLink
-              class="ui-hover-underline"
+              class="ui-hover-link"
               :to="{ path: '/admin/invitations', query: { id: row.id } }"
               no-prefetch
               >{{ row.login_name }} · {{ row.masked_email }}</NuxtLink

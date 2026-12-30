@@ -24,6 +24,7 @@
   "adminAudit.invalidQuery": "The filters or page cursor are invalid. Clear the filters and try again.",
   "galleryAudit.project_id": "Project ID",
   "galleryAudit.rootId": "Root project ID:",
+  "galleryAudit.copyId": "Copy ID: {id}",
   "galleryAudit.hint": "Enter a revision’s project ID to see its records, or the root project ID to see all versions.",
   "galleryAudit.noReason": "Not provided or hidden",
   "galleryAudit.operation.approved": "Approved",

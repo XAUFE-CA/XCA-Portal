@@ -13,7 +13,8 @@ Status: adopted
 | `/` | 首页组合；副标题轮播语句来自 `app/data/hero-subtitles.json` |
 | `/about` | [中文 Markdown](../../../content/pages/about/zh-CN.md) 与 [英文 Markdown](../../../content/pages/about/en.md)，含正文、SEO 与横幅元信息 |
 | `/showcase` | [中文 Markdown](../../../content/pages/vibe/zh-CN.md)、[英文 Markdown](../../../content/pages/vibe/en.md) 与 [作品分类](../../../content/vibe/catalogue.yml) |
-| `/showcase/submit` | 提交作品、预览和管理本人投稿 |
+| `/showcase/submit` | 填写并预览新作品；从“我的投稿”进入时编辑指定作品 |
+| `/account?section=submissions` | [我的投稿](../accounts.md#个人中心)，查看审核进度、管理本人作品和回收站 |
 | `/activities` | [活动中心](../activities.md)，按可见性提供活动信息和报名入口 |
 | `/account` | [个人中心](../accounts.md#个人中心)，仅在浏览器确认登录后读取本人资料 |
 | `/admin` | [管理后台](../admin.md#管理模块)，按权限提供管理入口 |

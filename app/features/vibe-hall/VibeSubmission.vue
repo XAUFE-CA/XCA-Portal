@@ -3,12 +3,12 @@ import { UiAction, UiButton, UiField, UiInput, UiNotice, UiSurface } from "@neov
 import { computed, nextTick, reactive, ref, shallowRef, useId, useTemplateRef, watch } from "vue";
 import { NuxtLink } from "#components";
 import { SITE } from "~/config/site";
+import { accountLink } from "~/features/account/sections";
 import { ContextMenuHost, useCoverMenu } from "~/features/context-menu";
 import CoverPicker from "~/features/media/CoverPicker.vue";
 import CoverPickerSkeleton from "~/features/media/CoverPickerSkeleton.vue";
 import { coverUploadMessage, useCoverUpload } from "~/features/media/useCoverUpload";
 import type { MessageKey } from "~/i18n";
-import GalleryMine from "./GalleryMine.vue";
 import type { GalleryProject, GallerySession } from "./gallery";
 import { galleryDraft, limits, revisionHistory } from "./galleryDraft";
 import ProjectField from "./ProjectField.vue";
@@ -27,10 +27,12 @@ import VibeSubmitPreview from "./VibeSubmitPreview.vue";
 const props = defineProps<{
   categories: readonly ProjectCategory[];
   account: GalleryAccount;
-  refreshing: boolean;
+  editId?: string;
 }>();
 const emit = defineEmits<{ refresh: [] }>();
 const { locale, t } = useSiteLocale();
+const router = useRouter();
+const submissions = accountLink("submissions");
 const menu = useCoverMenu("gallery");
 const mine = computed(() => props.account.mine);
 const canSubmit = computed(() => mine.value?.member);
@@ -62,17 +64,13 @@ const { enabled, checkingUpload, uploading, upload, boundResource, committed } =
 );
 const saving = ref(false);
 const saved = ref(false);
+const receipt = useTemplateRef<HTMLElement>("receipt");
 const saveError = ref<MessageKey>();
 const blocked = computed(
   () => !canSubmit.value || saving.value || saved.value || coverBlocked.value || stale.value,
 );
 watch(cover, () => {
   saveError.value = undefined;
-});
-watch(canSubmit, (member) => {
-  if (member !== false) return;
-  if (editing.value || saved.value) resetDraft();
-  else clearCover();
 });
 
 const options = computed(() => categoryOptions(props.categories, locale.value));
@@ -147,9 +145,23 @@ function resetDraft(item?: GalleryProject) {
   Object.assign(form, galleryDraft(props.account.session?.username, item));
 }
 
-async function edit(item?: GalleryProject) {
-  if (saving.value) return;
-  resetDraft(item);
+watch(
+  canSubmit,
+  (member) => {
+    if (member && props.editId !== undefined) {
+      const item = mine.value?.projects.find(({ id }) => id === props.editId);
+      if (item && history.value.current(item)) resetDraft(item);
+    } else if (member === false) {
+      if (editing.value || saved.value) resetDraft();
+      else clearCover();
+    }
+  },
+  { immediate: true },
+);
+
+async function startNew() {
+  if (props.editId !== undefined) await router.replace(SITE.routes.vibeSubmit);
+  else saved.value = false;
   await nextTick();
   document.querySelector<HTMLElement>('[data-vibe-field="name"]')?.focus();
 }
@@ -243,45 +255,44 @@ async function submit(event: SubmitEvent) {
   } finally {
     saving.value = false;
   }
-  if (session && !session.signal.aborted) emit("refresh");
+  if (saved.value) {
+    await nextTick();
+    receipt.value?.focus({ preventScroll: true });
+    receipt.value?.scrollIntoView({ block: "center", behavior: "instant" });
+  } else if (session && !session.signal.aborted) emit("refresh");
 }
 </script>
 
 <template>
   <div :ref="menu.regionRef">
     <ContextMenuHost :menu="menu" />
-    <section class="vibe-submission__section" aria-live="polite">
-      <UiNotice v-if="saved" variant="success">
-        {{ t("vibe.received") }}
-        <UiButton variant="ghost" size="sm" @click="edit()">{{ t("vibe.submitAnother") }}</UiButton>
-      </UiNotice>
-      <UiNotice v-if="account.state === 'guest'">
-        {{ t("vibe.loginHint") }}
-        <UiAction :as="NuxtLink" :to="SITE.routes.home" variant="ghost" size="sm">
-          {{ t("nav.home") }}
+    <UiNotice v-if="saved" variant="success" role="status">
+      <div ref="receipt" class="vibe-submission__receipt" tabindex="-1">
+        <span>{{ t("vibe.received") }}</span>
+        <UiAction :as="NuxtLink" :to="submissions" variant="secondary" replace>
+          {{ t("vibe.viewMine") }}
         </UiAction>
-      </UiNotice>
-      <UiNotice v-else-if="account.state === 'error'" variant="warning">
-        {{ t("vibe.accountError") }}
-        <UiButton variant="ghost" size="sm" @click="emit('refresh')">{{
-          t("vibe.retry")
-        }}</UiButton>
-      </UiNotice>
-      <template v-else-if="mine && account.session">
-        <UiNotice v-if="!canSubmit">{{ t("vibe.membersOnly") }}</UiNotice>
-        <GalleryMine
-          :session="account.session"
-          :mine="mine"
-          :history="history"
-          :busy="saving || !!editing"
-          @edit="edit"
-          :saved="saved"
-          :refreshing="refreshing"
-          @refresh="emit('refresh')"
-        />
-      </template>
-    </section>
-    <div v-if="canSubmit && !saved" class="vibe-submission__layout">
+        <UiButton variant="ghost" @click="startNew">{{ t("vibe.submitAnother") }}</UiButton>
+      </div>
+    </UiNotice>
+    <UiNotice v-else-if="account.state === 'guest'">
+      {{ t("vibe.loginHint") }}
+      <UiAction :as="NuxtLink" :to="SITE.routes.home" variant="ghost" size="sm">
+        {{ t("nav.home") }}
+      </UiAction>
+    </UiNotice>
+    <UiNotice v-else-if="account.state === 'error'" variant="warning" role="alert">
+      {{ t("vibe.accountError") }}
+      <UiButton variant="ghost" size="sm" @click="emit('refresh')">{{ t("vibe.retry") }}</UiButton>
+    </UiNotice>
+    <UiNotice v-else-if="!canSubmit">{{ t("vibe.membersOnly") }}</UiNotice>
+    <UiNotice v-else-if="editId !== undefined && !editing" variant="warning" role="alert">
+      {{ t("vibe.editUnavailable") }}
+      <UiAction :as="NuxtLink" :to="submissions" variant="ghost" size="sm" replace>
+        {{ t("vibe.backToMine") }}
+      </UiAction>
+    </UiNotice>
+    <div v-else class="vibe-submission__layout">
       <UiSurface
         as="form"
         surface="auto"
@@ -294,9 +305,9 @@ async function submit(event: SubmitEvent) {
           <h2>{{ t("vibe.projectInformation") }}</h2>
           <UiNotice v-if="editing" :variant="stale ? 'warning' : 'info'">
             {{ t(editHint, { name: editing.name }) }}
-            <UiButton type="button" variant="ghost" size="sm" @click="edit()">
+            <UiAction :as="NuxtLink" :to="submissions" variant="ghost" size="sm" replace>
               {{ t("vibe.cancelEdit") }}
-            </UiButton>
+            </UiAction>
           </UiNotice>
           <div class="vibe-submission__row vibe-submission__identity">
             <ProjectField

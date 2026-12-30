@@ -109,6 +109,62 @@ test("a standalone content administrator can reach only project reviews and cont
   expect(unrelated).toEqual([]);
 });
 
+test("content audit keeps withdrawal labels on one line without crowding the project ID", async ({
+  page,
+}) => {
+  await asContentAdmin(page);
+  const events: AuditEvent[] = [
+    { ...recent, operation: "withdrawn" },
+    { ...older, operation: "publication_withdrawn" },
+  ];
+  await page.route(audit, (route) => route.fulfill({ json: { events, next_cursor: null } }));
+  await page.goto(path);
+  const table = records(page);
+  for (const width of [1170, 375]) {
+    await page.setViewportSize({ width, height: 840 });
+    for (const name of ["管理员下架", "因下架退回修改稿"]) {
+      const label = table.getByText(name, { exact: true });
+      await expect(label).toBeVisible();
+      const layout = await label.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const cell = el.closest("td")?.getBoundingClientRect();
+        const text = range.getBoundingClientRect();
+        return {
+          lines: new Set(Array.from(range.getClientRects(), (rect) => rect.top)).size,
+          fits: cell && text.left >= cell.left && text.right <= cell.right,
+        };
+      });
+      expect(layout).toEqual({ lines: 1, fits: true });
+    }
+  }
+});
+
+test("audit IDs fit on one line and copy the complete UUID", async ({ page, context }) => {
+  await asContentAdmin(page);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.route(audit, (route) => route.fulfill({ json: result(recent) }));
+  await page.goto(path);
+  const table = records(page);
+  for (const width of [1170, 320]) {
+    await page.setViewportSize({ width, height: 840 });
+    for (const id of [recent.project_id, root, member.account.id]) {
+      const button = table.getByRole("button", { name: `复制 ID：${id}` });
+      await expect(button).toBeVisible();
+      const fits = await button.getByText(id, { exact: true }).evaluate((el) => {
+        const bounds = el.getBoundingClientRect();
+        const cell = el.closest("td")?.getBoundingClientRect();
+        return cell && el.getClientRects().length === 1 && bounds.right <= cell.right;
+      });
+      expect(fits).toBe(true);
+      await button.click();
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(id);
+    }
+    expect(await table.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  await expect(page.getByRole("status").filter({ hasText: "已复制到剪贴板" })).toBeVisible();
+});
+
 test("membership and activity audit grants never trigger a content audit read", async ({
   page,
   context,

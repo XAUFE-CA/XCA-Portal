@@ -24,6 +24,7 @@
   "adminAudit.invalidQuery": "筛选条件或分页信息无效，请清除筛选后重试。",
   "galleryAudit.project_id": "作品 ID",
   "galleryAudit.rootId": "作品根 ID：",
+  "galleryAudit.copyId": "复制 ID：{id}",
   "galleryAudit.hint": "输入某一版本的作品 ID 可查该版本的记录，输入作品根 ID 可查全部版本。",
   "galleryAudit.noReason": "未提供或已隐藏",
   "galleryAudit.operation.approved": "审核通过",

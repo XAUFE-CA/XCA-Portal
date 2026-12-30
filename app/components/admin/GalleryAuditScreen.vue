@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
-  type BadgeVariant,
-  UiBadge,
+  type StatusIndicatorStatus,
   UiButton,
   UiCard,
   UiEmptyState,
@@ -10,11 +9,14 @@ import {
   UiNotice,
   UiSelect,
   UiStack,
+  UiStatusIndicator,
   UiTable,
+  UiToast,
 } from "@neoverse-ui/vue";
 import { computed, reactive, ref, watch } from "vue";
 import AuditRange from "~/components/admin/AuditRange.vue";
 import AuditResults from "~/components/admin/AuditResults.vue";
+import GalleryAuditId from "~/components/admin/GalleryAuditId.vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useAuditDisplay } from "~/features/admin/audit-display";
 import { useAuditPage } from "~/features/admin/audit-page";
@@ -25,12 +27,15 @@ import {
   galleryAuditSearch,
   galleryOperations,
 } from "~/features/admin/gallery-audit";
+import { copyResult } from "~/features/context-menu";
 import type { MessageKey } from "~/i18n";
 
 const admin = useAdmin();
 const owner = admin.actor.value;
 const allowed = computed(() => owner === admin.actor.value && admin.can("gallery.audit.read"));
 const { t, time } = useAuditDisplay();
+const copyMessage = ref("");
+const copyCount = ref(0);
 const draft = reactive({ ...blankGalleryFilters });
 const idLabels = {
   project_id: "galleryAudit.project_id",
@@ -49,7 +54,7 @@ const operationTone = {
   purge: "danger",
   admin_purge: "danger",
   auto_purge: "danger",
-} satisfies Record<(typeof galleryOperations)[number], BadgeVariant>;
+} satisfies Record<(typeof galleryOperations)[number], StatusIndicatorStatus>;
 const options = computed(() => [
   { value: "", label: t("adminAudit.any") },
   ...galleryOperations.map((value) => ({ value, label: t(`galleryAudit.operation.${value}`) })),
@@ -62,6 +67,11 @@ const { data, state, errorStatus, refresh, page, next, previous, apply } = useAu
   "",
   galleryAuditPage,
 );
+
+async function copyId(value: string) {
+  copyMessage.value = await copyResult(value, t);
+  copyCount.value++;
+}
 
 function clearError() {
   error.value = undefined;
@@ -200,20 +210,20 @@ function reset() {
               <time :datetime="event.occurred_at">{{ time(event.occurred_at) }}</time>
             </td>
             <td :data-label="t('adminAudit.operation')">
-              <UiBadge class="gallery-operation" :variant="operationTone[event.operation]">
-                <span>{{ t(`galleryAudit.operation.${event.operation}`) }}</span>
-              </UiBadge>
+              <UiStatusIndicator class="gallery-operation" :status="operationTone[event.operation]">
+                {{ t(`galleryAudit.operation.${event.operation}`) }}
+              </UiStatusIndicator>
             </td>
             <td :data-label="t('galleryAudit.project_id')">
-              <bdi class="gallery-id">{{ event.project_id }}</bdi>
+              <GalleryAuditId :value="event.project_id" @copy="copyId" />
               <p v-if="event.root_id !== event.project_id" class="gallery-root">
                 {{ t("galleryAudit.rootId") }}
-                <bdi class="gallery-id">{{ event.root_id }}</bdi>
+                <GalleryAuditId :value="event.root_id" @copy="copyId" />
               </p>
             </td>
             <td :data-label="t('adminAudit.actor_id')">
-              <bdi v-if="event.actor_id" class="gallery-id">{{ event.actor_id }}</bdi>
-              <UiBadge v-else variant="neutral">{{ t("adminAudit.source.system") }}</UiBadge>
+              <GalleryAuditId v-if="event.actor_id" :value="event.actor_id" @copy="copyId" />
+              <span v-else>{{ t("adminAudit.source.system") }}</span>
             </td>
             <td :data-label="t('adminAudit.reason')">
               <bdi v-if="event.reason !== null" class="gallery-reason">{{ event.reason }}</bdi>
@@ -226,6 +236,13 @@ function reset() {
         <template #icon><SiteIcon name="galleryAudit" aria-hidden="true" /></template>
       </UiEmptyState>
     </AuditResults>
+    <UiToast
+      :open="!!copyMessage"
+      :reset-key="copyCount"
+      :message="copyMessage"
+      :dismiss-label="t('contextMenu.dismiss')"
+      @update:open="!$event && (copyMessage = '')"
+    />
   </div>
 </template>
 
@@ -239,14 +256,11 @@ function reset() {
 .gallery-fields {
   align-items: start;
 }
-.gallery-audit {
-  table-layout: fixed;
-}
 .gallery-audit th:first-child {
   width: 17%;
 }
-.gallery-audit th:nth-child(3) {
-  width: 23%;
+.gallery-audit th:nth-child(2) {
+  width: 20%;
 }
 .gallery-audit th:last-child {
   width: 24%;
@@ -259,18 +273,13 @@ function reset() {
   color: var(--neoverse-color-text-secondary);
 }
 .gallery-operation {
-  max-inline-size: 100%;
-}
-.gallery-operation span {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.gallery-id {
-  font-family: var(--neoverse-font-family-mono);
-  font-size: var(--neoverse-font-size-sm);
+  overflow-wrap: normal;
+  word-break: keep-all;
+  text-wrap: balance;
 }
 .gallery-root {
   display: grid;
+  justify-items: start;
   gap: var(--neoverse-space-1);
   margin-block-start: var(--neoverse-space-2);
 }
