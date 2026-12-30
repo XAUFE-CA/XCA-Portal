@@ -5,28 +5,30 @@ html[data-xca-about-page] body {
 }
 .about-page {
   --about-hero-overlap: clamp(var(--neoverse-space-6), 4.2vw, var(--neoverse-space-14));
-  --about-copy-inset: clamp(var(--neoverse-space-5), 3.6vw, var(--neoverse-space-12));
+  --about-copy-inset: clamp(var(--neoverse-space-4), 3vw, var(--neoverse-space-8));
   --about-values-overhang: clamp(var(--neoverse-space-4), 5.5vw, var(--neoverse-space-18));
   --about-quote-inset: calc(var(--about-values-overhang) + var(--about-copy-inset));
   --about-topic-inset: clamp(0rem, 2.2vw, var(--neoverse-space-7));
   --about-dock-overhang-x: clamp(var(--neoverse-space-4), 4vw, var(--neoverse-space-14));
   --about-dock-overlap: clamp(var(--neoverse-space-4), 2.4vw, var(--neoverse-space-7));
-  --about-chapter-gap: clamp(var(--neoverse-space-18), 14svh, var(--neoverse-space-28));
   --about-numeral-size: clamp(4.6rem, 8vw, 7.2rem);
   --about-numeral-overhang: calc(var(--about-numeral-size) * 0.58);
+  --about-chapter-gap: calc(
+    var(--about-numeral-overhang) +
+    clamp(var(--neoverse-space-4), 2.5vw, var(--neoverse-space-9))
+  );
   --about-chapter-clearance: calc(
     var(--xca-site-header-height, var(--neoverse-space-22)) +
     var(--neoverse-space-8)
   );
   position: relative;
-  padding-block: clamp(var(--neoverse-space-8), 5vw, var(--neoverse-space-14))
-    clamp(var(--neoverse-space-16), 10vw, var(--neoverse-space-28));
+  padding-block: var(--neoverse-space-10) var(--neoverse-space-12);
 }
 .about-page:has(.about-card) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 12.5rem;
   align-items: start;
-  gap: clamp(var(--neoverse-space-6), 3vw, var(--neoverse-space-10));
+  gap: var(--neoverse-space-8);
 }
 .about-card {
   grid-column: 1;
@@ -137,7 +139,7 @@ html[data-xca-about-page] body {
   justify-content: flex-end;
 }
 .about-card__banner {
-  inline-size: min(78%, 56rem);
+  inline-size: min(82%, 56rem);
   padding: var(--neoverse-space-2);
   border-radius: var(--neoverse-radius-panel);
 }
@@ -224,18 +226,18 @@ html[data-xca-about-page] body {
 }
 .about-hero__content > :is(h1, .about-hero__skeleton-title) {
   margin-block: 0 var(--neoverse-space-4);
-  font-size: clamp(var(--neoverse-typography-display-md-size), 4.2vw, 3.25rem);
+  font-size: clamp(var(--neoverse-typography-display-md-size), 4.2vw, 3.5rem);
   line-height: var(--neoverse-line-height-snug);
   letter-spacing: var(--neoverse-letter-spacing-tight);
 }
 .about-hero__content > p {
-  max-inline-size: 56ch;
+  max-inline-size: 62ch;
 }
 
 /* Chapter 2: theme-aligned Aurora Glass carrier + accent-tinted cross-border manifesto plate.
    第二章：跟随明暗主题的极光玻璃主卡搭配微强调色调的跨边宣言浮板。 */
 .about-values-grid {
-  --about-values-rail: clamp(7rem, 20vw, 16rem);
+  --about-values-rail: clamp(7rem, 18vw, 14rem);
   display: grid;
   grid-template-columns:
     var(--about-values-overhang) minmax(0, 1fr) var(--about-values-rail)
@@ -281,7 +283,7 @@ html[data-xca-about-page] body {
   block-size: auto;
 }
 .about-values__breakout-inner {
-  padding-block: clamp(var(--neoverse-space-5), 3vw, var(--neoverse-space-8));
+  padding-block: clamp(var(--neoverse-space-4), 2vw, var(--neoverse-space-6));
   padding-inline: var(--about-quote-inset) var(--about-copy-inset);
 }
 .about-values__breakout-inner > p {
@@ -295,9 +297,8 @@ html[data-xca-about-page] body {
 }
 .about-values__body {
   grid-row: 3;
-  max-inline-size: 70ch;
-  padding: var(--neoverse-space-6) var(--about-copy-inset)
-    clamp(var(--neoverse-space-7), 4vw, var(--neoverse-space-12));
+  max-inline-size: 78ch;
+  padding: var(--neoverse-space-5) var(--about-copy-inset) var(--about-copy-inset);
 }
 .about-values__mark[data-about-depth="object"] {
   grid-column: 3 / 5;
@@ -330,18 +331,18 @@ html[data-xca-about-page] body {
 .about-topics-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr);
-  gap: clamp(var(--neoverse-space-6), 3.6vw, var(--neoverse-space-12));
+  gap: clamp(var(--neoverse-space-4), 2vw, var(--neoverse-space-7));
   align-items: start;
 }
 .about-topic {
-  padding: clamp(var(--neoverse-space-6), 3.6vw, var(--neoverse-space-10)) var(--about-copy-inset);
+  padding: var(--about-copy-inset);
 }
 .about-topic--primary {
   margin-inline-start: var(--about-topic-inset);
   padding-block-start: clamp(var(--neoverse-space-9), 4.6vw, var(--neoverse-space-12));
 }
 .about-topic--secondary {
-  margin-block-start: clamp(var(--neoverse-space-10), 6.5vw, var(--neoverse-space-22));
+  margin-block-start: clamp(var(--neoverse-space-8), 4vw, var(--neoverse-space-12));
 }
 
 /* Chapter 4: wide closing Aurora Glass card hosting nested UiStepFlow + bottom-right action dock.
@@ -407,8 +408,8 @@ html[data-xca-about-page] body {
   gap: var(--neoverse-space-1);
 }
 .about-value-chip__icon {
-  inline-size: var(--neoverse-icon-size-sm);
-  block-size: var(--neoverse-icon-size-sm);
+  inline-size: var(--neoverse-icon-size-md);
+  block-size: var(--neoverse-icon-size-md);
   flex: 0 0 auto;
   color: var(--neoverse-color-accent-primary);
 }
@@ -422,6 +423,10 @@ html[data-xca-about-page] body {
 }
 .about-chapter :is(h1, h2, h3) {
   margin-block-start: 0;
+}
+.about-chapter :is(h1, h2, h3),
+.about-values__breakout-inner strong {
+  text-wrap: balance;
 }
 .about-chapter .neoverse-prose > :last-child {
   margin-block-end: 0;

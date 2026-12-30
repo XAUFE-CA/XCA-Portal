@@ -99,7 +99,7 @@ watch(revoking, (busy) => emit("busy", busy), { flush: "sync" });
           </UiStack>
           <p v-if="app.description" class="account-panel__hint" dir="auto">{{ app.description }}</p>
           <UiDivider decorative />
-          <UiDetailList>
+          <UiDetailList variant="grid">
             <div>
               <dt>{{ t("accountApps.clientId") }}</dt>
               <dd><code>{{ app.client_id }}</code></dd>
@@ -119,14 +119,20 @@ watch(revoking, (busy) => emit("busy", busy), { flush: "sync" });
           </UiDetailList>
           <UiDivider decorative />
           <h3 class="account-panel__subtitle">{{ t("accountApps.scopes") }}</h3>
-          <UiStack as="ul" :gap="2" class="account-app__scopes" data-testid="oidc-scopes">
+          <UiGrid
+            as="ul"
+            min-column-width="20rem"
+            :gap="2"
+            class="account-app__scopes"
+            data-testid="oidc-scopes"
+          >
             <li v-for="scope in app.scopes" :key="scope">
               <UiStack direction="row" align="center" wrap="wrap" :gap="2">
                 <UiTag variant="info" size="sm"><code>{{ scope }}</code></UiTag>
                 <span class="account-panel__hint">{{ t(`oidc.scope.${scope}`) }}</span>
               </UiStack>
             </li>
-          </UiStack>
+          </UiGrid>
         </UiCard>
       </UiGrid>
     </AccountReveal>

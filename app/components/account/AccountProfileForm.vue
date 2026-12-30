@@ -1,21 +1,11 @@
 <script setup lang="ts">
-import {
-  UiAvatar,
-  UiBadge,
-  UiButton,
-  UiDetailList,
-  UiField,
-  UiRadioGroup,
-  UiStack,
-  UiTextarea,
-} from "@neoverse-ui/vue";
+import { UiAvatar, UiButton, UiDetailList, UiField, UiStack, UiTextarea } from "@neoverse-ui/vue";
 import { computed } from "vue";
 import AccountEditPanel from "~/components/account/AccountEditPanel.vue";
 import AccountProfileDetails from "~/components/account/AccountProfileDetails.vue";
 import AccountProfileNames from "~/components/account/AccountProfileNames.vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import {
-  avatarStyle,
   avatarStyles,
   type ProfileFields,
   profileLimits,
@@ -62,7 +52,7 @@ const labels = {
   amber: "accountCenter.avatarAmber",
   slate: "accountCenter.avatarSlate",
 } as const;
-const options = computed(() => avatarStyles.map((value) => ({ value, label: t(labels[value]) })));
+const avatarName = computed(() => props.profile.real_name.trim() || props.profile.login_name);
 function editIdentity(value: ProfileFields) {
   if (notice.value === "loginUnavailable" && value.login_name !== props.profile.login_name)
     notice.value = undefined;
@@ -70,9 +60,6 @@ function editIdentity(value: ProfileFields) {
 }
 function editBio(value: unknown) {
   if (typeof value === "string") emit("change", { ...props.profile, bio: value });
-}
-function editStyle(value: unknown) {
-  if (avatarStyle(value)) emit("change", { ...props.profile, avatar_style: value });
 }
 </script>
 
@@ -87,7 +74,7 @@ function editStyle(value: unknown) {
         <SiteIcon name="profile" aria-hidden="true" />
         {{ t("accountCenter.latestProfile") }}
       </h2>
-      <UiDetailList>
+      <UiDetailList variant="grid">
         <div>
           <dt>{{ t("accountCenter.realName") }}</dt>
           <dd>{{ latest.real_name || t("accountCenter.notSet") }}</dd>
@@ -134,35 +121,10 @@ function editStyle(value: unknown) {
         :blocked="blocked"
         @change="emit('change', $event)"
       />
-      <fieldset v-if="!setupRequired" class="account-profile__avatar">
-        <legend class="account-panel__subtitle">{{ t("accountCenter.avatar") }}</legend>
-        <UiStack direction="row" align="center" :gap="3">
-          <span
-            class="ui-profile-avatar"
-            :data-tone="avatarTone[profile.avatar_style]"
-            aria-hidden="true"
-          >
-            <UiAvatar
-              :name="profile.real_name.trim() || profile.login_name"
-              shape="circle"
-              size="lg"
-            />
-          </span>
-          <UiBadge size="sm">{{ t(labels[profile.avatar_style]) }}</UiBadge>
-        </UiStack>
-        <UiRadioGroup
-          name="profile-avatar-style"
-          data-testid="profile-avatar-style"
-          :options="options"
-          :aria-label="t('accountCenter.avatar')"
-          :model-value="profile.avatar_style"
-          :disabled="blocked"
-          @update:model-value="editStyle"
-        />
-      </fieldset>
-      <div v-if="!setupRequired" class="account-profile__fields">
+      <div v-if="!setupRequired" class="account-profile__personal">
         <UiField
           v-slot="{ controlAttrs }"
+          class="account-profile__bio"
           control-id="profile-bio"
           :disabled="blocked"
           :label="t('accountCenter.bio')"
@@ -186,14 +148,32 @@ function editStyle(value: unknown) {
             @update:model-value="editBio"
           />
         </UiField>
+        <fieldset
+          class="account-profile__avatar"
+          data-testid="profile-avatar-style"
+          :disabled="blocked"
+        >
+          <legend>{{ t("accountCenter.avatar") }}</legend>
+          <div class="account-profile__styles">
+            <label v-for="style in avatarStyles" :key="style" class="account-profile__style">
+              <input
+                class="ui-choice__native"
+                type="radio"
+                name="profile-avatar-style"
+                :value="style"
+                :checked="profile.avatar_style === style"
+                @change="emit('change', { ...profile, avatar_style: style })"
+              >
+              <span class="ui-profile-avatar" :data-tone="avatarTone[style]" aria-hidden="true">
+                <UiAvatar :name="avatarName" shape="circle" />
+                <SiteIcon v-if="profile.avatar_style === style" name="check" />
+              </span>
+              {{ t(labels[style]) }}
+            </label>
+          </div>
+        </fieldset>
       </div>
-      <UiStack
-        class="account-profile__actions"
-        :direction="{ base: 'column', sm: 'row' }"
-        :align="{ base: 'stretch', sm: 'center' }"
-        wrap="wrap"
-        :gap="3"
-      >
+      <UiStack class="account-profile__actions" direction="row" align="center" wrap="wrap" :gap="2">
         <UiButton type="submit" :disabled="!canSave" :loading="saving" data-testid="profile-save">
           <template v-if="!setupRequired" #leading>
             <SiteIcon name="check" aria-hidden="true" />

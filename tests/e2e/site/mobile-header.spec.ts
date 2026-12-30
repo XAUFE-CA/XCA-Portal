@@ -275,24 +275,34 @@ test("rapid language reversals continue from the visible width and resize restor
     if (!shell) throw new Error("The navigation shell is required");
     const width = () => Number.parseFloat(getComputedStyle(shell).width);
     const initial = width();
-    const switchLanguage = (label: string) => {
+    const switchLanguage = async (label: "English" | "中文") => {
       const option = [
         ...document.querySelectorAll<HTMLButtonElement>(".site-controls [role=radio]"),
       ].find((button) => button.getAttribute("aria-label") === label);
       if (!option) throw new Error("The language option is required");
       option.click();
+      // Selection can precede the translated labels. Inspect the first committed frame,
+      // not the previous language's still-paused animation.
+      // 选中语言可能早于文案更新；在新文案的首帧检查动效，避免读到上次暂停的动画。
+      const locale = label === "English" ? "en" : "zh-CN";
+      const deadline = performance.now() + 5000;
+      do {
+        const { promise, resolve } = Promise.withResolvers<number>();
+        requestAnimationFrame(resolve);
+        await promise;
+        if (performance.now() > deadline) throw new Error(`Language did not switch to ${locale}`);
+      } while (document.documentElement.lang !== locale);
+      return shell.getAnimations().find(({ effect }) => {
+        return effect instanceof KeyframeEffect && effect.getKeyframes().some((f) => "width" in f);
+      });
     };
-    switchLanguage("English");
-    await new Promise(requestAnimationFrame);
-    const first = shell.getAnimations()[0];
+    const first = await switchLanguage("English");
     if (!first || !(first.effect instanceof KeyframeEffect)) throw new Error("Resize is missing");
     first.pause();
     first.currentTime = Number(first.effect.getComputedTiming().duration) / 2;
     const interrupted = width();
-    switchLanguage("中文");
-    await new Promise(requestAnimationFrame);
-    const second = shell.getAnimations()[0];
-    if (!second) throw new Error("The reverse resize is missing");
+    const second = await switchLanguage("中文");
+    if (!second || second === first) throw new Error("The reverse resize is missing");
     second.pause();
     second.currentTime = 0;
     const resumed = width();

@@ -7,7 +7,7 @@ import {
   UiSelect,
   UiTextarea,
 } from "@neoverse-ui/vue";
-import { useId } from "vue";
+import { computed, useId } from "vue";
 
 const props = defineProps<{
   label: string;
@@ -27,6 +27,11 @@ const { locale, t } = useSiteLocale();
 const value = defineModel<string>({ required: true });
 const controlId = useId();
 const warningId = `${controlId}-warning`;
+const message = computed(() => {
+  if (!props.maxLength) return props.description;
+  const limit = t("vibe.characterLimit", { count: props.maxLength });
+  return props.description ? `${props.description} ${limit}` : limit;
+});
 
 function fieldAttrs(attrs: FieldControlAttrs) {
   return {
@@ -44,8 +49,7 @@ function fieldAttrs(attrs: FieldControlAttrs) {
   <UiField
     :control-id="controlId"
     :label="label"
-    :description="description"
-    :message="maxLength ? t('vibe.characterLimit', { count: maxLength }) : undefined"
+    :message="message"
     :required="required"
     v-slot="{ controlAttrs }"
   >
@@ -105,3 +109,12 @@ function fieldAttrs(attrs: FieldControlAttrs) {
     </div>
   </UiField>
 </template>
+
+<style scoped>
+/* Reserve the same label height with or without a required mark.
+   必填标记不影响同排输入框的对齐。 */
+:deep(.ui-field__label-row) {
+  align-items: center;
+  min-block-size: 1lh;
+}
+</style>

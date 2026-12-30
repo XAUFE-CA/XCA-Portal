@@ -157,7 +157,7 @@ test("ordinary accounts bypass setup and can change their username without a rea
   expect(codes).toEqual([]);
 });
 
-test("required markers and validation messages keep both rows of academic controls aligned", async ({
+test("academic fields stay aligned through validation and reflow as the workspace narrows", async ({
   page,
   context,
 }) => {
@@ -181,19 +181,28 @@ test("required markers and validation messages keep both rows of academic contro
   await expect(save(page)).toBeDisabled();
   await select(page, "class-year", "2015 级");
   await expect(page.getByText("请选择 1 至 4 班。")).toBeVisible();
-  const [college, major, year, number] = await positions();
-  if (!college || !major || !year || !number) throw new Error("Missing academic controls");
-  expect(college.y).toBe(major.y);
-  expect(year.y).toBe(number.y);
-  expect(college.x).toBe(year.x);
-  expect(major.x).toBe(number.x);
-  expect(college.width).toBe(year.width);
-  expect(major.width).toBe(number.width);
-  expect(college.y).toBe(initial[0]?.y);
+  expect(await positions()).toEqual(initial);
+  expect(new Set(initial.map(({ y }) => y)).size).toBe(1);
+  for (const [index, field] of initial.slice(1).entries()) {
+    const previous = initial[index];
+    if (!previous) throw new Error("Missing academic control");
+    expect(field.x).toBeGreaterThan(previous.x + previous.width);
+  }
+  await expect(save(page)).toBeInViewport();
   await select(page, "major", "软件工程");
   await select(page, "class-number", "1 班");
   await expect(save(page)).toBeEnabled();
   expect(await positions()).toEqual(initial);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const [college, major, year, number] = await positions();
+  if (!college || !major || !year || !number) throw new Error("Missing academic controls");
+  expect(college.y).toBe(major.y);
+  expect(year.y).toBe(number.y);
+  expect(year.y).toBeGreaterThan(college.y);
+  expect(college.x).toBe(year.x);
+  expect(major.x).toBe(number.x);
+  expect(college.width).toBe(year.width);
+  expect(major.width).toBe(number.width);
 });
 
 test("mobile profile requires all four academic fields and a new major after switching college without an email code", async ({

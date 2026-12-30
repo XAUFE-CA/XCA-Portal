@@ -14,7 +14,7 @@ defineProps<{
     <div :class="{ 'field-skeleton__required': required }">
       <UiSkeleton width="min(48%, 6rem)" effect="none" />
     </div>
-    <div v-if="description" class="field-skeleton__description">
+    <div v-if="description && !limit" class="field-skeleton__description">
       <UiSkeleton width="86%" effect="none" />
       <UiSkeleton width="55%" effect="none" />
       <UiSkeleton width="28%" effect="none" />
@@ -30,6 +30,7 @@ defineProps<{
       effect="none"
     />
     <div v-if="limit" class="field-skeleton__limit">
+      <UiSkeleton v-if="description" width="86%" effect="none" />
       <UiSkeleton width="min(50%, 5rem)" effect="none" />
     </div>
   </div>

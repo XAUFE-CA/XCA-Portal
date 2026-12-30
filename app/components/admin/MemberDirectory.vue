@@ -106,73 +106,71 @@ function page(next: boolean) {
         </h2>
         <p>{{ t("adminMembers.directoryHint") }}</p>
       </header>
-      <form class="admin-stack" @submit.prevent="apply">
-        <div class="admin-toolbar member-filters">
-          <UiField
-            v-slot="{ controlAttrs }"
-            control-id="member-search"
-            :label="t('adminMembers.search')"
-            :message="queryValid ? undefined : t('adminMembers.searchInvalid')"
+      <form class="admin-toolbar member-filters" @submit.prevent="apply">
+        <UiField
+          v-slot="{ controlAttrs }"
+          control-id="member-search"
+          :label="t('adminMembers.search')"
+          :message="queryValid ? undefined : t('adminMembers.searchInvalid')"
+          :validation="queryValid ? 'none' : 'error'"
+        >
+          <UiSearchBox
+            v-bind="controlAttrs"
+            v-model="q"
+            autocomplete="off"
+            :clear-label="t('adminMembers.clearSearch')"
             :validation="queryValid ? 'none' : 'error'"
-          >
-            <UiSearchBox
-              v-bind="controlAttrs"
-              v-model="q"
-              autocomplete="off"
-              :clear-label="t('adminMembers.clearSearch')"
-              :validation="queryValid ? 'none' : 'error'"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ controlAttrs }"
-            control-id="member-status-filter"
-            :label="t('adminMembers.membershipStatus')"
-          >
-            <UiSelect
-              v-bind="controlAttrs"
-              v-model="status"
-              :aria-label="t('adminMembers.membershipStatus')"
-              :options="choices.status"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ controlAttrs }"
-            control-id="member-department-filter"
-            :label="t('adminMembers.departmentFilter')"
-          >
-            <UiSelect
-              v-bind="controlAttrs"
-              v-model="department"
-              :aria-label="t('adminMembers.departmentFilter')"
-              :options="choices.department"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ controlAttrs }"
-            control-id="member-account-filter"
-            :label="t('adminMembers.accountStatus')"
-          >
-            <UiSelect
-              v-bind="controlAttrs"
-              v-model="accountStatus"
-              :aria-label="t('adminMembers.accountStatus')"
-              :options="choices.account"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ controlAttrs }"
-            control-id="member-limit"
-            :label="t('adminMembers.pageSize')"
-          >
-            <UiSelect
-              v-bind="controlAttrs"
-              v-model="limit"
-              :aria-label="t('adminMembers.pageSize')"
-              :options="pageSizes"
-            />
-          </UiField>
-        </div>
-        <div class="admin-actions admin-filter-actions">
+          />
+        </UiField>
+        <UiField
+          v-slot="{ controlAttrs }"
+          control-id="member-status-filter"
+          :label="t('adminMembers.membershipStatus')"
+        >
+          <UiSelect
+            v-bind="controlAttrs"
+            v-model="status"
+            :aria-label="t('adminMembers.membershipStatus')"
+            :options="choices.status"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ controlAttrs }"
+          control-id="member-department-filter"
+          :label="t('adminMembers.departmentFilter')"
+        >
+          <UiSelect
+            v-bind="controlAttrs"
+            v-model="department"
+            :aria-label="t('adminMembers.departmentFilter')"
+            :options="choices.department"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ controlAttrs }"
+          control-id="member-account-filter"
+          :label="t('adminMembers.accountStatus')"
+        >
+          <UiSelect
+            v-bind="controlAttrs"
+            v-model="accountStatus"
+            :aria-label="t('adminMembers.accountStatus')"
+            :options="choices.account"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ controlAttrs }"
+          control-id="member-limit"
+          :label="t('adminMembers.pageSize')"
+        >
+          <UiSelect
+            v-bind="controlAttrs"
+            v-model="limit"
+            :aria-label="t('adminMembers.pageSize')"
+            :options="pageSizes"
+          />
+        </UiField>
+        <div class="admin-actions">
           <UiButton type="submit" :disabled="!queryValid">{{
             t("adminMembers.applyFilters")
           }}</UiButton>
@@ -274,8 +272,14 @@ function page(next: boolean) {
 
 <style scoped>
 .member-intro {
-  display: grid;
-  gap: var(--neoverse-space-2);
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--neoverse-space-2) var(--neoverse-space-4);
+}
+.member-intro p {
+  flex: 1 1 30rem;
+  color: var(--neoverse-color-text-secondary);
 }
 .member-results {
   min-block-size: var(--neoverse-space-8);

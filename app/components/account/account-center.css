@@ -15,7 +15,6 @@
 }
 
 .account-tags {
-  justify-content: end;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -23,6 +22,10 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.account-overview .account-tags {
+  justify-content: end;
 }
 
 /* Match the Neoverse Grid lg container breakpoint for the profile column.
@@ -35,16 +38,68 @@
 
 .account-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--neoverse-space-3);
   align-content: start;
   min-inline-size: 0;
-  padding: var(--neoverse-space-5);
+  padding: var(--neoverse-space-4);
 }
 
-/* UiDivider supplies both margins in the overview.
-   概览分隔线自带上下留白。 */
-.account-overview > .account-panel {
-  gap: 0;
+/* Panel and stack gaps already separate the content on both sides.
+   卡片和堆叠布局已为分隔线两侧留出间距。 */
+.account-panel .ui-divider {
+  margin-block: 0;
+}
+
+/* On phones a short label and value still fit together even when two columns don't.
+   手机放不下两列详情时，短标签和值仍可同行。 */
+@container (width < 25rem) {
+  .account-panel > .ui-detail-list[data-variant="grid"] {
+    gap: var(--neoverse-detail-list-row-gap);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .account-panel > .ui-detail-list[data-variant="grid"] > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--neoverse-detail-list-pair-gap);
+  }
+
+  .account-panel > .ui-detail-list[data-variant="grid"] dd {
+    margin-block-start: 0;
+  }
+}
+
+.account-security {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--neoverse-layout-grid-gap);
+}
+
+.account-security > * {
+  flex: 1 1 100%;
+  min-inline-size: 0;
+}
+
+/* Pair short settings; an open editor or an unpaired method gets the whole row.
+   短设置两两并排，展开的表单和落单的登录方式独占一行。 */
+.account-security > .account-panel:not(.account-panel--wide, :has(form, .account-totp__codes)) {
+  flex-basis: max(45%, 24rem);
+}
+
+.account-passport__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--neoverse-space-3);
+  overflow-wrap: anywhere;
+}
+
+.account-passport__row > :first-child {
+  flex: 1 1 18rem;
+  min-inline-size: 0;
 }
 
 .account-panel__subtitle {
@@ -67,51 +122,186 @@
 
 /* Composite changing details separately so Chromium doesn't repaint bands across the glass.
    动态账号信息单独合成，避免 Chromium 重绘时在玻璃上留下横纹。 */
-.account-panel--wide > .account-facts {
-  min-inline-size: 0;
+.account-overview > .account-panel--wide > .ui-detail-list {
   will-change: transform;
 }
 
-.account-panel--wide .account-facts > div {
-  align-items: center;
-}
-
-/* The avatar picker stays beside the fields, so the preview never leaves the viewport
-   while a name or biography is edited.
-   头像选择器与字段并排，编辑名称或简介时预览不会离开视口。 */
-.account-profile__form {
+.account-profile__form,
+.account-profile__names,
+.account-profile__academics,
+.account-profile__personal {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: var(--neoverse-space-5);
+  min-inline-size: 0;
+  gap: var(--neoverse-space-4);
 }
 
-.account-profile__pair {
-  grid-column: 1 / -1;
+.account-profile__form {
+  container: profile / inline-size;
+}
+
+.account-profile__names,
+.account-profile__academics {
   font-size: var(--neoverse-typography-label-sm-size);
   line-height: var(--neoverse-typography-label-sm-line-height);
   overflow-wrap: anywhere;
 }
 
+/* Only the short year and class values share a row on phones.
+   手机端只让年级与班级这两个短字段同行。 */
+@container profile (width >= 16rem) {
+  .account-profile__academics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container profile (width < 30rem) {
+  .account-profile__academics > :nth-child(-n + 2) {
+    grid-column: 1 / -1;
+  }
+
+  .account-profile__names,
+  .account-profile__academics,
+  .account-profile__personal {
+    gap: var(--neoverse-space-3);
+  }
+
+  .account-profile__actions > * {
+    flex: 1 1 auto;
+    min-block-size: var(--neoverse-space-11);
+  }
+}
+
+@container profile (width >= 30rem) {
+  .account-profile__names {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container profile (width >= 40rem) {
+  .account-profile__personal {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Share the same column edges across the three rows, giving longer values more room.
+   三行共用列边界，学院、专业和较长的姓名说明分到更多宽度。 */
+@container profile (width >= 52rem) {
+  .account-profile__names,
+  .account-profile__academics,
+  .account-profile__personal {
+    grid-template-columns: repeat(2, minmax(0, 3fr)) repeat(2, minmax(0, 2fr));
+  }
+
+  .account-profile__names > *,
+  .account-profile__personal > * {
+    grid-column: span 2;
+  }
+}
+
+.account-profile__personal {
+  --profile-bio-height: calc(4lh + 2 * var(--neoverse-space-2));
+}
+
+.account-profile__bio {
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--neoverse-space-2);
+  align-items: baseline;
+}
+
+.account-profile__bio > .ui-field__description {
+  line-height: var(--neoverse-typography-label-sm-line-height);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-profile__bio > :is(.ui-field__control, .ui-field__feedback) {
+  grid-column: 1 / -1;
+}
+
 .account-profile__avatar {
-  display: grid;
-  justify-items: start;
-  gap: var(--neoverse-space-3);
   min-inline-size: 0;
   margin: 0;
-  padding: var(--neoverse-space-4);
-  border: var(--neoverse-border-width-thin) solid var(--neoverse-color-border-subtle);
+  padding: 0;
+  border: 0;
+}
+
+.account-profile__avatar legend {
+  padding: 0;
+  margin-block-end: var(--neoverse-field-gap);
+  font-size: var(--neoverse-typography-label-sm-size);
+  font-weight: var(--neoverse-typography-label-sm-weight);
+  line-height: var(--neoverse-typography-label-sm-line-height);
+}
+
+.account-profile__styles {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--neoverse-space-1);
+  align-items: center;
+  min-block-size: max(var(--neoverse-textarea-min-block-size), var(--profile-bio-height));
+  border-radius: var(--neoverse-form-control-radius);
+  background: var(--neoverse-surface-inset-plane-background);
+}
+
+.account-profile__style {
+  display: grid;
+  justify-items: center;
+  gap: var(--neoverse-space-2);
+  position: relative;
+  padding-block: var(--neoverse-space-2);
+  color: var(--neoverse-color-text-secondary);
+  font-size: var(--neoverse-font-size-xs);
+  line-height: var(--neoverse-line-height-snug);
+  cursor: pointer;
+}
+
+.account-profile__style .ui-profile-avatar {
+  position: relative;
+}
+
+.account-profile__style:has(:checked) {
+  font-weight: var(--neoverse-font-weight-semibold);
+  color: var(--neoverse-color-text-primary);
+}
+
+.account-profile__style :checked + .ui-profile-avatar {
+  outline: var(--neoverse-focus-ring-width) solid var(--neoverse-color-accent-primary);
+}
+
+.account-profile__style svg {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  inline-size: var(--neoverse-space-4);
+  block-size: var(--neoverse-space-4);
+  padding: var(--neoverse-border-width-thin);
+  border-radius: var(--neoverse-radius-pill);
+  color: var(--neoverse-color-text-on-accent);
+  background: var(--neoverse-color-accent-primary);
+}
+
+.account-profile__style:has(:focus-visible) {
+  outline: var(--neoverse-focus-ring-width) solid var(--neoverse-color-focus-ring);
   border-radius: var(--neoverse-radius-md);
 }
 
-.account-profile__fields {
-  display: grid;
-  gap: var(--neoverse-space-4);
-  min-inline-size: 0;
+.account-profile__avatar:disabled .account-profile__style {
+  cursor: not-allowed;
+  opacity: var(--neoverse-effect-alpha-medium);
+}
+
+@media (hover: hover) {
+  .account-profile__style:has(:enabled):hover {
+    border-radius: var(--neoverse-radius-md);
+    background: var(--neoverse-color-accent-soft);
+  }
 }
 
 .account-profile__actions {
-  grid-column: 1 / -1;
+  padding-block-start: var(--neoverse-space-3);
+  border-block-start: var(--neoverse-border-width-thin) solid var(--neoverse-color-border-subtle);
 }
 
 .account-state {
@@ -122,14 +312,8 @@
   padding: var(--neoverse-space-6);
 }
 
-@media (max-width: 60rem) {
-  .account-profile__form {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 @media (max-width: 38rem) {
   .account-panel {
-    padding: var(--neoverse-space-4);
+    padding: var(--neoverse-space-3);
   }
 }

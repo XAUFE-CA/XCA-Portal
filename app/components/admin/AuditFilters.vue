@@ -102,7 +102,7 @@ watch(
       {{ t("adminAudit.filters") }}
     </h2>
     <form
-      class="admin-stack audit-filters"
+      class="admin-stack"
       aria-labelledby="audit-filters-title"
       novalidate
       @submit.prevent="apply"
@@ -126,12 +126,6 @@ watch(
           </template>
         </UiField>
       </div>
-      <AuditRange
-        v-model:from="draft.from"
-        v-model:to="draft.to"
-        class="admin-inset"
-        @update:invalid="invalidClock = $event"
-      />
       <div class="admin-toolbar audit-fields">
         <UiField
           v-for="field in textFields"
@@ -150,33 +144,20 @@ watch(
           </template>
         </UiField>
       </div>
-      <UiNotice v-if="error" variant="warning" role="alert">{{ t(error) }}</UiNotice>
-      <div class="admin-actions admin-filter-actions">
-        <UiButton type="submit">{{ t("adminAudit.apply") }}</UiButton>
-        <UiButton type="button" variant="ghost" @click="reset">{{
-          t("adminAudit.reset")
-        }}</UiButton>
+      <div class="admin-date-filters">
+        <AuditRange
+          v-model:from="draft.from"
+          v-model:to="draft.to"
+          @update:invalid="invalidClock = $event"
+        />
+        <div class="admin-actions">
+          <UiButton type="submit">{{ t("adminAudit.apply") }}</UiButton>
+          <UiButton type="button" variant="ghost" @click="reset">{{
+            t("adminAudit.reset")
+          }}</UiButton>
+        </div>
       </div>
+      <UiNotice v-if="error" variant="warning" role="alert">{{ t(error) }}</UiNotice>
     </form>
   </UiCard>
 </template>
-
-<style scoped>
-.audit-filters {
-  container: audit-filters / inline-size;
-}
-.audit-fields {
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--neoverse-space-3);
-}
-@container audit-filters (min-width: 24rem) {
-  .audit-fields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@container audit-filters (min-width: 48rem) {
-  .audit-fields {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-</style>

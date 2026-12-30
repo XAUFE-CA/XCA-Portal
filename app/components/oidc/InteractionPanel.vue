@@ -94,8 +94,16 @@ useSeoMeta({ title, robots: "noindex,nofollow" });
         <UiNotice v-if="writesReady === false" variant="warning" role="status">
           {{ t("oidc.blocked") }}
         </UiNotice>
-        <template v-if="view.status === 'reauth'">
-          <div class="oidc-actions">
+        <div class="oidc-actions">
+          <UiButton
+            variant="secondary"
+            data-testid="oidc-deny"
+            :disabled="!writesReady"
+            @click="submit(false)"
+          >
+            {{ t(view.status === "logout" ? "oidc.stay" : "oidc.deny") }}
+          </UiButton>
+          <template v-if="view.status === 'reauth'">
             <UiButton
               data-testid="oidc-reauth"
               :disabled="proofDisabled"
@@ -113,7 +121,18 @@ useSeoMeta({ title, robots: "noindex,nofollow" });
             >
               {{ resendIn ? t("account.resendIn", { seconds: resendIn }) : t("oidc.requestCode") }}
             </UiButton>
-          </div>
+          </template>
+          <UiButton
+            v-else
+            :variant="view.status === 'consent' ? 'primary' : 'danger'"
+            data-testid="oidc-allow"
+            :disabled="!writesReady"
+            @click="submit(true)"
+          >
+            {{ t(view.status === "consent" ? "oidc.allow" : "oidc.logout") }}
+          </UiButton>
+        </div>
+        <template v-if="view.status === 'reauth'">
           <form
             v-if="awaitingCode"
             class="oidc-code"
@@ -154,25 +173,6 @@ useSeoMeta({ title, robots: "noindex,nofollow" });
             {{ t(notice) }}
           </UiNotice>
         </template>
-        <div class="oidc-actions">
-          <UiButton
-            variant="secondary"
-            data-testid="oidc-deny"
-            :disabled="!writesReady"
-            @click="submit(false)"
-          >
-            {{ t(view.status === "logout" ? "oidc.stay" : "oidc.deny") }}
-          </UiButton>
-          <UiButton
-            v-if="view.status !== 'reauth'"
-            :variant="view.status === 'consent' ? 'primary' : 'danger'"
-            data-testid="oidc-allow"
-            :disabled="!writesReady"
-            @click="submit(true)"
-          >
-            {{ t(view.status === "consent" ? "oidc.allow" : "oidc.logout") }}
-          </UiButton>
-        </div>
       </template>
       <div
         v-else-if="view === 'loading' || view === 'submitting'"
@@ -201,15 +201,16 @@ useSeoMeta({ title, robots: "noindex,nofollow" });
 
 <style scoped>
 .oidc-page {
-  max-inline-size: 36rem;
-  padding-block: clamp(var(--neoverse-space-6), 8vh, var(--neoverse-space-16));
+  max-inline-size: var(--neoverse-layout-container-sm);
+  padding-top: clamp(var(--neoverse-space-3), 3svh, var(--neoverse-space-8));
   overflow-wrap: anywhere;
 }
 .oidc-panel {
+  container: interaction / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--neoverse-space-5);
-  padding: clamp(var(--neoverse-space-4), 4vw, var(--neoverse-space-8));
+  gap: var(--neoverse-space-4);
+  padding: clamp(var(--neoverse-space-4), 3vw, var(--neoverse-space-6));
   line-height: var(--neoverse-line-height-relaxed);
 }
 .oidc-panel :is(h1, h2, dl, dd, ul, p) {
@@ -227,7 +228,8 @@ useSeoMeta({ title, robots: "noindex,nofollow" });
 }
 .oidc-details {
   display: grid;
-  gap: var(--neoverse-space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--neoverse-space-3);
 }
 .oidc-details dt,
 .oidc-secondary,
@@ -246,14 +248,16 @@ useSeoMeta({ title, robots: "noindex,nofollow" });
 }
 .oidc-scopes {
   display: grid;
-  padding: var(--neoverse-space-3) 0 0;
+  grid-template-columns: max-content minmax(0, 1fr);
+  padding: var(--neoverse-space-2) 0 0;
   list-style: none;
-  gap: var(--neoverse-space-2);
+  gap: var(--neoverse-space-2) var(--neoverse-space-3);
 }
 .oidc-scopes li {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--neoverse-space-3);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  justify-items: start;
   align-items: start;
   font-size: var(--neoverse-font-size-sm);
 }
@@ -267,9 +271,20 @@ useSeoMeta({ title, robots: "noindex,nofollow" });
 }
 .oidc-code {
   display: grid;
+  align-items: end;
   gap: var(--neoverse-space-3);
 }
-.oidc-verify {
-  justify-self: end;
+@container interaction (width >= 26rem) {
+  .oidc-code {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+@container interaction (width < 26rem) {
+  .oidc-actions > *,
+  .oidc-verify {
+    flex: 1 1 auto;
+    min-block-size: var(--neoverse-space-11);
+    white-space: normal;
+  }
 }
 </style>

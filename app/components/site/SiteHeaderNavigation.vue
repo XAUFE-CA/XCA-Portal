@@ -140,6 +140,7 @@ async function handleClick(event: MouseEvent) {
     <UiTabs
       v-if="!docked"
       class="site-navigation__tabs"
+      data-neoverse-size-motion
       variant="pill"
       panel-id="main-content"
       :options="options"

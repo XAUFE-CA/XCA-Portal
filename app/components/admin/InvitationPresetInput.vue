@@ -59,7 +59,7 @@ function toggle(slug: Department, checked: boolean) {
     <UiRadioGroup
       :name="name"
       :aria-label="title"
-      class="invitation-choices"
+      class="admin-choices"
       :model-value="selection"
       :options="choices"
       @update:model-value="select"
@@ -88,10 +88,5 @@ function toggle(slug: Department, checked: boolean) {
 <style scoped>
 .invitation-preset {
   overflow-wrap: anywhere;
-}
-.invitation-choices {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: var(--neoverse-space-3);
 }
 </style>

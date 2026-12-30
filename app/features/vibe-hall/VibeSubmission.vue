@@ -411,16 +411,16 @@ async function submit(event: SubmitEvent) {
               :warning="warningFor('url')"
               required
             />
+            <ProjectField
+              v-model="form.repository"
+              field="repository"
+              :label="t('vibe.repository')"
+              input-type="url"
+              :max-length="limits.url"
+              :warning="warningFor('repository')"
+            />
           </div>
-          <ProjectField
-            v-model="form.repository"
-            field="repository"
-            :label="t('vibe.repository')"
-            input-type="url"
-            :max-length="limits.url"
-            :warning="warningFor('repository')"
-          />
-          <div class="vibe-submission__row vibe-submission__devices">
+          <div class="vibe-submission__row">
             <ProjectField
               v-model="form.minimum"
               :label="t('vibe.minimum')"

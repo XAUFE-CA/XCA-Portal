@@ -77,7 +77,11 @@ const groups = computed(() => {
           <li v-for="(entry, index) in group.entries" :key="entry.to">
             <UiDivider v-if="index" decorative class="workspace-separator" />
             <div v-if="loading" class="workspace-option workspace-option--loading">
-              <UiSkeleton variant="rect" width="1.2em" height="1.2em" />
+              <UiSkeleton
+                variant="rect"
+                width="var(--neoverse-action-icon-size-lg)"
+                height="var(--neoverse-action-icon-size-lg)"
+              />
               <UiSkeleton width="45%" :lines="1" />
               <UiSkeleton variant="rect" width="0.6em" height="1em" />
             </div>
@@ -117,7 +121,11 @@ const groups = computed(() => {
       </p>
       <template v-if="loading">
         <div v-for="entry in group.entries" :key="entry.to" class="workspace-placeholder__item">
-          <UiSkeleton variant="rect" width="1.2em" height="1.2em" />
+          <UiSkeleton
+            variant="rect"
+            width="var(--neoverse-navigation-item-icon-size-md)"
+            height="var(--neoverse-navigation-item-icon-size-md)"
+          />
           <UiSkeleton v-if="!compact" width="54%" />
         </div>
       </template>

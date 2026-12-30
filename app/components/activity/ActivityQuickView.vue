@@ -141,7 +141,8 @@ watch([() => props.revision, () => props.item.slug], load);
 <style scoped>
 .activity-quick {
   position: relative;
-  padding: clamp(var(--neoverse-space-4), 2vw, var(--neoverse-space-6));
+  padding: clamp(var(--neoverse-space-4), 2vw, var(--neoverse-space-5));
+  gap: var(--neoverse-space-3);
   max-block-size: calc(100dvh - var(--activity-top) - var(--neoverse-space-4));
   overflow: auto;
   scrollbar-width: thin;
@@ -173,15 +174,12 @@ watch([() => props.revision, () => props.item.slug], load);
 }
 .quick-program {
   min-inline-size: 0;
-  padding-block-start: var(--neoverse-space-2);
 }
 .activity-quick.quick-inline {
   padding: var(--neoverse-space-3);
-  padding-block-start: 0;
   border-radius: 0;
   max-block-size: none;
   overflow: visible;
-  gap: var(--neoverse-space-3);
 }
 .quick-collapse {
   justify-self: center;

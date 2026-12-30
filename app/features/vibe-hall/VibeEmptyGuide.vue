@@ -31,9 +31,8 @@ const steps = computed(() =>
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr);
   align-items: center;
-  gap: var(--neoverse-space-10);
-  padding: var(--neoverse-space-10);
-  min-block-size: calc(var(--neoverse-space-20) * 3);
+  gap: var(--neoverse-space-6);
+  padding: var(--neoverse-space-6);
 }
 
 .vibe-guide__intro {
@@ -52,8 +51,8 @@ const steps = computed(() =>
 @media (max-width: 48rem) {
   .vibe-guide {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--neoverse-space-6);
-    padding: var(--neoverse-space-6);
+    gap: var(--neoverse-space-4);
+    padding: var(--neoverse-space-4);
   }
 }
 </style>

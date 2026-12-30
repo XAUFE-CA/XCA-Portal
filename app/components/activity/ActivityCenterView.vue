@@ -122,7 +122,10 @@ watch([scope, filters, search], load);
 </script>
 
 <template>
-  <div class="activity-page activity-public activity-center" data-testid="activity-center">
+  <div
+    class="page-container activity-page activity-public activity-center"
+    data-testid="activity-center"
+  >
     <ContextMenuHost :menu="menu" />
     <header class="activity-toolbar activity-center-heading">
       <h1>{{ t("activity.centerTitle") }}</h1>

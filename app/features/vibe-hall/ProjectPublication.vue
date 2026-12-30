@@ -83,6 +83,17 @@ const url = computed(() => parsePreviewUrl(props.project.preview?.url ?? ""));
   font-size: var(--neoverse-font-size-sm);
 }
 
+@container (max-width: 22rem) {
+  .project-publication {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--neoverse-space-1);
+  }
+
+  .project-publication dd + dt {
+    margin-block-start: var(--neoverse-space-2);
+  }
+}
+
 .project-publication dt {
   color: var(--neoverse-color-text-secondary);
 }

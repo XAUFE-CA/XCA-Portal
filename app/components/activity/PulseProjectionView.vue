@@ -196,7 +196,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div>
-          <UiButton variant="secondary" size="sm" @click="toggleFullscreen">
+          <UiButton variant="secondary" @click="toggleFullscreen">
             {{ t("activity.projection.fullscreen") }}
           </UiButton>
         </div>

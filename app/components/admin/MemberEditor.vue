@@ -140,6 +140,7 @@ onBeforeUnmount(() => {
       <fieldset v-if="kind === 'status'" class="admin-group">
         <legend>{{ t("adminMembers.newStatus") }}</legend>
         <UiRadioGroup
+          class="admin-choices"
           name="member-new-status"
           :aria-label="t('adminMembers.newStatus')"
           :options="choices"

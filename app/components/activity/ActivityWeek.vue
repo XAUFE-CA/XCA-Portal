@@ -214,6 +214,7 @@ async function choose(day: number) {
   min-inline-size: 0;
 }
 .week-strip[inert] {
+  grid-template-rows: 0fr;
   opacity: 0;
 }
 .week-reset {
@@ -258,7 +259,7 @@ async function choose(day: number) {
 }
 .week-days button {
   position: relative;
-  min-block-size: var(--neoverse-space-17);
+  min-block-size: var(--neoverse-space-16);
   border-radius: var(--day-radius);
   scroll-margin-block-start: var(--activity-top);
 }
@@ -298,12 +299,12 @@ async function choose(day: number) {
   font-weight: normal;
 }
 .week-month [data-icon="activities"] {
-  inline-size: var(--neoverse-space-5);
-  block-size: var(--neoverse-space-5);
+  inline-size: var(--neoverse-icon-size-lg);
+  block-size: var(--neoverse-icon-size-lg);
 }
 .week-month [data-icon="chevron"] {
-  inline-size: 1em;
-  block-size: 1em;
+  inline-size: var(--neoverse-icon-size-md);
+  block-size: var(--neoverse-icon-size-md);
   rotate: 90deg;
 }
 .week-month[aria-expanded="true"] [data-icon="chevron"] {
@@ -384,14 +385,8 @@ async function choose(day: number) {
     --day-radius: var(--neoverse-radius-md);
     grid-area: 2 / 1 / 3 / -1;
   }
-  .week-strip[inert] {
-    grid-template-rows: 0fr;
-  }
   .week-days {
     overflow: clip;
-  }
-  .week-days button {
-    min-block-size: var(--neoverse-space-16);
   }
   .week-days strong {
     font-size: var(--neoverse-font-size-lg);

@@ -3,7 +3,7 @@
        置于极光玻璃章节背后的 XCA 多色极光氛围光晕与工程制图元素。 -->
   <div class="about-backdrop" aria-hidden="true">
     <div class="about-backdrop__grid" />
-    <div class="about-backdrop__motifs">
+    <div class="about-backdrop__motifs page-container">
       <!-- Zone 1: terminal chevron & coordinate reticle tucked beside the hero stage.
            首章区：终端提示符折线与坐标刻度弧，呼应学社站点终端基因。 -->
       <svg
@@ -267,12 +267,7 @@
 .about-backdrop__motifs {
   position: relative;
   z-index: 1;
-  inline-size: min(
-    calc(100% - 2 * var(--neoverse-layout-gutter-inline)),
-    var(--neoverse-layout-page-max-width)
-  );
   block-size: 100%;
-  margin-inline: auto;
 }
 .about-backdrop__motif {
   position: absolute;

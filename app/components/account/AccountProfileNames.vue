@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiField, UiGrid, UiInput } from "@neoverse-ui/vue";
+import { UiField, UiInput } from "@neoverse-ui/vue";
 import { type ProfileFields, type ProfileIssues, profileLimits } from "~/features/account/profile";
 
 const props = defineProps<{
@@ -18,7 +18,7 @@ function edit(field: "real_name" | "login_name", value: unknown) {
 </script>
 
 <template>
-  <UiGrid class="account-profile__pair" :columns="{ base: 1, md: 2 }" align="start" :gap="4">
+  <div class="account-profile__names">
     <UiField
       v-slot="{ controlAttrs }"
       control-id="profile-real-name"
@@ -67,5 +67,5 @@ function edit(field: "real_name" | "login_name", value: unknown) {
         @update:model-value="edit('login_name', $event)"
       />
     </UiField>
-  </UiGrid>
+  </div>
 </template>

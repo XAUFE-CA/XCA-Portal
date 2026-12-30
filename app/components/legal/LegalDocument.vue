@@ -52,7 +52,7 @@ const contentComponents = { "ui-card": UiCard };
           <div v-else aria-hidden="true" inert>
             <header class="legal-header">
               <h1 class="legal-title">{{ t("legal.loading") }}</h1>
-              <div class="legal-meta"><UiSkeleton width="min(12rem, 100%)" :lines="1" /></div>
+              <div class="legal-meta"><UiSkeleton width="12rem" :lines="1" /></div>
             </header>
             <div class="legal-skeleton">
               <UiSkeleton v-for="line in 8" :key="line" variant="text" />

@@ -10,6 +10,7 @@ import {
 } from "@neoverse-ui/vue";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { NuxtLink } from "#components";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { TERMINAL_LOGIN_LINK } from "~/config/site";
 import {
   getPublicActivity,
@@ -169,12 +170,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="activity-page pulse-checkin" data-testid="pulse-checkin-page">
-    <div>
-      <UiAction :as="NuxtLink" :to="`/activities/${slug}`" variant="ghost" size="sm">{{
-        t("activity.backToDetail")
-      }}</UiAction>
-    </div>
+  <div class="page-container activity-page pulse-checkin" data-testid="pulse-checkin-page">
+    <UiAction :as="NuxtLink" class="activity-back" :to="`/activities/${slug}`" variant="ghost">
+      <template #leading><SiteIcon name="arrow" aria-hidden="true" /></template>
+      {{ t("activity.backToDetail") }}
+    </UiAction>
     <header class="activity-hero" aria-live="polite">
       <h1 v-if="pass" data-testid="pulse-checkin-success">{{ t("activity.pulse.success") }}</h1>
       <h1 v-else>{{ t("activity.pulse.title") }}</h1>

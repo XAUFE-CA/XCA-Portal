@@ -157,12 +157,19 @@ function reset() {
             </template>
           </UiField>
         </div>
-        <AuditRange
-          v-model:from="draft.from"
-          v-model:to="draft.to"
-          class="admin-inset"
-          @update:invalid="invalidClock = $event"
-        />
+        <div class="admin-date-filters">
+          <AuditRange
+            v-model:from="draft.from"
+            v-model:to="draft.to"
+            @update:invalid="invalidClock = $event"
+          />
+          <div class="admin-actions">
+            <UiButton type="submit">{{ t("adminAudit.apply") }}</UiButton>
+            <UiButton type="button" variant="ghost" @click="reset">{{
+              t("adminAudit.reset")
+            }}</UiButton>
+          </div>
+        </div>
         <UiNotice
           v-if="error"
           :id="invalidId ? 'gallery-id-error' : undefined"
@@ -171,12 +178,6 @@ function reset() {
         >
           {{ t(error) }}
         </UiNotice>
-        <div class="admin-actions admin-filter-actions">
-          <UiButton type="submit">{{ t("adminAudit.apply") }}</UiButton>
-          <UiButton type="button" variant="ghost" @click="reset">{{
-            t("adminAudit.reset")
-          }}</UiButton>
-        </div>
       </form>
     </UiCard>
     <AuditResults

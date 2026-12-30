@@ -47,6 +47,8 @@ const fields = { members: 5, invitations: 2, roles: 2, audit: 4, galleryAudit: 3
         class="admin-toolbar"
         :class="{
           'member-filters': module === 'members',
+          'audit-fields': module === 'audit',
+          'gallery-fields': module === 'galleryAudit',
           'role-search': module === 'roles',
           'admin-inset': module === 'invitations',
         }"
@@ -65,32 +67,40 @@ const fields = { members: 5, invitations: 2, roles: 2, audit: 4, galleryAudit: 3
           width="10ch"
           height="var(--neoverse-button-height-md)"
         />
-      </div>
-      <template v-if="module === 'audit' || module === 'galleryAudit'">
-        <UiGrid
-          class="admin-inset"
-          :columns="{ base: 1, sm: 2 }"
-          :gap="3"
-          responsive-to="container"
-        >
+        <div v-else-if="module === 'members'" class="admin-actions">
           <UiSkeleton
-            v-for="date in 2"
-            :key="date"
+            v-for="action in 2"
+            :key="action"
             variant="rect"
+            width="9ch"
             height="var(--neoverse-form-control-min-height)"
           />
-        </UiGrid>
-        <UiGrid
-          v-if="module === 'audit'"
-          :columns="{ base: 1, sm: 2, md: 4 }"
-          :gap="3"
-          responsive-to="container"
-        >
+        </div>
+      </div>
+      <template v-if="module === 'audit' || module === 'galleryAudit'">
+        <div v-if="module === 'audit'" class="admin-toolbar audit-fields">
           <UiStack v-for="item in 8" :key="item" :gap="2">
             <UiSkeleton width="48%" :lines="1" />
             <UiSkeleton variant="rect" height="var(--neoverse-form-control-min-height)" />
           </UiStack>
-        </UiGrid>
+        </div>
+        <div class="admin-date-filters">
+          <UiGrid min-column-width="18rem" :gap="3">
+            <UiStack v-for="date in 2" :key="date" :gap="2">
+              <UiSkeleton width="40%" :lines="1" />
+              <UiSkeleton variant="rect" height="var(--neoverse-form-control-min-height)" />
+            </UiStack>
+          </UiGrid>
+          <div class="admin-actions">
+            <UiSkeleton
+              v-for="action in 2"
+              :key="action"
+              variant="rect"
+              width="9ch"
+              height="var(--neoverse-form-control-min-height)"
+            />
+          </div>
+        </div>
       </template>
       <template v-if="module === 'roles' || module === 'invitations'">
         <div v-if="module === 'roles'" class="admin-inset">
@@ -103,15 +113,6 @@ const fields = { members: 5, invitations: 2, roles: 2, audit: 4, galleryAudit: 3
           :action="module === 'roles'"
         />
       </template>
-      <div v-else class="admin-actions admin-filter-actions">
-        <UiSkeleton
-          v-for="action in 2"
-          :key="action"
-          variant="rect"
-          width="9ch"
-          height="var(--neoverse-button-height-md)"
-        />
-      </div>
     </UiCard>
     <UiCard
       v-if="module !== 'roles' && module !== 'invitations'"

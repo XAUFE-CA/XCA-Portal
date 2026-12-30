@@ -33,7 +33,7 @@ function format(value: string) {
     </template>
     <UiNotice v-else variant="info">{{ t("accountCenter.organizationHint") }}</UiNotice>
     <template v-if="membership">
-      <UiDetailList>
+      <UiDetailList :variant="overview ? 'rows' : 'grid'">
         <div>
           <dt>{{ t("accountCenter.membershipStatus") }}</dt>
           <dd>

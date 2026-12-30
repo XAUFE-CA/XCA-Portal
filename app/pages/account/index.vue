@@ -98,21 +98,22 @@ watch(status, (state) => {
           :writes-ready="account.writesReady"
           @busy="securityBusy = $event"
         />
-        <div v-else class="account-content" data-testid="account-security">
+        <AuthPanel
+          v-else
+          data-testid="account-security"
+          :capabilities="capabilities ?? undefined"
+          :checking-capabilities="checkingCapabilities"
+          :signed-in-with="t(`accountCenter.${info.account.authentication_method}`)"
+          @retry="refreshCapabilities()"
+          @busy="securityBusy = $event"
+          @recovery="recovery = $event"
+        >
           <AccountEmailForm
             :account="account"
             :current-email="info.profile.email"
             :busy="securityBusy"
           />
-          <AuthPanel
-            :capabilities="capabilities ?? undefined"
-            :checking-capabilities="checkingCapabilities"
-            :signed-in-with="t(`accountCenter.${info.account.authentication_method}`)"
-            @retry="refreshCapabilities()"
-            @busy="securityBusy = $event"
-            @recovery="recovery = $event"
-          />
-        </div>
+        </AuthPanel>
       </template>
       <UiCard v-else class="account-state" surface="auto">
         <template v-if="status === 'guest'">

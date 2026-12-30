@@ -215,10 +215,11 @@ onBeforeUnmount(() => {
 
 <template>
   <article
-    class="auth-panel account-content"
+    class="auth-panel account-security"
     aria-labelledby="workspace-title"
     :data-web-authn="supported === undefined ? 'checking' : supported ? 'supported' : 'unsupported'"
   >
+    <slot />
     <AuthSessionStatus
       :snapshot="snapshot"
       :signed-in-with="signedInWith"
@@ -281,7 +282,7 @@ onBeforeUnmount(() => {
       v-if="snapshot.status === 'authenticated'"
       as="section"
       surface="auto"
-      class="account-panel"
+      class="account-panel account-panel--wide"
       aria-labelledby="auth-panel-passkey"
     >
       <UiStack direction="row" align="center" justify="between" wrap="wrap" :gap="3">

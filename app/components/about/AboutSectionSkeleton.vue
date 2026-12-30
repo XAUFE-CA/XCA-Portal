@@ -10,7 +10,6 @@ const topicColumns = [
 ] as const;
 const participateLines = [80, 56] as const;
 const chipWidths = [4.5, 5, 4.5] as const;
-const valueChipWidths = [4.2, 4.2, 4.2, 4.2] as const;
 const stepPlaceholders = [0, 1, 2] as const;
 </script>
 
@@ -43,10 +42,10 @@ const stepPlaceholders = [0, 1, 2] as const;
             />
             <div class="about-card__skeleton-row">
               <UiSkeleton
-                v-for="(width, index) in valueChipWidths"
+                v-for="index in 4"
                 :key="index"
                 variant="rect"
-                :width="`${width}rem`"
+                width="4.75rem"
                 height="1.5rem"
               />
             </div>
@@ -100,7 +99,7 @@ const stepPlaceholders = [0, 1, 2] as const;
               :key="index"
               variant="rect"
               :width="`${width}rem`"
-              height="1.25rem"
+              height="1.5rem"
             />
           </div>
         </UiCard>
@@ -123,7 +122,7 @@ const stepPlaceholders = [0, 1, 2] as const;
               :key="index"
               variant="rect"
               :width="`${width}rem`"
-              height="1.25rem"
+              height="1.5rem"
             />
           </div>
         </UiCard>

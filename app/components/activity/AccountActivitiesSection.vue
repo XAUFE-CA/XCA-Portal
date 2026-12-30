@@ -85,7 +85,7 @@ onMounted(load);
         </UiStack>
       </template>
       <template v-else-if="passport">
-        <UiGrid :columns="{ base: 2, lg: 4 }" :gap="3">
+        <UiGrid responsive-to="container" :columns="{ base: 2, md: 4 }" :gap="3">
           <UiStatCard
             :label="t('activity.passport.registered')"
             :value="passport.total_registered"
@@ -97,90 +97,87 @@ onMounted(load);
         <UiEmptyState v-if="!passport.items.length" :title="t('activity.passport.empty')">
           <template #icon><SiteIcon name="ticket" aria-hidden="true" /></template>
         </UiEmptyState>
-        <UiCard
-          v-for="item in passport.items"
-          :key="item.activity_id"
-          as="article"
-          class="account-panel"
-          surface="auto"
-          data-testid="passport-activity-item"
-        >
-          <UiStack
-            :direction="{ base: 'column', md: 'row' }"
-            :align="{ base: 'stretch', md: 'center' }"
-            justify="between"
-            :gap="3"
+        <UiGrid v-else min-column-width="28rem" :gap="4">
+          <UiCard
+            v-for="item in passport.items"
+            :key="item.activity_id"
+            as="article"
+            class="account-panel"
+            surface="auto"
+            data-testid="passport-activity-item"
           >
-            <UiStack :gap="2">
-              <UiStack direction="row" align="center" wrap="wrap" :gap="2">
-                <UiStatusIndicator
-                  v-if="isRegistrationStatus(item.registration_status)"
-                  :status="registrationBadgeVariant(item.registration_status)"
-                >
-                  {{ t(`activity.reg.${item.registration_status}`) }}
-                </UiStatusIndicator>
-                <UiBadge v-if="item.waitlist_position" size="sm" variant="warning">
-                  {{ t("activity.waitlistPosition", { position: item.waitlist_position }) }}
-                </UiBadge>
-                <UiBadge
-                  v-if="item.activity_status !== 'published'"
-                  size="sm"
-                  :variant="statusBadgeVariant(item.activity_status)"
-                >
-                  {{ t(`activity.status.${item.activity_status}`) }}
-                </UiBadge>
-                <span class="account-panel__hint">{{ categoryNames(item.categories) }}</span>
-              </UiStack>
-              <h3 class="ui-section-title">
-                <SiteIcon name="activities" aria-hidden="true" />
-                <NuxtLink class="ui-hover-link" :to="`/activities/${item.activity_slug}`">
-                  {{ item.activity_title }}
-                </NuxtLink>
-              </h3>
-              <UiStack direction="row" wrap="wrap" :gap="3" class="account-panel__hint">
-                <UiStack direction="row" align="center" :gap="2">
-                  <SiteIcon class="passport-icon" name="clock" aria-hidden="true" />
-                  <time :datetime="item.starts_at">
-                    {{ formatDateRange(item.starts_at, item.ends_at, locale) }}
-                  </time>
+            <div class="account-passport__row">
+              <UiStack :gap="2">
+                <UiStack direction="row" align="center" wrap="wrap" :gap="2">
+                  <UiStatusIndicator
+                    v-if="isRegistrationStatus(item.registration_status)"
+                    :status="registrationBadgeVariant(item.registration_status)"
+                  >
+                    {{ t(`activity.reg.${item.registration_status}`) }}
+                  </UiStatusIndicator>
+                  <UiBadge v-if="item.waitlist_position" size="sm" variant="warning">
+                    {{ t("activity.waitlistPosition", { position: item.waitlist_position }) }}
+                  </UiBadge>
+                  <UiBadge
+                    v-if="item.activity_status !== 'published'"
+                    size="sm"
+                    :variant="statusBadgeVariant(item.activity_status)"
+                  >
+                    {{ t(`activity.status.${item.activity_status}`) }}
+                  </UiBadge>
+                  <span class="account-panel__hint">{{ categoryNames(item.categories) }}</span>
                 </UiStack>
-                <UiStack
-                  v-if="item.format !== 'online' && item.location"
-                  direction="row"
-                  align="center"
-                  :gap="2"
-                >
-                  <SiteIcon class="passport-icon" name="location" aria-hidden="true" />
-                  <span>{{ item.location }}</span>
+                <h3 class="ui-section-title">
+                  <SiteIcon name="activities" aria-hidden="true" />
+                  <NuxtLink class="ui-hover-link" :to="`/activities/${item.activity_slug}`">
+                    {{ item.activity_title }}
+                  </NuxtLink>
+                </h3>
+                <UiStack direction="row" wrap="wrap" :gap="3" class="account-panel__hint">
+                  <UiStack direction="row" align="center" :gap="2">
+                    <SiteIcon class="passport-icon" name="clock" aria-hidden="true" />
+                    <time :datetime="item.starts_at">
+                      {{ formatDateRange(item.starts_at, item.ends_at, locale) }}
+                    </time>
+                  </UiStack>
+                  <UiStack
+                    v-if="item.format !== 'online' && item.location"
+                    direction="row"
+                    align="center"
+                    :gap="2"
+                  >
+                    <SiteIcon class="passport-icon" name="location" aria-hidden="true" />
+                    <span>{{ item.location }}</span>
+                  </UiStack>
                 </UiStack>
               </UiStack>
-            </UiStack>
-            <ActivityPassButton
-              :actor-id="userId"
-              :activity-id="item.activity_id"
-              test-id="passport-open-pass-btn"
+              <ActivityPassButton
+                :actor-id="userId"
+                :activity-id="item.activity_id"
+                test-id="passport-open-pass-btn"
+              />
+            </div>
+            <UiProgress
+              v-if="
+                !item.waitlist_position &&
+                item.required_count > 0 &&
+                (item.completed_count || item.registration_status === 'registered')
+              "
+              size="sm"
+              :tone="item.completed ? 'success' : 'accent'"
+              :value="item.completed_count"
+              :max="item.required_count"
+              :label="
+                item.completed
+                  ? t('activity.pass.completed')
+                  : t('activity.pass.inProgress', {
+                      done: item.completed_count,
+                      total: item.required_count,
+                    })
+              "
             />
-          </UiStack>
-          <UiProgress
-            v-if="
-              !item.waitlist_position &&
-              item.required_count > 0 &&
-              (item.completed_count || item.registration_status === 'registered')
-            "
-            size="sm"
-            :tone="item.completed ? 'success' : 'accent'"
-            :value="item.completed_count"
-            :max="item.required_count"
-            :label="
-              item.completed
-                ? t('activity.pass.completed')
-                : t('activity.pass.inProgress', {
-                    done: item.completed_count,
-                    total: item.required_count,
-                  })
-            "
-          />
-        </UiCard>
+          </UiCard>
+        </UiGrid>
       </template>
     </AccountReveal>
   </UiStack>

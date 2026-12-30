@@ -1,7 +1,7 @@
 .site-shell--account {
   --workspace-header: var(--xca-site-header-height, var(--neoverse-space-22));
   --workspace-inset: var(--neoverse-space-4);
-  --workspace-gap: var(--neoverse-layout-gutter-inline);
+  --workspace-gap: min(var(--neoverse-space-6), var(--neoverse-layout-gutter-inline));
   --workspace-width: min(var(--neoverse-layout-content-max-width), 100% - 2 * var(--workspace-gap));
   background: transparent;
 }
@@ -107,11 +107,11 @@
   container: workspace nv-layout / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--neoverse-space-5);
+  gap: var(--neoverse-layout-grid-gap);
   justify-self: center;
   inline-size: 100%;
   min-inline-size: 0;
-  padding-block: var(--neoverse-layout-page-padding-block);
+  padding-block: var(--workspace-inset) var(--neoverse-space-6);
   font-size: var(--neoverse-typography-body-sm-size);
   scroll-margin-block-start: var(--workspace-header);
 }
@@ -122,13 +122,16 @@
   min-inline-size: 0;
   flex: 1;
 }
+.workspace-heading__title .ui-breadcrumb {
+  align-self: flex-start;
+}
 .workspace-heading h1 {
   min-inline-size: 0;
   overflow-wrap: anywhere;
   margin: 0;
-  font-size: var(--neoverse-font-size-3xl);
-  font-weight: var(--neoverse-typography-display-md-weight);
-  line-height: var(--neoverse-typography-display-md-line-height);
+  font-size: var(--neoverse-font-size-2xl);
+  font-weight: var(--neoverse-font-weight-semibold);
+  line-height: var(--neoverse-line-height-snug);
 }
 @media (max-width: 54rem) {
   .account-shell:not(.account-shell--single) {
@@ -139,8 +142,8 @@
     display: none;
   }
   .workspace-main {
-    gap: var(--workspace-inset);
-    padding-block: var(--neoverse-space-2) var(--neoverse-space-6);
+    gap: var(--neoverse-space-3);
+    padding-block-start: var(--neoverse-space-2);
   }
   .workspace-main--settings {
     max-inline-size: var(--neoverse-layout-container-sm);
@@ -153,9 +156,6 @@
   .workspace-heading {
     min-block-size: var(--neoverse-space-11);
     gap: var(--neoverse-space-1);
-  }
-  .workspace-heading h1 {
-    font-size: var(--neoverse-font-size-2xl);
   }
   .workspace-back {
     margin-inline-start: calc(-1 * var(--neoverse-space-2));

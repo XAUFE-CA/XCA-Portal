@@ -99,7 +99,7 @@ defineProps<{
             <slot />
             <ul class="about-chip-row" :aria-label="t('about.hero.pillarsLabel')">
               <li v-for="key in heroPillars" :key="key">
-                <UiTag size="sm">{{ t(key) }}</UiTag>
+                <UiTag size="md">{{ t(key) }}</UiTag>
               </li>
             </ul>
           </UiProse>
@@ -182,7 +182,7 @@ defineProps<{
         </UiProse>
         <ul class="about-chip-row" :aria-label="t('about.topics.primaryLabel')">
           <li v-for="key in primaryTopicTags" :key="key">
-            <UiTag size="sm">{{ t(key) }}</UiTag>
+            <UiTag size="md">{{ t(key) }}</UiTag>
           </li>
         </ul>
       </UiCard>
@@ -197,7 +197,7 @@ defineProps<{
         </UiProse>
         <ul class="about-chip-row" :aria-label="t('about.topics.secondaryLabel')">
           <li v-for="key in secondaryTopicTags" :key="key">
-            <UiTag size="sm" variant="info">{{ t(key) }}</UiTag>
+            <UiTag size="md" variant="info">{{ t(key) }}</UiTag>
           </li>
         </ul>
       </UiCard>

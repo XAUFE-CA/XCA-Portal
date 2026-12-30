@@ -41,6 +41,10 @@ const { t } = useSiteLocale();
 </template>
 
 <style scoped>
+.vibe-submit-preview {
+  container-type: inline-size;
+}
+
 .vibe-submit-preview,
 .vibe-submit-preview__summary {
   display: grid;

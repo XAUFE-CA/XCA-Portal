@@ -22,6 +22,7 @@ withDefaults(
     action?: boolean;
     access?: boolean;
     membership?: boolean;
+    grid?: boolean;
   }>(),
   { columns: 4 },
 );
@@ -29,7 +30,7 @@ withDefaults(
 
 <template>
   <UiSkeleton v-if="variant === 'line'" class="placeholder-line" :lines="1" />
-  <UiDetailList v-else-if="variant === 'details'">
+  <UiDetailList v-else-if="variant === 'details'" :variant="grid ? 'grid' : 'rows'">
     <div v-for="row in access ? 2 : 3" :key="row">
       <dt><UiSkeleton :width="access ? '13ch' : '8ch'" :lines="1" /></dt>
       <dd>
@@ -57,27 +58,24 @@ withDefaults(
     <UiSkeleton width="11ch" />
   </UiStack>
   <template v-else-if="variant === 'passport'">
-    <UiGrid :columns="{ base: 2, lg: 4 }" :gap="3">
+    <UiGrid responsive-to="container" :columns="{ base: 2, md: 4 }" :gap="3">
       <UiStatCard v-for="item in 4" :key="item" label="" value="">
         <template #label><UiSkeleton width="70%" :lines="1" /></template>
         <template #value><UiSkeleton width="40%" :lines="1" /></template>
       </UiStatCard>
     </UiGrid>
-    <UiCard surface="auto" class="account-panel">
-      <UiStack
-        :direction="{ base: 'column', md: 'row' }"
-        :align="{ base: 'stretch', md: 'center' }"
-        justify="between"
-        :gap="3"
-      >
-        <UiStack :gap="2">
-          <UiSkeleton width="12ch" :lines="1" />
-          <AccountSkeletonHeading />
-          <UiSkeleton width="min(30ch, 100%)" :lines="1" />
-        </UiStack>
-        <UiSkeleton variant="rect" width="9ch" height="var(--neoverse-button-height-md)" />
-      </UiStack>
-    </UiCard>
+    <UiGrid min-column-width="28rem" :gap="4">
+      <UiCard v-for="item in 2" :key="item" surface="auto" class="account-panel">
+        <div class="account-passport__row">
+          <UiStack :gap="2">
+            <UiSkeleton width="12ch" :lines="1" />
+            <AccountSkeletonHeading />
+            <UiSkeleton width="min(30ch, 100%)" :lines="1" />
+          </UiStack>
+          <UiSkeleton variant="rect" width="9ch" height="var(--neoverse-button-height-md)" />
+        </div>
+      </UiCard>
+    </UiGrid>
   </template>
   <UiGrid v-else-if="variant === 'applications'" min-column-width="25rem" :gap="4">
     <UiCard v-for="item in 2" :key="item" class="account-panel" surface="auto">
@@ -86,7 +84,7 @@ withDefaults(
         <UiSkeleton variant="rect" width="8ch" height="var(--neoverse-button-height-sm)" />
       </UiStack>
       <UiDivider decorative />
-      <AccountSkeletonBlocks variant="details" />
+      <AccountSkeletonBlocks variant="details" grid />
       <UiDivider decorative />
       <UiSkeleton width="32%" :lines="1" />
       <UiSkeleton width="75%" :lines="2" />

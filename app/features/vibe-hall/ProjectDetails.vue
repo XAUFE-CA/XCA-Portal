@@ -34,8 +34,10 @@ const menu = useCoverMenu("gallery");
         <span v-if="project.version">{{ project.version }}</span>
       </p>
       <p>{{ project.description }}</p>
-      <div v-if="categoryLabel"><UiBadge variant="info">{{ categoryLabel }}</UiBadge></div>
-      <ProjectTags :tags="project.tags" />
+      <div v-if="categoryLabel || project.tags.length" class="vibe-project__meta">
+        <UiBadge v-if="categoryLabel" variant="info">{{ categoryLabel }}</UiBadge>
+        <ProjectTags :tags="project.tags" />
+      </div>
       <ProjectPublication :project="project" link />
     </div>
     <template #footer>
@@ -46,6 +48,7 @@ const menu = useCoverMenu("gallery");
 
 <style scoped>
 .vibe-project-details {
+  container-type: inline-size;
   display: grid;
   min-inline-size: 0;
   gap: var(--neoverse-space-3);

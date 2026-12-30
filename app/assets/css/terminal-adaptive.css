@@ -1,20 +1,6 @@
 /* Responsive, reduced-motion and alternate-screen adaptations for the portal terminal.
    门户终端的响应式、减少动态与备选界面适配。 */
-/* At laptop-height desktop viewports, avoid a scrollbar caused by decorative bottom space.
-   在笔记本高度的桌面视口下，避免装饰性底部留白撑出文档滚动条。 */
-@media (min-width: 52rem) and (max-height: 60rem) {
-  .xca-terminal-hero {
-    padding-bottom: var(--neoverse-space-6);
-  }
-}
-
 @media (max-width: 52rem) {
-  .xca-terminal-hero {
-    padding-top: var(--neoverse-space-16);
-  }
-  .xca-terminal-anchor {
-    height: calc(var(--neoverse-space-32) * 4);
-  }
   /* The banner keeps its natural cell grid; centring the block leaves the glyph columns intact.
      字符画保持自身字符网格；整块居中可以保留字形列对齐。 */
   .xca-terminal-banner {
@@ -23,10 +9,16 @@
 }
 @media (max-width: 38rem) {
   .xca-terminal-hero {
-    padding-top: var(--neoverse-space-12);
-    padding-bottom: var(--neoverse-space-14);
+    padding-top: clamp(
+      var(--neoverse-space-3),
+      12svh -
+      var(--neoverse-space-16),
+      var(--neoverse-space-8)
+    );
+    padding-bottom: 0;
   }
   .xca-terminal-hero__subtitle {
+    margin-top: var(--neoverse-space-3);
     font-size: var(--neoverse-font-size-sm);
   }
   /* Phones keep the longest sentence on one line: Han copy scales with the viewport, while the
@@ -44,11 +36,9 @@
     font-size: clamp(0.875rem, 4.15vw, 2rem);
   }
   .xca-terminal-anchor {
-    margin-top: var(--neoverse-space-9);
-  }
-  .xca-terminal-anchor {
-    height: min(calc(var(--neoverse-space-29) * 4), 65svh);
-    min-height: calc(var(--neoverse-space-23) * 4 + var(--neoverse-space-2));
+    margin-top: var(--neoverse-space-5);
+    min-height: calc(var(--neoverse-space-19) * 4);
+    max-height: calc(var(--neoverse-space-29) * 4);
   }
   .xca-terminal-banner,
   .xca-terminal-brand-probe {

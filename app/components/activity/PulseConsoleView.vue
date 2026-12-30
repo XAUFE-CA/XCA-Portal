@@ -4,14 +4,15 @@ import {
   UiButton,
   UiCard,
   UiField,
+  UiGrid,
   UiNotice,
   UiProgress,
   UiSelect,
   UiSpinner,
-  UiStatCard,
 } from "@neoverse-ui/vue";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { NuxtLink } from "#components";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import {
   controlPulseSession,
   getPublicActivity,
@@ -201,20 +202,20 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="activity-page" data-testid="pulse-console">
+  <div class="page-container activity-page pulse-console" data-testid="pulse-console">
     <div class="activity-toolbar">
-      <UiAction :as="NuxtLink" :to="`/activities/${slug}`" variant="ghost" size="sm">{{
-        t("activity.backToDetail")
-      }}</UiAction>
+      <UiAction :as="NuxtLink" class="activity-back" :to="`/activities/${slug}`" variant="ghost">
+        <template #leading><SiteIcon name="arrow" aria-hidden="true" /></template>
+        {{ t("activity.backToDetail") }}
+      </UiAction>
       <UiButton
         variant="secondary"
-        size="sm"
         :disabled="busy || loading"
         @click="state ? refresh() : initialize()"
-        >{{
-          t("activity.refreshStatus")
-        }}</UiButton
       >
+        <template #leading><SiteIcon name="reload" aria-hidden="true" /></template>
+        {{ t("activity.refreshStatus") }}
+      </UiButton>
     </div>
     <UiSpinner v-if="loading" :label="t('activity.loading')" />
     <UiNotice v-if="offline" variant="warning" role="status">{{
@@ -229,7 +230,7 @@ onBeforeUnmount(() => {
         </div>
         <h1>{{ state.activity_title }}</h1>
       </header>
-      <UiCard class="activity-panel" surface="auto">
+      <UiCard class="activity-panel" :class="{ 'pulse-inactive': !published }" surface="auto">
         <p v-if="state.activity_status !== 'published'" class="activity-muted">
           {{ t(`activity.admin.lifecycle.${state.activity_status}`) }}
         </p>
@@ -370,19 +371,19 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </UiCard>
-      <div class="ui-stat-grid">
-        <UiStatCard
-          v-for="stat in stats"
-          :key="stat.label"
-          :label="stat.label"
-          :value="stat.value"
+      <UiCard class="activity-panel" surface="auto">
+        <UiGrid :columns="{ base: 2, sm: 4, xl: 8 }" :gap="3">
+          <dl v-for="stat in stats" :key="stat.label" class="pulse-metric">
+            <dt>{{ stat.label }}</dt>
+            <dd>{{ stat.value }}</dd>
+          </dl>
+        </UiGrid>
+        <UiProgress
+          v-if="state.stats.attendance_rate !== null"
+          :value="state.stats.attendance_rate"
+          :max="100"
         />
-      </div>
-      <UiProgress
-        v-if="state.stats.attendance_rate !== null"
-        :value="state.stats.attendance_rate"
-        :max="100"
-      />
+      </UiCard>
       <PulseAttendancePanel
         :key="checkpointId"
         :activity-id="state.activity_id"

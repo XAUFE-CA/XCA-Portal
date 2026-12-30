@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { UiSurface } from "@neoverse-ui/vue";
 import { computed } from "vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import CoverImage from "~/features/media/CoverImage.vue";
 import { isUUID } from "~/utils/uuid";
 import type { ExhibitionProject } from "./projects";
@@ -41,14 +42,23 @@ const src = computed(() => {
     :full="full"
     @available="emit('available', $event)"
   />
-  <UiSurface v-else as="span" class="project-thumbnail" surface="auto" aria-hidden="true" />
+  <UiSurface v-else as="span" class="project-thumbnail" surface="auto" aria-hidden="true">
+    <SiteIcon class="project-thumbnail__icon" name="submissions" />
+  </UiSurface>
 </template>
 
 <style scoped>
 .project-thumbnail:not(.cover-image) {
-  display: block;
+  display: grid;
+  place-items: center;
   inline-size: 100%;
   aspect-ratio: var(--cover-ratio, 16 / 9);
   border-radius: var(--neoverse-radius-md);
+}
+
+.project-thumbnail__icon {
+  inline-size: var(--neoverse-space-9);
+  block-size: var(--neoverse-space-9);
+  color: var(--neoverse-color-text-secondary);
 }
 </style>

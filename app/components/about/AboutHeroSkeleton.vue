@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { UiProse, UiSkeleton } from "@neoverse-ui/vue";
 
-const introLines = [88, 64, 92, 78, 89, 68, 90, 62] as const;
+const introLines = [88, 64, 92, 78, 89, 68, 90] as const;
 const chipWidths = [4.5, 5, 4.5] as const;
 </script>
 
@@ -24,7 +24,7 @@ const chipWidths = [4.5, 5, 4.5] as const;
         :key="index"
         variant="rect"
         :width="`${width}rem`"
-        height="1.25rem"
+        height="1.5rem"
       />
     </div>
   </UiProse>

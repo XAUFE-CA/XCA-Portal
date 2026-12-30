@@ -120,8 +120,8 @@ const rows = computed(() =>
   font-size: var(--neoverse-font-size-xs);
 }
 .program [data-icon] {
-  width: 1.1rem;
-  height: 1.1rem;
+  width: var(--neoverse-icon-size-md);
+  height: var(--neoverse-icon-size-md);
   color: var(--neoverse-effect-status-success-text);
 }
 .program-scale {
@@ -179,7 +179,7 @@ const rows = computed(() =>
   grid-template-columns: minmax(3em, max-content) minmax(0, 1fr) auto;
   gap: var(--neoverse-space-3);
   align-items: baseline;
-  padding-block: var(--neoverse-space-3);
+  padding-block: var(--neoverse-space-2);
 }
 .program li:last-child {
   padding-bottom: 0;
@@ -206,7 +206,6 @@ const rows = computed(() =>
 @media (max-width: 40rem) {
   .program li {
     gap: var(--neoverse-space-2);
-    padding-block: var(--neoverse-space-2);
   }
   .program-time {
     max-inline-size: 4em;

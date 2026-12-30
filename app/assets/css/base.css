@@ -1,12 +1,10 @@
 :root {
+  --neoverse-layout-gutter-inline: clamp(var(--neoverse-space-4), 4vw, var(--neoverse-space-8));
   font-family: var(--neoverse-font-family-sans);
   background: var(--neoverse-color-surface-canvas);
   color: var(--neoverse-color-text-primary);
   font-synthesis: none;
   view-transition-name: none;
-}
-* {
-  box-sizing: border-box;
 }
 body {
   margin: 0;
@@ -16,6 +14,11 @@ body {
   background: var(--neoverse-color-accent-soft);
 }
 @layer base {
+  /* Padded section icons size the glyph, not the outer box.
+     带内边距的分节图标以图形定尺寸，基础重置不能覆盖组件的盒模型。 */
+  * {
+    box-sizing: border-box;
+  }
   a {
     color: inherit;
     text-decoration: none;

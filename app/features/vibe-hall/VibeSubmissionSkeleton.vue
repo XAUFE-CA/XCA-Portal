@@ -24,9 +24,9 @@ import ProjectFieldSkeleton from "./ProjectFieldSkeleton.vue";
         <div class="vibe-submission__row vibe-submission__links">
           <ProjectFieldSkeleton required />
           <ProjectFieldSkeleton required limit />
+          <ProjectFieldSkeleton limit />
         </div>
-        <ProjectFieldSkeleton limit />
-        <div class="vibe-submission__row vibe-submission__devices">
+        <div class="vibe-submission__row">
           <ProjectFieldSkeleton limit />
           <ProjectFieldSkeleton limit />
         </div>
@@ -77,7 +77,7 @@ h3 {
 .vibe-submission__hint {
   inline-size: min(19rem, 100%);
 }
-@container (max-width: 19rem) {
+@container (max-width: 22rem) {
   .vibe-submission__hint {
     min-block-size: 2lh;
   }

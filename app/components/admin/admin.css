@@ -31,7 +31,11 @@
 }
 .admin-panel {
   min-inline-size: 0;
-  padding: var(--neoverse-space-5);
+  padding: var(--neoverse-space-4);
+}
+.admin-panel.admin-stack,
+.admin-panel .admin-stack {
+  gap: var(--neoverse-space-3);
 }
 .admin-gate {
   justify-items: start;
@@ -80,7 +84,26 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 24ch), 1fr));
   align-items: end;
-  gap: var(--neoverse-space-4);
+  gap: var(--neoverse-space-3);
+}
+.admin-choices {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--neoverse-space-3);
+}
+.admin-date-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--neoverse-space-3);
+}
+.admin-date-filters > :first-child {
+  flex: 1 1 38rem;
+  min-inline-size: 0;
+}
+.member-filters > .admin-actions,
+.admin-date-filters > .admin-actions {
+  --neoverse-button-height-md: var(--neoverse-form-control-min-height);
+  gap: var(--neoverse-space-2);
 }
 .admin-toolbar > *,
 .admin-panel label {
@@ -118,12 +141,27 @@
   padding-inline: var(--neoverse-space-2);
   font-weight: var(--neoverse-font-weight-semibold);
 }
-@container admin (width >= 22rem) {
-  .member-filters {
+@container admin (width >= 21rem) {
+  .member-filters,
+  .audit-fields,
+  .gallery-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .member-filters > :first-child {
+  .member-filters > :is(:first-child, .admin-actions),
+  .gallery-fields > :last-child {
     grid-column: 1 / -1;
+  }
+}
+@container admin (width >= 39rem) {
+  .member-filters {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1.4fr);
+  }
+  .gallery-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .member-filters > :is(:first-child, .admin-actions),
+  .gallery-fields > :last-child {
+    grid-column: auto;
   }
 }
 @container admin (width >= 42rem) {
@@ -136,12 +174,14 @@
     grid-template-columns: 1.5fr 1fr 1fr;
   }
 }
-@container admin (width >= 56rem) {
-  .member-filters {
-    grid-template-columns: 1.7fr 1.3fr 1fr 1fr 0.8fr;
+@container admin (width >= 50rem) {
+  .audit-fields {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .member-filters > :first-child {
-    grid-column: auto;
+}
+@container admin (width >= 66rem) {
+  .member-filters {
+    grid-template-columns: 1.7fr 1.3fr 1fr 1fr 0.85fr auto;
   }
 }
 .audit-change {

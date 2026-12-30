@@ -3,11 +3,24 @@
 .xca-terminal-hero {
   --xca-terminal-expanded-inset: clamp(var(--neoverse-space-4), 4vw, var(--neoverse-space-12));
   position: relative;
-  padding-top: clamp(var(--neoverse-space-8), 4vw, var(--neoverse-space-18));
-  padding-bottom: clamp(var(--neoverse-space-14), 7vw, var(--neoverse-space-24));
+  display: flex;
+  flex-direction: column;
+  min-height: calc(
+    100svh -
+    var(--xca-site-header-height, var(--neoverse-space-19)) -
+    var(--xca-dock-clearance, 0px)
+  );
+  padding-top: clamp(
+    var(--neoverse-space-3),
+    12svh -
+    var(--neoverse-space-16),
+    var(--neoverse-space-16)
+  );
+  padding-bottom: var(--neoverse-space-6);
 }
 .xca-terminal-hero__heading {
   position: relative;
+  width: 100%;
   margin-inline: auto;
   max-width: var(--neoverse-layout-reading-wide-width);
   text-align: center;
@@ -100,7 +113,7 @@
     var(--neoverse-motion-caret-easing) infinite;
 }
 .xca-terminal-hero__subtitle {
-  margin: var(--neoverse-space-6) auto 0;
+  margin: var(--neoverse-space-4) auto 0;
   color: var(--neoverse-color-text-secondary);
   font-size: var(--neoverse-typography-body-lg-size);
   line-height: var(--neoverse-line-height-relaxed);
@@ -121,8 +134,12 @@
    页头压在上层；开场与聚焦状态改由首页场景自身的层来抬高卡片。 */
 .xca-terminal-anchor {
   width: min(100%, var(--neoverse-layout-reading-wide-width));
-  height: clamp(calc(var(--neoverse-space-28) * 4), 38vw, calc(var(--neoverse-space-32) * 4));
-  margin: clamp(var(--neoverse-space-6), 2.8vw, var(--neoverse-space-10)) auto 0;
+  /* Fill the space after the localized heading; short screens scroll past a usable minimum.
+     用标题排版后的剩余空间放终端；极矮屏幕保留可操作高度，允许整页滚动。 */
+  flex: 1 0 auto;
+  min-height: calc(var(--neoverse-space-20) * 4);
+  max-height: calc(var(--neoverse-space-32) * 4);
+  margin: clamp(var(--neoverse-space-4), 3.5svh, var(--neoverse-space-8)) auto 0;
   position: relative;
 }
 /* Register the terminal background so preset switches interpolate instead of snapping.
@@ -136,6 +153,8 @@
   /* The header shares the terminal background so chrome and output read as one surface. */
   /* 页头沿用终端背景，使标题栏与输出区保持同一表面。 */
   --neoverse-terminal-header-background: var(--neoverse-terminal-background);
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   transform-origin: center center;

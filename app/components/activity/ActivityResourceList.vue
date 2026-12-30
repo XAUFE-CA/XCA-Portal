@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { UiBadge, UiSurface } from "@neoverse-ui/vue";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import { type ActivityResourceLink, isActivityResourceKind } from "~/features/activity/types";
 
 defineProps<{ items: readonly ActivityResourceLink[] }>();
@@ -51,7 +52,7 @@ function displayHost(raw: string) {
           </div>
           <span class="resource-host">{{ displayHost(res.url) }}</span>
         </div>
-        <span class="resource-arrow" aria-hidden="true">↗</span>
+        <SiteIcon class="resource-arrow" name="arrow" aria-hidden="true" />
       </a>
     </UiSurface>
   </ul>
@@ -106,13 +107,9 @@ function displayHost(raw: string) {
 }
 
 .resource-arrow {
-  display: grid;
-  place-items: center;
-  inline-size: var(--neoverse-space-7);
-  block-size: var(--neoverse-space-7);
-  border-radius: var(--neoverse-radius-md);
+  inline-size: var(--neoverse-icon-size-md);
+  block-size: var(--neoverse-icon-size-md);
   color: var(--neoverse-color-text-secondary);
-  font-size: var(--neoverse-font-size-md);
-  line-height: 1;
+  rotate: -45deg;
 }
 </style>

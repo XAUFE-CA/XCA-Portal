@@ -83,7 +83,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     :ref="menu.regionRef"
-    class="activity-page activity-public activity-detail"
+    class="page-container activity-page activity-public activity-detail"
     data-testid="activity-detail"
   >
     <ContextMenuHost :menu="menu" />

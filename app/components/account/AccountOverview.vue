@@ -74,7 +74,7 @@ function format(value: string) {
         <SiteIcon name="security" />{{ t("accountCenter.security") }}
       </h2>
       <UiDivider decorative />
-      <UiDetailList>
+      <UiDetailList variant="grid">
         <div>
           <dt>{{ t("accountCenter.passkeyInventory") }}</dt>
           <dd data-testid="account-passkey-status" :data-state="state">

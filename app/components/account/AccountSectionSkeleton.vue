@@ -10,7 +10,7 @@ import {
   UiStatusIndicator,
 } from "@neoverse-ui/vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
-import { avatarStyles } from "~/features/account/profile";
+import { avatarStyles, profileLimits } from "~/features/account/profile";
 import type { AccountSection } from "~/features/account/sections";
 import AccountNavigation from "./AccountNavigation.vue";
 import AccountSkeletonBlocks from "./AccountSkeletonBlocks.vue";
@@ -21,10 +21,10 @@ const { t } = useSiteLocale();
 const avatarSize =
   "calc(var(--neoverse-avatar-size-lg) + 2 * var(--neoverse-profile-card-halo-padding))";
 const overviewPanels = ["profile", "organization", "security"] as const;
-const profileFields = [
-  ["realName", "accountName"],
-  ["college", "major", "classYear", "className"],
-] as const;
+const profileFields = {
+  names: ["realName", "accountName"],
+  academics: ["college", "major", "classYear", "className"],
+} as const;
 </script>
 
 <template>
@@ -70,6 +70,7 @@ const profileFields = [
           <UiDivider decorative />
           <AccountSkeletonBlocks
             variant="details"
+            :grid="panel === 'security'"
             :access="panel === 'security'"
             :membership="panel === 'organization'"
           />
@@ -80,14 +81,7 @@ const profileFields = [
   </template>
   <UiCard v-else-if="section === 'profile'" surface="auto" class="account-panel">
     <div class="account-profile__form">
-      <UiGrid
-        v-for="group in profileFields"
-        :key="group[0]"
-        class="account-profile__pair"
-        :columns="{ base: 1, md: 2 }"
-        align="start"
-        :gap="4"
-      >
+      <div v-for="(group, key) in profileFields" :key="key" :class="`account-profile__${key}`">
         <UiField
           v-for="field in group"
           :key="field"
@@ -107,42 +101,38 @@ const profileFields = [
             radius="var(--neoverse-form-control-radius)"
           />
         </UiField>
-      </UiGrid>
-      <fieldset v-if="!setup" class="account-profile__avatar">
-        <legend class="account-panel__subtitle">{{ t("accountCenter.avatar") }}</legend>
-        <UiStack direction="row" align="center" :gap="3">
-          <UiSkeleton variant="avatar" :width="avatarSize" />
+      </div>
+      <div v-if="!setup" class="account-profile__personal">
+        <UiField
+          class="account-profile__bio"
+          :label="t('accountCenter.bio')"
+          :description="t('accountCenter.bioLength', { count: 0, max: profileLimits.bio })"
+        >
           <UiSkeleton
             variant="rect"
-            width="6ch"
-            height="1lh"
-            radius="var(--neoverse-radius-pill)"
+            height="var(--profile-bio-height)"
+            radius="var(--neoverse-form-control-radius)"
           />
-        </UiStack>
-        <UiStack v-for="style in avatarStyles" :key="style" direction="row" align="center" :gap="2">
-          <UiSkeleton variant="circle" width="1em" />
-          <UiSkeleton width="8ch" :lines="1" />
-        </UiStack>
-      </fieldset>
-      <UiField v-if="!setup" :label="t('accountCenter.bio')">
-        <template #description><UiSkeleton width="var(--neoverse-space-24)" :lines="1" /></template>
-        <UiSkeleton
-          variant="rect"
-          height="calc(4lh + 2 * var(--neoverse-space-2))"
-          radius="var(--neoverse-form-control-radius)"
-        />
-      </UiField>
-      <UiStack
-        class="account-profile__actions"
-        :direction="{ base: 'column', sm: 'row' }"
-        :align="{ base: 'stretch', sm: 'center' }"
-        wrap="wrap"
-        :gap="3"
-      >
+        </UiField>
+        <fieldset class="account-profile__avatar">
+          <legend>{{ t("accountCenter.avatar") }}</legend>
+          <div class="account-profile__styles">
+            <span v-for="style in avatarStyles" :key="style" class="account-profile__style">
+              <UiSkeleton
+                variant="avatar"
+                width="calc(var(--neoverse-avatar-size-md) + 2 * var(--neoverse-profile-card-halo-padding))"
+              />
+              <UiSkeleton width="3ch" :lines="1" />
+            </span>
+          </div>
+        </fieldset>
+      </div>
+      <UiStack class="account-profile__actions" direction="row" align="center" wrap="wrap" :gap="2">
         <UiSkeleton
           v-for="action in 2"
           :key="action"
           variant="rect"
+          width="var(--neoverse-space-24)"
           height="var(--neoverse-button-height-md)"
         />
       </UiStack>
@@ -150,7 +140,7 @@ const profileFields = [
   </UiCard>
   <UiCard v-else-if="section === 'organization'" surface="auto" class="account-panel">
     <UiNotice variant="info">{{ t("accountCenter.organizationHint") }}</UiNotice>
-    <AccountSkeletonBlocks variant="details" membership />
+    <AccountSkeletonBlocks variant="details" membership grid />
   </UiCard>
   <UiStack v-else-if="section === 'activities'" :gap="4">
     <UiStack direction="row" align="center" justify="between" wrap="wrap" :gap="3">
@@ -192,12 +182,13 @@ const profileFields = [
     </UiStack>
     <AccountSkeletonBlocks variant="applications" />
   </template>
-  <template v-else>
+  <div v-else class="account-security">
     <UiCard
       v-for="panel in ['email', 'session', 'totp', 'passkey']"
       :key="panel"
       surface="auto"
       class="account-panel"
+      :class="{ 'account-panel--wide': panel === 'passkey' }"
     >
       <AccountSkeletonHeading action />
       <template v-if="panel === 'passkey'">
@@ -205,9 +196,9 @@ const profileFields = [
         <UiSkeleton width="12ch" :lines="1" />
         <AccountSkeletonBlocks variant="credential" />
       </template>
-      <UiSkeleton v-else-if="panel !== 'totp'" width="min(60%, 26ch)" :lines="1" />
+      <UiSkeleton v-else width="min(60%, 26ch)" :lines="1" />
     </UiCard>
-  </template>
+  </div>
 </template>
 
 <style scoped>
@@ -219,10 +210,5 @@ const profileFields = [
 }
 .ui-profile-card__description {
   inline-size: min(24ch, 92%);
-}
-@media (min-width: 40rem) {
-  .account-profile__actions > * {
-    width: var(--neoverse-space-24);
-  }
 }
 </style>

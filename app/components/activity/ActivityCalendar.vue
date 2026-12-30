@@ -2,6 +2,7 @@
 import { presence, UiButton, UiSurface } from "@neoverse-ui/vue";
 import { computed } from "vue";
 import { NuxtLink } from "#components";
+import SiteIcon from "~/components/site/SiteIcon.vue";
 import type { ActivityGroups } from "~/features/activity/schedule";
 
 const props = defineProps<{ groups: ActivityGroups; month: Date; selected?: number }>();
@@ -53,7 +54,8 @@ const cells = computed(() => {
         :aria-pressed="cell.key === selected"
         @click="emit('select', cell.key)"
       >
-        {{ cell.day }} <span aria-hidden="true">→</span>
+        {{ cell.day }}
+        <template #trailing><SiteIcon name="arrow" aria-hidden="true" /></template>
       </UiButton>
       <span v-else class="activity-calendar-day">{{ cell.day }}</span>
       <NuxtLink

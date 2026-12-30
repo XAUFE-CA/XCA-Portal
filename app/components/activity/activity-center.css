@@ -46,6 +46,6 @@
 }
 @media (max-width: 25rem) {
   .activity-center-tools {
-    --neoverse-tabs-tab-font-size: var(--neoverse-font-size-2xs);
+    --neoverse-tabs-tab-padding: var(--neoverse-space-1);
   }
 }

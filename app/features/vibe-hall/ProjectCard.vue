@@ -30,12 +30,12 @@ const { t } = useSiteLocale();
           project.author ? `@${project.author}` : t("vibe.memberAuthor")
         }}</span>
         <UiBadge v-if="categoryLabel" variant="info">{{ categoryLabel }}</UiBadge>
+        <ProjectTags
+          :tags="project.tags"
+          :filter-term="filterTerm"
+          @filter="$emit('filter', $event)"
+        />
       </div>
-      <ProjectTags
-        :tags="project.tags"
-        :filter-term="filterTerm"
-        @filter="$emit('filter', $event)"
-      />
     </div>
     <UiButton
       size="sm"

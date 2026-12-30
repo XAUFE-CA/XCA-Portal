@@ -5,6 +5,7 @@ import {
   UiButton,
   UiDivider,
   UiEmptyState,
+  UiGrid,
   UiNotice,
   UiStack,
   UiStatusIndicator,
@@ -71,43 +72,40 @@ function backupLabel(credential: PasskeySummary): string {
         data-testid="qa-empty"
         role="status"
       />
-      <UiStack v-else as="ul" :gap="3" class="auth-panel__credentials">
+      <UiGrid v-else as="ul" min-column-width="28rem" :gap="3" class="auth-panel__credentials">
         <li
           v-for="(credential, index) in credentials"
           :key="credential.id"
           data-testid="qa-credential"
         >
-          <UiStack :gap="3">
-            <UiDivider v-if="index" decorative />
-            <UiStack direction="row" wrap="wrap" align="center" :gap="3">
-              <UiStack class="auth-panel__credential" :gap="2">
-                <code :id="`auth-credential-${index}`">{{ credential.id }}</code>
-                <div class="account-actions account-panel__hint">
-                  <span>{{ t("passkey.created") }} {{ format(credential.created_at) }}</span>
-                  <span>{{ t("passkey.lastUsed") }} {{ format(credential.last_used_at) }}</span>
-                  <UiStatusIndicator
-                    :status="credential.backup_state ? 'success' : 'neutral'"
-                    size="sm"
-                  >
-                    {{ backupLabel(credential) }}
-                  </UiStatusIndicator>
-                </div>
-              </UiStack>
-              <UiButton
-                data-testid="qa-revoke"
-                :data-credential="credential.id"
-                :aria-describedby="`auth-credential-${index}`"
-                variant="secondary"
-                size="sm"
-                :disabled="running || readOnly"
-                @click="emit('revoke', credential.id)"
-              >
-                {{ t("passkey.revoke") }}
-              </UiButton>
+          <UiStack direction="row" wrap="wrap" align="center" :gap="3">
+            <UiStack class="auth-panel__credential" :gap="2">
+              <code :id="`auth-credential-${index}`">{{ credential.id }}</code>
+              <div class="account-actions account-panel__hint">
+                <span>{{ t("passkey.created") }} {{ format(credential.created_at) }}</span>
+                <span>{{ t("passkey.lastUsed") }} {{ format(credential.last_used_at) }}</span>
+                <UiStatusIndicator
+                  :status="credential.backup_state ? 'success' : 'neutral'"
+                  size="sm"
+                >
+                  {{ backupLabel(credential) }}
+                </UiStatusIndicator>
+              </div>
             </UiStack>
+            <UiButton
+              data-testid="qa-revoke"
+              :data-credential="credential.id"
+              :aria-describedby="`auth-credential-${index}`"
+              variant="secondary"
+              size="sm"
+              :disabled="running || readOnly"
+              @click="emit('revoke', credential.id)"
+            >
+              {{ t("passkey.revoke") }}
+            </UiButton>
           </UiStack>
         </li>
-      </UiStack>
+      </UiGrid>
     </AccountReveal>
   </UiStack>
 </template>
@@ -117,5 +115,11 @@ function backupLabel(credential: PasskeySummary): string {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.auth-panel__credentials > li {
+  min-inline-size: 0;
+  padding: var(--neoverse-space-3);
+  background: var(--neoverse-surface-inset-plane-background);
+  border-radius: var(--neoverse-radius-md);
 }
 </style>

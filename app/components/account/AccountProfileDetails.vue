@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiField, UiGrid, UiSelect } from "@neoverse-ui/vue";
+import { UiField, UiSelect } from "@neoverse-ui/vue";
 import { computed } from "vue";
 import AccountClassPicker from "~/components/account/AccountClassPicker.vue";
 import {
@@ -30,7 +30,7 @@ function edit(field: "college" | "major" | "class_name", value: unknown) {
 </script>
 
 <template>
-  <UiGrid class="account-profile__pair" :columns="{ base: 1, md: 2 }" align="start" :gap="4">
+  <div class="account-profile__academics">
     <UiField
       v-slot="{ controlAttrs }"
       control-id="profile-college"
@@ -76,5 +76,5 @@ function edit(field: "college" | "major" | "class_name", value: unknown) {
       :invalid="!!profile.class_name && issues.className"
       @update:model-value="edit('class_name', $event)"
     />
-  </UiGrid>
+  </div>
 </template>

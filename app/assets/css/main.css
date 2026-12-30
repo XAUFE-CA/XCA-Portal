@@ -309,20 +309,24 @@
   grid-row: 1;
   justify-self: end;
 }
+.site-menu > button {
+  min-block-size: var(--neoverse-space-11);
+  min-inline-size: var(--neoverse-space-11);
+}
 .site-menu-trigger {
   display: inline-flex;
   align-items: center;
   gap: var(--neoverse-space-2);
 }
 .site-menu-icon {
-  width: var(--neoverse-space-5);
-  height: var(--neoverse-space-5);
+  width: var(--neoverse-icon-size-lg);
+  height: var(--neoverse-icon-size-lg);
 }
 .site-menu-content {
   display: grid;
   gap: var(--neoverse-space-4);
   inline-size: min(
-    var(--neoverse-layout-sidebar-drawer-width),
+    calc(2 * var(--neoverse-space-32)),
     calc(100vw - 2 * var(--neoverse-space-4) - 2 * var(--neoverse-overlay-padding))
   );
 }
@@ -340,8 +344,8 @@
   grid-row: auto;
   display: grid;
   justify-self: stretch;
-  justify-content: start;
-  gap: var(--neoverse-space-4);
+  justify-content: stretch;
+  gap: var(--neoverse-space-3);
 }
 .site-preference-group {
   /* A host tray carrying a segmented control adopts that control's pill shape.
@@ -350,6 +354,16 @@
   display: grid;
   justify-items: start;
   gap: var(--neoverse-space-2);
+}
+.site-menu-preferences .site-preference-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.site-menu-preferences [role="radio"] {
+  min-inline-size: var(--neoverse-space-11);
+  min-block-size: var(--neoverse-space-11);
 }
 .site-preference-label {
   margin: 0;
@@ -374,8 +388,9 @@
 /* The footer carries the lockup, tagline, copyright and the exact build commit.
    页脚承载联合标识、标语、版权与本次构建的提交信息。 */
 .site-footer {
-  margin-top: var(--neoverse-space-12);
-  padding-block: var(--neoverse-space-10) var(--neoverse-space-8);
+  container: credits / inline-size;
+  margin-top: var(--neoverse-space-8);
+  padding-block: var(--neoverse-space-6) var(--neoverse-space-5);
   border-top: var(--neoverse-border-width-thin) solid var(--neoverse-color-border-subtle);
   color: var(--neoverse-color-text-secondary);
   font-size: var(--neoverse-font-size-sm);
@@ -440,9 +455,9 @@
 .site-footer__bottom {
   display: grid;
   justify-items: center;
-  gap: var(--neoverse-space-2);
-  margin-top: var(--neoverse-space-8);
-  padding-top: var(--neoverse-space-5);
+  gap: var(--neoverse-space-1);
+  margin-top: var(--neoverse-space-5);
+  padding-top: var(--neoverse-space-4);
   border-top: var(--neoverse-border-width-thin) solid var(--neoverse-color-border-subtle);
   color: var(--neoverse-color-text-muted);
   font-size: var(--neoverse-font-size-sm);
@@ -494,10 +509,9 @@
   color: var(--neoverse-color-text-primary);
   font-weight: var(--neoverse-font-weight-semibold);
 }
-/* Below the desktop breakpoint the quotation needs the whole footer width, otherwise its
-   authored lines wrap again and the block collapses into a narrow column.
-   桌面断点以下，引语需要页脚整行宽度，否则自带断行会再折一次，整块缩成窄栏。 */
-@media (max-width: 70rem) {
+/* The workspace sidebar reduces the space available to the quotation.
+   工作区侧栏会占用引语的可用宽度，按页脚实际宽度切换分栏。 */
+@container credits (width < 56rem) {
   .site-footer__top {
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
@@ -505,6 +519,8 @@
   .site-footer__tagline {
     justify-self: start;
   }
+}
+@media (max-width: 70rem) {
   .site-logo__name,
   .site-logo__divider,
   .site-header > .site-controls {
@@ -518,11 +534,18 @@
     --xca-header-floating-padding: var(--neoverse-space-3);
   }
 }
-@media (max-width: 24rem) {
-  /* Below 24rem the icon alone carries the trigger, so the right column can shrink inside the
-     viewport without pushing the bar's edge out. The label stays in the accessibility tree.
-     24rem 以下由图标单独承担触发器，右列因此能在视口内收窄而不把顶栏边缘推出屏幕。
-     标签保留在无障碍树中。 */
+@media (38rem < width <= 42rem) {
+  .site-header {
+    --xca-header-floating-width: calc(100% - 2 * var(--neoverse-space-2));
+    --xca-header-floating-padding: var(--neoverse-space-2);
+  }
+  .site-brand-tag {
+    left: calc(100% - var(--neoverse-space-3));
+  }
+}
+@media (max-width: 24rem), (38rem < width <= 42rem) {
+  /* Keep the label accessible when the tabs or a small phone leave room for only the icon.
+     标签栏或小屏手机只容得下图标时，仍保留菜单的无障碍名称。 */
   .site-menu-label {
     position: absolute;
     inline-size: 1px;

@@ -49,14 +49,14 @@ const fallbackCardCount = 6;
               radius="var(--neoverse-radius-pill)"
               effect="none"
             />
+            <UiSkeleton
+              variant="rect"
+              width="6rem"
+              height="var(--neoverse-space-6)"
+              radius="var(--neoverse-radius-control-compact)"
+              effect="none"
+            />
           </div>
-          <UiSkeleton
-            variant="rect"
-            width="6rem"
-            height="var(--neoverse-space-6)"
-            radius="var(--neoverse-radius-control-compact)"
-            effect="none"
-          />
         </div>
         <UiSkeleton
           variant="rect"

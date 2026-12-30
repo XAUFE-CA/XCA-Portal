@@ -17,9 +17,6 @@
     );
     --about-initial-inset: clamp(0px, 100dvh - var(--about-anchor-offset) - 2px, 58dvh);
   }
-  .about-hero__skeleton-copy:lang(en) {
-    --about-hero-skeleton-lines: 3;
-  }
   .about-participate__dock :is(a, .about-card__skeleton-action) {
     min-block-size: var(--neoverse-space-12);
   }
@@ -29,9 +26,6 @@
   .about-page {
     --about-values-overhang: clamp(var(--neoverse-space-3), 3.6vw, var(--neoverse-space-10));
     --about-dock-overhang-x: clamp(var(--neoverse-space-3), 3vw, var(--neoverse-space-8));
-  }
-  .about-card__banner {
-    inline-size: 82%;
   }
   .about-hero-grid {
     inline-size: 92%;
@@ -45,7 +39,6 @@
     --about-topic-inset: 0px;
     --about-dock-overhang-x: var(--neoverse-space-3);
     --about-dock-overlap: var(--neoverse-space-4);
-    --about-chapter-gap: var(--neoverse-space-12);
     --about-numeral-size: clamp(3rem, 8vw, 4.25rem);
     --about-quote-inset: var(--neoverse-space-9);
   }
@@ -66,7 +59,7 @@
     grid-column: 1 / -1;
   }
   .about-values__breakout-quote > svg {
-    inline-size: var(--neoverse-space-4);
+    inline-size: var(--neoverse-icon-size-lg);
   }
   .about-values__mark[data-about-depth="object"] {
     position: absolute;
@@ -87,6 +80,9 @@
 
 /* Reserve the additional wrapping of the short Chinese and longer English intros.
    为中文和较长的英文导语按可用宽度预留换行空间。 */
+.about-hero__skeleton-copy:lang(en) {
+  --about-hero-skeleton-lines: 3;
+}
 @media (32rem < width <= 40rem) {
   .about-hero__skeleton-copy:lang(en) {
     --about-hero-skeleton-lines: 4;
@@ -98,6 +94,10 @@
   }
 }
 @media (max-width: 27rem) {
+  .about-values__body :is(.about-chip-row, .about-card__skeleton-row) {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+  }
   .about-hero__skeleton-copy {
     --about-hero-skeleton-lines: 3;
   }
@@ -111,18 +111,18 @@
   }
 }
 @media (max-width: 22rem) {
-  .about-hero__skeleton-copy {
-    --about-hero-skeleton-lines: 4;
+  .about-page {
+    --about-copy-inset: var(--neoverse-space-3);
   }
-  .about-hero__skeleton-copy:lang(en) {
-    --about-hero-skeleton-lines: 8;
+  .about-hero__content .about-chip-row {
+    gap: var(--neoverse-space-1);
   }
 }
 
 @media (max-width: 38rem) {
   .about-page {
     --about-values-overhang: var(--neoverse-space-2);
-    padding-block: var(--neoverse-space-4) var(--neoverse-space-14);
+    padding-block-end: var(--neoverse-space-8);
   }
   .about-participate-grid {
     --about-dock-overlap: 0px;
