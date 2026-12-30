@@ -4,6 +4,7 @@ import { speakerFallback } from "~/features/activity/presentation";
 import type { ActivitySpeaker } from "~/features/activity/types";
 
 defineProps<{ speakers: ActivitySpeaker[] }>();
+const hiddenName = /^[\s*]*$/u;
 </script>
 
 <template>
@@ -12,9 +13,15 @@ defineProps<{ speakers: ActivitySpeaker[] }>();
       v-for="(speaker, idx) in speakers"
       :key="idx"
       surface="auto"
+      glass-nesting="inherit"
       class="activity-speaker-card"
     >
-      <UiAvatar :name="speaker.name.trim()" :fallback="speakerFallback(speaker.name)" size="md" />
+      <UiAvatar
+        :name="speaker.name.trim()"
+        :placeholder="hiddenName.test(speaker.name) ? 'icon' : 'initials'"
+        :fallback="speakerFallback(speaker.name)"
+        size="md"
+      />
       <div class="activity-heading">
         <div class="activity-inline-actions">
           <strong>{{ speaker.name }}</strong>

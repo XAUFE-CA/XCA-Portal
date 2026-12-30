@@ -65,8 +65,17 @@
   color: var(--neoverse-effect-status-info-text);
   white-space: normal;
 }
-.activity-detail-picker {
-  display: none;
+.activity-detail-reading .activity-speaker-card {
+  padding: 0;
+}
+.activity-detail-reading blockquote {
+  padding: 0;
+  padding-inline-start: var(--neoverse-space-4);
+  background: none;
+}
+.activity-detail-reading blockquote::before {
+  inset-block: var(--neoverse-space-1);
+  inset-inline-start: 0;
 }
 .activity-skeleton-lines > :is(h1, h2, h3, p, .activity-meta) {
   display: grid;
@@ -110,10 +119,8 @@
     gap: var(--neoverse-space-2);
   }
   .activity-detail-tabs {
-    display: none;
-  }
-  .activity-detail-picker {
-    display: block;
+    --neoverse-control-segmented-option-padding-inline-sm: 0;
+    --neoverse-control-segmented-option-height-sm: var(--neoverse-space-10);
   }
   .activity-detail-grid,
   .activity-detail-reading {

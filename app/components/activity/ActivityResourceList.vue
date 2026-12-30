@@ -35,7 +35,13 @@ function displayHost(raw: string) {
 
 <template>
   <ul class="resource-list" data-testid="activity-resource-list">
-    <UiSurface v-for="(res, idx) in items" :key="idx" as="li" surface="auto">
+    <UiSurface
+      v-for="(res, idx) in items"
+      :key="idx"
+      as="li"
+      surface="auto"
+      glass-nesting="inherit"
+    >
       <a
         :href="res.url"
         target="_blank"

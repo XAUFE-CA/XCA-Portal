@@ -618,13 +618,12 @@ test("public detail renders speakers, agenda, typed resources and recap without 
   await expect(page.getByTestId("activity-detail")).toContainText("Lin Ming");
   await expect(page.getByText("晓明", { exact: true })).toBeVisible();
   await expect(page.getByText("Cover temporarily unavailable")).toBeVisible();
-  await page.getByRole("combobox", { name: "View" }).click();
-  await page.getByRole("option", { name: "Agenda" }).click();
+  const tabs = page.getByRole("radiogroup", { name: "View" });
+  await tabs.getByRole("radio", { name: "Agenda" }).click();
   await expect(page.getByTestId("activity-detail")).toContainText("14:00 – 15:00");
   await expect(page.getByTestId("activity-detail")).toContainText("Architecture Walkthrough");
 
-  await page.getByRole("combobox", { name: "View" }).click();
-  await page.getByRole("option", { name: "Materials & Recap" }).click();
+  await tabs.getByRole("radio", { name: "Materials & Recap" }).click();
   await expect(page.getByTestId("activity-resource-card")).toHaveCount(2);
   await expect(page.getByRole("link", { name: /Slide Deck/ })).toHaveAttribute(
     "href",

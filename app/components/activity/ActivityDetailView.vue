@@ -7,9 +7,8 @@ import {
   UiCard,
   UiNotice,
   UiSegmentedControl,
-  UiSelect,
 } from "@neoverse-ui/vue";
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { NuxtLink } from "#components";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import SkeletonReveal from "~/components/site/SkeletonReveal.vue";
@@ -47,12 +46,27 @@ const actorId = useActivityViewer(() => {
   error.value = undefined;
 }, query);
 
-const tabs = computed(() => [
-  { value: "overview", label: t("activity.tabOverview") },
-  { value: "agenda", label: t("activity.tabAgenda") },
-  { value: "checkpoints", label: t("activity.tabCheckpoints") },
-  { value: "recap", label: t("activity.tabRecap") },
-]);
+const compact = ref(false);
+let layout: MediaQueryList;
+function updateLayout() {
+  compact.value = layout.matches;
+}
+onMounted(() => {
+  layout = window.matchMedia("(max-width: 40rem)");
+  updateLayout();
+  layout.addEventListener("change", updateLayout);
+});
+
+const tabs = computed(() =>
+  (["Overview", "Agenda", "Checkpoints", "Recap"] as const).map((key) => {
+    const ariaLabel = t(`activity.tab${key}`);
+    return {
+      value: key.toLowerCase(),
+      label: compact.value ? t(`activity.tab${key}Short`) : ariaLabel,
+      ariaLabel,
+    };
+  }),
+);
 const checked = computed(
   () =>
     new Set(
@@ -76,6 +90,7 @@ async function changeRegistration(cancel: boolean) {
 }
 
 onBeforeUnmount(() => {
+  layout.removeEventListener("change", updateLayout);
   sequence++;
 });
 </script>
@@ -123,17 +138,17 @@ onBeforeUnmount(() => {
             <UiSegmentedControl
               v-model="activeTab"
               class="activity-detail-tabs"
-              stretch
               shape="rounded"
               :options="tabs"
               :aria-label="t('activity.viewLabel')"
             />
-            <div class="activity-detail-picker">
-              <UiSelect v-model="activeTab" :options="tabs" :aria-label="t('activity.viewLabel')" />
-            </div>
             <div :key="activeTab" class="activity-stack nv-appear" v-bind="presence('rise')">
               <template v-if="activeTab === 'overview'">
-                <ActivityMarkdown v-if="detail.description_md" :content="detail.description_md" />
+                <ActivityMarkdown
+                  v-if="detail.description_md"
+                  :content="detail.description_md"
+                  data-neoverse-material="solid"
+                />
                 <p v-else>{{ detail.summary || t("activity.noDescription") }}</p>
                 <section v-if="detail.speakers.length" class="activity-section">
                   <h2>{{ t("activity.speakers") }}</h2>
@@ -207,7 +222,7 @@ onBeforeUnmount(() => {
                 </section>
                 <section v-if="detail.recap_md" class="activity-section">
                   <h2>{{ t("activity.recap") }}</h2>
-                  <ActivityMarkdown :content="detail.recap_md" />
+                  <ActivityMarkdown :content="detail.recap_md" data-neoverse-material="solid" />
                 </section>
                 <p v-if="!detail.resources.length && !detail.recap_md" class="activity-muted">
                   {{ t("activity.noResources") }}

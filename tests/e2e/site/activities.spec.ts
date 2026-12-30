@@ -683,8 +683,8 @@ test("activity detail explains closed registration and prevents an impossible ca
   await expect(page.getByTestId("activity-detail")).toContainText("活动已结束");
   await expect(page.getByTestId("activity-cancel-reg-btn")).toHaveCount(0);
   await expect(page.getByTestId("activity-enter-pulse")).toHaveCount(0);
-  await page.getByRole("combobox", { name: "展示方式" }).click();
-  await page.getByRole("option", { name: "活动议程" }).click();
+  await expect(page.getByRole("combobox", { name: "展示方式" })).toHaveCount(0);
+  await page.getByRole("radio", { name: "活动议程" }).click();
   await expect(page.getByText("暂未配置议程安排。")).toBeVisible();
   await fits(page);
   const activities = page.locator(".site-navigation").getByRole("link", { name: "活动中心" });

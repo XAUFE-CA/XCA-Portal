@@ -41,11 +41,15 @@ async function installActivities(page: Page) {
     }),
   );
   const detail = () => {
-    const name = membership.status === "active" ? "欧阳小雨" : "欧阳**";
+    const active = membership.status === "active";
+    const name = active ? "欧阳小雨" : "欧阳**";
     return {
       ...workshop,
-      eligible_for_register: membership.status === "active",
-      speakers: [{ name, role: "", bio: "" }],
+      eligible_for_register: active,
+      speakers: [
+        { name, role: "", bio: "" },
+        { name: active ? "Ada Lovelace" : "**", role: "", bio: "" },
+      ],
       agenda: [{ time: "09:00", title: "开场", speaker: name, description: "" }],
       checkpoints: [],
       my_checkpoints: [],
@@ -63,9 +67,12 @@ test("same-account suspension and restoration update speaker cards and the selec
   await page.goto(`/activities/${workshop.slug}`);
   const detail = page.getByTestId("activity-detail");
   await expect(detail.getByText("小雨", { exact: true })).toBeVisible();
+  await expect(detail.getByText("AL", { exact: true })).toBeVisible();
   membership.status = "suspended";
   await returnFocus(page);
   await expect(detail.getByText("欧阳**", { exact: true })).toBeVisible();
+  await expect(detail.getByText("欧阳", { exact: true })).toBeVisible();
+  await expect(detail.getByRole("img", { name: "**", exact: true }).locator("svg")).toBeVisible();
   await expect(detail).not.toContainText("小雨");
   await page.getByRole("radio", { name: "活动议程" }).click();
   const agenda = detail.locator(".activity-agenda-row");
