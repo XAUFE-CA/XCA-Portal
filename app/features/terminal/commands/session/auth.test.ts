@@ -45,7 +45,7 @@ function client(): AuthClient {
     verifyCode: async () => ({ ok: true, value: identity }),
     verifyTotp: async () => ({ ok: true, value: identity }),
     verifyPasskey: async () => ({ ok: false, code: "service_unavailable" }),
-    finishGitHub: async () => failure,
+    finishOAuth: async () => failure,
     coordinateSensitive: async <T>(task: () => Promise<T>) => ({
       ok: true,
       value: await task(),
@@ -174,6 +174,25 @@ test("invalid TOTP waits for a fresh code with the same email, without sending m
     { email: "member@example.test", code: "012345" },
   ]);
   expect(session.identity().user).toBe("member");
+});
+
+test("a pending invitation cannot be consumed by an OAuth login shortcut", async () => {
+  const link = new InvitationLink("a".repeat(43));
+  const session = sessionWith(
+    createTerminalAuth(
+      client(),
+      () => link,
+      undefined,
+      () => "qq",
+    ),
+  );
+  const login = session.execute("login");
+  await tick();
+  expect(prompt(session).kind).toBe("email");
+  session.cancel();
+  await login;
+  expect(link.pending).toBe(false);
+  expect(session.identity().user).toBe("guest");
 });
 
 test("a link asks for the invited email directly and only sends after confirmation", async () => {

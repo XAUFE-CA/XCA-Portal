@@ -51,6 +51,8 @@ export const COMPOSE_MANAGED_KEYS = [
   "TOTP_ENCRYPTION_KEY",
   "GITHUB_OAUTH_CLIENT_ID",
   "GITHUB_OAUTH_CLIENT_SECRET",
+  "QQ_OAUTH_CLIENT_ID",
+  "QQ_OAUTH_CLIENT_SECRET",
   "PASSKEY_MANAGEMENT_ENABLED",
   "PASSKEY_AUTHENTICATION_ENABLED",
   "WEBAUTHN_RP_ID",
@@ -103,10 +105,10 @@ export function redactSecrets(text, secrets = []) {
   return out
     .replaceAll(/(postgres(?:ql)?:\/\/)[^@\s/]*@/gi, "$1<REDACTED>@")
     .replaceAll(
-      /(\/api\/v1\/auth\/oauth\/github\/callback|github\.com\/login\/oauth\/authorize)\?\S*/gi,
+      /(\/api\/v1\/auth\/oauth\/(?:github|qq)\/callback|github\.com\/login\/oauth\/authorize|graph\.qq\.com\/oauth2\.0\/(?:authorize|token|me))\?\S*/gi,
       "$1?<REDACTED>",
     )
-    .replaceAll(/#github=[A-Za-z0-9_-]+/g, "#github=<REDACTED>");
+    .replaceAll(/#(github|qq)=[A-Za-z0-9_-]+/g, "#$1=<REDACTED>");
 }
 
 export function isProductionTarget(values, options = {}) {
@@ -376,19 +378,20 @@ function validateOidcSettings(values, errors) {
   validateEncryptionKey(values, errors, "OIDC_KEY_ENCRYPTION_KEY");
 }
 
-function validateGitHubSettings(values, errors) {
-  const id = values.GITHUB_OAUTH_CLIENT_ID;
-  const secret = values.GITHUB_OAUTH_CLIENT_SECRET;
+function validateOAuthSettings(values, errors, provider) {
+  const prefix = `${provider.toUpperCase()}_OAUTH_CLIENT_`;
+  const id = values[`${prefix}ID`];
+  const secret = values[`${prefix}SECRET`];
   if (!id && !secret) return;
-  for (const name of ["GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET"]) {
-    const value = values[name];
-    if (!value || !/^[A-Za-z0-9._~-]{1,255}$/.test(value) || value.includes("CHANGE_ME")) {
-      errors.push(`${name} is missing or invalid`);
-    }
-  }
-  if (secret === id) errors.push("GITHUB_OAUTH_CLIENT_SECRET must differ from the client ID");
+  const safe = /^[A-Za-z0-9._~-]{1,255}$/;
+  const idPattern = provider === "QQ" ? /^[1-9][0-9]{0,19}$/ : safe;
+  if (!id || !idPattern.test(id) || id.includes("CHANGE_ME"))
+    errors.push(`${prefix}ID is missing or invalid`);
+  if (!secret || !safe.test(secret) || secret.includes("CHANGE_ME"))
+    errors.push(`${prefix}SECRET is missing or invalid`);
+  if (secret === id) errors.push(`${prefix}SECRET must differ from the client ID`);
   if (URL.parse(values.PUBLIC_ORIGIN)?.origin !== values.PUBLIC_ORIGIN) {
-    errors.push("GitHub OAuth requires a canonical PUBLIC_ORIGIN");
+    errors.push(`${provider} OAuth requires a canonical PUBLIC_ORIGIN`);
   }
 }
 
@@ -554,7 +557,8 @@ export function validateEnv(values, checkCertFile, options = {}) {
   if (values.PUBLIC_ORIGIN) validateOrigin(values.PUBLIC_ORIGIN, errors);
   validateFeatureSettings(values, errors);
   validateOidcSettings(values, errors);
-  validateGitHubSettings(values, errors);
+  validateOAuthSettings(values, errors, "GitHub");
+  validateOAuthSettings(values, errors, "QQ");
   if (values.TOTP_ENCRYPTION_KEY) {
     validateEncryptionKey(values, errors, "TOTP_ENCRYPTION_KEY");
     if (values.TOTP_ENCRYPTION_KEY === values.OIDC_KEY_ENCRYPTION_KEY) {

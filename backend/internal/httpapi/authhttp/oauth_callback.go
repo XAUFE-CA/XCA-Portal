@@ -54,21 +54,21 @@ func callbackFields(raw string) (state, code string, ok bool) {
 	return q.Get("state"), "", q.Get("error") == "access_denied"
 }
 
-func (h *oauthHandler) callback(w http.ResponseWriter, r *http.Request) {
+func (h *oauthProvider) callback(w http.ResponseWriter, r *http.Request) {
 	state, code, valid := callbackFields(r.URL.RawQuery)
 	browser := transport.CookieValue(r, h.flow.Name)
 	if !valid || browser == "" {
-		callbackRedirect(w, "", "", oauth.ErrInvalid)
+		h.callbackRedirect(w, "", "", oauth.ErrInvalid)
 		return
 	}
 	purpose, handle, err := h.service.Callback(r.Context(), browser, state, code)
-	callbackRedirect(w, purpose, handle, err)
+	h.callbackRedirect(w, purpose, handle, err)
 }
 
-func callbackRedirect(w http.ResponseWriter, purpose, handle string, err error) {
-	location := "/#github="
+func (h *oauthProvider) callbackRedirect(w http.ResponseWriter, purpose, handle string, err error) {
+	location := "/"
 	if purpose == "bind" {
-		location = "/account?section=security#github="
+		location = "/account?section=security"
 	}
 	switch {
 	case purpose != "login" && purpose != "bind":
@@ -80,6 +80,6 @@ func callbackRedirect(w http.ResponseWriter, purpose, handle string, err error) 
 	case err != nil || !oauthHandle(handle):
 		handle = "invalid"
 	}
-	w.Header().Set("Location", location+handle)
+	w.Header().Set("Location", location+"#"+h.name+"="+handle)
 	w.WriteHeader(http.StatusSeeOther)
 }

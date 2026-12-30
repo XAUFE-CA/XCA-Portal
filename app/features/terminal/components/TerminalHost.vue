@@ -421,6 +421,7 @@ defineExpose({
               "
             />
           </div>
+          <slot v-if="!intro && !running && !application" name="signin" />
           <TerminalInteraction
             v-if="visibleInteraction"
             :interaction="visibleInteraction"

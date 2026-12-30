@@ -20,19 +20,28 @@ const (
 	OAuthBindings  = "/api/v1/auth/oauth/bindings"
 	GitHubStart    = "/api/v1/auth/oauth/github/start"
 	GitHubCallback = oauth.GitHubCallback
+	QQStart        = "/api/v1/auth/oauth/qq/start"
+	QQCallback     = oauth.QQCallback
 	OAuthFinish    = "/api/v1/auth/oauth/finish"
 	OAuthUnbind    = "/api/v1/auth/oauth/unbind"
 )
 
 type oauthHandler struct {
+	github, qq oauthProvider
+	sessions   *session.Sessions
+	cfg        *config.Config
+	cookie     transport.SessionCookie
+	budget     SessionBudget
+}
+
+type oauthProvider struct {
+	name     string
+	enabled  bool
 	service  *oauth.Service
 	verifier *oauth.Verifier
-	sessions *session.Sessions
-	cfg      *config.Config
-	cookie   transport.SessionCookie
 	flow     http.Cookie
 	proof    http.Cookie
-	budget   SessionBudget
+	maxBody  int64
 }
 
 func NewOAuth(service *oauth.Service, verifier *oauth.Verifier, sessions *session.Sessions, cfg *config.Config, cookie transport.SessionCookie) http.Handler {
@@ -41,33 +50,45 @@ func NewOAuth(service *oauth.Service, verifier *oauth.Verifier, sessions *sessio
 	if window == 0 {
 		window = 5 * time.Minute
 	}
+	provider := func(name string, enabled bool, s *oauth.Service, v *oauth.Verifier) oauthProvider {
+		makeCookie := func(suffix string, ttl time.Duration) http.Cookie {
+			key := "xca_" + name + suffix
+			if secure {
+				key = "__Host-" + key
+			} else {
+				key += "_dev"
+			}
+			return http.Cookie{Name: key, Secure: secure, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(ttl.Seconds())}
+		}
+		return oauthProvider{
+			name: name, enabled: enabled, service: s, verifier: v, maxBody: cfg.MaxBodyBytes,
+			flow: makeCookie("", 5*time.Minute), proof: makeCookie("_verify", window),
+		}
+	}
 	return &oauthHandler{
-		service: service, verifier: verifier, sessions: sessions, cfg: cfg, cookie: cookie,
-		flow:  githubCookie("xca_github", secure, 5*time.Minute),
-		proof: githubCookie("xca_github_verify", secure, window),
+		sessions: sessions, cfg: cfg, cookie: cookie,
+		github: provider("github", cfg.GitHubClientID != "" && cfg.GitHubClientSecret != "", service, verifier),
+		qq:     provider("qq", cfg.QQClientID != "" && cfg.QQClientSecret != "", service.ForQQ(), verifier.ForQQ()),
 	}
-}
-
-func githubCookie(name string, secure bool, ttl time.Duration) http.Cookie {
-	if secure {
-		name = "__Host-" + name
-	} else {
-		name += "_dev"
-	}
-	return http.Cookie{Name: name, Secure: secure, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(ttl.Seconds())}
 }
 
 func (h *oauthHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	transport.SetSecurityHeaders(w)
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	path := r.URL.Path
-	authorization := path == GitHubStart || path == GitHubCallback || path == OAuthFinish
-	if authorization && (h.cfg.GitHubClientID == "" || h.cfg.GitHubClientSecret == "") {
+	p := &h.github
+	switch path {
+	case QQStart, QQCallback, QQStepUpOptions, QQStepUpVerify:
+		p = &h.qq
+	}
+	callback := path == GitHubCallback || path == QQCallback
+	if (callback || path == GitHubStart || path == QQStart) && !p.enabled ||
+		path == OAuthFinish && !h.github.enabled && !h.qq.enabled {
 		transport.WriteError(w, 404, "invalid_request")
 		return
 	}
 	method := http.MethodPost
-	if path == OAuthBindings || path == GitHubCallback {
+	if path == OAuthBindings || callback {
 		method = http.MethodGet
 	}
 	if r.Method != method {
@@ -80,12 +101,12 @@ func (h *oauthHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	origins := r.Header.Values("Origin")
-	if path != GitHubCallback && (method == http.MethodPost || len(origins) > 0) &&
+	if !callback && (method == http.MethodPost || len(origins) > 0) &&
 		(len(origins) != 1 || h.cfg.PublicOrigin == "" || origins[0] != h.cfg.PublicOrigin) {
 		transport.WriteError(w, 403, "invalid_request")
 		return
 	}
-	if path != GitHubCallback && r.URL.RawQuery != "" || method == http.MethodGet && (r.ContentLength != 0 || len(r.TransferEncoding) > 0) {
+	if !callback && r.URL.RawQuery != "" || method == http.MethodGet && (r.ContentLength != 0 || len(r.TransferEncoding) > 0) {
 		oauthError(w, auth.ErrInvalidRequest)
 		return
 	}
@@ -98,17 +119,18 @@ func (h *oauthHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, &ratelimit.Error{RetryAfterSeconds: after})
 		return
 	}
-	if path == GitHubCallback {
-		h.callback(w, r)
+	if callback {
+		p.callback(w, r)
 		return
 	}
-	h.portal(w, r, ip)
+	h.portal(w, r, ip, p)
 }
 
-func (h *oauthHandler) portal(w http.ResponseWriter, r *http.Request, ip netip.Addr) {
+func (h *oauthHandler) portal(w http.ResponseWriter, r *http.Request, ip netip.Addr, p *oauthProvider) {
 	var purpose, handle, bindingID, operation, user, request string
+	provider := p.name
 	switch r.URL.Path {
-	case GitHubStart:
+	case GitHubStart, QQStart:
 		var oidc *string
 		if !transport.DecodeObject(w, r, h.cfg.MaxBodyBytes, map[string]any{
 			"purpose": &purpose, "oidc_request": transport.Optional{Target: &oidc},
@@ -123,7 +145,9 @@ func (h *oauthHandler) portal(w http.ResponseWriter, r *http.Request, ip netip.A
 			request = *oidc
 		}
 	case OAuthFinish:
-		if !transport.DecodeObject(w, r, h.cfg.MaxBodyBytes, map[string]any{"purpose": &purpose, "handle": &handle}) {
+		if !transport.DecodeObject(w, r, h.cfg.MaxBodyBytes, map[string]any{
+			"purpose": &purpose, "handle": &handle, "provider": transport.Optional{Target: &provider},
+		}) {
 			return
 		}
 		if !oauthHandle(handle) {
@@ -131,7 +155,9 @@ func (h *oauthHandler) portal(w http.ResponseWriter, r *http.Request, ip netip.A
 			return
 		}
 	case OAuthUnbind:
-		if !transport.DecodeObject(w, r, h.cfg.MaxBodyBytes, map[string]any{"binding_id": &bindingID}) {
+		if !transport.DecodeObject(w, r, h.cfg.MaxBodyBytes, map[string]any{
+			"binding_id": &bindingID, "provider": transport.Optional{Target: &provider},
+		}) {
 			return
 		}
 		if !session.ValidOperationID(bindingID) {
@@ -140,6 +166,19 @@ func (h *oauthHandler) portal(w http.ResponseWriter, r *http.Request, ip netip.A
 		}
 	}
 	if r.URL.Path == OAuthFinish || r.URL.Path == OAuthUnbind {
+		switch provider {
+		case h.qq.name:
+			p = &h.qq
+		case h.github.name:
+			p = &h.github
+		default:
+			oauthError(w, auth.ErrInvalidRequest)
+			return
+		}
+		if r.URL.Path == OAuthFinish && !p.enabled {
+			transport.WriteError(w, 404, "invalid_request")
+			return
+		}
 		ops := r.Header.Values("X-XCA-Auth-Operation")
 		if len(ops) != 1 || !session.ValidOperationID(ops[0]) {
 			oauthError(w, auth.ErrInvalidRequest)
@@ -147,7 +186,7 @@ func (h *oauthHandler) portal(w http.ResponseWriter, r *http.Request, ip netip.A
 		}
 		operation = ops[0]
 	}
-	if (r.URL.Path == GitHubStart || r.URL.Path == OAuthFinish) && purpose != "login" && purpose != "bind" {
+	if (r.URL.Path == GitHubStart || r.URL.Path == QQStart || r.URL.Path == OAuthFinish) && purpose != "login" && purpose != "bind" {
 		oauthError(w, auth.ErrInvalidRequest)
 		return
 	}
@@ -171,29 +210,29 @@ func (h *oauthHandler) portal(w http.ResponseWriter, r *http.Request, ip netip.A
 	var result any
 	var err error
 	switch r.URL.Path {
-	case GitHubStepUpOptions, GitHubStepUpVerify:
+	case GitHubStepUpOptions, GitHubStepUpVerify, QQStepUpOptions, QQStepUpVerify:
 		if len(r.Header.Values("X-XCA-Auth-Operation")) != 0 {
 			oauthError(w, auth.ErrInvalidRequest)
 			return
 		}
-		if r.URL.Path == GitHubStepUpOptions {
-			h.stepUpOptions(w, r, token, user, ip)
+		if r.URL.Path == GitHubStepUpOptions || r.URL.Path == QQStepUpOptions {
+			p.stepUpOptions(w, r, token, user, ip)
 		} else {
-			h.stepUpVerify(w, r, token, user)
+			p.stepUpVerify(w, r, token, user)
 		}
 		return
 	case OAuthBindings:
-		result, err = h.service.Bindings(ctx, token, user)
+		result, err = p.service.Bindings(ctx, token, user)
 	case OAuthUnbind:
 		var replacement string
-		replacement, err = h.verified(r).Unbind(ctx, token, user, bindingID, operation)
+		replacement, err = p.verified(r).Unbind(ctx, token, user, bindingID, operation)
 		if err == nil && replacement != "" {
 			http.SetCookie(w, h.cookie.Cookie(replacement, false))
 		}
-	case GitHubStart:
+	case GitHubStart, QQStart:
 		var authorizationURL string
-		flow := h.flow
-		authorizationURL, flow.Value, err = h.verified(r).Start(ctx, purpose, token, user, transport.CookieValue(r, flow.Name), request, ip)
+		flow := p.flow
+		authorizationURL, flow.Value, err = p.verified(r).Start(ctx, purpose, token, user, transport.CookieValue(r, flow.Name), request, ip)
 		if err == nil {
 			http.SetCookie(w, &flow)
 			result = struct {
@@ -202,7 +241,7 @@ func (h *oauthHandler) portal(w http.ResponseWriter, r *http.Request, ip netip.A
 		}
 	case OAuthFinish:
 		var identity auth.Identity
-		token, identity, request, err = h.verified(r).Finish(ctx, purpose, token, user, transport.CookieValue(r, h.flow.Name), handle, operation)
+		token, identity, request, err = p.verified(r).Finish(ctx, purpose, token, user, transport.CookieValue(r, p.flow.Name), handle, operation)
 		if err == nil && purpose == "login" {
 			http.SetCookie(w, h.cookie.Cookie(token, false))
 			transport.WriteLogin(w, &identity, request)
@@ -219,7 +258,7 @@ func (h *oauthHandler) portal(w http.ResponseWriter, r *http.Request, ip netip.A
 	}
 }
 
-func (h *oauthHandler) verified(r *http.Request) *oauth.Service {
+func (h *oauthProvider) verified(r *http.Request) *oauth.Service {
 	return h.service.WithVerification(transport.CookieValue(r, h.proof.Name))
 }
 

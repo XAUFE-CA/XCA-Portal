@@ -13,12 +13,12 @@ import (
 
 type managementAccess struct {
 	sid, method, email            string
-	githubSession                 bool
+	bindingID                     string
 	expires, deadline, verifiedAt time.Time
 }
 
-// A GitHub login cannot authorize its own removal. Only independent factors establish freshness.
-// GitHub 登录本身不能授权解绑，只有独立凭据可以证明近期验证。
+// OAuth sign-in never establishes freshness, even for another provider.
+// 第三方登录不能充当近期身份验证，管理其他平台的绑定时也一样。
 func (s *Service) lockRecent(ctx context.Context, tx pgx.Tx, digest []byte, user string) (managementAccess, error) {
 	var access managementAccess
 	owner, err := session.LockPrincipal(ctx, tx, digest)
@@ -30,7 +30,7 @@ func (s *Service) lockRecent(ctx context.Context, tx pgx.Tx, digest []byte, user
 	}
 	var now time.Time
 	var verified *time.Time
-	err = tx.QueryRow(ctx, `SELECT s.id::text,s.oauth_binding_id IS NOT NULL,s.expires_at,u.email,clock_timestamp(),
+	err = tx.QueryRow(ctx, `SELECT s.id::text,COALESCE(s.oauth_binding_id::text,''),s.expires_at,u.email,clock_timestamp(),
 		CASE WHEN s.authentication_method='email_otp' THEN s.otp_verified_at
 		WHEN s.authentication_method='totp' AND $2 AND EXISTS (SELECT FROM totp_credentials c
 			WHERE c.user_id=u.id AND c.confirmed_at<=s.created_at FOR SHARE) THEN s.created_at
@@ -38,7 +38,7 @@ func (s *Service) lockRecent(ctx context.Context, tx pgx.Tx, digest []byte, user
 			WHERE c.user_id=u.id AND c.rp_id=$4 AND c.revoked_at IS NULL AND c.created_at<=s.created_at FOR SHARE)
 			AND NOT EXISTS (SELECT FROM passkey_credentials c WHERE c.user_id=u.id AND c.rp_id=$4
 				AND c.revoked_at>=s.created_at) THEN s.created_at END`+session.PrincipalSourceSQL+session.ActivePrincipalWhereSQL,
-		digest, s.methods.TOTP, s.methods.Passkey, s.rpID).Scan(&access.sid, &access.githubSession, &access.expires, &access.email, &now, &verified)
+		digest, s.methods.TOTP, s.methods.Passkey, s.rpID).Scan(&access.sid, &access.bindingID, &access.expires, &access.email, &now, &verified)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return access, ErrSession
 	}
@@ -55,13 +55,13 @@ func (s *Service) lockRecent(ctx context.Context, tx pgx.Tx, digest []byte, user
 	target := s.target(digest, user, access.email)
 	err = tx.QueryRow(ctx, `SELECT g.expires_at,(g.session_data->>'verified_at')::timestamptz,CASE WHEN g.verified_by_otp THEN 'email_otp'
 		WHEN g.credential_id IS NOT NULL THEN 'passkey' ELSE 'totp' END FROM passkey_step_up g
-		WHERE g.flow_id=$1 AND g.session_id=$2 AND g.user_id=$3 AND g.purpose='github_manage'
+		WHERE g.flow_id=$1 AND g.session_id=$2 AND g.user_id=$3 AND g.purpose=$9
 		AND g.rp_id=$4 AND g.origin=$5 AND g.operation_target=$6 AND g.expires_at>clock_timestamp()
 		AND (g.verified_by_otp OR ($7 AND EXISTS (SELECT FROM passkey_credentials c WHERE c.id=g.credential_id
 			AND c.user_id=g.user_id AND c.rp_id=g.rp_id AND c.revoked_at IS NULL FOR SHARE))
 			OR ($8 AND EXISTS (SELECT FROM totp_credentials c WHERE c.id=g.totp_id
 			AND c.user_id=g.user_id AND c.confirmed_at IS NOT NULL FOR SHARE))) FOR SHARE OF g`,
-		s.proof, access.sid, user, s.rpID, s.origin, hex.EncodeToString(target[:]), s.methods.Passkey, s.methods.TOTP).Scan(&access.deadline, &access.verifiedAt, &access.method)
+		s.proof, access.sid, user, s.rpID, s.origin, hex.EncodeToString(target[:]), s.methods.Passkey, s.methods.TOTP, s.intent()).Scan(&access.deadline, &access.verifiedAt, &access.method)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return access, ErrRecent
 	}
@@ -105,8 +105,8 @@ func (s *Service) replaceSession(ctx context.Context, tx pgx.Tx, a managementAcc
 		INSERT INTO sessions(session_digest,user_id,expires_at,authentication_method,created_at)
 		SELECT $1,$2,$3,$4,$5 WHERE $3::timestamptz>clock_timestamp() RETURNING id
 	) UPDATE passkey_step_up SET session_id=replacement.id,operation_target=$6 FROM replacement
-		WHERE flow_id=$7 AND session_id=$8 AND purpose='github_manage'`,
-		digest[:], user, a.expires, a.method, a.verifiedAt, hex.EncodeToString(target[:]), s.proof, a.sid)
+		WHERE flow_id=$7 AND session_id=$8 AND purpose=$9`,
+		digest[:], user, a.expires, a.method, a.verifiedAt, hex.EncodeToString(target[:]), s.proof, a.sid, s.intent())
 	if err != nil {
 		return "", auth.ErrUnavailable
 	}

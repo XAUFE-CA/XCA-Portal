@@ -6,6 +6,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isolateOAuthCredentials } from "./oauth-env.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const backend = resolve(root, "backend");
@@ -20,6 +21,7 @@ const apiPort = 18081;
 const encodeKey = () => randomBytes(32).toString("base64");
 const label = randomBytes(5).toString("hex");
 const email = `pilot-${label}@example.invalid`;
+isolateOAuthCredentials();
 const env = {
   ...process.env,
   APP_ENV: "test",

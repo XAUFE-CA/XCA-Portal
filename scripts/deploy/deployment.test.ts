@@ -48,6 +48,19 @@ test("v18 update stops writers before backup, migrates once to v25, verifies the
   expect(host.changes).toEqual([]);
 });
 
+test("OAuth preflight rejects leaked CLI credentials and partial legacy environments", async () => {
+  const host = fixture();
+  host.initial = host.schema = host.target = MAX_SCHEMA;
+  host.failure = "leaked-qq";
+  expect((await host.run("check")).error).toContain("Compose project");
+  host.failure = "";
+  host.activeSettings = { GITHUB_OAUTH_CLIENT_ID: "", GITHUB_OAUTH_CLIENT_SECRET: "" };
+  expect((await host.run("check")).status).toBe("PASS");
+  host.activeSettings.QQ_OAUTH_CLIENT_ID = "";
+  expect((await host.run("check")).error).toContain("environment");
+  expect(host.changes).toEqual([]);
+});
+
 for (const version of [22, 23, 24]) {
   test(`v${version} remains healthy while planning its remaining migrations and cannot replace a migrated v25 API`, async () => {
     const host = fixture();

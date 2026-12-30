@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/oauth"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/session"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/config"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/httpapi"
@@ -36,7 +37,37 @@ func (githubProvider) RoundTrip(r *http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
 }
 
-func TestGitHubOAuthHTTPSequence(t *testing.T) {
+const qqOpenID = "0123456789ABCDEF0123456789ABCDEF"
+
+type qqProvider struct{}
+
+func (qqProvider) RoundTrip(r *http.Request) (*http.Response, error) {
+	q := r.URL.Query()
+	if r.Method != "GET" || r.URL.Scheme != "https" || r.URL.Host != "graph.qq.com" || q.Get("fmt") != "json" {
+		return nil, http.ErrNotSupported
+	}
+	var body string
+	switch r.URL.Path {
+	case "/oauth2.0/token":
+		if q.Get("client_id") != "123456" || q.Get("code") != "private-code" || q.Get("redirect_uri") != oauthOrigin+authhttp.QQCallback {
+			return nil, http.ErrNotSupported
+		}
+		body = `{"access_token":"private-token","expires_in":7776000,"refresh_token":"private-refresh"}`
+	case "/oauth2.0/me":
+		if q.Get("access_token") != "private-token" {
+			return nil, http.ErrNotSupported
+		}
+		body = `{"client_id":"123456","openid":"` + qqOpenID + `"}`
+	default:
+		return nil, http.ErrNotSupported
+	}
+	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+}
+
+type oauthCall func(path, body, owner, operation string, status int, cookies ...*http.Cookie) *httptest.ResponseRecorder
+
+func newOAuthHTTP(t *testing.T, provider http.RoundTripper, qq bool) (oauthCall, string, *http.Cookie) {
+	t.Helper()
 	ctx := t.Context()
 	dsn := testdb.New(t)
 	if err := migrations.Up(dsn); err != nil {
@@ -46,15 +77,19 @@ func TestGitHubOAuthHTTPSequence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	// This non-parallel test only replaces outbound GitHub HTTP, not the portal handler or database.
-	// 此用例不并行，只替换对 GitHub 的出站请求，实际调用门户处理器和数据库。
+	t.Cleanup(db.Close)
+	// These non-parallel tests replace only outbound provider HTTP, not the portal handler or database.
+	// 这些用例不并行，只替换对外站的出站请求，实际调用门户处理器和数据库。
 	previous := http.DefaultTransport
-	http.DefaultTransport = githubProvider{}
-	defer func() { http.DefaultTransport = previous }()
-	h, err := httpapi.NewAuthHandler(db, nil, config.Config{Environment: "production", PublicOrigin: oauthOrigin, MaxBodyBytes: 1024,
+	http.DefaultTransport = provider
+	t.Cleanup(func() { http.DefaultTransport = previous })
+	cfg := config.Config{Environment: "production", PublicOrigin: oauthOrigin, MaxBodyBytes: 1024,
 		GitHubClientID: "client", GitHubClientSecret: "private-secret", RateLimitHMACKey: []byte(strings.Repeat("r", 32)),
-		Passkeys: config.PasskeyConfig{RecentOTP: 5 * time.Minute}, SessionTTL: time.Hour})
+		Passkeys: config.PasskeyConfig{RecentOTP: 5 * time.Minute}, SessionTTL: time.Hour}
+	if qq {
+		cfg.QQClientID, cfg.QQClientSecret = "123456", "private-qq-secret"
+	}
+	h, err := httpapi.NewAuthHandler(db, nil, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,23 +126,33 @@ func TestGitHubOAuthHTTPSequence(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
-		if w.Code != status || w.Header().Get("Cache-Control") != "no-store" || strings.Contains(w.Body.String()+w.Header().Get("Location"), "private-") {
+		public := w.Body.String() + w.Header().Get("Location") + w.Header().Get("Set-Cookie")
+		if strings.Contains(public, "private-") || strings.Contains(public, qqOpenID) {
+			t.Fatal("exposed provider data")
+		}
+		if w.Code != status || w.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("%s: status %d, expected %d; body %s", strings.Split(path, "?")[0], w.Code, status, w.Body.String())
 		}
 		return w
 	}
-	cookie := func(w *httptest.ResponseRecorder, name string) *http.Cookie {
-		t.Helper()
-		values := w.Result().Cookies()
-		if len(values) != 1 || values[0].Name != name || !values[0].Secure || !values[0].HttpOnly || values[0].Domain != "" || values[0].Path != "/" || values[0].SameSite != http.SameSiteLaxMode || values[0].MaxAge <= 0 {
-			t.Fatalf("expected one protected %s cookie", name)
-		}
-		return values[0]
+	return call, user, portal
+}
+
+func protectedCookie(t *testing.T, w *httptest.ResponseRecorder, name string) *http.Cookie {
+	t.Helper()
+	values := w.Result().Cookies()
+	if len(values) != 1 || values[0].Name != name || !values[0].Secure || !values[0].HttpOnly || values[0].Domain != "" || values[0].Path != "/" || values[0].SameSite != http.SameSiteLaxMode || values[0].MaxAge <= 0 {
+		t.Fatalf("expected one protected %s cookie", name)
 	}
+	return values[0]
+}
+
+func TestGitHubOAuthHTTPSequence(t *testing.T) {
+	call, user, portal := newOAuthHTTP(t, githubProvider{}, false)
 	returnFromGitHub := func(purpose, owner, prefix string, active *http.Cookie) (string, *http.Cookie) {
 		t.Helper()
 		w := call(authhttp.GitHubStart, `{"purpose":"`+purpose+`"}`, owner, "", 200, active)
-		browser := cookie(w, "__Host-xca_github")
+		browser := protectedCookie(t, w, "__Host-xca_github")
 		var start struct {
 			URL string `json:"authorization_url"`
 		}
@@ -136,7 +181,7 @@ func TestGitHubOAuthHTTPSequence(t *testing.T) {
 	const op = "aabbccdd-1234-4abc-8abc-000000000002"
 	call(authhttp.OAuthFinish, login, "", op, 409, flow, portal)
 	w = call(authhttp.OAuthFinish, login, "", op, 200, flow)
-	loggedIn := cookie(w, "__Host-xca_session")
+	loggedIn := protectedCookie(t, w, "__Host-xca_session")
 	if !strings.Contains(w.Body.String(), `"user_id":"`+user+`"`) || loggedIn.Value == portal.Value {
 		t.Fatal("missing linked portal identity or session rotation")
 	}
@@ -158,5 +203,92 @@ func TestGitHubOAuthHTTPSequence(t *testing.T) {
 	if w.Header().Get("Set-Cookie") != "" {
 		t.Fatal("unlink replaced an unrelated email session")
 	}
+	call(authhttp.OAuthBindings, "", user, "", 401, loggedIn)
+}
+
+func TestQQOAuthHTTPSequence(t *testing.T) {
+	call, user, portal := newOAuthHTTP(t, qqProvider{}, true)
+	start := func(body, owner string, active *http.Cookie) (string, *http.Cookie) {
+		t.Helper()
+		w := call(authhttp.QQStart, body, owner, "", 200, active)
+		browser := protectedCookie(t, w, "__Host-xca_qq")
+		var result struct {
+			URL string `json:"authorization_url"`
+		}
+		if json.Unmarshal(w.Body.Bytes(), &result) != nil || !strings.HasPrefix(result.URL, "https://graph.qq.com/oauth2.0/authorize?") ||
+			strings.Contains(result.URL, oauthState) || browser.MaxAge != 300 {
+			t.Fatal("unexpected QQ authorization URL or flow lifetime")
+		}
+		u, err := url.Parse(result.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := u.Query()
+		if len(q) != 4 || q.Get("redirect_uri") != oauthOrigin+authhttp.QQCallback || q.Get("response_type") != "code" ||
+			q.Get("client_id") != "123456" || len(q.Get("state")) != 43 {
+			t.Fatal("unexpected QQ authorization parameters")
+		}
+		return "?state=" + q.Get("state"), browser
+	}
+	callback := func(path, prefix string, cookies ...*http.Cookie) string {
+		t.Helper()
+		w := call(path, "", "", "", 303, cookies...)
+		handle, ok := strings.CutPrefix(w.Header().Get("Location"), prefix)
+		if !ok || w.Header().Get("Set-Cookie") != "" || w.Body.Len() != 0 || w.Header().Get("Referrer-Policy") != "no-referrer" {
+			t.Fatal("unexpected QQ callback response")
+		}
+		return handle
+	}
+	const guest = `{"purpose":"login"}`
+	const code = "&code=private-code"
+	call(authhttp.QQStart, guest, "", "", 409, portal)
+	state, flow := start(guest, "", nil)
+	if callback(authhttp.QQCallback+state+"&error=access_denied", "/#qq=", flow) != "denied" ||
+		callback(authhttp.QQCallback+state+code, "/#qq=", flow) != "invalid" {
+		t.Fatal("QQ denial was not final")
+	}
+	state, flow = start(guest, "", nil)
+	if callback(authhttp.QQCallback+state+code, "/#qq=", flow) != "invalid" {
+		t.Fatal("unlinked QQ identity could sign in")
+	}
+	state, flow = start(`{"purpose":"bind"}`, user, portal)
+	wrong := &http.Cookie{Name: "__Host-xca_github", Value: flow.Value}
+	if callback(authhttp.QQCallback+state+code+"&error=access_denied", "/#qq=", flow) != "invalid" ||
+		callback(authhttp.QQCallback+state+code, "/#qq=", wrong) != "invalid" ||
+		callback(authhttp.GitHubCallback+state+code, "/#github=", wrong) != "invalid" {
+		t.Fatal("mixed or cross-provider callback accepted")
+	}
+	handle := callback(authhttp.QQCallback+state+code, "/account?section=security#qq=", flow, portal)
+	if len(handle) != 43 {
+		t.Fatal("missing QQ binding result")
+	}
+	bind := `{"purpose":"bind","handle":"` + handle + `"`
+	call(authhttp.OAuthFinish, bind+`}`, user, "aabbccdd-1234-4abc-8abc-000000000005", 400, wrong, portal)
+	w := call(authhttp.OAuthFinish, bind+`,"provider":"qq"}`, user, oauthUUID, 204, flow, portal)
+	if w.Header().Get("Set-Cookie") != "" {
+		t.Fatal("QQ binding replaced the actor session")
+	}
+	state, flow = start(`{"purpose":"login","oidc_request":"`+oauthState+`"}`, "", nil)
+	handle = callback(authhttp.QQCallback+state+code, "/#qq=", flow)
+	login := `{"provider":"qq","purpose":"login","handle":"` + handle + `"}`
+	const op = "aabbccdd-1234-4abc-8abc-000000000002"
+	call(authhttp.OAuthFinish, login, "", op, 409, flow, portal)
+	w = call(authhttp.OAuthFinish, login, "", op, 200, flow)
+	loggedIn := protectedCookie(t, w, "__Host-xca_session")
+	if !strings.Contains(w.Body.String(), `"user_id":"`+user+`"`) || !strings.Contains(w.Body.String(), `"oidc_request":"`+oauthState+`"`) || loggedIn.Value == portal.Value {
+		t.Fatal("missing portal identity, OIDC continuation or session rotation")
+	}
+	w = call(authhttp.OAuthBindings, "", user, "", 200, loggedIn)
+	var list oauth.Bindings
+	if json.Unmarshal(w.Body.Bytes(), &list) != nil || list.UserID != user || list.Binding != nil || list.QQ == nil || !list.QQ.Enabled ||
+		list.QQ.Binding == nil || list.QQ.Binding.Provider != "qq" || list.QQ.Binding.LastUsedAt == nil {
+		t.Fatal("unexpected QQ binding metadata")
+	}
+	unbind := `{"provider":"qq","binding_id":"` + list.QQ.Binding.ID + `"}`
+	w = call(authhttp.OAuthUnbind, unbind, user, "aabbccdd-1234-4abc-8abc-000000000003", 403, loggedIn)
+	if !strings.Contains(w.Body.String(), `"step_up_required"`) || w.Header().Get("Set-Cookie") != "" {
+		t.Fatal("QQ login authorized its own removal")
+	}
+	call(authhttp.OAuthUnbind, unbind, user, "aabbccdd-1234-4abc-8abc-000000000004", 204, portal)
 	call(authhttp.OAuthBindings, "", user, "", 401, loggedIn)
 }

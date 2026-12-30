@@ -58,10 +58,14 @@ func TestOAuthCallbackRedirect(t *testing.T) {
 		{"login", "private", nil, "/#github=invalid"},
 		{"", handle, errors.New("private"), "/#github=invalid"},
 	} {
-		rr := httptest.NewRecorder()
-		callbackRedirect(rr, tc.purpose, tc.value, tc.err)
-		if rr.Code != 303 || rr.Header().Get("Location") != tc.location || rr.Body.Len() != 0 || rr.Header().Get("Set-Cookie") != "" {
-			t.Errorf("unexpected redirect: %d %v %s", rr.Code, rr.Header(), rr.Body.String())
+		for _, name := range []string{"github", "qq"} {
+			rr := httptest.NewRecorder()
+			provider := oauthProvider{name: name}
+			provider.callbackRedirect(rr, tc.purpose, tc.value, tc.err)
+			location := strings.Replace(tc.location, "#github=", "#"+name+"=", 1)
+			if rr.Code != 303 || rr.Header().Get("Location") != location || rr.Body.Len() != 0 || rr.Header().Get("Set-Cookie") != "" {
+				t.Errorf("unexpected redirect: %d %v %s", rr.Code, rr.Header(), rr.Body.String())
+			}
 		}
 	}
 }

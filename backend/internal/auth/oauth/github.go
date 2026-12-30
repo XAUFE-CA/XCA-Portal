@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth"
 	"golang.org/x/oauth2"
@@ -19,13 +18,9 @@ import (
 
 const GitHubCallback = "/api/v1/auth/oauth/github/callback"
 
-type github struct {
-	app    oauth2.Config
-	client *http.Client
-}
-
-func newGitHub(id, secret, origin string) github {
-	return github{
+func newGitHub(id, secret, origin string) provider {
+	return provider{
+		name: "github", namespace: "github.com",
 		app: oauth2.Config{
 			ClientID: id, ClientSecret: secret, RedirectURL: origin + GitHubCallback,
 			Endpoint: oauth2.Endpoint{
@@ -34,34 +29,19 @@ func newGitHub(id, secret, origin string) github {
 				AuthStyle: oauth2.AuthStyleInParams,
 			},
 		},
-		client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		}},
+		client: loginClient(),
 	}
-}
-
-func (g *github) enabled() bool {
-	return g.app.ClientID != "" && g.app.ClientSecret != ""
 }
 
 // Derive a fresh verifier from independent random inputs without persisting it across the redirect.
 // 使用两个独立的随机值派生本次校验码，跨站跳转期间不保存校验码原文。
-func (g *github) verifier(state, browser string) string {
+func (g *provider) verifier(state, browser string) string {
 	mac := hmac.New(sha256.New, []byte(g.app.ClientSecret))
 	_, _ = io.WriteString(mac, "xca/github/pkce/v1\x00"+state+"\x00"+browser)
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func (g *github) authorize(state, browser string) string {
-	return g.app.AuthCodeURL(state,
-		oauth2.S256ChallengeOption(g.verifier(state, browser)),
-		oauth2.SetAuthURLParam("allow_signup", "false"),
-		oauth2.SetAuthURLParam("prompt", "select_account"))
-}
-
-func (g *github) subject(ctx context.Context, state, browser, code string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
-	defer cancel()
+func (g *provider) githubSubject(ctx context.Context, state, browser, code string) (string, error) {
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, g.client)
 	token, err := g.app.Exchange(ctx, code, oauth2.VerifierOption(g.verifier(state, browser)))
 	if err != nil {

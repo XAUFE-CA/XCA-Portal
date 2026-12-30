@@ -2,30 +2,32 @@ import { computed, ref, shallowRef } from "vue";
 import type { MessageKey } from "../../i18n";
 import { createPasskeyBrowser } from "../auth/passkey/browser";
 import type {
-  GitHubBindings,
-  GitHubChallenge,
-  GitHubFailure,
-  GitHubProof,
-} from "../auth/session/github";
-import type { GitHubVerifier } from "../auth/session/github-verification";
+  OAuthBindings,
+  OAuthChallenge,
+  OAuthFailure,
+  OAuthProof,
+  OAuthProvider,
+} from "../auth/session/oauth";
+import type { OAuthVerifier } from "../auth/session/oauth-verification";
 
-export type GitHubIntent =
+export type OAuthIntent = { provider: OAuthProvider } & (
   | { purpose: "start" }
   | { purpose: "bind"; handle: string }
-  | { purpose: "unbind"; bindingId: string };
+  | { purpose: "unbind"; bindingId: string }
+);
 
-type Method = GitHubProof["method"];
+type Method = OAuthProof["method"];
 type Phase = "send" | "prepare" | "verify" | "resume";
-type Verification = GitHubBindings["verification"];
+type Verification = OAuthBindings["verification"];
 type Context = {
-  verifier: GitHubVerifier;
-  resendAt: number;
+  verifier: OAuthVerifier;
+  resendAt: Record<OAuthProvider, number>;
   current(): boolean;
   verified(): void;
-  stop(code: GitHubFailure["code"]): void;
+  stop(code: OAuthFailure["code"]): void;
 };
 
-export class GitHubStepUp {
+export class OAuthStepUp {
   readonly method = ref<Method>("email");
   readonly code = ref("");
   readonly error = ref<MessageKey>();
@@ -33,7 +35,7 @@ export class GitHubStepUp {
   readonly resendIn = ref(0);
   readonly retryIn = ref(0);
   readonly sent = ref(false);
-  readonly passkey = shallowRef<Extract<GitHubChallenge, { method: "passkey" }>>();
+  readonly passkey = shallowRef<Extract<OAuthChallenge, { method: "passkey" }>>();
   readonly browser = createPasskeyBrowser();
   readonly ready = computed(
     () =>
@@ -49,7 +51,7 @@ export class GitHubStepUp {
   private closed = false;
 
   constructor(
-    readonly target: GitHubIntent,
+    readonly target: OAuthIntent,
     private readonly context: Context,
   ) {
     this.clock = window.setInterval(this.tick, 1000);
@@ -63,14 +65,15 @@ export class GitHubStepUp {
       this.context.stop("invalid_or_expired_step_up");
       return;
     }
-    this.resendIn.value = Math.max(0, Math.ceil((this.context.resendAt - now) / 1000));
+    const resendAt = this.context.resendAt[this.target.provider];
+    this.resendIn.value = Math.max(0, Math.ceil((resendAt - now) / 1000));
     this.retryIn.value = Math.max(0, Math.ceil((this.retryAt - now) / 1000));
     if (this.email && now >= this.email.expires) {
       this.email = undefined;
       this.sent.value = false;
       if (this.method.value === "email" && !this.pending.value) {
         this.code.value = "";
-        this.error.value = "github.codeExpired";
+        this.error.value = "oauth.codeExpired";
       }
     }
   };
@@ -109,7 +112,7 @@ export class GitHubStepUp {
     this.error.value = undefined;
   };
 
-  private failed({ code, retryAfterSeconds }: GitHubFailure) {
+  private failed({ code, retryAfterSeconds }: OAuthFailure) {
     switch (code) {
       case "authentication_required":
       case "write_coordination_unavailable":
@@ -117,16 +120,16 @@ export class GitHubStepUp {
       case "invalid_or_expired_code":
         this.error.value =
           this.method.value === "email" && !this.sent.value
-            ? "github.codeExpired"
+            ? "oauth.codeExpired"
             : "auth.retryCode";
         break;
       case "invalid_or_expired_step_up":
-        this.error.value = "github.factorFailed";
+        this.error.value = "oauth.factorFailed";
         break;
       case "rate_limited":
         if (retryAfterSeconds) {
           const until = Date.now() + retryAfterSeconds * 1000;
-          if (this.pending.value === "send") this.context.resendAt = until;
+          if (this.pending.value === "send") this.context.resendAt[this.target.provider] = until;
           else this.retryAt = until;
           this.tick();
         }
@@ -134,7 +137,7 @@ export class GitHubStepUp {
         break;
       default:
         this.error.value =
-          this.pending.value === "send" ? "accountCenter.codeFailed" : "github.verifyFailed";
+          this.pending.value === "send" ? "accountCenter.codeFailed" : "oauth.verifyFailed";
     }
   }
 
@@ -148,7 +151,7 @@ export class GitHubStepUp {
     this.timeout = window.setTimeout(
       () => {
         this.cancelRequest();
-        this.error.value = "github.timedOut";
+        this.error.value = "oauth.timedOut";
       },
       browser ? 120_000 : 45_000,
     );
@@ -185,13 +188,14 @@ export class GitHubStepUp {
         this.code.value = "";
         this.email = { flow: value.flow_id, expires: Date.parse(value.expires_at) };
         this.sent.value = true;
-        this.context.resendAt = Date.now() + (value.retryAfterSeconds ?? 0) * 1000;
+        this.context.resendAt[this.target.provider] =
+          Date.now() + (value.retryAfterSeconds ?? 0) * 1000;
         this.tick();
       }
     });
   };
 
-  private async assert(signal: AbortSignal): Promise<GitHubProof | undefined> {
+  private async assert(signal: AbortSignal): Promise<OAuthProof | undefined> {
     const method = this.method.value;
     if (method === "passkey") {
       const challenge = this.passkey.value;

@@ -109,13 +109,13 @@ v24 记录原版本、首次投稿和封面来源，每个原版本最多有一�
 
 [数据库和私有卷须配对备份与恢复](../../deploy/runbooks/updates.md#私有卷备份与恢复)。存在 WebP 记录时禁止回退至 v21，存在任何图片记录时禁止回退至 v20，即使文件已删除。故障时关闭对应的新上传入口，保留对原卷和图片记录的访问控制。
 
-### GitHub 绑定升级检查
+### OAuth 绑定升级检查
 
-[v25](../../backend/migrations/000025_github_oauth.up.sql) 在同一事务中增加 GitHub 绑定、授权流程和操作结果表，更新会话与操作约束，并为 `passkey_step_up_intent` 增加 `github_manage` 用途。绑定二次认证沿用原有凭据约束。运行角色可以建立和解除绑定，不可修改会话的绑定来源，也不能改写或删除操作结果。
+[v25](../../backend/migrations/000025_github_oauth.up.sql) 同时支持 GitHub 与 QQ 绑定、授权流程和操作结果。会话必须匹配绑定的账户和登录方式，`github_manage` 与 `qq_manage` 证明不能混用。运行角色可以建立和解除绑定，不可修改会话的绑定来源，也不能改写或删除操作结果。
 
-升级和恢复时须核对完整的 v25 结构与运行权限。缺少 `github_manage` 的同号草案不能作为正式库使用。
+升级和恢复时须核对完整的 v25 结构与运行权限，不能仅检查版本号。开发库若已应用只支持 GitHub 的未发布 v25，应先停止旧服务并备份，再显式执行 `migrate up`。只对匹配已知结构的库原地升级，保留已有绑定与会话。不要清空数据、手动改版本号或在已发布的迁移上覆盖文件。
 
-即使暂停 GitHub 登录，已绑定账户仍须能在当前门户会话中验证身份并解绑。门户、Go API 和入口代理须配套切换，按 [GitHub 绑定验收](../../deploy/README.md#github-绑定验收) 核对 Cookie 和请求头。数据库回退与镜像回滚分开处理，见 [故障与恢复](../../deploy/runbooks/production.md#故障与恢复)。
+即使暂停某个平台的登录，已绑定账户仍须能在当前门户会话中验证身份并解绑。门户、Go API 和入口代理须配套切换，按 [GitHub 绑定验收](../../deploy/README.md#github-绑定验收) 和 [QQ 绑定验收](../../deploy/README.md#qq-绑定验收) 核对 Cookie 和请求头。数据库回退与镜像回滚分开处理，见 [故障与恢复](../../deploy/runbooks/production.md#故障与恢复)。
 
 ## D2 数据库升级检查
 
@@ -162,7 +162,7 @@ v24 在 `invitations` 增加 `approval_content_id uuid`，与 `approval_activity
 
 停用旧 API 并备份后应用 [迁移 000013](../../backend/migrations/000013_activity_rotation_and_profile.up.sql)。同一事务将 [签到换码间隔](activities.md#运维与回退交接) 下限降至 8 秒，并增加学籍字段和资料验证码用途标记。旧账户沿用登录邮箱，学院、专业和班级初始为空。
 
-继续按版本顺序应用 [活动分类与节点删除迁移](activities.md#运维与回退交接)、[成员档案迁移](../../backend/migrations/000016_profile_setup.up.sql) 和 [签到节点历史迁移](../../backend/migrations/000017_checkpoint_history.up.sql)，再应用创意大厅建表、[用户名大小写迁移](../../backend/migrations/000019_login_case.up.sql)、[创意大厅授权迁移](#创意大厅授权)、[封面迁移](#封面私有卷)、[TOTP 迁移](../../backend/migrations/000023_totp.up.sql)、[作品生命周期迁移](#创意大厅授权) 和 [GitHub 登录与绑定二次认证迁移](#github-绑定升级检查)，确认版本为 25 且 `dirty=false`。
+继续按版本顺序应用 [活动分类与节点删除迁移](activities.md#运维与回退交接)、[成员档案迁移](../../backend/migrations/000016_profile_setup.up.sql) 和 [签到节点历史迁移](../../backend/migrations/000017_checkpoint_history.up.sql)，再应用创意大厅建表、[用户名大小写迁移](../../backend/migrations/000019_login_case.up.sql)、[创意大厅授权迁移](#创意大厅授权)、[封面迁移](#封面私有卷)、[TOTP 迁移](../../backend/migrations/000023_totp.up.sql)、[作品生命周期迁移](#创意大厅授权) 和 [OAuth 登录与绑定二次认证迁移](#oauth-绑定升级检查)，确认版本为 25 且 `dirty=false`。
 
 核对运行角色能更新登录邮箱、用户名和档案状态、保存资料、处理验证码、维护分类名称和删除已关闭签到的节点，再启动同版 API 并切换门户。旧版 API 会显示已删除的节点，不得混跑。旧标签页需刷新后再编辑。
 

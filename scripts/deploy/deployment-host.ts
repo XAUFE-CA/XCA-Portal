@@ -19,6 +19,7 @@ const secrets = [
   "private-token",
   "private-app",
   "private-github",
+  "private-qq",
 ];
 const cmd = ["--digest", NEW, "--yes"];
 const maintenance = [...cmd, "--approve-migration", NEW];
@@ -155,6 +156,9 @@ class Host {
       networks: { postgres_net: { name: network } },
       volumes: { media: { name: "isolated_media", external: true } },
       services: {
+        xcactl: {
+          environment: this.failure === "leaked-qq" ? { QQ_OAUTH_CLIENT_SECRET: "private-qq" } : {},
+        },
         api: {
           image,
           volumes: [
@@ -220,7 +224,12 @@ class Host {
   docker(args: string[], env: Record<string, string> = {}) {
     const { XCA_BACKEND_IMAGE: image, ...settings } = env;
     const values = parseEnvFile(this.config);
-    for (const key of ["GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET"])
+    for (const key of [
+      "GITHUB_OAUTH_CLIENT_ID",
+      "GITHUB_OAUTH_CLIENT_SECRET",
+      "QQ_OAUTH_CLIENT_ID",
+      "QQ_OAUTH_CLIENT_SECRET",
+    ])
       settings[key] = values[key] ?? "";
     for (const key of Object.keys(this.media))
       if (!settings[key] && values[key]) settings[key] = values[key];
@@ -258,7 +267,7 @@ class Host {
       this.changes.push("migrate");
       if (this.failure === "migration")
         throw new Error(
-          `guard rejected ${dbUrl("mig")} private-app private-SMTP\nX-XCA-Proxy-Secret: private-proxy\nAuthorization: Bearer private-token\nGITHUB_OAUTH_CLIENT_SECRET=private-github`,
+          `guard rejected ${dbUrl("mig")} private-app private-SMTP\nX-XCA-Proxy-Secret: private-proxy\nAuthorization: Bearer private-token\nGITHUB_OAUTH_CLIENT_SECRET=private-github\nQQ_OAUTH_CLIENT_SECRET=private-qq`,
         );
       this.schema = this.target;
     } else throw new Error("Unexpected Docker operation");
@@ -294,6 +303,16 @@ class Host {
       throw new Error("Unsafe probe");
     if (url.pathname === "/readyz" && this.current === NEW && this.failure === "timeout")
       throw new DOMException("private-token", "TimeoutError");
+    if (url.pathname === "/api/v1/auth/passkeys/capabilities")
+      return Response.json(
+        {
+          management: false,
+          authentication: false,
+          github: this.activeSettings.GITHUB_OAUTH_CLIENT_ID ? true : undefined,
+          qq: this.activeSettings.QQ_OAUTH_CLIENT_ID && this.failure !== "qq" ? true : undefined,
+        },
+        { headers: { "cache-control": "no-store" } },
+      );
     if (url.pathname === "/api/v1/media/capabilities")
       return Response.json(
         {

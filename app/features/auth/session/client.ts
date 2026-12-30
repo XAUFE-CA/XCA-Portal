@@ -1,13 +1,6 @@
 import type { components } from "../../../../backend/api/openapi.generated";
 import { DisplaySession } from "./display-session";
 import {
-  type GitHubChange,
-  type GitHubCompletion,
-  type GitHubFailure,
-  type GitHubResult,
-  githubOperation,
-} from "./github";
-import {
   type AcceptedCode,
   type AuthFailure,
   type AuthIdentity,
@@ -22,6 +15,13 @@ import {
   sendCode,
   sessionFrom,
 } from "./http";
+import {
+  type OAuthChange,
+  type OAuthCompletion,
+  type OAuthFailure,
+  type OAuthResult,
+  oauthOperation,
+} from "./oauth";
 import { type SessionRead, SessionReads } from "./session-reads";
 import { startTabSync, type TabSync } from "./tab-sync";
 import type { AuthClient, AuthClientOptions, AuthSnapshot } from "./types";
@@ -367,12 +367,12 @@ class BrowserAuthClient implements AuthClient {
     });
   }
 
-  async finishGitHub(
-    command: GitHubChange,
+  async finishOAuth(
+    command: OAuthChange,
     signal: AbortSignal,
-  ): Promise<GitHubResult<GitHubCompletion>> {
-    const { path, body, expectedUser, read } = githubOperation(command);
-    const result = await this.submitOperation<GitHubCompletion, GitHubFailure>(
+  ): Promise<OAuthResult<OAuthCompletion>> {
+    const { path, body, expectedUser, read } = oauthOperation(command);
+    const result = await this.submitOperation<OAuthCompletion, OAuthFailure>(
       path,
       body,
       expectedUser,

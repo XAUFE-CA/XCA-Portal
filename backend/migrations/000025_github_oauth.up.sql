@@ -3,26 +3,16 @@ BEGIN;
 CREATE TABLE oauth_bindings (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id uuid NOT NULL REFERENCES users(id),
-    provider text NOT NULL DEFAULT 'github' CHECK (provider = 'github'),
-    namespace text NOT NULL DEFAULT 'github.com' CHECK (namespace = 'github.com'),
-    subject text COLLATE "C" NOT NULL CHECK (subject ~ '^[1-9][0-9]{0,19}$'),
+    provider text NOT NULL DEFAULT 'github',
+    namespace text NOT NULL DEFAULT 'github.com',
+    subject text COLLATE "C" NOT NULL,
     created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     last_used_at timestamptz,
     UNIQUE (provider, namespace, subject),
     UNIQUE (user_id, provider)
 );
 
--- The source can disappear only after revocation, which also ends the linked OIDC sessions.
--- 先撤销门户会话并联动撤销关联的 OIDC 会话，才能删除绑定来源。
-ALTER TABLE sessions
-    ADD COLUMN oauth_binding_id uuid REFERENCES oauth_bindings(id) ON DELETE SET NULL,
-    DROP CONSTRAINT sessions_authentication_method_check,
-    ADD CONSTRAINT sessions_authentication_method_check CHECK (
-        authentication_method IN ('email_otp', 'passkey', 'totp', 'oauth_github')),
-    ADD CONSTRAINT sessions_oauth_source CHECK (oauth_binding_id IS NULL OR
-        (authentication_method IS NOT NULL AND authentication_method = 'oauth_github')),
-    ADD CONSTRAINT sessions_oauth_login CHECK (authentication_method <> 'oauth_github' OR
-        (otp_verified_at IS NULL AND (oauth_binding_id IS NOT NULL OR revoked_at IS NOT NULL)));
+ALTER TABLE sessions ADD COLUMN oauth_binding_id uuid;
 CREATE INDEX sessions_oauth_binding ON sessions(oauth_binding_id) WHERE oauth_binding_id IS NOT NULL;
 
 ALTER TABLE auth_operations
@@ -50,7 +40,7 @@ CREATE TABLE oauth_flows (
     expires_at timestamptz NOT NULL,
     claimed boolean NOT NULL DEFAULT false,
     result_digest bytea UNIQUE CHECK (octet_length(result_digest) = 32),
-    subject text COLLATE "C" CHECK (subject ~ '^[1-9][0-9]{0,19}$'),
+    subject text COLLATE "C",
     binding_id uuid,
     FOREIGN KEY (session_id, user_id) REFERENCES sessions(id, user_id) MATCH FULL ON DELETE CASCADE,
     CONSTRAINT oauth_flows_expiry_check CHECK (expires_at > created_at AND expires_at <= created_at + interval '5 minutes'),
@@ -60,17 +50,6 @@ CREATE TABLE oauth_flows (
 );
 CREATE INDEX oauth_flows_expiry ON oauth_flows(expires_at);
 CREATE INDEX oauth_flows_session ON oauth_flows(session_id) WHERE session_id IS NOT NULL;
-
-ALTER TABLE passkey_step_up DROP CONSTRAINT passkey_step_up_intent;
-ALTER TABLE passkey_step_up ADD CONSTRAINT passkey_step_up_intent CHECK (
-    (purpose IN ('oidc_reauth', 'activity_checkin', 'rbac_full_admin', 'invitation_full_admin', 'gallery_purge')
-        AND NOT verified_by_otp AND operation_target IS NOT NULL AND operation_target COLLATE "C" ~ '^[0-9a-f]{64}$') OR
-    (purpose IN ('register', 'revoke') AND operation_target IS NULL AND NOT verified_by_otp) OR
-    (purpose IN ('rbac_grant', 'rbac_revoke', 'membership_status', 'invitation_create', 'invitation_revoke',
-        'activity_cancel', 'activity_archive', 'activity_organizer', 'activity_attendance_override', 'github_manage')
-        AND operation_target IS NOT NULL AND operation_target COLLATE "C" ~ '^[0-9a-f]{64}$'
-        AND (NOT verified_by_otp OR credential_id IS NULL))
-);
 
 -- Default table grants must not allow rewriting the source of a session or an operation effect.
 -- 收窄默认表权限，禁止改写会话来源或操作记录。
@@ -94,5 +73,45 @@ BEGIN
         END IF;
     END LOOP;
 END $$;
+
+-- The guarded upgrade of GitHub-only databases starts here and preserves existing grants and records.
+-- 通过结构校验的 GitHub 单平台数据库从此处升级，保留已有授权与记录。
+ALTER TABLE oauth_bindings
+    ADD COLUMN authentication_method text GENERATED ALWAYS AS ('oauth_' || provider) STORED NOT NULL,
+    ADD UNIQUE (id, user_id, authentication_method),
+    ADD CONSTRAINT oauth_bindings_identity CHECK (
+        (provider = 'github' AND namespace = 'github.com' AND subject ~ '^[1-9][0-9]{0,19}$') OR
+        (provider = 'qq' AND namespace COLLATE "C" ~ '^[1-9][0-9]{0,19}$' AND subject ~ '^[0-9A-Fa-f]{32}$'));
+
+ALTER TABLE oauth_flows
+    ADD COLUMN provider text NOT NULL DEFAULT 'github',
+    ADD CONSTRAINT oauth_flows_identity CHECK (
+        (provider = 'github' AND (subject IS NULL OR subject ~ '^[1-9][0-9]{0,19}$')) OR
+        (provider = 'qq' AND client_id COLLATE "C" ~ '^[1-9][0-9]{0,19}$'
+            AND (subject IS NULL OR subject ~ '^[0-9A-Fa-f]{32}$')));
+
+-- Unlink only after revocation, retaining the account and login method even when the source is removed.
+-- 先撤销门户会话再解除绑定，删除来源后仍保留账户和登录方式。
+ALTER TABLE sessions
+    DROP CONSTRAINT sessions_authentication_method_check,
+    ADD CONSTRAINT sessions_authentication_method_check CHECK (
+        authentication_method IN ('email_otp', 'passkey', 'totp', 'oauth_github', 'oauth_qq')),
+    ADD CONSTRAINT sessions_oauth_source CHECK (oauth_binding_id IS NULL OR
+        (authentication_method IS NOT NULL AND authentication_method IN ('oauth_github', 'oauth_qq'))),
+    ADD CONSTRAINT sessions_oauth_login CHECK (authentication_method NOT IN ('oauth_github', 'oauth_qq') OR
+        (otp_verified_at IS NULL AND (oauth_binding_id IS NOT NULL OR revoked_at IS NOT NULL))),
+    ADD CONSTRAINT sessions_oauth_binding_id_fkey FOREIGN KEY (oauth_binding_id, user_id, authentication_method)
+        REFERENCES oauth_bindings(id, user_id, authentication_method) ON DELETE SET NULL (oauth_binding_id);
+
+ALTER TABLE passkey_step_up DROP CONSTRAINT passkey_step_up_intent;
+ALTER TABLE passkey_step_up ADD CONSTRAINT passkey_step_up_intent CHECK (
+    (purpose IN ('oidc_reauth', 'activity_checkin', 'rbac_full_admin', 'invitation_full_admin', 'gallery_purge')
+        AND NOT verified_by_otp AND operation_target IS NOT NULL AND operation_target COLLATE "C" ~ '^[0-9a-f]{64}$') OR
+    (purpose IN ('register', 'revoke') AND operation_target IS NULL AND NOT verified_by_otp) OR
+    (purpose IN ('rbac_grant', 'rbac_revoke', 'membership_status', 'invitation_create', 'invitation_revoke',
+        'activity_cancel', 'activity_archive', 'activity_organizer', 'activity_attendance_override', 'github_manage', 'qq_manage')
+        AND operation_target IS NOT NULL AND operation_target COLLATE "C" ~ '^[0-9a-f]{64}$'
+        AND (NOT verified_by_otp OR credential_id IS NULL))
+);
 
 COMMIT;

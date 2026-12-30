@@ -87,6 +87,54 @@ func TestGitHubOAuthCredentials(t *testing.T) {
 	}
 }
 
+func TestQQOAuthCredentials(t *testing.T) {
+	const id, secret = "QQ_OAUTH_CLIENT_ID", "QQ_OAUTH_CLIENT_SECRET"
+	env := testEnv()
+	if c, err := loadMap(env); err != nil || c.QQClientID != "" || c.QQClientSecret != "" {
+		t.Fatal("absent QQ credentials must leave login disabled")
+	}
+	env[id], env[secret] = "", ""
+	if c, err := loadMap(env); err != nil || c.QQClientID != "" || c.QQClientSecret != "" {
+		t.Fatal("blank QQ credentials must leave login disabled")
+	}
+	env[secret] = "test_App.Key-~"
+	for _, appID := range []string{"1", "99999999999999999999"} {
+		env[id] = appID
+		c, err := loadMap(env)
+		if err != nil || c.QQClientID != appID || c.QQClientSecret != env[secret] || c.GitHubClientID != "" || c.OIDCIssuer != "" {
+			t.Fatal("QQ credentials must work independently and preserve the full AppID")
+		}
+	}
+
+	env["GITHUB_OAUTH_CLIENT_ID"], env["GITHUB_OAUTH_CLIENT_SECRET"] = "Ov23.example-id", "test-github-key"
+	c, err := loadMap(env)
+	if err != nil || c.QQClientID != env[id] || c.QQClientSecret != env[secret] ||
+		c.GitHubClientID != env["GITHUB_OAUTH_CLIENT_ID"] || c.GitHubClientSecret != env["GITHUB_OAUTH_CLIENT_SECRET"] {
+		t.Fatal("enabling both OAuth providers must keep their credentials separate")
+	}
+}
+
+func TestQQOAuthRejectsInvalidCredentials(t *testing.T) {
+	const id, secret = "QQ_OAUTH_CLIENT_ID", "QQ_OAUTH_CLIENT_SECRET"
+	env := testEnv()
+	env[id], env[secret] = "123456", "private-test-credential"
+	for i, bad := range []struct{ key, value string }{
+		{id, ""}, {secret, ""}, {id, "0"}, {id, "01"}, {id, "123456789012345678901"},
+		{id, "+1"}, {id, "1a"}, {id, "１"}, {id, " 1"}, {id, "1\n"},
+		{secret, env[id]}, {secret, "test_CHANGE_ME"}, {secret, "${HOST_SECRET}"},
+		{secret, env[secret] + "\n"}, {secret, "密钥"}, {secret, strings.Repeat("x", 256)},
+		{"PUBLIC_ORIGIN", "http://portal.example.org"}, {"PUBLIC_ORIGIN", "https://portal.example.org:443"},
+	} {
+		previous := env[bad.key]
+		env[bad.key] = bad.value
+		c, err := loadMap(env)
+		if err == nil || err.Error() != invalid(bad.key).Error() || c.QQClientID != "" || c.QQClientSecret != "" {
+			t.Errorf("unsafe QQ configuration or diagnostic for %s (case %d)", bad.key, i)
+		}
+		env[bad.key] = previous
+	}
+}
+
 func TestTOTPEncryptionKey(t *testing.T) {
 	env := testEnv()
 	const name = "TOTP_ENCRYPTION_KEY"

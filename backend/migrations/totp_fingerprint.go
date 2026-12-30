@@ -40,7 +40,7 @@ const totpStructureFingerprint = `WITH objects AS (
 SELECT (SELECT count(*)=2 FROM methods)
 AND EXISTS (SELECT FROM rules WHERE relname='sessions' AND conname='sessions_authentication_method_check'
 	AND rule=CASE WHEN COALESCE($3::boolean, EXISTS (SELECT FROM actual WHERE relname='sessions' AND attname='oauth_binding_id'))
-	THEN $rule$` + githubSessionRule + `$rule$
+	THEN CASE WHEN $4 THEN $rule$` + githubSessionRule + `$rule$ ELSE $rule$` + oauthSessionRule + `$rule$ END
 	WHEN $2 THEN $rule$(authentication_method = ANY (ARRAY['email_otp'::text, 'passkey'::text, 'totp'::text]))$rule$
 	ELSE $rule$(authentication_method = ANY (ARRAY['email_otp'::text, 'passkey'::text]))$rule$ END)
 AND EXISTS (SELECT FROM rules WHERE relname='activity_attendance' AND conname='activity_attendance_verification_method_check'
@@ -79,7 +79,7 @@ func CheckTOTPSchema(ctx context.Context, pool *pgxpool.Pool) error {
 	var compatible bool
 	// The runtime login cannot read schema_migrations, so match the method check to the source column.
 	// 运行角色不能读取迁移版本表，按会话来源列核对登录方式约束。
-	if err := pool.QueryRow(ctx, query, "public", true, nil).Scan(&compatible); err != nil || !compatible {
+	if err := pool.QueryRow(ctx, query, "public", true, nil, false).Scan(&compatible); err != nil || !compatible {
 		return errors.New("cannot verify TOTP schema 000023; run migrate up and check permissions before starting the API")
 	}
 	return nil

@@ -130,7 +130,7 @@ v12 与 v24 的升级条件和旧版兼容性见 [数据库升级检查](backend
 | `revoke` | `--assignment-id` | 按具体分配撤销，不允许使最后一位全局管理员失效 |
 | `disable-account` | `--user-id` | 不允许停用最后一位全局管理员 |
 
-新版 CLI 操作 v11 至 v23 时，只允许 `rbac bootstrap` 和 `rbac recover`，其他 RBAC 命令返回冲突，不在旧库用四角色条件判断最后一位全局管理员。正式升级期间仅允许离线恢复，首次初始化和日常授权在 [迁移至 v25](../../deploy/runbooks/production.md#迁移至-v25) 后执行。GitHub 绑定二次认证不授予角色，也不能代替管理操作的专用证明。
+新版 CLI 操作 v11 至 v23 时，只允许 `rbac bootstrap` 和 `rbac recover`，其他 RBAC 命令返回冲突，不在旧库用四角色条件判断最后一位全局管理员。正式升级期间仅允许离线恢复，首次初始化和日常授权在 [迁移至 v25](../../deploy/runbooks/production.md#迁移至-v25) 后执行。GitHub 和 QQ 绑定二次认证不授予角色，也不能代替管理操作的专用证明。
 
 ### 全局管理员初始化与恢复
 

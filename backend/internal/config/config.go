@@ -35,6 +35,8 @@ type Config struct {
 	OIDCKey            []byte
 	GitHubClientID     string
 	GitHubClientSecret string
+	QQClientID         string
+	QQClientSecret     string
 	TOTPEncryptionKey  []byte
 	Passkeys           PasskeyConfig
 	Media              MediaConfig
@@ -98,7 +100,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	if err := loadOIDC(&c, lookup); err != nil {
 		return c, err
 	}
-	if err := loadGitHub(&c, lookup); err != nil {
+	if err := loadOAuth(&c, lookup); err != nil {
 		return c, err
 	}
 	const totpKey = "TOTP_ENCRYPTION_KEY"
@@ -292,26 +294,50 @@ func validAuthOrigin(origin string) bool {
 	return true
 }
 
-func loadGitHub(c *Config, lookup func(string) (string, bool)) error {
-	const idName, secretName = "GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET"
-	id, secret := value(lookup, idName, ""), value(lookup, secretName, "")
-	if id == "" && secret == "" {
-		return nil
+func loadOAuth(c *Config, lookup func(string) (string, bool)) error {
+	githubID, githubSecret, err := oauthCredentials(lookup, "GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET", validOAuthCredential)
+	if err != nil {
+		return err
 	}
-	if !validGitHubCredential(id) {
-		return invalid(idName)
+	qqID, qqSecret, err := oauthCredentials(lookup, "QQ_OAUTH_CLIENT_ID", "QQ_OAUTH_CLIENT_SECRET", validQQAppID)
+	if err != nil {
+		return err
 	}
-	if !validGitHubCredential(secret) || secret == id {
-		return invalid(secretName)
-	}
-	if !validAuthOrigin(c.PublicOrigin) {
+	if (githubID != "" || qqID != "") && !validAuthOrigin(c.PublicOrigin) {
 		return invalid("PUBLIC_ORIGIN")
 	}
-	c.GitHubClientID, c.GitHubClientSecret = id, secret
+	c.GitHubClientID, c.GitHubClientSecret = githubID, githubSecret
+	c.QQClientID, c.QQClientSecret = qqID, qqSecret
 	return nil
 }
 
-func validGitHubCredential(s string) bool {
+func oauthCredentials(lookup func(string) (string, bool), idName, secretName string, validID func(string) bool) (string, string, error) {
+	id, secret := value(lookup, idName, ""), value(lookup, secretName, "")
+	if id == "" && secret == "" {
+		return "", "", nil
+	}
+	if !validID(id) {
+		return "", "", invalid(idName)
+	}
+	if !validOAuthCredential(secret) || secret == id {
+		return "", "", invalid(secretName)
+	}
+	return id, secret, nil
+}
+
+func validQQAppID(id string) bool {
+	if len(id) == 0 || len(id) > 20 || id[0] == '0' {
+		return false
+	}
+	for _, c := range id {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func validOAuthCredential(s string) bool {
 	if s == "" || len(s) > 255 || strings.Contains(s, "CHANGE_ME") {
 		return false
 	}

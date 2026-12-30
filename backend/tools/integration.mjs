@@ -3,9 +3,11 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isolateOAuthCredentials } from "./oauth-env.mjs";
 
 const backend = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const project = `xca-integration-${randomBytes(16).toString("hex")}`;
+isolateOAuthCredentials();
 const env = {
   ...process.env,
   APP_ENV: "test",

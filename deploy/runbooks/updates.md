@@ -134,7 +134,7 @@ node "$CLI" update -c "$APP" -m "$MIG" --digest "$DIGEST" --yes --json
 
 `check` 和 `status` 在旧版干净库上提示升级至 v25，JSON 结果包含 `upgradeTo: 25`。v21 仍按 JPEG 和 PNG 约束验收。未发布草案不适用，按 [只读预检](production.md#只读预检) 核对结构，不得手改版本。
 
-从 v20 升至 v25 时，`plan` 应依次列出 `000021_media.up.sql`、`000022_media_webp.up.sql`、`000023_totp.up.sql`、`000024_gallery_lifecycle.up.sql` 和 `000025_github_oauth.up.sql`。正式 v23 只执行后两项，v24 只执行最后一项。即使关闭 GitHub 登录，也须同步更新门户、API 和 [代理配置](../README.md#github-oauth-登录)，以便已有账户验证后解绑。
+从 v20 升至 v25 时，`plan` 应依次列出 `000021_media.up.sql`、`000022_media_webp.up.sql`、`000023_totp.up.sql`、`000024_gallery_lifecycle.up.sql` 和 `000025_github_oauth.up.sql`。正式 v23 只执行后两项，v24 只执行最后一项。即使关闭 [GitHub 登录](../README.md#github-oauth-登录) 和 [QQ 登录](../README.md#qq-oauth-登录)，也须同步更新门户、API 和代理，以便已有账户验证后解绑。v25 的 `check` 还会核对门户返回的两项登录能力与 API 配置一致。
 
 v20 无图片卷，只备份数据库。v21 至 v25 自动执行 [配对备份](#私有卷备份与恢复)。核对项目、原卷、停写和异地恢复演练后，日常升级只需执行 `xca update`。
 
@@ -194,7 +194,7 @@ CLI 校验归档内容、配对关系和空目标，用单事务导入数据库�
 
 从 `history --json` 取出经审批的 `previousDigest` 作为 `PREVIOUS_DIGEST`。确认旧程序也兼容当前数据语义、权限与门户版本。回滚复用验签、备份和探测，要求相同的完整迁移链、干净版本和可核实的当前容器，不运行 `migrate` 或 `restore`。
 
-不能通过 `rollback` 跨迁移版本切换镜像，包括从 v25 切回不支持 GitHub 登录与绑定二次认证的 v24。数据库回退限制见 [故障与恢复](production.md#故障与恢复)。
+不能通过 `rollback` 跨迁移版本切换镜像，包括从 v25 切回不支持 GitHub 和 QQ 登录与绑定二次认证的 v24。数据库回退限制见 [故障与恢复](production.md#故障与恢复)。
 
 ```bash
 node "$CLI" rollback -c "$APP" -m "$MIG" --digest "$PREVIOUS_DIGEST" --dry-run

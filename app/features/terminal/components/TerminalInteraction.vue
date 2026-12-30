@@ -97,6 +97,14 @@ function menuKeydown(event: KeyboardEvent) {
             @click="interaction.type === 'menu' && interaction.select(item.id)"
           >
             <span class="xca-terminal-menu__cursor" aria-hidden="true">❯</span>
+            <img
+              v-if="item.id === 'qq'"
+              src="/brand/qq-login.png"
+              width="16"
+              height="16"
+              alt=""
+              aria-hidden="true"
+            >
             <span class="xca-terminal-menu__label">{{ item.label }}</span>
             <UiTerminalLine
               v-if="item.description"

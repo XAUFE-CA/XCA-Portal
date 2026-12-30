@@ -22,6 +22,12 @@ const BROWSER_HEADERS = [
   "x-xca-auth-operation",
   "x-xca-expected-user",
 ];
+const STEP_UP_HEADERS = [...PUBLIC_HEADERS, "cookie", "x-xca-expected-user"];
+const OAUTH_PREFIX = "/api/v1/auth/oauth/";
+const OAUTH_ROUTE =
+  /^\/api\/v1\/auth\/oauth\/(github|qq)\/(start|callback|step-up\/(?:options|verify))$/;
+const OAUTH_RETURN =
+  /^\/(?:account\?section=security)?#(github|qq)=(?:[A-Za-z0-9_-]{43}|denied|invalid|unavailable)$/;
 const PULSE_DISPLAY_HEADERS = [...BROWSER_HEADERS, "x-xca-pulse-display"];
 const PULSE_DISPLAY_ROUTE = /^\/api\/v1\/activities\/[^/]+\/pulse\/display$/;
 const RESPONSE_HEADERS: Record<string, true> = {
@@ -46,6 +52,12 @@ export function oidcMetadataTarget(path: string) {
 function requestHeaders(pathname: string, method?: string) {
   if (CLIENT_ENDPOINTS.includes(pathname)) return CLIENT_HEADERS;
   if (PUBLIC_ENDPOINTS.includes(pathname)) return PUBLIC_HEADERS;
+  if (pathname.startsWith(OAUTH_PREFIX)) {
+    const route = OAUTH_ROUTE.exec(pathname);
+    if (route) return route[2]?.startsWith("step-up/") ? STEP_UP_HEADERS : BROWSER_HEADERS;
+    if (!["finish", "unbind", "bindings"].includes(pathname.slice(OAUTH_PREFIX.length)))
+      return PUBLIC_HEADERS;
+  }
   return method === "GET" && PULSE_DISPLAY_ROUTE.test(pathname)
     ? PULSE_DISPLAY_HEADERS
     : BROWSER_HEADERS;
@@ -100,7 +112,23 @@ export function buildForwardHeaders(input: ForwardHeaderInput): Record<string, s
   const headers: Record<string, string> = {};
   for (const name of requestHeaders(input.pathname, input.method)) {
     const value = input.getHeader(name);
-    if (value) headers[name] = value;
+    if (!value) continue;
+    if (name === "cookie" && input.pathname.startsWith(OAUTH_PREFIX)) {
+      const route = OAUTH_ROUTE.exec(input.pathname);
+      if (route) {
+        const scoped = value
+          .split(";")
+          .map((part) => part.trim())
+          .filter((part) => {
+            const match = /^(?:__Host-)?xca_(github|qq)(?:_verify)?(?:_dev)?=/.exec(part);
+            return !match || match[1] === route[1];
+          })
+          .join("; ");
+        if (scoped) headers[name] = scoped;
+        continue;
+      }
+    }
+    headers[name] = value;
   }
   const secret = String(input.proxySecret ?? "").trim();
   if (secret && !/[\r\n]/.test(secret)) {
@@ -136,6 +164,45 @@ function redactProxyQuery(event: H3Event) {
   event.node.req.url = pathname;
   event.node.req.originalUrl = pathname;
   event.web = undefined;
+}
+
+// The callback only redirects. Only finish and unlink may issue a session.
+// 回调只允许重定向，只有完成登录和解绑才可签发会话。
+function filterOAuthResponse(event: H3Event, target: URL, response: Response) {
+  const route = OAUTH_ROUTE.exec(target.pathname);
+  const { headers, status } = response;
+  if (headers.has("location")) {
+    const location = OAUTH_RETURN.exec(headers.get("location") ?? "");
+    if (
+      event.method !== "GET" ||
+      status !== 303 ||
+      route?.[2] !== "callback" ||
+      location?.[1] !== route[1]
+    )
+      removeResponseHeader(event, "location");
+  }
+  if (!headers.has("set-cookie")) return;
+  let name: string | undefined;
+  if (event.method === "POST" && !target.search) {
+    if (route?.[2] === "start" && status === 200) name = route[1];
+    if (route?.[2] === "step-up/verify" && status === 204) name = `${route[1]}_verify`;
+    if (
+      (target.pathname === `${OAUTH_PREFIX}finish` && status === 200) ||
+      (target.pathname === `${OAUTH_PREFIX}unbind` && status === 204)
+    )
+      name = "session";
+  }
+  const cookies = event.node.res.getHeader("set-cookie");
+  if (
+    !name ||
+    !Array.isArray(cookies) ||
+    cookies.length !== 1 ||
+    !(
+      cookies[0]?.startsWith(`__Host-xca_${name}=`) ||
+      (target.protocol === "http:" && cookies[0]?.startsWith(`xca_${name}_dev=`))
+    )
+  )
+    removeResponseHeader(event, "set-cookie");
 }
 
 export async function sendBackendProxy(
@@ -175,7 +242,7 @@ export async function sendBackendProxy(
     trustEdgeOneIp: String(config.trustEdgeoneIp) === "true",
   });
   const allowlisted = requestHeaders(target.pathname, event.method);
-  const browser = allowlisted === BROWSER_HEADERS || allowlisted === PULSE_DISPLAY_HEADERS;
+  const browser = allowlisted.includes("cookie");
   try {
     const body = getRequestWebStream(event);
     // Unlike proxyRequest, sendProxy does not merge the incoming headers back into the request.
@@ -194,6 +261,7 @@ export async function sendBackendProxy(
           if (Object.hasOwn(RESPONSE_HEADERS, name) || (name === "set-cookie" && browser)) continue;
           removeResponseHeader(event, name);
         }
+        if (target.pathname.startsWith(OAUTH_PREFIX)) filterOAuthResponse(event, target, response);
         protectResponse(event);
       },
     });

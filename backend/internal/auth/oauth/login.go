@@ -37,8 +37,8 @@ func (s *Service) login(ctx context.Context, operation string, result, cookie []
 	}
 	var binding string
 	err = tx.QueryRow(ctx, `SELECT binding_id::text FROM oauth_flows WHERE result_digest=$1 AND browser_digest=$2
-		AND client_id=$3 AND redirect_uri=$4 AND user_id IS NULL AND binding_id IS NOT NULL
-		AND expires_at>clock_timestamp() FOR UPDATE`, result, cookie, s.github.app.ClientID, s.github.app.RedirectURL).Scan(&binding)
+		AND client_id=$3 AND redirect_uri=$4 AND provider=$5 AND user_id IS NULL AND binding_id IS NOT NULL
+		AND expires_at>clock_timestamp() FOR UPDATE`, result, cookie, s.app.ClientID, s.app.RedirectURL, s.name).Scan(&binding)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", auth.Identity{}, ErrInvalid
 	}
@@ -47,8 +47,8 @@ func (s *Service) login(ctx context.Context, operation string, result, cookie []
 	}
 	var id auth.Identity
 	err = tx.QueryRow(ctx, `SELECT u.id::text,u.login_name,`+session.ProfileSetupRequiredSQL+`
-		FROM users u JOIN oauth_bindings b ON u.id=b.user_id WHERE b.id=$1 AND b.provider='github'
-		AND u.status='active' FOR SHARE OF u`, binding).Scan(&id.UserID, &id.LoginName, &id.ProfileSetupRequired)
+		FROM users u JOIN oauth_bindings b ON u.id=b.user_id WHERE b.id=$1 AND b.provider=$2 AND b.namespace=$3
+		AND u.status='active' FOR SHARE OF u`, binding, s.name, s.namespace).Scan(&id.UserID, &id.LoginName, &id.ProfileSetupRequired)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", auth.Identity{}, ErrInvalid
 	}
@@ -63,7 +63,7 @@ func (s *Service) login(ctx context.Context, operation string, result, cookie []
 		return "", auth.Identity{}, ErrInvalid
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO sessions(session_digest,user_id,expires_at,authentication_method,oauth_binding_id)
-		VALUES ($1,$2,clock_timestamp()+make_interval(secs=>$3),'oauth_github',$4)`, digest[:], id.UserID, s.ttl.Seconds(), binding)
+		VALUES ($1,$2,clock_timestamp()+make_interval(secs=>$3),$4,$5)`, digest[:], id.UserID, s.ttl.Seconds(), "oauth_"+s.name, binding)
 	if err != nil {
 		return "", auth.Identity{}, auth.ErrUnavailable
 	}

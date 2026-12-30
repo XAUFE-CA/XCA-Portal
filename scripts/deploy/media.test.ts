@@ -113,6 +113,17 @@ test("initial up provisions the volume before migration and rejects any previous
   expect(host.changes).toEqual(["migrate", "previous"]);
 });
 
+test("v25 checks the portal QQ capability independently of GitHub", async () => {
+  const host = fixture();
+  host.schema = 0;
+  host.initial = host.target = MAX_SCHEMA;
+  host.absent = true;
+  appendFileSync(host.config, "QQ_OAUTH_CLIENT_ID=123456\nQQ_OAUTH_CLIENT_SECRET=private-qq\n");
+  expect((await host.run("up", "--require-digest")).status).toBe("PASS");
+  host.failure = "qq";
+  expect((await host.run("check")).error).toContain("/api/v1/auth/passkeys/capabilities");
+});
+
 test("standalone backup verifies the stopped API and rotates only intact pairs", async () => {
   const host = fixture();
   host.initial = host.schema = host.target = 22;

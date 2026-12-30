@@ -258,7 +258,7 @@ nginx -t && nginx -s reload
    - 在将要验收的门户域名通过终端发起邀请激活，确认真实 SMTP 投递 6 位 OTP 邮件成功。
    - 完成验证码登录，核对浏览器 Cookie 为 `__Host-xca_session`（`Secure`、`HttpOnly`、`SameSite=Lax`、`Path=/`、无 `Domain`），认证响应含 `Cache-Control: no-store`。
    - 验证刷新保持登录与退出登录后会话失效。
-   - 启用 GitHub 登录或已有绑定时，按 [GitHub 绑定验收](../README.md#github-绑定验收) 核对同源回调、二次认证和解绑后的会话。
+   - 登录入口已启用或已有绑定时，分别按 [GitHub 绑定验收](../README.md#github-绑定验收) 和 [QQ 绑定验收](../README.md#qq-绑定验收) 核对同源回调、二次认证和解绑后的会话。QQ 网站应用审核期间遵守 [测试范围](../README.md#qq-oauth-登录)。
    - CLI 邀请不创建成员或角色。首次授权须另按 [全局管理员初始化流程](production.md#首位全局管理员) 审批并执行，禁止在预览环境使用正式环境命令或凭据。
 6. **封面与恢复核验**：按 [私有卷备份与恢复](updates.md#私有卷备份与恢复) 演练数据库与图片配对恢复，留存初始部署审计记录与当前运行镜像摘要。
    - 用真实门户分别上传作品和活动封面。确认浏览器先裁切、压缩，只发送静态 JPEG 或 PNG。按 768 KiB 和 `API_MAX_BODY_BYTES` 中较小的值验证请求上限与超限拒绝，不按选图文件大小判断请求大小。

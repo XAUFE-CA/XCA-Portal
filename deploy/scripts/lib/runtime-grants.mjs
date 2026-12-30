@@ -98,27 +98,43 @@ export const withoutOAuth = `to_regclass('public.oauth_flows') IS NULL
     AND to_regclass('public.oauth_operation_effects') IS NULL
     AND NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass('public.sessions')
       AND attname='oauth_binding_id' AND NOT attisdropped)
-    AND NOT EXISTS (SELECT FROM ${proofRules} WHERE strpos(rule,'''github_manage''')>0)`;
+    AND NOT EXISTS (SELECT FROM ${proofRules}
+      WHERE strpos(rule,'''github_manage''')>0 OR strpos(rule,'''qq_manage''')>0)`;
 
 // Match both PostgreSQL 18 proof rules before applying grants or accepting a restored database.
 // 设置权限或接受恢复库前，按 PostgreSQL 18 的表达式核对两项证明约束。
 const target = `(operation_target IS NOT NULL) AND ((operation_target COLLATE "C") ~ '^[0-9a-f]{64}$'::text)`;
-const githubStepUp = `(SELECT count(*)=2 AND bool_and(convalidated AND conenforced)
+const oauthStepUp = `(SELECT count(*)=2 AND bool_and(convalidated AND conenforced)
     AND bool_or(conname='passkey_step_up_totp' AND rule=$rule$((totp_id IS NULL) OR ((operation_target IS NOT NULL) AND (credential_id IS NULL) AND (NOT verified_by_otp) AND (purpose <> 'oidc_reauth'::text)))$rule$)
     AND bool_or(conname='passkey_step_up_intent' AND rule=(
       $rule$(((purpose = ANY (ARRAY['oidc_reauth'::text, 'activity_checkin'::text, 'rbac_full_admin'::text, 'invitation_full_admin'::text, 'gallery_purge'::text]))$rule$
       || $rule$ AND (NOT verified_by_otp) AND ${target})$rule$
       || $rule$ OR ((purpose = ANY (ARRAY['register'::text, 'revoke'::text])) AND (operation_target IS NULL) AND (NOT verified_by_otp))$rule$
       || $rule$ OR ((purpose = ANY (ARRAY['rbac_grant'::text, 'rbac_revoke'::text, 'membership_status'::text, 'invitation_create'::text, 'invitation_revoke'::text, $rule$
-      || $rule$'activity_cancel'::text, 'activity_archive'::text, 'activity_organizer'::text, 'activity_attendance_override'::text, 'github_manage'::text$rule$
+      || $rule$'activity_cancel'::text, 'activity_archive'::text, 'activity_organizer'::text, 'activity_attendance_override'::text, 'github_manage'::text, 'qq_manage'::text$rule$
       || $rule$])) AND ${target} AND ((NOT verified_by_otp) OR (credential_id IS NULL))))$rule$))
     FROM ${proofRules})`;
+
+// Check both sides of the provider boundary before restoring API privileges.
+// 恢复 API 权限前，核对绑定和授权流程各自的身份约束。
+const oauthIdentities = `(SELECT count(*)=2 AND bool_and(convalidated AND conenforced)
+    AND bool_or(conrelid=to_regclass('public.oauth_bindings') AND rule=(
+      $rule$(((provider = 'github'::text) AND (namespace = 'github.com'::text) AND (subject ~ '^[1-9][0-9]{0,19}$'::text))$rule$
+      || $rule$ OR ((provider = 'qq'::text) AND ((namespace COLLATE "C") ~ '^[1-9][0-9]{0,19}$'::text) AND (subject ~ '^[0-9A-Fa-f]{32}$'::text)))$rule$))
+    AND bool_or(conrelid=to_regclass('public.oauth_flows') AND rule=(
+      $rule$(((provider = 'github'::text) AND ((subject IS NULL) OR (subject ~ '^[1-9][0-9]{0,19}$'::text)))$rule$
+      || $rule$ OR ((provider = 'qq'::text) AND ((client_id COLLATE "C") ~ '^[1-9][0-9]{0,19}$'::text) AND ((subject IS NULL) OR (subject ~ '^[0-9A-Fa-f]{32}$'::text))))$rule$))
+    FROM (SELECT conrelid, convalidated, conenforced, pg_get_expr(conbin,conrelid) AS rule
+      FROM pg_constraint k WHERE contype='c'
+      AND conrelid IN (to_regclass('public.oauth_bindings'),to_regclass('public.oauth_flows'))
+      AND EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid=k.conrelid AND a.attnum=ANY(k.conkey)
+        AND a.attname IN ('provider','namespace'))) checks)`;
 
 export function oauthChecks(version) {
   const enabled = version >= 25;
   const methods = ["email_otp", "passkey"];
   if (version >= 23) methods.push("totp");
-  if (enabled) methods.push("oauth_github");
+  if (enabled) methods.push("oauth_github", "oauth_qq");
   const kinds = ["verify", "logout", "abandon", "passkey_manage"];
   if (enabled) kinds.push("oauth_manage");
   const check = (table, column, allowed) =>
@@ -130,21 +146,33 @@ export function oauthChecks(version) {
     AND ${check("auth_operations", "kind", kinds)}`;
   if (!enabled) return `${common} AND ${withoutOAuth}`;
   return `${common}
-    AND ${githubStepUp}
+    AND ${oauthStepUp}
+    AND ${oauthIdentities}
     AND EXISTS (SELECT FROM fields WHERE relname='sessions' AND attname='oauth_binding_id')
-    AND (SELECT count(*)=23 FROM fields WHERE
-      (relname='oauth_bindings' AND attname IN ('id','user_id','provider','namespace','subject','created_at','last_used_at'))
-      OR (relname='oauth_flows' AND attname IN ('state_digest','browser_digest','client_id','redirect_uri','user_id',
+    AND (SELECT count(*)=25 FROM fields WHERE
+      (relname='oauth_bindings' AND attname IN ('id','user_id','provider','namespace','subject','created_at','last_used_at','authentication_method'))
+      OR (relname='oauth_flows' AND attname IN ('state_digest','browser_digest','provider','client_id','redirect_uri','user_id',
         'session_id','created_at','expires_at','claimed','result_digest','subject','binding_id'))
       OR (relname='oauth_operation_effects' AND attname IN ('operation_id','actor_session_digest','binding_id','effect')))
-    AND EXISTS (SELECT FROM pg_attribute a JOIN pg_constraint k ON k.conrelid=a.attrelid AND k.conkey=ARRAY[a.attnum]
+    AND EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass('public.oauth_flows')
+      AND attname='provider' AND atttypid='text'::regtype AND attnotnull AND NOT attisdropped)
+    AND EXISTS (SELECT FROM pg_attribute a JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
+      WHERE a.attrelid=to_regclass('public.oauth_bindings') AND a.attname='authentication_method'
+      AND a.attnotnull AND a.attgenerated='s' AND pg_get_expr(d.adbin,d.adrelid)=$rule$('oauth_'::text || provider)$rule$)
+    AND EXISTS (SELECT FROM pg_attribute a JOIN pg_constraint k ON k.conrelid=a.attrelid
       WHERE a.attrelid=to_regclass('public.sessions') AND a.attname='oauth_binding_id' AND NOT a.attisdropped
       AND a.atttypid='uuid'::regtype AND NOT a.attnotnull AND NOT a.atthasdef AND k.contype='f'
-      AND k.confrelid=to_regclass('public.oauth_bindings') AND k.confdeltype='n' AND k.convalidated AND k.conenforced)
-    AND (SELECT count(*)=4 FROM pg_constraint WHERE convalidated AND conenforced AND NOT condeferrable AND contype='u'
+      AND k.confrelid=to_regclass('public.oauth_bindings') AND k.confdeltype='n' AND k.confdelsetcols=ARRAY[a.attnum]
+      AND k.convalidated AND k.conenforced AND NOT k.condeferrable
+      AND ARRAY(SELECT attname FROM pg_attribute WHERE attrelid=k.conrelid AND attnum=ANY(k.conkey)
+        ORDER BY array_position(k.conkey,attnum))=ARRAY['oauth_binding_id','user_id','authentication_method']::name[]
+      AND ARRAY(SELECT attname FROM pg_attribute WHERE attrelid=k.confrelid AND attnum=ANY(k.confkey)
+        ORDER BY array_position(k.confkey,attnum))=ARRAY['id','user_id','authentication_method']::name[])
+    AND (SELECT count(*)=5 FROM pg_constraint WHERE convalidated AND conenforced AND NOT condeferrable AND contype='u'
       AND (conrelid,pg_get_constraintdef(oid)) IN (
         (to_regclass('public.oauth_bindings'),'UNIQUE (provider, namespace, subject)'),
         (to_regclass('public.oauth_bindings'),'UNIQUE (user_id, provider)'),
+        (to_regclass('public.oauth_bindings'),'UNIQUE (id, user_id, authentication_method)'),
         (to_regclass('public.oauth_flows'),'UNIQUE (browser_digest)'),
         (to_regclass('public.oauth_flows'),'UNIQUE (result_digest)')))`;
 }

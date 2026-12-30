@@ -327,21 +327,32 @@ func TestSquashedAccountMigrationRejectsIncompatibleRecordedSchemas(t *testing.T
 		{"missing purge reason check", "ALTER TABLE gallery.admin_purges DROP CONSTRAINT admin_purges_reason_check", "without the expected gallery lifecycle schema", 24, 24, true},
 		{"public admin purge", "GRANT EXECUTE ON FUNCTION gallery.admin_purge_project(uuid,text) TO PUBLIC", "without the expected gallery lifecycle schema", 24, 24, true},
 		{"unsafe admin purge path", "ALTER FUNCTION gallery.admin_purge_project(uuid,text) RESET search_path", "without the expected gallery lifecycle schema", 24, 24, true},
-		{"obsolete draft 000025", "UPDATE schema_migrations SET version = 25", "without the expected GitHub OAuth schema", 24, 25, true},
+		{"obsolete draft 000025", "UPDATE schema_migrations SET version = 25", "without the expected OAuth schema", 24, 25, true},
 		{"downgraded OAuth version only", "UPDATE schema_migrations SET version = 24", "without the expected gallery lifecycle schema", 25, 24, true},
 		{"premature OAuth flows", "CREATE TABLE oauth_flows (state_digest bytea)", "without the expected gallery lifecycle schema", 24, 24, true},
 		{"premature OAuth login method", "ALTER TABLE sessions DROP CONSTRAINT sessions_authentication_method_check, ADD CONSTRAINT sessions_authentication_method_check CHECK (authentication_method IN ('email_otp','passkey','totp','oauth_github'))", "without the expected gallery lifecycle schema", 24, 24, true},
-		{"stale OAuth methods", "ALTER TABLE sessions ADD CHECK (authentication_method IN ('email_otp','passkey','totp'))", "without the expected GitHub OAuth schema", 25, 25, true},
-		{"OAuth login without revocation", "ALTER TABLE sessions DROP CONSTRAINT sessions_oauth_login", "without the expected GitHub OAuth schema", 25, 25, true},
-		{"OAuth operation without fence", "ALTER TABLE auth_operations DROP CONSTRAINT auth_operations_check", "without the expected GitHub OAuth schema", 25, 25, true},
-		{"duplicate OAuth subjects", "ALTER TABLE oauth_bindings DROP CONSTRAINT oauth_bindings_provider_namespace_subject_key", "without the expected GitHub OAuth schema", 25, 25, true},
-		{"OAuth callback replay", "ALTER TABLE oauth_flows DROP CONSTRAINT oauth_flows_browser_digest_key", "without the expected GitHub OAuth schema", 25, 25, true},
-		{"mixed OAuth results", "ALTER TABLE oauth_flows DROP CONSTRAINT oauth_flows_bind_check", "without the expected GitHub OAuth schema", 25, 25, true},
-		{"unvalidated OAuth result", "ALTER TABLE oauth_flows DROP CONSTRAINT oauth_flows_claim_check, ADD CHECK (result_digest IS NULL OR claimed) NOT VALID", "without the expected GitHub OAuth schema", 25, 25, true},
-		{"OAuth effect linked to live binding", "ALTER TABLE oauth_operation_effects ADD FOREIGN KEY (binding_id) REFERENCES oauth_bindings(id) ON DELETE CASCADE", "without the expected GitHub OAuth schema", 25, 25, true},
-		{"mutable OAuth effects", "GRANT UPDATE(effect) ON oauth_operation_effects TO PUBLIC", "without the expected GitHub OAuth schema", 25, 25, true},
-		{"mutable OAuth source", "GRANT UPDATE(oauth_binding_id) ON sessions TO PUBLIC", "without the expected GitHub OAuth schema", 25, 25, true},
-		{"missing OAuth expiry", "DROP INDEX oauth_flows_expiry", "without the expected GitHub OAuth schema", 25, 25, true},
+		{"stale OAuth methods", "ALTER TABLE sessions ADD CHECK (authentication_method IN ('email_otp','passkey','totp'))", "without the expected OAuth schema", 25, 25, true},
+		{"OAuth login without revocation", "ALTER TABLE sessions DROP CONSTRAINT sessions_oauth_login", "without the expected OAuth schema", 25, 25, true},
+		{"OAuth operation without fence", "ALTER TABLE auth_operations DROP CONSTRAINT auth_operations_check", "without the expected OAuth schema", 25, 25, true},
+		{"duplicate OAuth subjects", "ALTER TABLE oauth_bindings DROP CONSTRAINT oauth_bindings_provider_namespace_subject_key", "without the expected OAuth schema", 25, 25, true},
+		{"OAuth callback replay", "ALTER TABLE oauth_flows DROP CONSTRAINT oauth_flows_browser_digest_key", "without the expected OAuth schema", 25, 25, true},
+		{"mixed OAuth results", "ALTER TABLE oauth_flows DROP CONSTRAINT oauth_flows_bind_check", "without the expected OAuth schema", 25, 25, true},
+		{"unvalidated OAuth result", "ALTER TABLE oauth_flows DROP CONSTRAINT oauth_flows_claim_check, ADD CHECK (result_digest IS NULL OR claimed) NOT VALID", "without the expected OAuth schema", 25, 25, true},
+		{"OAuth effect linked to live binding", "ALTER TABLE oauth_operation_effects ADD FOREIGN KEY (binding_id) REFERENCES oauth_bindings(id) ON DELETE CASCADE", "without the expected OAuth schema", 25, 25, true},
+		{"mutable OAuth effects", "GRANT UPDATE(effect) ON oauth_operation_effects TO PUBLIC", "without the expected OAuth schema", 25, 25, true},
+		{"mutable OAuth source", "GRANT UPDATE(oauth_binding_id) ON sessions TO PUBLIC", "without the expected OAuth schema", 25, 25, true},
+		{"missing OAuth expiry", "DROP INDEX oauth_flows_expiry", "without the expected OAuth schema", 25, 25, true},
+		{"missing QQ step-up", githubOnlyIntent, "without the expected OAuth schema", 25, 25, true},
+		{"GitHub-only flows with QQ sessions", "ALTER TABLE oauth_flows DROP COLUMN provider", "without the expected OAuth schema", 25, 25, true},
+		{"unrestricted OAuth namespace", "ALTER TABLE oauth_bindings DROP CONSTRAINT oauth_bindings_identity", "without the expected OAuth schema", 25, 25, true},
+		{"unrestricted QQ flow subject", "ALTER TABLE oauth_flows DROP CONSTRAINT oauth_flows_identity", "without the expected OAuth schema", 25, 25, true},
+		{"nullable OAuth flow provider", "ALTER TABLE oauth_flows ALTER COLUMN provider DROP NOT NULL", "without the expected OAuth schema", 25, 25, true},
+		{"mutable OAuth binding method", "ALTER TABLE oauth_bindings ALTER COLUMN authentication_method DROP EXPRESSION", "without the expected OAuth schema", 25, 25, true},
+		{"cross-provider OAuth session", `ALTER TABLE sessions DROP CONSTRAINT sessions_oauth_binding_id_fkey,
+			ADD FOREIGN KEY (oauth_binding_id) REFERENCES oauth_bindings(id) ON DELETE SET NULL`, "without the expected OAuth schema", 25, 25, true},
+		{"OAuth unlink clears account", `ALTER TABLE sessions DROP CONSTRAINT sessions_oauth_binding_id_fkey,
+			ADD FOREIGN KEY (oauth_binding_id,user_id,authentication_method) REFERENCES oauth_bindings(id,user_id,authentication_method)
+			ON DELETE SET NULL`, "without the expected OAuth schema", 25, 25, true},
 		{"missing GitHub step-up", `DO $$
 			DECLARE intent text;
 			BEGIN
@@ -349,8 +360,8 @@ func TestSquashedAccountMigrationRejectsIncompatibleRecordedSchemas(t *testing.T
 				FROM pg_constraint WHERE conrelid='passkey_step_up'::regclass AND conname='passkey_step_up_intent';
 				ALTER TABLE passkey_step_up DROP CONSTRAINT passkey_step_up_intent;
 				EXECUTE format('ALTER TABLE passkey_step_up ADD CONSTRAINT passkey_step_up_intent CHECK (%s)',intent);
-			END $$`, "without the expected GitHub OAuth schema", 25, 25, true},
-		{"stale GitHub step-up restriction", "ALTER TABLE passkey_step_up ADD CHECK (purpose <> 'github_manage') NOT VALID", "without the expected GitHub OAuth schema", 25, 25, true},
+			END $$`, "without the expected OAuth schema", 25, 25, true},
+		{"stale GitHub step-up restriction", "ALTER TABLE passkey_step_up ADD CHECK (purpose <> 'github_manage') NOT VALID", "without the expected OAuth schema", 25, 25, true},
 		{"untargeted GitHub step-up", `DO $$
 			DECLARE intent text;
 			BEGIN
@@ -358,7 +369,7 @@ func TestSquashedAccountMigrationRejectsIncompatibleRecordedSchemas(t *testing.T
 				WHERE conrelid='passkey_step_up'::regclass AND conname='passkey_step_up_intent';
 				ALTER TABLE passkey_step_up DROP CONSTRAINT passkey_step_up_intent;
 				EXECUTE format('ALTER TABLE passkey_step_up ADD CONSTRAINT passkey_step_up_intent CHECK (%s OR purpose = %L)',intent,'github_manage');
-			END $$`, "without the expected GitHub OAuth schema", 25, 25, true},
+			END $$`, "without the expected OAuth schema", 25, 25, true},
 		{"unknown version 000026", "UPDATE schema_migrations SET version = 26", "no migration found for version 26", 25, 26, true},
 	}
 	for _, tc := range cases {

@@ -19,7 +19,7 @@ backend/
   internal/audit/      结构化操作事件与事务内操作来源
   internal/auth/       认证用例共享的身份类型与错误
     emailcode/         邮件验证码、邀请激活与投递
-    oauth/             GitHub 登录与绑定
+    oauth/             GitHub 与 QQ 登录、绑定和二次认证
     passkey/           Passkey 注册、登录与凭据管理
     ratelimit/         认证限流
     session/           会话持久化、操作取消与事务补偿
@@ -73,13 +73,17 @@ Nuxt 的服务端运行时配置 `NUXT_BACKEND_API` 指定 Go 上游，默认 `h
 
 开发和集成测试使用与生产相同的 PostgreSQL 18.4 镜像。开发卷 `xca-portal-backend-dev_postgres18-data` 挂在 `/var/lib/postgresql`，数据目录为 `18/docker`。首次启动会初始化新库，不复用 PostgreSQL 17 的数据目录。
 
-准备 Go、Bun、Docker Engine 和 Compose。端口必须在启动前检查，不能终止现有进程或自动换端口。开发默认使用 PostgreSQL `127.0.0.1:5432`、Mailpit SMTP `127.0.0.1:2525`、Mailpit Web `127.0.0.1:8025` 与 Go `127.0.0.1:8080`。门户和浏览器测试端口仍分别为 `4100` 和 `4102`。PostgreSQL 的宿主机端口由 `POSTGRES_PORT` 指定，默认 `5432`；端口被占用时改为其他空闲端口并同步修改 `DATABASE_URL`，容器内端口仍是 `5432`。Compose 项目名为 `xca-portal-backend-dev`；启动前核对同名项目、容器与卷，不接管其他工作区的资源。
+准备 Go、Bun、Docker Engine 和 Compose。先核对 `xca-portal-backend-dev` 项目、容器、卷和端口，不接管其他工作区的资源。开发服务默认监听 `127.0.0.1`：PostgreSQL `5432`、Mailpit SMTP `2525`、Mailpit Web `8025`、Go `8080`、门户 `4100`、浏览器测试 `4102`。若数据库端口被占用，将 `POSTGRES_PORT` 和 `DATABASE_URL` 改为同一空闲端口，容器内仍用 `5432`。
 
-在 `backend/` 填写 `.env`，使用无引号、无换行的 `NAME=value`。本地数据库密码使用字母或数字，并填入 `DATABASE_URL=postgres://xca_dev:<密码>@127.0.0.1:<POSTGRES_PORT>/xca_dev?sslmode=disable`。生成两个不同的 32 字节随机密钥后填入示例中的密钥项。`MAIL_FROM` 使用本地测试身份，不使用真实个人邮箱。仓库根目录的 `bun run backend:dev` 读取该文件，依次启动 Compose 依赖、执行迁移并启动 API；检测到本项目 API 已运行时直接复用，不重复启动。更新迁移或后端代码后运行 `bun run backend:upgrade`：先启动依赖并执行迁移，再停止本项目在 `API_LISTEN_ADDR` 上运行的 API 并启动新进程；端口属于其他进程时拒绝处理，不终止或改用其他端口。`bun run backend:down` 停止并移除该项目的 PostgreSQL 与 Mailpit 容器及其网络，默认保留数据库卷。
+在 `backend/.env` 每行填写无引号的 `NAME=value`。本地数据库密码只用字母和数字，填入 `DATABASE_URL=postgres://xca_dev:<密码>@127.0.0.1:<POSTGRES_PORT>/xca_dev?sslmode=disable`。两个密钥分别生成 32 字节随机值。`MAIL_FROM` 使用测试身份，不用真实个人邮箱。
+
+`bun run backend:dev` 读取该文件，启动依赖、迁移并运行 API，已有本项目 API 时直接复用。更新后端用 `bun run backend:upgrade`，迁移和构建成功后替换本项目 API。若其他进程占用 `API_LISTEN_ADDR`，启动和升级均中止，不终止进程或自动换端口。
 
 本地由 Nuxt 转发到 Go 时，可将 `TRUSTED_PROXY_CIDRS` 设为 `127.0.0.1/32,::1/128`；仅在这些回环地址上的代理进程均可信时使用。`PUBLIC_ORIGIN` 按浏览器实际访问的协议、主机和端口填写，不能将 `localhost`、`127.0.0.1` 和 `[::1]` 混用。浏览器测试预览使用其他端口时必须同步调整该值。
 
 `SMTP_PORT` 同时指定 Compose 中 Mailpit 的宿主机端口和 Go 进程连接的端口，容器内端口保持 `1025`。该约定只适用于连接本地 Mailpit 的开发配置。旧 `.env` 不会随示例更新，修改端口时须同步更新实际 `.env` 并重新载入进程环境。生产环境应显式配置邮件服务商的端口，不依赖本地默认值。
+
+[GitHub](../../deploy/README.md#github-oauth-登录) 与 [QQ](../../deploy/README.md#qq-oauth-登录) 分别启用。QQ 网站应用的 AppID 填入 `QQ_OAUTH_CLIENT_ID`，AppKey 填入 `QQ_OAUTH_CLIENT_SECRET`，同时留空时关闭。开发入口只把 OAuth 凭据交给 API 进程，不能传给门户构建、Compose、迁移或其他工具。已经使用只支持 GitHub 的 v25 开发库时，先按 [OAuth 绑定升级检查](backend-deployment.md#oauth-绑定升级检查) 停止旧服务并备份，再执行 `bun run backend:upgrade`。
 
 可在可信终端用以下命令分别生成密钥。输出属于敏感数据，不提交、不粘贴到公共记录。
 
@@ -92,13 +96,7 @@ Windows PowerShell：
 ```powershell
 Get-NetTCPConnection -LocalPort 8080,5432,2525,8025,4100,4102 -ErrorAction SilentlyContinue
 docker compose ls -a
-Get-Content .env | Where-Object { $_ -match '^[A-Z_][A-Z_0-9]*=' } | ForEach-Object {
-  $name, $value = $_.Split('=', 2)
-  [Environment]::SetEnvironmentVariable($name, $value, 'Process')
-}
-docker compose --env-file .env up -d --wait
-go run ./cmd/migrate up
-go run ./cmd/api
+bun run backend:dev
 ```
 
 Linux：
@@ -107,15 +105,10 @@ Linux：
 ss -tan
 ss -Btn
 docker compose ls -a
-set -a
-. ./.env
-set +a
-docker compose --env-file .env up -d --wait
-go run ./cmd/migrate up
-go run ./cmd/api
+bun run backend:dev
 ```
 
-PowerShell 端口检查包含 `Bound`、监听和已建立连接，不能只检查监听状态。Linux 的 `ss -Btn` 检查已绑定但尚未活动的 TCP 套接字。使用自定义端口时检查实际配置的端口，检查结果不能预留端口。Linux 的 `.env` 值必须使用可被 shell 原样读取的字符。停止本项目开发依赖使用 `docker compose --env-file .env down`，默认保留数据库卷；不得清理其他项目的容器或卷。
+以上命令均在仓库根目录执行。PowerShell 端口检查包含 `Bound`、监听和已建立连接，不能只检查监听状态。Linux 的 `ss -Btn` 检查已绑定但尚未活动的 TCP 套接字。使用自定义端口时检查实际配置的端口，检查结果不能预留端口。停止本项目开发依赖使用 `bun run backend:down`，默认保留数据库卷；不得清理其他项目的容器或卷。
 
 Compose 固定镜像版本和摘要，数据库使用独立持久卷，两个服务分别进行健康检查，不存在相互启动依赖。升级时审阅上游安全公告、更新版本及摘要，并验证启动、健康检查、停机和现有数据兼容性；PostgreSQL 主版本升级还须规划数据迁移和恢复。Compose 仅供开发，不用于生产部署。
 
@@ -143,11 +136,11 @@ go run ./cmd/xcactl revoke --id INVITATION_ID --operator shift-a --reason "Appli
 
 不同设备可建立独立会话。登录入口收到有效会话时返回 `409 already_authenticated`，不生成流程或替换会话。切换账户须先注销，浏览器在会话未确认时不发起登录。每次登录生成独立随机凭证，数据库只保存 SHA-256 摘要。邮件 OTP 登录与邀请激活签发会话时，同事务写入 `otp_verified_at`，不为旧会话补写。每次查询都核验会话，最近使用时间最多每分钟更新一次，不延长会话或 OTP 认证时间。停用账户使全部会话失效。门户注销撤销当前会话与关联的提供方会话，不影响其他设备；应用收到 [后通道退出通知](oidc.md) 后撤销本地会话。
 
-所有登录方式（含 [GitHub](accounts.md#github-登录)）共用会话身份结构。`identity.user_id` 是账户 UUID，`user` 与 `label` 均为当前用户名，只用于展示。[首次填写成员档案](accounts.md#首次填写成员档案) 前返回 `profile_setup_required: true`，不返回真实姓名或学籍。游客的 `identity` 为 `null`。缺少 UUID 的旧响应不能作为已验证身份。
+所有登录方式（含 [GitHub 和 QQ](accounts.md#github-与-qq-登录)）共用会话身份结构。`identity.user_id` 是账户 UUID，`user` 与 `label` 均为当前用户名，只用于展示。[首次填写成员档案](accounts.md#首次填写成员档案) 前返回 `profile_setup_required: true`，不返回真实姓名或学籍。游客的 `identity` 为 `null`。缺少 UUID 的旧响应不能作为已验证身份。
 
 `GET /api/v1/auth/session` 在访问 PostgreSQL 前独立限流，不占用邮件 OTP 或 Passkey 的额度。每来源每秒 6 次，允许短时 24 次；每进程每秒 150 次，允许短时 300 次。IPv4 按地址、IPv6 按 `/64` 计；仅使用可信代理传递的来源，不能确认时回退至连接地址。计数留在进程内且来源表有上限，不对数据库写入限流记录。超限返回 `429 rate_limited`、`Retry-After` 与 `Cache-Control: no-store`。多实例不共享此额度，部署时仍需在入口配置整体防护并核对真实客户端地址传递。
 
-浏览器每次登录验证、注销、确认 GitHub 绑定或解绑都必须使用新的 `X-XCA-Auth-Operation` 随机 UUID。[GitHub 绑定管理](accounts.md#github-登录) 的二次验证本身不签发会话，不使用操作标识。验证事务及注销事务在 `auth_operations` 记录操作标识，主键锁保证与 `POST /api/v1/auth/operations/abandon` 串行化。取消屏障先到时，迟到的原操作无法提交。原验证先提交时，屏障会在确认前撤销它签发的会话，包括解绑时换发的会话；原注销先提交时，屏障等其结束后才返回。
+浏览器每次登录验证、注销、确认 OAuth 绑定或解绑都必须使用新的 `X-XCA-Auth-Operation` 随机 UUID。[GitHub 与 QQ 绑定管理](accounts.md#github-与-qq-登录) 的二次验证本身不签发会话，不使用操作标识。验证事务及注销事务在 `auth_operations` 记录操作标识，主键锁保证与 `POST /api/v1/auth/operations/abandon` 串行化。取消屏障先到时，迟到的原操作无法提交。原验证先提交时，屏障会在确认前撤销它签发的会话，包括解绑时换发的会话；原注销先提交时，屏障等其结束后才返回。
 
 屏障异常时，客户端必须阻止新的身份写入，不能用单次 Session 查询替代。客户端只在同源存储中暂存随机操作标识，不存放 Session Cookie、OTP 或其他认证凭证。多个同源标签页的写入使用浏览器 Web Locks 串行化，缺少该能力或运行环境限制其使用时，会话和凭据仍可读取，门户显示明确的本地限制提示并停止认证写入。跨标签页通知不提供原子互斥，不作为替代锁。生产部署应在 HTTPS 下验证这些能力及 Cookie 响应顺序。
 

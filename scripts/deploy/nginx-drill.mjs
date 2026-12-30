@@ -225,17 +225,13 @@ async function exercise(edge, old) {
   const { request } = await import("node:https");
   const { once } = await import("node:events");
   const visits = [];
-  const callback = "/api/v1/auth/oauth/github/callback";
-  const stepUp = "/api/v1/auth/oauth/github/step-up";
-  const optionsPath = `${stepUp}/options`;
-  const verifyPath = `${stepUp}/verify`;
+  const oauth = "/api/v1/auth/oauth";
   const unbind = "/api/v1/auth/oauth/unbind";
   const attributes = "=sensitive; Path=/; HttpOnly; Secure; SameSite=Lax";
-  const proof = `__Host-xca_github_verify${attributes}`;
   const replacement = `__Host-xca_session${attributes}`;
   let managementStatus;
   let managementCookie;
-  let githubReturn = "/#github=invalid";
+  let oauthReturn;
   function contentType(path, url) {
     if (url.endsWith("?html")) return "text/html";
     if (path.endsWith(".woff2")) return "font/woff2";
@@ -256,15 +252,15 @@ async function exercise(edge, old) {
       visits.push({ port, headers: req.headers, path: req.url, method: req.method, body });
       if (req.url.endsWith("?slow")) return;
       const asset = req.url.startsWith("/_nuxt/");
-      const github = req.url.startsWith(callback);
-      const redirect = github || req.url.startsWith("/api/v1/oidc/authorize");
+      const callback = /^\/api\/v1\/auth\/oauth\/(github|qq)\/callback/.test(req.url);
+      const redirect = callback || req.url.startsWith("/api/v1/oidc/authorize");
       res.statusCode = req.url.endsWith("?error") ? 403 : redirect ? 303 : 200;
       const path = req.url.split("?", 1)[0];
       res.setHeader("Content-Type", contentType(path, req.url));
       res.setHeader("Cache-Control", "public");
       res.setHeader("X-Secret", "sensitive");
       res.setHeader("X-Accel-Redirect", "/sensitive");
-      res.setHeader("Location", github ? githubReturn : "/auth/login#sensitive");
+      res.setHeader("Location", callback ? oauthReturn : "/auth/login#sensitive");
       res.setHeader("Content-Security-Policy", "default-src 'self'");
       if (
         (!asset && !/^\/(?:brand\/|intro\/|intro-gate\.js$)/.test(path)) ||
@@ -272,8 +268,14 @@ async function exercise(edge, old) {
       ) {
         res.setHeader("Set-Cookie", ["session=sensitive; HttpOnly", "second=1"]);
       }
-      if (path === optionsPath || path === verifyPath || path === unbind) {
-        if (path === optionsPath) {
+      const route =
+        /^\/api\/v1\/auth\/oauth\/(github|qq)\/(start|step-up\/(?:options|verify))$/.exec(path);
+      if (route || path === unbind || path === `${oauth}/finish`) {
+        if (path.endsWith("/start")) {
+          res.setHeader("Set-Cookie", `__Host-xca_${route[1]}${attributes}`);
+        } else if (path.endsWith("/finish")) {
+          res.setHeader("Set-Cookie", replacement);
+        } else if (path.endsWith("/options")) {
           res.removeHeader("Set-Cookie");
           if (body.toString() === '{"method":"email"}') {
             res.statusCode = 202;
@@ -281,7 +283,10 @@ async function exercise(edge, old) {
           }
         } else {
           res.statusCode = 204;
-          res.setHeader("Set-Cookie", path === unbind ? replacement : proof);
+          res.setHeader(
+            "Set-Cookie",
+            path === unbind ? replacement : `__Host-xca_${route[1]}_verify${attributes}`,
+          );
         }
         if (managementStatus) res.statusCode = managementStatus;
         if (managementCookie) res.setHeader("Set-Cookie", managementCookie);
@@ -403,29 +408,47 @@ async function exercise(edge, old) {
       assert.equal(browser.headers[key], undefined);
     for (const key of ["location", "set-cookie", "x-secret"])
       assert.equal(browser.response[key], undefined);
-    for (const route of ["email/verify", "totp/login", "oauth/github/start", "oauth/finish"]) {
+    for (const route of ["email/verify", "totp/login"]) {
       const login = await send(`/api/v1/auth/${route}`, { method: "POST" });
       assert.equal(login.response["set-cookie"].length, 2);
     }
-    async function checkGitHub() {
-      for (const route of ["github/start", "finish", "bindings", "github/start/extra"]) {
-        const path = `/api/v1/auth/oauth/${route}`;
+    const json = { "content-type": "application/json" };
+    const method = "POST";
+    async function checkOAuth(provider, other) {
+      const callback = `${oauth}/${provider}/callback`;
+      const flow = `__Host-xca_${provider}${attributes}`;
+      for (const [route, allowed] of [
+        [`${provider}/start`, flow],
+        ["finish", replacement],
+        ["bindings", null],
+        [`${provider}/start/extra`, null],
+      ]) {
+        const path = `${oauth}/${route}`;
         assert.equal((await send(path)).response["set-cookie"], undefined);
-        const method = "POST";
         const rejected = await send(`${path}?error`, { method, status: 403 });
         assert.equal(rejected.response["set-cookie"], undefined);
-        if (route !== "github/start" && route !== "finish")
-          assert.equal((await send(path, { method })).response["set-cookie"], undefined);
+        assert.deepEqual(
+          (await send(path, { method })).response["set-cookie"],
+          allowed ? [allowed] : undefined,
+        );
+        if (!allowed) continue;
+        managementCookie = `__Host-xca_${other}${attributes}`;
+        assert.equal((await send(path, { method })).response["set-cookie"], undefined);
+        managementCookie = undefined;
       }
       const handle = `${"a_1-".repeat(10)}abQ`;
       for (const path of ["/", "/account?section=security"]) {
         for (const result of [handle, "invalid", "denied", "unavailable"]) {
-          githubReturn = `${path}#github=${result}`;
+          oauthReturn = `${path}#${provider}=${result}`;
           const url = `${callback}?code=sensitive&state=sensitive`;
-          const reply = await send(url, { status: 303 });
+          const scoped = `${cookie}; __Host-xca_${provider}=browser`;
+          const headers = {
+            cookie: `${scoped}; __Host-xca_${other}=wrong; __Host-xca_${other}_verify=wrong`,
+          };
+          const reply = await send(url, { status: 303, headers });
           assert.equal(reply.path, url);
-          assert.equal(reply.headers.cookie, cookie);
-          assert.equal(reply.response.location, githubReturn);
+          assert.equal(reply.headers.cookie, scoped);
+          assert.equal(reply.response.location, oauthReturn);
           assert.equal(reply.response["set-cookie"], undefined);
           assert.equal(reply.response["referrer-policy"], "no-referrer");
         }
@@ -435,70 +458,86 @@ async function exercise(edge, old) {
         assert.equal((await send(path, { method, status: 303 })).response.location, undefined);
       }
       assert.equal((await send(`${callback}?error`, { status: 403 })).response.location, undefined);
-      for (githubReturn of [
-        "https://other.test/#github=invalid",
-        "//other.test/#github=denied",
-        "/account#github=invalid",
-        "/?code=sensitive#github=invalid",
-        "/#github=invalid&state=sensitive",
-        `/#github=${handle}=`,
-        "/#github=short",
+      for (oauthReturn of [
+        `https://other.test/#${provider}=invalid`,
+        `//other.test/#${provider}=denied`,
+        `/account#${provider}=invalid`,
+        `/?code=sensitive#${provider}=invalid`,
+        `/#${provider}=invalid&state=sensitive`,
+        `/#${provider}=${handle}=`,
+        `/#${provider}=short`,
+        `/#${other}=${handle}`,
       ]) {
         assert.equal((await send(callback, { status: 303 })).response.location, undefined);
       }
     }
-    await checkGitHub();
-    const json = { "content-type": "application/json" };
-    const method = "POST";
-    for (const host of ["portal.test", "api.xcac.net", "api.xca.shenshijun.space"]) {
-      for (const [path, status, body, allowed] of [
-        [optionsPath, 202, '{"method":"email"}', undefined],
-        [optionsPath, 200, '{"method":"passkey"}', undefined],
-        [verifyPath, 204, '{"method":"totp","code":"123456"}', proof],
-        [unbind, 204, '{"binding_id":"sensitive"}', replacement],
-      ]) {
-        const result = await send(path, { host, method, status, body, headers: json });
-        assert.equal(result.port, host === "api.xca.shenshijun.space" ? 8081 : 8080);
-        assert.equal(result.path, path);
-        assert.equal(result.body.toString(), body);
-        assert.equal(result.headers["content-type"], json["content-type"]);
-        assert.equal(result.headers.cookie, cookie);
-        assert.equal(result.headers["x-xca-expected-user"], token);
-        assert.equal(result.headers[operation], path === unbind ? token : undefined);
-        assert.equal(result.headers.origin, defaults.origin);
-        assert.equal(result.headers.authorization, undefined);
-        assert.equal(result.response["referrer-policy"], "no-referrer");
-        if (status === 202) assert.equal(result.response["retry-after"], "60");
-        if (allowed) assert.deepEqual(result.response["set-cookie"], [allowed]);
-        else assert.equal(result.response["set-cookie"], undefined);
+    for (const provider of ["github", "qq"]) {
+      const other = provider === "github" ? "qq" : "github";
+      await checkOAuth(provider, other);
+      const stepUp = `${oauth}/${provider}/step-up`;
+      const optionsPath = `${stepUp}/options`;
+      const verifyPath = `${stepUp}/verify`;
+      const proof = `__Host-xca_${provider}_verify${attributes}`;
+      for (const host of ["portal.test", "api.xcac.net", "api.xca.shenshijun.space"]) {
+        for (const [path, status, body, allowed] of [
+          [optionsPath, 202, '{"method":"email"}', undefined],
+          [optionsPath, 200, '{"method":"passkey"}', undefined],
+          [verifyPath, 204, '{"method":"totp","code":"123456"}', proof],
+          [unbind, 204, JSON.stringify({ binding_id: "sensitive", provider }), replacement],
+        ]) {
+          const result = await send(path, { host, method, status, body, headers: json });
+          assert.equal(result.port, host === "api.xca.shenshijun.space" ? 8081 : 8080);
+          assert.equal(result.path, path);
+          assert.equal(result.body.toString(), body);
+          assert.equal(result.headers["content-type"], json["content-type"]);
+          assert.equal(result.headers.cookie, cookie);
+          assert.equal(result.headers["x-xca-expected-user"], token);
+          assert.equal(result.headers[operation], path === unbind ? token : undefined);
+          assert.equal(result.headers.origin, defaults.origin);
+          assert.equal(result.headers.authorization, undefined);
+          assert.equal(result.response["referrer-policy"], "no-referrer");
+          if (status === 202) assert.equal(result.response["retry-after"], "60");
+          if (allowed) assert.deepEqual(result.response["set-cookie"], [allowed]);
+          else assert.equal(result.response["set-cookie"], undefined);
+        }
       }
-    }
-    for (const path of [verifyPath, unbind]) {
-      for (const status of [200, 400, 403, 429]) {
-        managementStatus = status;
-        assert.equal((await send(path, { method, status })).response["set-cookie"], undefined);
+      for (const path of [verifyPath, unbind]) {
+        for (const status of [200, 400, 403, 429]) {
+          managementStatus = status;
+          assert.equal((await send(path, { method, status })).response["set-cookie"], undefined);
+        }
+        managementStatus = 204;
+        assert.equal((await send(path, { status: 204 })).response["set-cookie"], undefined);
+        for (const invalid of [
+          path === unbind ? proof : replacement,
+          `__Host-xca_${other}_verify${attributes}`,
+          [proof, replacement],
+        ]) {
+          managementCookie = invalid;
+          assert.equal(
+            (await send(path, { method, status: 204 })).response["set-cookie"],
+            undefined,
+          );
+        }
+        managementCookie = undefined;
       }
-      managementStatus = 204;
-      assert.equal((await send(path, { status: 204 })).response["set-cookie"], undefined);
-      for (const invalid of [path === unbind ? proof : replacement, [proof, replacement]]) {
-        managementCookie = invalid;
+      for (const path of [`${verifyPath}?unexpected`, `${unbind}?unexpected`]) {
         assert.equal((await send(path, { method, status: 204 })).response["set-cookie"], undefined);
       }
+      managementCookie = proof;
+      for (const status of [200, 202, 204]) {
+        managementStatus = status;
+        assert.equal(
+          (await send(optionsPath, { method, status })).response["set-cookie"],
+          undefined,
+        );
+      }
       managementCookie = undefined;
+      managementStatus = undefined;
+      for (const path of [stepUp, `${verifyPath}/`, `${optionsPath}/extra`])
+        await deny(path, 404, { method });
+      await deny(`${stepUp}/%76erify`, 400, { method });
     }
-    for (const path of [`${verifyPath}?unexpected`, `${unbind}?unexpected`]) {
-      assert.equal((await send(path, { method, status: 204 })).response["set-cookie"], undefined);
-    }
-    managementCookie = proof;
-    for (const status of [200, 202, 204]) {
-      managementStatus = status;
-      assert.equal((await send(optionsPath, { method, status })).response["set-cookie"], undefined);
-    }
-    managementCookie = undefined;
-    managementStatus = undefined;
-    for (const path of [stepUp, `${verifyPath}/`, `${optionsPath}/extra`])
-      await deny(path, 404, { method });
-    await deny(`${stepUp}/%76erify`, 400, { method });
     for (const route of ["status", "setup", "confirm", "disable"]) {
       const result = await send(`/api/v1/auth/totp/${route}`, {
         method: route === "status" ? "GET" : "POST",

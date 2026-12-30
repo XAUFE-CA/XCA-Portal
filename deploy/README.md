@@ -14,7 +14,7 @@
 
 从 v21 起只给 `api` 挂载按项目隔离的 [封面私有卷](runbooks/updates.md#私有卷与上传开关)。`GALLERY_UPLOADS_ENABLED` 和 `ACTIVITY_UPLOADS_ENABLED` 默认关闭。CLI 使用 `uploads` 管理开关和容量，跨版本更新自动停写并执行 [配对备份](runbooks/updates.md#私有卷备份与恢复)。
 
-部署当前 API 前先 [迁移至 v25](runbooks/production.md#迁移至-v25)，即使不开启 TOTP 或 GitHub 登录也要执行。v25 同时支持 GitHub 登录与绑定二次认证，不改已有会话。升级前须盘点 [角色分配与历史邀请](../docs/architecture/backend-deployment.md#邀请预设升级检查)，v24 只为原有效全局管理员补授内容管理员。迁移保留原作与审核历史，修订通过后沿用原公开地址。新上传的作品和活动封面保存为 WebP，v21 的 JPEG、PNG 文件和回执不转换。
+部署当前 API 前先 [迁移至 v25](runbooks/production.md#迁移至-v25)，即使不开启 TOTP、GitHub 或 QQ 登录也要执行。v25 支持两种登录方式和各自的绑定二次认证，不改已有会话。升级前须盘点 [角色分配与历史邀请](../docs/architecture/backend-deployment.md#邀请预设升级检查)，v24 只为原有效全局管理员补授内容管理员。迁移保留原作与审核历史，修订通过后沿用原公开地址。新上传的作品和活动封面保存为 WebP，v21 的 JPEG、PNG 文件和回执不转换。
 
 ## 自托管门户的本机验收
 
@@ -98,6 +98,22 @@ SMTP 服务商尚未确定前，保留 `SMTP_*` 的 `CHANGE_ME` 占位，不虚�
 - 近期验证失效后发起绑定或解绑。收到 `403 step_up_required` 时应在当前页面弹出二次认证对话框，不要求退出。邮箱验证码始终可选，Passkey 和验证器应用动态码（TOTP）只在相应功能开启且当前账户已登记时可选。分别验证三种方式、取消、错误码和账号切换。只有验证成功才继续原操作一次。授权返回时证明已过期但流程仍有效的，也应在验证后继续完成绑定。
 - 同源 `POST /api/v1/auth/oauth/github/step-up/options` 和 `POST /api/v1/auth/oauth/github/step-up/verify` 保留 `Origin`、`Content-Type`、Cookie 和 `X-XCA-Expected-User`，不传 `X-XCA-Auth-Operation`。申请邮件返回 `202` 和 `Retry-After`，获取 Passkey 挑战返回 `200`。验证成功返回 `204`，只设置 `__Host-xca_github_verify`（`Secure`、`HttpOnly`、`SameSite=Lax`、`Path=/`、无 `Domain`），时限取 `PASSKEY_RECENT_OTP_WINDOW`，默认 5 分钟。验证失败不得设置 Cookie。
 - 用 GitHub 登录后在当前会话解绑，确认 `POST /api/v1/auth/oauth/unbind` 保留操作标识，`204` 响应可设置新的 `__Host-xca_session`。刷新后仍为同一账户，原绑定产生的旧会话及关联 OIDC 会话失效。另在暂停 GitHub 登录后验证仍能通过二次认证解绑。
+
+### QQ OAuth 登录
+
+QQ 互联网站应用默认关闭，与 GitHub 独立。门户仅用 **AppID 和该应用下的 OpenID** 识别绑定，不请求昵称、头像或其他个人资料，不按邮箱匹配，不创建账户或授予角色。更换 AppID 会改变身份范围，不能当作 AppKey 轮换。
+
+1. 在 [QQ 互联](https://connect.qq.com/) 的网站应用中登记本环境的门户地址。回调地址为 `PUBLIC_ORIGIN` 加 `/api/v1/auth/oauth/qq/callback`，正式环境必须是 `https://portal.xcac.net/api/v1/auth/oauth/qq/callback`，不是 API 域名。允许 Go 服务通过 HTTPS 访问 `graph.qq.com`。
+2. 审核期间保持正式配置为空。若控制台允许审核前测试，使用获准的测试 QQ 号，在受控入口按登记的 HTTPS 地址验收。预览环境使用独立应用、回调和数据库。若尚无测试资格，先验收关闭状态与代理规则，待获准后再做真实授权，不将代理演练当作授权成功。
+3. 按 [GitHub OAuth 登录](#github-oauth-登录) 第 2 步更新对应代理和日志策略。Makers 同时发布新版 Nitro。禁止记录授权码、访问令牌、OpenID 和回调片段。
+4. 停写并完成配对备份，在仓库外 `0600` 的 API 配置中将 `QQ_OAUTH_CLIENT_ID` 填为 AppID（1 至 20 位数字，不以 0 开头），`QQ_OAUTH_CLIENT_SECRET` 填为 AppKey。必须同时填写，不能加引号或空格。只有 `api` 容器接收，不写入前端、Makers、命令行、日志或工单。运行 `config`，通过后按手册重建 API 并执行 `check`。正式公开前须确认网站应用审核通过并完成上线审批。
+5. 暂停时同时清空两项并重建 API。`GET /api/v1/auth/passkeys/capabilities` 仅在启用时返回 `qq: true`。停用后不能发起或完成授权，仍可查看绑定并验证后解绑，邮箱与 GitHub 登录不受影响。
+
+#### QQ 绑定验收
+
+- 先用已激活的受邀账户登录，在账号安全页绑定 QQ。近期独立验证失效时，在当前会话用邮箱验证码、已登记的 Passkey 或 TOTP 验证。分别检查拒绝、授权成功、返回后再验证、确认绑定。退出后通过 QQ 登录同一账户，核对 OIDC 登录后能继续原授权。未绑定的 QQ 不能登录。
+- 核对 `POST /api/v1/auth/oauth/qq/start` 只设置 `__Host-xca_qq`。回调只返回门户首页或账号安全页的 `303`，片段以 `#qq=` 开头，不设置会话。`/api/v1/auth/oauth/qq/step-up/options` 和 `/verify` 遵循 [GitHub 绑定验收](#github-绑定验收) 的请求头、重发间隔和 Cookie 策略，验证成功只设置 `__Host-xca_qq_verify`，两种证明不能通用。
+- 通过 QQ 登录后暂停入口，在当前会话独立验证并解绑。核对 `POST /api/v1/auth/oauth/unbind` 保留操作标识并可换发会话，旧绑定签发的门户及关联 OIDC 会话失效，其他登录方式不受影响。
 
 ## 2. 私有 PKI 与 PQC 证书管理
 

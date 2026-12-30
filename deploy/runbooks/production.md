@@ -126,7 +126,7 @@ check_media() {
       CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('DELETE')) p(op)
       WHERE NOT has_table_privilege('xca_prod_app',rel,op))") == t ]]
 }
-check_github() {
+check_oauth() {
   local sql
   sql=$(node --input-type=module <<'JS'
 import { oauthChecks, runtimeGrants } from './deploy/scripts/lib/runtime-grants.mjs';
@@ -178,10 +178,12 @@ if [[ $START == 2[3-5]:false ]]; then
 fi
 if [[ $START == 2[0-5]:false ]]; then check_gallery; fi
 if [[ $START == 2[1-5]:false ]]; then check_media "${START%:*}"; fi
-if [[ $START == 25:false ]]; then check_github; fi
+if [[ $START == 25:false ]]; then check_oauth; fi
 ```
 
-未发布草案不能沿用，即使版本号相同。v25 须通过 GitHub 结构、二次认证约束和运行角色权限核验。若核验失败，停止操作，保留数据库和私有卷，先在隔离副本核对备份和新增数据。不得手改版本、删除记录或直接覆盖原库。
+未发布草案不能直接沿用，即使版本号相同。v25 须通过 GitHub 和 QQ 的身份约束、会话来源、二次认证与运行角色权限核验。若核验失败，停止操作，保留数据库和私有卷，先在隔离副本核对备份和新增数据。不得手改版本、删除记录或直接覆盖原库。
+
+仅本地开发库曾运行未发布的 GitHub 单平台 v25 时，停止写入并配对备份数据库和私有卷，在隔离副本中用迁移角色配置 `DATABASE_URL`，从 `backend/` 执行 `go run ./cmd/migrate up`。仅当迁移器识别完整旧结构且 `dirty=false` 时才允许就地升级，完成后仍为 v25。核对绑定、会话和权限后再启动新版 API。此流程不适用于正式发布，不得跳过镜像、迁移链或备份检查。
 
 旧版创意大厅 v11 缺少正式邀请预设，旧版创意大厅 v14 缺少正式活动分类。先在隔离副本按 [创意大厅升级说明](../../docs/architecture/backend-deployment.md#创意大厅授权) 核实结构与升级路径。
 
@@ -341,7 +343,7 @@ v23 及更早版本和新库执行 [v24 作品生命周期迁移](../../backend/
 - 核对历史邀请的角色集合和审批依据不变，`approval_content_id` 均为 `NULL`。按 [预设与历史](../../docs/architecture/admin.md#预设与历史) 区分可按原集合激活的邀请与须重发的旧全局管理员邀请。不得直接改写邀请。
 - 按 [创意大厅授权](../../docs/architecture/backend-deployment.md#创意大厅授权) 核对三项清理函数和两张操作记录表的权限。`gallery.review`、`gallery.purge` 和 `gallery.audit.read` 只授予 `content_admin`。
 
-v24 及更早版本和新库执行 [v25 GitHub 登录与绑定二次认证迁移](../../backend/migrations/000025_github_oauth.up.sql)，即使未启用 GitHub 登录也须执行。迁移在同一事务中创建绑定、授权流程和操作结果表，更新会话与操作约束，并为 `passkey_step_up_intent` 增加 `github_manage` 用途。迁移不建立绑定，不改已有会话。
+v24 及更早版本和新库执行 [v25 GitHub 和 QQ 登录与绑定二次认证迁移](../../backend/migrations/000025_github_oauth.up.sql)，即使未启用两种登录方式也须执行。迁移创建绑定、授权流程和操作结果表。`oauth_flows.provider` 区分登录平台，会话来源同时匹配绑定、账户和登录方式。`passkey_step_up_intent` 增加 `github_manage` 和 `qq_manage` 两种用途。迁移不建立绑定，不改已有会话。
 
 确认 API 运行角色可读写授权流程、建立和解除绑定、读取和追加操作结果，不可改写会话的绑定来源，也不能修改或删除操作结果。
 
@@ -405,11 +407,11 @@ lifecycle_counts() {
     (SELECT count(*) FROM gallery.author_actions), (SELECT count(approval_content_id) FROM public.invitations),
     (SELECT count(*) FROM public.role_assignments WHERE role_id='content_admin')"
 }
-github_counts() {
+oauth_counts() {
   db_read "SELECT (SELECT count(*) FROM public.oauth_bindings),
     (SELECT count(*) FROM public.oauth_flows), (SELECT count(*) FROM public.oauth_operation_effects),
     (SELECT count(*) FROM public.auth_operations WHERE kind='oauth_manage'),
-    (SELECT count(*) FROM public.sessions WHERE authentication_method='oauth_github')"
+    (SELECT count(*) FROM public.sessions WHERE authentication_method IN ('oauth_github','oauth_qq'))"
 }
 BEFORE_LIFECYCLE="0|0|0|$EXPECT_FULL"
 if [[ $START == 24:false ]]; then BEFORE_LIFECYCLE=$(lifecycle_counts); fi
@@ -419,12 +421,12 @@ prod migrate
 [[ $(schema_version) == 25:false ]]
 check_gallery
 check_media 25
-check_github
+check_oauth
 [[ $(db_read 'SELECT count(*) FROM public.totp_credentials') == "$BEFORE_TOTP" ]]
 [[ $(lifecycle_counts) == "$BEFORE_LIFECYCLE" ]]
 [[ $(media_counts) == "$BEFORE_MEDIA" ]]
 [[ $(gallery_counts) == "$BEFORE_GALLERY" ]]
-[[ $(github_counts) == '0|0|0|0|0' ]]
+[[ $(oauth_counts) == '0|0|0|0|0' ]]
 check_admins
 (( FULL == EXPECT_FULL && OPEN == EXPECT_OPEN ))
 [[ $(db_read "SELECT count(*)=4 AND bool_and(requires_active_member
@@ -458,7 +460,7 @@ fi
 
 ## 启动与切换
 
-确认 `25:false` 且 `check_github` 通过后再启动，旧版 API 不得与新版混跑。`prod up` 会再次执行 `migrate up`，没有待执行迁移时不重复应用。启动前必须核对原卷，启动后执行 `prod check` 并按 [封面代理验收](../README.md#封面代理验收) 复核。同步更新 [GitHub OAuth 代理配置](../README.md#github-oauth-登录)。启用 GitHub 登录或已有绑定时，在隔离入口完成 [绑定验收](../README.md#github-绑定验收)。
+确认 `25:false` 且 `check_oauth` 通过后再启动，旧版 API 不得与新版混跑。`prod up` 会再次执行 `migrate up`，没有待执行迁移时不重复应用。启动前必须核对原卷，启动后执行 `prod check` 并按 [封面代理验收](../README.md#封面代理验收) 复核。同步更新 [GitHub](../README.md#github-oauth-登录) 和 [QQ](../README.md#qq-oauth-登录) 的代理配置。入口已启用或已有绑定时，在隔离入口完成 [GitHub 绑定验收](../README.md#github-绑定验收) 和 [QQ 绑定验收](../README.md#qq-绑定验收)。
 
 核对 [私有卷与上传开关](updates.md#私有卷与上传开关)，首次升级保持两个入口关闭。首次启用 OIDC 的环境先按 [OIDC 部署交接](../README.md#6-oidc-部署交接) 完成独立准备，不给日常 CLI 注入专用凭据。
 
@@ -466,7 +468,7 @@ fi
 [[ $(schema_version) == 25:false ]]
 check_gallery
 check_media 25
-check_github
+check_oauth
 prod up
 prod status
 curl -fsS http://127.0.0.1:8080/healthz
@@ -567,8 +569,8 @@ check_target
 - [v20 退至 v19](../../backend/migrations/000020_gallery_rbac.down.sql) 会移除 `gallery.review` 并重建空的 `gallery.access`，不会还原旧授权。仅在另行审批的隔离实例演练，先核对 `gallery.app_role`，再核对作品、审核记录和空表的只读权限。继续退至 v17 会删除创意大厅三张表，须先保全数据并验证备份。
 - [活动回退限制](../../docs/architecture/activities.md#运维与回退交接) 保护多分类关联、分类变更和节点删除审计。
 - 封面异常时关闭相应用途的新上传，保留现有读取、权限核对、清理与私有卷。优先使用兼容 v25 的修复版本。数据库回退只在另行获批的隔离实例停写演练。
-- GitHub 登录异常时先关闭该入口，保留邮箱登录与解绑。[v25 退至 v24](../../backend/migrations/000025_github_oauth.down.sql) 要求 `oauth_bindings`、`oauth_flows`、`oauth_operation_effects` 为空，且没有 `oauth_github` 会话或 `oauth_manage` 操作记录。已撤销的会话和未清理的过期流程也计入。任一记录存在时拒绝回退，保留 v25 和全部证明。不得删除记录绕过限制。
-- 允许回退时，一步恢复 v24 约束，只清除 `github_manage` 临时证明，保留其他证明和非 OAuth 凭据。回退后不得继续使用 v25 的 API 和门户。镜像回滚不会执行此迁移。
+- GitHub 或 QQ 登录异常时先关闭对应入口，保留邮箱登录与解绑。[v25 退至 v24](../../backend/migrations/000025_github_oauth.down.sql) 要求 `oauth_bindings`、`oauth_flows`、`oauth_operation_effects` 为空，且没有 `oauth_github`、`oauth_qq` 会话或 `oauth_manage` 操作记录。已撤销的会话和未清理的过期流程也计入。任一记录存在时拒绝回退，保留 v25 和全部证明。不得删除记录绕过限制。
+- 允许回退时，一步恢复 v24 约束，只清除 `github_manage` 和 `qq_manage` 临时证明，保留其他证明和非 OAuth 凭据。回退后不得继续使用 v25 的 API 和门户。镜像回滚不会执行此迁移。
 - [v24 退至 v23](../../backend/migrations/000024_gallery_lifecycle.down.sql) 同时撤销角色与作品生命周期变更。存在任何 `content_admin` 分配或 `approval_content_id` 非空的邀请时禁止回退。迁移补授、已撤销分配和新签发的所有带角色邀请均计入，包括只预设成员管理员或活动管理员及已使用、已过期、已撤销的邀请。
 - 回退至 v23 还要求 `gallery.author_actions` 和 `gallery.admin_purges` 为空，`public.passkey_step_up` 没有 `gallery_purge` 证明。所有投稿的 `revision_of`、`root_id`、`cover_source_id`、`purge_at` 和 `purged_at` 均须为空。不得删除记录或清空字段绕过检查，回退不能恢复已清空的内容或封面。
 - [v23 退至 v22](../../backend/migrations/000023_totp.down.sql) 前，确认 `SELECT EXISTS (SELECT FROM public.totp_credentials) OR EXISTS (SELECT FROM public.activity_attendance WHERE verification_method IN ('qr_totp','code_totp'))` 返回 `f`。未确认的绑定和已撤销的签到也计入。不得删除凭据或改写签到历史来绕过检查。回退将保留原 TOTP 登录会话，但把认证方式置空，不改记为邮件 OTP 或 Passkey。

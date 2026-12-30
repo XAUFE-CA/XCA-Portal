@@ -1,6 +1,7 @@
-const githubStepUp = "/api/v1/auth/oauth/github/step-up";
-const githubVerify = `${githubStepUp}/verify`;
-const unbind = "/api/v1/auth/oauth/unbind";
+const oauthRoute =
+  /^\/api\/v1\/auth\/oauth\/(github|qq)\/(start|callback|step-up\/(?:options|verify))$/;
+const oauthReturn =
+  /^\/(?:account\?section=security)?#(github|qq)=(?:[A-Za-z0-9_-]{43}|denied|invalid|unavailable)$/;
 
 // njs: classify the original path before Nginx chooses a normalized location.
 // 按原始路径分配凭据，禁止规范化后改变路由。
@@ -22,8 +23,8 @@ function policy(r) {
     return r.method === "GET" || r.method === "HEAD" ? "public" : "method";
   }
   if (/^\/api\/v1\/.+/.test(path)) {
-    if (path === githubVerify || path === `${githubStepUp}/options`) return "stepup";
-    if (path === githubStepUp || path.startsWith(`${githubStepUp}/`)) return "blocked";
+    if (/^\/api\/v1\/auth\/oauth\/(github|qq)\/step-up(?:\/|$)/.test(path))
+      return oauthRoute.test(path) ? "stepup" : "blocked";
     if (/^\/api\/v1\/oidc\/(token|userinfo|revoke)$/.test(path)) return "client";
     if (/^\/api\/v1\/oidc\/(jwks|openid-configuration|oauth-authorization-server)$/.test(path))
       return "public";
@@ -42,7 +43,19 @@ function policy(r) {
 
 function cookie(r) {
   const kind = r.variables.xca_route;
-  if (kind === "browser" || kind === "stepup") return r.headersIn.Cookie || "";
+  if (kind === "browser" || kind === "stepup") {
+    const incoming = r.headersIn.Cookie || "";
+    const route = oauthRoute.exec(r.uri);
+    if (!route) return incoming;
+    return incoming
+      .split(";")
+      .map((part) => part.trim())
+      .filter((part) => {
+        const match = /^__Host-xca_(github|qq)(?:_verify)?=/.exec(part);
+        return !match || match[1] === route[1];
+      })
+      .join("; ");
+  }
   if (kind !== "page") return "";
   return (r.headersIn.Cookie || "")
     .split(";")
@@ -102,17 +115,25 @@ const page = shared.concat([
   "cross-origin-resource-policy",
 ]);
 
-// A proof is not a session. Only unlinking a GitHub login can replace the portal session.
-// 二次认证证明不是会话。只有解除本次登录使用的 GitHub 绑定时才可替换门户会话。
-function managementCookie(r, value) {
-  if (r.method !== "POST" || r.status !== 204 || r.variables.request_uri !== r.uri) return false;
-  // njs returns Set-Cookie as an array; a duplicate key may already have been deleted.
-  // njs 把 Set-Cookie 表示为数组，遍历到重复的键时该字段可能已被删除。
+// A provider-specific flow or verification proof must never replace a portal session.
+// 登录流程凭据和二次认证证明不得替换门户会话。
+function oauthCookie(r, value) {
+  if (r.method !== "POST" || r.variables.request_uri !== r.uri) return false;
   if (!Array.isArray(value) || value.length !== 1) return false;
   const cookie = value[0];
+  if (r.uri === "/api/v1/auth/oauth/finish" || r.uri === "/api/v1/auth/oauth/unbind") {
+    return (
+      r.status === (r.uri.endsWith("/finish") ? 200 : 204) &&
+      cookie.startsWith("__Host-xca_session=")
+    );
+  }
+  const route = oauthRoute.exec(r.uri);
+  if (!route) return false;
+  if (route[2] === "start" && r.status === 200) return cookie.startsWith(`__Host-xca_${route[1]}=`);
   return (
-    (r.uri === githubVerify && cookie.startsWith("__Host-xca_github_verify=")) ||
-    (r.uri === unbind && cookie.startsWith("__Host-xca_session="))
+    route[2] === "step-up/verify" &&
+    r.status === 204 &&
+    cookie.startsWith(`__Host-xca_${route[1]}_verify=`)
   );
 }
 
@@ -123,7 +144,7 @@ function response(r) {
     const key = keys[i];
     const name = key.toLowerCase();
     if (headers.includes(name)) continue;
-    if (name === "set-cookie" && managementCookie(r, r.headersOut[key])) continue;
+    if (name === "set-cookie" && oauthCookie(r, r.headersOut[key])) continue;
     if (
       name === "set-cookie" &&
       /^\/api\/v1\/(auth\/(email\/verify|totp\/login|passkeys\/authentication\/verify|logout)|oidc\/(authorize|logout|decision|interaction))$/.test(
@@ -131,23 +152,11 @@ function response(r) {
       )
     )
       continue;
-    if (
-      name === "set-cookie" &&
-      r.method === "POST" &&
-      r.status === 200 &&
-      (r.uri === "/api/v1/auth/oauth/github/start" || r.uri === "/api/v1/auth/oauth/finish")
-    )
-      continue;
-    if (
-      name === "location" &&
-      r.method === "GET" &&
-      r.status === 303 &&
-      r.uri === "/api/v1/auth/oauth/github/callback" &&
-      /^\/(?:account\?section=security)?#github=(?:[A-Za-z0-9_-]{43}|denied|invalid|unavailable)$/.test(
-        r.headersOut[key],
-      )
-    )
-      continue;
+    if (name === "location" && r.method === "GET" && r.status === 303) {
+      const route = oauthRoute.exec(r.uri);
+      const location = oauthReturn.exec(r.headersOut[key]);
+      if (route && route[2] === "callback" && location && location[1] === route[1]) continue;
+    }
     if (
       name === "location" &&
       r.status >= 300 &&

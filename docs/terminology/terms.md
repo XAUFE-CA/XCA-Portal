@@ -118,6 +118,8 @@ Status: adopted
 | HMAC | Hash-based Message Authentication Code（基于哈希的消息认证码） | 正文只写 HMAC |
 | CSRF | Cross-Site Request Forgery（跨站请求伪造） | 正文只写 CSRF |
 | OAuth | Open Authorization（开放授权协议） | 保留大小写 |
+| QQ 互联 | 腾讯提供的网站登录与授权服务 | 网站应用的 AppID 是应用标识，AppKey 是应用密钥 |
+| OpenID | QQ 账户在指定应用中的唯一标识 | 必须与 AppID 一同使用，区别于 OIDC |
 | OIDC | OpenID Connect（基于 OAuth 2.0 的身份认证协议） | 正文只写 OIDC |
 | PKCE | Proof Key for Code Exchange（授权码交换证明） | 授权码流程使用 S256 |
 | JWKS | JSON Web Key Set（JSON 公钥集合） | 用于发布和轮换签名公钥 |

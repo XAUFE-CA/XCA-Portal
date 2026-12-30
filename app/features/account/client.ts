@@ -105,6 +105,7 @@ function accountFrom(value: unknown): AccountOverview | undefined {
       authentication_method !== "passkey" &&
       authentication_method !== "totp" &&
       authentication_method !== "oauth_github" &&
+      authentication_method !== "oauth_qq" &&
       authentication_method !== "unknown") ||
     !timestamp(created_at) ||
     !profile ||

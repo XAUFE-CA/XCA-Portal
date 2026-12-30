@@ -64,14 +64,22 @@ func cause(prefix string, err error, databaseURL string) error {
 	return &failure{msg: prefix + ": " + redact(err, databaseURL), err: err}
 }
 
+type migrationMode uint8
+
+const (
+	migrateFixture migrationMode = iota
+	migrateUp
+	migrateDown
+)
+
 // Up applies every pending migration, serializing with other migration runners.
 // Up 应用所有待执行迁移，并与其他迁移进程串行执行。
-func Up(databaseURL string) error { return runGuarded(databaseURL, false, (*migrate.Migrate).Up) }
+func Up(databaseURL string) error { return runGuarded(databaseURL, migrateUp, (*migrate.Migrate).Up) }
 
 // Down rolls back one migration and may permanently delete data.
 // Down 回滚一个迁移，可能永久删除数据。
 func Down(databaseURL string) error {
-	return runGuarded(databaseURL, true, func(m *migrate.Migrate) error {
+	return runGuarded(databaseURL, migrateDown, func(m *migrate.Migrate) error {
 		err := m.Steps(-1)
 		if err == os.ErrNotExist {
 			return nil
@@ -80,7 +88,7 @@ func Down(databaseURL string) error {
 	})
 }
 
-func runGuarded(databaseURL string, allowLegacyV10Down bool, apply func(*migrate.Migrate) error) error {
+func runGuarded(databaseURL string, mode migrationMode, apply func(*migrate.Migrate) error) error {
 	if databaseURL == "" {
 		return errors.New("DATABASE_URL is required")
 	}
@@ -99,18 +107,19 @@ func runGuarded(databaseURL string, allowLegacyV10Down bool, apply func(*migrate
 		_ = driver.Close()
 		return cause("cannot initialize migration source", err, databaseURL)
 	}
-	m, err := migrate.NewWithInstance("iofs", source, "postgres", schemaGuard{
-		Driver:             driver,
-		db:                 db,
-		schema:             cfg.SchemaName,
-		allowLegacyV10Down: allowLegacyV10Down,
-	})
+	guard := schemaGuard{Driver: driver, db: db, schema: cfg.SchemaName, allowLegacyV10Down: mode == migrateDown}
+	m, err := migrate.NewWithInstance("iofs", source, "postgres", guard)
 	if err != nil {
 		_ = source.Close()
 		_ = driver.Close()
 		return cause("cannot initialize migration runner", err, databaseURL)
 	}
 	defer m.Close()
+	if mode == migrateUp {
+		if err := guard.upgradeOAuthDraft(db, cfg); err != nil {
+			return cause("cannot upgrade OAuth schema 000025", err, databaseURL)
+		}
+	}
 	err = apply(m)
 	if err == nil || errors.Is(err, migrate.ErrNoChange) {
 		return nil

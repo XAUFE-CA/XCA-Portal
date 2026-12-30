@@ -110,9 +110,11 @@ test("keyboard login keeps OIDC local and returns to reauthentication even durin
   await page.goto(`/#oidc=${oidc}`);
   const command = page.locator("#xca-command-input");
   await expect(command).toHaveValue("login");
+  await expect(page.getByTestId("qq-login")).toHaveCount(0);
   await command.press("Enter");
   const method = page.getByRole("menuitem", { name: /Sign in with GitHub/ });
   await expect(method).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Sign in with QQ/ })).toHaveCount(0);
   await page.keyboard.press("ArrowDown");
   await expect(method).toBeFocused();
   await page.keyboard.press("Enter");

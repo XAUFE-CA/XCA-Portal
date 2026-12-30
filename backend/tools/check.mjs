@@ -2,12 +2,14 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmdirSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isolateOAuthCredentials } from "./oauth-env.mjs";
 
 const args = process.argv.slice(2);
 if (args.length > 1 || (args.length === 1 && args[0] !== "-race")) {
   throw new Error("Usage: bun tools/check.mjs [-race]");
 }
 
+isolateOAuthCredentials();
 const formatted = spawnSync("gofmt", ["-l", "."], { encoding: "utf8" });
 if (formatted.error || formatted.status !== 0) {
   throw new Error(`gofmt failed: ${formatted.error ?? formatted.stderr}`);

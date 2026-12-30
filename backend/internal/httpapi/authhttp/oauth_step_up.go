@@ -19,13 +19,15 @@ import (
 const (
 	GitHubStepUpOptions = "/api/v1/auth/oauth/github/step-up/options"
 	GitHubStepUpVerify  = "/api/v1/auth/oauth/github/step-up/verify"
+	QQStepUpOptions     = "/api/v1/auth/oauth/qq/step-up/options"
+	QQStepUpVerify      = "/api/v1/auth/oauth/qq/step-up/verify"
 )
 
 var emailFlowID = regexp.MustCompile(`^[A-Za-z0-9_-]{32,128}$`)
 
-func (h *oauthHandler) stepUpOptions(w http.ResponseWriter, r *http.Request, token, user string, ip netip.Addr) {
+func (h *oauthProvider) stepUpOptions(w http.ResponseWriter, r *http.Request, token, user string, ip netip.Addr) {
 	var method string
-	if !transport.DecodeObject(w, r, h.cfg.MaxBodyBytes, map[string]any{"method": &method}) {
+	if !transport.DecodeObject(w, r, h.maxBody, map[string]any{"method": &method}) {
 		return
 	}
 	switch method {
@@ -49,11 +51,11 @@ func (h *oauthHandler) stepUpOptions(w http.ResponseWriter, r *http.Request, tok
 	}
 }
 
-func (h *oauthHandler) stepUpVerify(w http.ResponseWriter, r *http.Request, token, user string) {
+func (h *oauthProvider) stepUpVerify(w http.ResponseWriter, r *http.Request, token, user string) {
 	var method string
 	var flow, code *string
 	var credential json.RawMessage
-	if !transport.DecodeObject(w, r, h.cfg.MaxBodyBytes, map[string]any{
+	if !transport.DecodeObject(w, r, h.maxBody, map[string]any{
 		"method": &method, "flow_id": transport.Optional{Target: &flow},
 		"code": transport.Optional{Target: &code}, "credential": transport.Optional{Target: &credential},
 	}) {

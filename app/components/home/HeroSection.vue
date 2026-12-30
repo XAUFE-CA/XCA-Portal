@@ -25,13 +25,13 @@ import TerminalHost from "~/features/terminal/components/TerminalHost.vue";
 import type { TerminalServices } from "~/features/terminal/core/types";
 import type { MessageKey } from "~/i18n";
 import HeroTitle from "./HeroTitle.vue";
-import { useGitHubLogin } from "./useGitHubLogin";
 import { useHeroSubtitle } from "./useHeroSubtitle";
+import { useOAuthLogin, useQQShortcut } from "./useOAuthLogin";
 import { useOidcLogin } from "./useOidcLogin";
 
 const { locale, setLocale, t } = useSiteLocale();
 const route = useRoute();
-const { $invitationLink, $githubReturn } = useNuxtApp();
+const { $invitationLink, $oauthReturn } = useNuxtApp();
 // Finish the current subtitle before pausing it while the terminal is in use.
 // 使用终端时，副标题打完当前句再暂停。
 const terminalEngaged = ref(false);
@@ -57,7 +57,7 @@ const {
   toggleExpanded,
 } = useIntroPresentation(
   () => session.registry.list().length,
-  () => $invitationLink.value !== undefined || $githubReturn.value?.purpose === "login",
+  () => $invitationLink.value !== undefined || $oauthReturn.value?.purpose === "login",
 );
 const {
   variants: subtitleVariants,
@@ -156,6 +156,11 @@ function resumeTitleOutsideTerminal(event: PointerEvent) {
   terminalEngaged.value = false;
 }
 function onTerminalKeydown(event: KeyboardEvent) {
+  if (event.key === "Escape" && shortcut()) {
+    event.preventDefault();
+    session.cancel();
+    return;
+  }
   // Escape skips the intro and Tab traverses the UI; neither signals interest.
   // Escape 跳过开场，Tab 切换界面焦点。两者都不算开始使用终端。
   if (event.key !== "Escape" && event.key !== "Tab") engageTerminal();
@@ -173,7 +178,17 @@ const services: TerminalServices = {
 };
 const session = markRaw(useTerminalSession(services));
 const { arrival, cancel, cancelFailed, resumeAfterLogin } = useOidcLogin(session);
-const githubNotice = useGitHubLogin();
+const { notice: oauthNotice, provider } = useOAuthLogin();
+const { enabled: qqEnabled, guest, activate, shortcut } = useQQShortcut(session);
+const showQQ = computed(
+  () => qqEnabled.value && $invitationLink.value === undefined && !$oauthReturn.value,
+);
+function loginWithQQ() {
+  if (!showQQ.value || arrival.value?.cancelling) return;
+  oauthNotice.value = undefined;
+  terminalRef.value?.focusInput();
+  void activate();
+}
 const cancelCommand = () => session.cancel();
 let terminalArrival = false;
 let terminalFocusFrame = 0;
@@ -248,9 +263,11 @@ onMounted(() => {
       auth,
       () => $invitationLink.value ?? undefined,
       () => arrival.value?.request,
+      shortcut,
     ),
   );
   const syncAuth = (snapshot: AuthSnapshot) => {
+    guest.value = snapshot.status === "guest" && !snapshot.needsReconciliation;
     $invitationLink.value?.sync(snapshot);
     if (
       activating &&
@@ -402,12 +419,12 @@ onBeforeUnmount(() => {
       @update:open="invitationNotice = undefined"
     />
     <UiToast
-      v-if="githubNotice"
+      v-if="oauthNotice && provider"
       :open="true"
-      :message="t(githubNotice)"
+      :message="t(oauthNotice, { provider: t(`accountCenter.oauth_${provider}`) })"
       :dismiss-label="t('contextMenu.dismiss')"
       :duration="0"
-      @update:open="githubNotice = undefined"
+      @update:open="oauthNotice = undefined"
     />
     <UiToast
       v-if="cancelFailed"
@@ -440,6 +457,23 @@ onBeforeUnmount(() => {
         @skip="skipIntro"
         @expand="toggleExpanded"
       >
+        <template #signin>
+          <div v-if="showQQ">
+            <UiButton
+              type="button"
+              variant="secondary"
+              data-testid="qq-login"
+              :disabled="arrival?.cancelling"
+              :title="t('oauth.login', { provider: t('accountCenter.oauth_qq') })"
+              @click="loginWithQQ"
+            >
+              <template #leading>
+                <img src="/brand/qq-login.png" width="16" height="16" alt="" aria-hidden="true">
+              </template>
+              {{ t("qq.shortcut") }}
+            </UiButton>
+          </div>
+        </template>
         <template #actions>
           <UiButton
             v-if="arrival"

@@ -31,22 +31,22 @@ const (
 	githubChange = "c8003aee-33ad-4c4c-a61e-29514d9641e5"
 )
 
-type githubBrowser struct {
+type oauthBrowser struct {
 	h             http.Handler
 	user          string
 	portal, proof *http.Cookie
 }
 
-func newGitHubBrowser(t *testing.T, pool *pgxpool.Pool, cfg config.Config, codes *emailcode.Service, user string, cookie *http.Cookie) githubBrowser {
+func newOAuthBrowser(t *testing.T, pool *pgxpool.Pool, cfg config.Config, codes *emailcode.Service, user string, cookie *http.Cookie) oauthBrowser {
 	t.Helper()
 	h, err := NewAuthHandler(pool, codes, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return githubBrowser{h: h, user: user, portal: cookie}
+	return oauthBrowser{h: h, user: user, portal: cookie}
 }
 
-func (b githubBrowser) call(t *testing.T, path, body string, want int, extra ...*http.Cookie) *httptest.ResponseRecorder {
+func (b oauthBrowser) call(t *testing.T, path, body string, want int, extra ...*http.Cookie) *httptest.ResponseRecorder {
 	t.Helper()
 	r := httptest.NewRequest(http.MethodGet, path, strings.NewReader(body))
 	if body != "" {
@@ -81,18 +81,22 @@ func (b githubBrowser) call(t *testing.T, path, body string, want int, extra ...
 	return w
 }
 
-func (b *githubBrowser) verify(t *testing.T, body string) {
+func (b *oauthBrowser) verify(t *testing.T, path, body string) {
 	t.Helper()
-	w := b.call(t, authhttp.GitHubStepUpVerify, body, 204)
+	name := "xca_github_verify_dev"
+	if path == authhttp.QQStepUpVerify {
+		name = "xca_qq_verify_dev"
+	}
+	w := b.call(t, path, body, 204)
 	cookies := w.Result().Cookies()
-	if w.Body.Len() != 0 || len(cookies) != 1 || cookies[0].Name != "xca_github_verify_dev" || !cookies[0].HttpOnly ||
+	if w.Body.Len() != 0 || len(cookies) != 1 || cookies[0].Name != name || !cookies[0].HttpOnly || cookies[0].Secure ||
 		cookies[0].SameSite != http.SameSiteLaxMode || cookies[0].Path != "/" || cookies[0].Domain != "" || cookies[0].MaxAge != 300 {
 		t.Fatal("expected a scoped proof cookie, not a login or a JSON token")
 	}
 	b.proof = cookies[0]
 }
 
-func (b githubBrowser) methods(t *testing.T, want oauth.VerificationMethods) {
+func (b oauthBrowser) methods(t *testing.T, want oauth.VerificationMethods) {
 	t.Helper()
 	w := b.call(t, authhttp.OAuthBindings, "", 200)
 	var list struct {
@@ -121,7 +125,7 @@ func TestGitHubEmailStepUpAndBinding(t *testing.T) {
 	s := newProfileCodeServer(t)
 	ctx := t.Context()
 	cookie, user := accountFixture(t, s.pool, "github-member")
-	b := newGitHubBrowser(t, s.pool, githubConfig(), s.codes, user, cookie)
+	b := newOAuthBrowser(t, s.pool, githubConfig(), s.codes, user, cookie)
 	other := b
 	other.portal = accountSession(t, s.pool, user)
 	b.methods(t, oauth.VerificationMethods{})
@@ -149,7 +153,7 @@ func TestGitHubEmailStepUpAndBinding(t *testing.T) {
 	other.call(t, authhttp.GitHubStepUpVerify, payload, 400)
 	wrong := string('0'+(code[0]-'0'+1)%10) + code[1:]
 	b.call(t, authhttp.GitHubStepUpVerify, strings.Replace(payload, `"code":"`+code, `"code":"`+wrong, 1), 400)
-	b.verify(t, payload)
+	b.verify(t, authhttp.GitHubStepUpVerify, payload)
 	b.call(t, authhttp.GitHubStepUpVerify, payload, 400)
 	other.proof = b.proof
 	other.call(t, authhttp.GitHubStart, bindGitHub, 403)
@@ -186,11 +190,64 @@ func TestGitHubEmailStepUpAndBinding(t *testing.T) {
 	b.call(t, authhttp.OAuthUnbind, fmt.Sprintf(`{"binding_id":%q}`, id), 403)
 }
 
+func TestQQDisabledEmailStepUpAndProviderIsolation(t *testing.T) {
+	s := newProfileCodeServer(t)
+	ctx := t.Context()
+	cookie, user := accountFixture(t, s.pool, "qq-member")
+	ageLogin(t, s.pool, user)
+	b := newOAuthBrowser(t, s.pool, githubConfig(), s.codes, user, cookie)
+	if _, err := s.pool.Exec(ctx, `INSERT INTO oauth_bindings(user_id,provider,namespace,subject) VALUES
+		($1,'github','github.com','118'),($1,'qq','123456','0123456789ABCDEF0123456789ABCDEF')`, user); err != nil {
+		t.Fatal(err)
+	}
+	bindings := func() oauth.Bindings {
+		t.Helper()
+		var list oauth.Bindings
+		w := b.call(t, authhttp.OAuthBindings, "", 200)
+		if json.Unmarshal(w.Body.Bytes(), &list) != nil || list.UserID != user || !list.Enabled ||
+			list.Binding == nil || list.Binding.Provider != "github" {
+			t.Fatal("missing GitHub binding")
+		}
+		return list
+	}
+	list := bindings()
+	if list.QQ == nil || list.QQ.Enabled || list.QQ.Binding == nil || list.QQ.Binding.Provider != "qq" {
+		t.Fatal("disabled QQ binding is not visible")
+	}
+	remove := fmt.Sprintf(`{"provider":"qq","binding_id":%q}`, list.QQ.Binding.ID)
+	b.call(t, authhttp.QQStart, `{"purpose":"bind"}`, 404)
+	b.call(t, authhttp.OAuthUnbind, remove, 403)
+	w := b.call(t, authhttp.QQStepUpOptions, `{"method":"email"}`, 202)
+	var accepted struct {
+		FlowID string `json:"flow_id"`
+	}
+	if json.Unmarshal(w.Body.Bytes(), &accepted) != nil || accepted.FlowID == "" {
+		t.Fatal("missing QQ email challenge")
+	}
+	code := s.messages.deliveredCode(t, s.pool, accepted.FlowID, "qq-member@example.invalid")
+	payload := fmt.Sprintf(`{"method":"email","flow_id":%q,"code":%q}`, accepted.FlowID, code)
+	b.call(t, authhttp.GitHubStepUpVerify, payload, 400)
+	b.verify(t, authhttp.QQStepUpVerify, payload)
+	other := b
+	other.proof = &http.Cookie{Name: "xca_github_verify_dev", Value: b.proof.Value}
+	other.call(t, authhttp.OAuthUnbind, fmt.Sprintf(`{"provider":"github","binding_id":%q}`, list.Binding.ID), 403)
+	b.call(t, authhttp.OAuthUnbind, fmt.Sprintf(`{"provider":"qq","binding_id":%q}`, list.Binding.ID), 409)
+	w = b.call(t, authhttp.OAuthUnbind, remove, 204)
+	if w.Header().Get("Set-Cookie") != "" {
+		t.Fatal("unlink replaced an unrelated email session")
+	}
+	after := bindings()
+	if after.QQ != nil || after.Binding.ID != list.Binding.ID {
+		t.Fatal("unlink affected a different provider or left a disabled QQ entry")
+	}
+	b.call(t, authhttp.QQStepUpOptions, `{"method":"email"}`, 400)
+}
+
 func TestGitHubPasskeyStepUp(t *testing.T) {
 	f := adminSetup(t)
 	cfg := githubConfig()
 	cfg.Passkeys.AuthenticationEnabled, cfg.Passkeys.RPID, cfg.Passkeys.RPName = true, "localhost", "test"
-	b := newGitHubBrowser(t, f.pool, cfg, nil, f.accessID, f.access)
+	b := newOAuthBrowser(t, f.pool, cfg, nil, f.accessID, f.access)
 	b.methods(t, oauth.VerificationMethods{})
 	device, id, handle := registerAdminPasskey(t, f)
 	b.methods(t, oauth.VerificationMethods{Passkey: true})
@@ -213,7 +270,7 @@ func TestGitHubPasskeyStepUp(t *testing.T) {
 	other := b
 	other.portal = accountSession(t, f.pool, f.accessID)
 	other.call(t, authhttp.GitHubStepUpVerify, string(payload), 400)
-	b.verify(t, string(payload))
+	b.verify(t, authhttp.GitHubStepUpVerify, string(payload))
 	b.call(t, authhttp.GitHubStepUpVerify, string(payload), 400)
 	b.call(t, authhttp.GitHubStart, bindGitHub, 200)
 	if _, err := f.pool.Exec(t.Context(), `UPDATE passkey_credentials SET revoked_at=now() WHERE user_id=$1`, f.accessID); err != nil {
@@ -227,7 +284,7 @@ func TestGitHubRecentTOTPLoginAndCredentialRemoval(t *testing.T) {
 	a := enrolled(t)
 	cfg := a.cfg
 	cfg.GitHubClientID, cfg.GitHubClientSecret = "local-test", "test-only"
-	b := newGitHubBrowser(t, a.pool, cfg, nil, a.accessID, a.access)
+	b := newOAuthBrowser(t, a.pool, cfg, nil, a.accessID, a.access)
 	r := httptest.NewRequest(http.MethodPost, authhttp.TOTPLogin, strings.NewReader(
 		fmt.Sprintf(`{"email":"access-manager@example.invalid","code":%q}`, a.code(t, 0))))
 	r.Header.Set("Origin", adminOrigin)
@@ -243,7 +300,7 @@ func TestGitHubRecentTOTPLoginAndCredentialRemoval(t *testing.T) {
 	primary.call(t, authhttp.GitHubStart, bindGitHub, 200)
 	ageLogin(t, a.pool, a.accessID)
 	primary.call(t, authhttp.GitHubStart, bindGitHub, 403)
-	b.verify(t, fmt.Sprintf(`{"method":"totp","code":%q}`, a.code(t, 1)))
+	b.verify(t, authhttp.GitHubStepUpVerify, fmt.Sprintf(`{"method":"totp","code":%q}`, a.code(t, 1)))
 	b.call(t, authhttp.GitHubStart, bindGitHub, 200)
 	a.access = accountSession(t, a.pool, a.accessID)
 	a.post(t, authhttp.TOTPDisable, fmt.Sprintf(`{"code":%q}`, a.recovery), 204)
@@ -270,14 +327,14 @@ func TestGitHubTOTPUnlinkReplacesOnlyVerifiedBrowser(t *testing.T) {
 		}
 		return &http.Cookie{Name: "xca_session_dev", Value: token}
 	}
-	b := githubBrowser{h: a.h, user: a.accessID, portal: login()}
+	b := oauthBrowser{h: a.h, user: a.accessID, portal: login()}
 	second := login()
 	b.methods(t, oauth.VerificationMethods{TOTP: true})
 	remove := fmt.Sprintf(`{"binding_id":%q}`, binding)
 	b.call(t, authhttp.OAuthUnbind, remove, 403)
 	b.call(t, authhttp.GitHubStepUpVerify, fmt.Sprintf(`{"method":"totp","code":%q}`, a.recovery), 400)
 	payload := fmt.Sprintf(`{"method":"totp","code":%q}`, a.code(t, 0))
-	b.verify(t, payload)
+	b.verify(t, authhttp.GitHubStepUpVerify, payload)
 	b.call(t, authhttp.GitHubStepUpVerify, payload, 400)
 	w := b.call(t, authhttp.OAuthUnbind, remove, 204)
 	cookies := w.Result().Cookies()

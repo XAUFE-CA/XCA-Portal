@@ -17,11 +17,14 @@ const (
 	oauthState  = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 )
 
-func oauthRouter(t *testing.T, enabled bool) http.Handler {
+func oauthRouter(t *testing.T, github, qq bool) http.Handler {
 	t.Helper()
 	cfg := config.Config{Environment: "production", PublicOrigin: oauthOrigin, MaxBodyBytes: 256}
-	if enabled {
+	if github {
 		cfg.GitHubClientID, cfg.GitHubClientSecret = "example", "example"
+	}
+	if qq {
+		cfg.QQClientID, cfg.QQClientSecret = "123456", "example"
 	}
 	h, err := httpapi.NewAuthHandler(nil, nil, cfg)
 	if err != nil {
@@ -31,19 +34,28 @@ func oauthRouter(t *testing.T, enabled bool) http.Handler {
 }
 
 func TestOAuthDisabledLeavesManagementAvailable(t *testing.T) {
-	for _, enabled := range []bool{false, true} {
-		h := oauthRouter(t, enabled)
+	for _, deployment := range []struct{ github, qq bool }{{}, {true, false}, {false, true}, {true, true}} {
+		h := oauthRouter(t, deployment.github, deployment.qq)
 		rr := httptest.NewRecorder()
 		h.ServeHTTP(rr, httptest.NewRequest("GET", "/api/v1/auth/passkeys/capabilities", nil))
-		if rr.Code != 200 || strings.Contains(rr.Body.String(), `"github":true`) != enabled || !enabled && strings.Contains(rr.Body.String(), `"github"`) {
-			t.Fatalf("enabled=%t: %s", enabled, rr.Body.String())
+		for name, enabled := range map[string]bool{"github": deployment.github, "qq": deployment.qq} {
+			key := `"` + name + `"`
+			if rr.Code != 200 || strings.Contains(rr.Body.String(), key+`:true`) != enabled || !enabled && strings.Contains(rr.Body.String(), key) {
+				t.Fatalf("%s enabled=%t: %s", name, enabled, rr.Body.String())
+			}
 		}
 	}
-	h := oauthRouter(t, false)
+	h := oauthRouter(t, false, false)
 	for _, tc := range []struct {
 		method, path string
 		want         int
 	}{
+		{"POST", authhttp.QQStart, 404},
+		{"GET", authhttp.QQCallback + "?code=private", 404},
+		{"POST", authhttp.QQStepUpOptions, 403},
+		{"POST", authhttp.QQStepUpVerify, 403},
+		{"GET", authhttp.QQStepUpOptions, 405},
+		{"GET", authhttp.QQStepUpVerify, 405},
 		{"POST", authhttp.GitHubStart, 404},
 		{"GET", authhttp.GitHubCallback + "?code=private", 404},
 		{"POST", authhttp.OAuthFinish, 404},
@@ -62,8 +74,42 @@ func TestOAuthDisabledLeavesManagementAvailable(t *testing.T) {
 	}
 }
 
+func TestOAuthProviderSelection(t *testing.T) {
+	const finish = `{"purpose":"login","handle":"` + oauthState + `"`
+	const unbind = `{"binding_id":"` + oauthUUID + `"`
+	check := func(h http.Handler, path, body string, want int) {
+		t.Helper()
+		r := httptest.NewRequest("POST", path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", oauthOrigin)
+		r.Header.Set("X-XCA-Auth-Operation", oauthUUID)
+		if path == authhttp.OAuthUnbind {
+			r.Header.Set("X-XCA-Expected-User", oauthUUID)
+		}
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, r)
+		if rr.Code != want || rr.Header().Get("Set-Cookie") != "" || strings.TrimSpace(rr.Body.String()) != `{"error":{"code":"invalid_request"}}` {
+			t.Errorf("%s %s: %d %s", path, body, rr.Code, rr.Body.String())
+		}
+	}
+	h := oauthRouter(t, true, true)
+	for _, field := range []string{`"provider":null`, `"provider":""`, `"provider":"QQ"`, `"provider":"other"`,
+		`"provider":true`, `"provider":"qq","prov\u0069der":"github"`, `"Provider":"qq"`} {
+		check(h, authhttp.OAuthFinish, finish+`,`+field+`}`, 400)
+		check(h, authhttp.OAuthUnbind, unbind+`,`+field+`}`, 400)
+	}
+	check(h, authhttp.QQStart, `{"purpose":"login","provider":"qq"}`, 400)
+	github := oauthRouter(t, true, false)
+	check(github, authhttp.QQStart, `{"purpose":"login"}`, 404)
+	check(github, authhttp.OAuthFinish, finish+`,"provider":"qq"}`, 404)
+	qq := oauthRouter(t, false, true)
+	check(qq, authhttp.GitHubStart, `{"purpose":"login"}`, 404)
+	check(qq, authhttp.OAuthFinish, finish+`}`, 404)
+	check(qq, authhttp.OAuthFinish, finish+`,"provider":"github"}`, 404)
+}
+
 func TestOAuthRequestGuards(t *testing.T) {
-	h := oauthRouter(t, true)
+	h := oauthRouter(t, true, true)
 	const login = `{"purpose":"login"}`
 	const finish = `{"purpose":"login","handle":"` + oauthState + `"}`
 	const bind = `{"purpose":"bind","handle":"` + oauthState + `"}`
@@ -75,6 +121,11 @@ func TestOAuthRequestGuards(t *testing.T) {
 		values     []string
 		want       int
 	}{
+		{authhttp.QQStart, login, "Origin", []string{"https://graph.qq.com"}, 403},
+		{authhttp.QQStart, login, user, []string{oauthUUID}, 400},
+		{authhttp.QQStart, `{"purpose":"bind"}`, user, nil, 400},
+		{authhttp.QQStart, `{"purpose":"bind","oidc_request":"` + oauthState + `"}`, user, []string{oauthUUID}, 400},
+		{authhttp.QQCallback, "", "", nil, 405},
 		{authhttp.GitHubStart, login, "Origin", nil, 403},
 		{authhttp.GitHubStart, login, "Origin", []string{oauthOrigin, oauthOrigin}, 403},
 		{authhttp.GitHubStart, login, "Content-Type", []string{"application/json", "application/json"}, 415},
@@ -119,7 +170,7 @@ func TestOAuthRequestGuards(t *testing.T) {
 }
 
 func TestGitHubStepUpRequestGuards(t *testing.T) {
-	h := oauthRouter(t, false)
+	h := oauthRouter(t, false, false)
 	const options, verify = authhttp.GitHubStepUpOptions, authhttp.GitHubStepUpVerify
 	const user, operation = "X-XCA-Expected-User", "X-XCA-Auth-Operation"
 	const email = `{"method":"email"}`
@@ -176,12 +227,13 @@ func TestGitHubStepUpRequestGuards(t *testing.T) {
 }
 
 func TestOAuthCrossSiteOnlyForCallback(t *testing.T) {
-	h := oauthRouter(t, true)
-	for _, path := range []string{authhttp.OAuthBindings, authhttp.GitHubCallback + "?state=" + oauthState + "&code=private"} {
+	h := oauthRouter(t, true, true)
+	const query = "?state=" + oauthState + "&code=private"
+	for path, provider := range map[string]string{authhttp.OAuthBindings: "github", authhttp.GitHubCallback + query: "github", authhttp.QQCallback + query: "qq"} {
 		r := httptest.NewRequest("GET", path, nil)
 		r.Header.Set("Origin", "https://github.com")
-		r.AddCookie(&http.Cookie{Name: "__Host-xca_github", Value: oauthState})
-		r.AddCookie(&http.Cookie{Name: "__Host-xca_github", Value: oauthState})
+		r.AddCookie(&http.Cookie{Name: "__Host-xca_" + provider, Value: oauthState})
+		r.AddCookie(&http.Cookie{Name: "__Host-xca_" + provider, Value: oauthState})
 		rr := httptest.NewRecorder()
 		h.ServeHTTP(rr, r)
 		if path == authhttp.OAuthBindings {
@@ -190,7 +242,7 @@ func TestOAuthCrossSiteOnlyForCallback(t *testing.T) {
 			}
 			continue
 		}
-		if rr.Code != 303 || rr.Header().Get("Location") != "/#github=invalid" || rr.Body.Len() != 0 || rr.Header().Get("Set-Cookie") != "" ||
+		if rr.Code != 303 || rr.Header().Get("Location") != "/#"+provider+"=invalid" || rr.Body.Len() != 0 || rr.Header().Get("Set-Cookie") != "" ||
 			rr.Header().Get("Cache-Control") != "no-store" || rr.Header().Get("Referrer-Policy") != "no-referrer" {
 			t.Errorf("ambiguous cookie leaked callback data: %d %v %s", rr.Code, rr.Header(), rr.Body.String())
 		}

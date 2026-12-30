@@ -6,6 +6,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isolateOAuthCredentials } from "./oauth-env.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const backend = resolve(root, "backend");
@@ -28,6 +29,7 @@ const clientBinary = join(
   process.platform === "win32" ? "oidcclient.exe" : "oidcclient",
 );
 const origin = `http://localhost:${previewPort}`;
+isolateOAuthCredentials();
 const env = {
   ...process.env,
   APP_ENV: "test",

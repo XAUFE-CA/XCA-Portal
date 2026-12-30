@@ -609,7 +609,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Read the signed-in account's GitHub binding even when login is disabled */
+    /** Read the signed-in account's OAuth bindings even when login is disabled */
     get: operations["getOAuthBindings"];
     put?: never;
     post?: never;
@@ -699,6 +699,86 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/auth/oauth/qq/step-up/options": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Request an email code or Passkey challenge for QQ binding management
+     * @description Uses only the signed-in account. Omit X-XCA-Auth-Operation. Available for existing bindings even when QQ login is disabled.
+     */
+    post: operations["getQQOAuthStepUpOptions"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/oauth/qq/step-up/verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Verify an email code, authenticator code or Passkey for QQ binding management
+     * @description Does not sign in or replace the portal session. Omit X-XCA-Auth-Operation. Available for existing bindings even when QQ login is disabled.
+     */
+    post: operations["verifyQQOAuthStepUp"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/oauth/qq/start": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Start a five-minute QQ authorization in the current browser
+     * @description Login requires a guest without X-XCA-Expected-User. Binding requires a session, X-XCA-Expected-User and recent verification independent of OAuth.
+     */
+    post: operations["startQQOAuth"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/oauth/qq/callback": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Receive a top-level QQ redirect without issuing a session or binding
+     * @description Requires the QQ flow cookie and state, plus either code or access_denied with optional diagnostics. Failure never reflects provider data.
+     */
+    get: operations["callbackQQOAuth"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/auth/oauth/finish": {
     parameters: {
       query?: never;
@@ -709,8 +789,8 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Consume the result to sign in or confirm a new GitHub binding
-     * @description Requires the original flow cookie. Login requires a guest without X-XCA-Expected-User. Binding requires the original session, X-XCA-Expected-User and recent verification independent of GitHub.
+     * Consume the result to sign in or confirm a new OAuth binding
+     * @description Requires the selected provider's original flow cookie. Login requires a guest without X-XCA-Expected-User. Binding requires the original session, X-XCA-Expected-User and recent verification independent of OAuth. Omitting provider selects GitHub.
      */
     post: operations["finishOAuth"];
     delete?: never;
@@ -730,7 +810,7 @@ export interface paths {
     put?: never;
     /**
      * Remove a specific binding and revoke sessions issued through it
-     * @description Requires recent verification independent of GitHub. Available even when GitHub login is disabled.
+     * @description Requires recent verification independent of OAuth. Available even when login through the selected provider is disabled. Omitting provider selects GitHub.
      */
     post: operations["unbindOAuth"];
     delete?: never;
@@ -747,7 +827,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Read deployment switches for Passkey, authenticator and GitHub sign-in
+     * Read deployment switches for Passkey, authenticator, GitHub and QQ sign-in
      * @description Returns deployment switches only, without account, session, or credential data.
      */
     get: operations["getPasskeyCapabilities"];
@@ -2729,7 +2809,13 @@ export interface components {
       id: string;
       status: components["schemas"]["AccountStatus"];
       /** @enum {string} */
-      authentication_method: "email_otp" | "passkey" | "totp" | "oauth_github" | "unknown";
+      authentication_method:
+        | "email_otp"
+        | "passkey"
+        | "totp"
+        | "oauth_github"
+        | "oauth_qq"
+        | "unknown";
       /** Format: date-time */
       created_at: string;
     };
@@ -2795,11 +2881,12 @@ export interface components {
       departments: components["schemas"]["Department"][];
     };
     OAuthHandle: string;
+    /** @enum {string} */
+    OAuthProvider: "github" | "qq";
     OAuthBinding: {
       /** Format: uuid */
       id: string;
-      /** @enum {string} */
-      provider: "github";
+      provider: components["schemas"]["OAuthProvider"];
       /** Format: date-time */
       created_at: string;
       /** Format: date-time */
@@ -2808,13 +2895,20 @@ export interface components {
     OAuthBindings: {
       /** Format: uuid */
       user_id: string;
+      /** @description Whether GitHub login is enabled. */
       enabled: boolean;
       /** @description Enabled methods enrolled by this account. Email verification is always available. */
       verification: {
         passkey: boolean;
         totp: boolean;
       };
+      /** @description The GitHub binding, if present. */
       binding: components["schemas"]["OAuthBinding"] | null;
+      /** @description Present only when QQ login is enabled or a QQ binding exists. */
+      qq?: {
+        enabled: boolean;
+        binding: components["schemas"]["OAuthBinding"] | null;
+      };
     };
     OAuthStepUpOptionsRequest: {
       /** @enum {string} */
@@ -2853,6 +2947,7 @@ export interface components {
       authorization_url: string;
     };
     OAuthFinishRequest: {
+      provider?: components["schemas"]["OAuthProvider"];
       /** @enum {string} */
       purpose: "login" | "bind";
       handle: components["schemas"]["OAuthHandle"];
@@ -2862,6 +2957,7 @@ export interface components {
       oidc_request?: components["schemas"]["OAuthHandle"];
     };
     OAuthUnbindRequest: {
+      provider?: components["schemas"]["OAuthProvider"];
       /** Format: uuid */
       binding_id: string;
     };
@@ -4180,6 +4276,27 @@ export interface components {
         };
       };
     };
+    /** @description Passkey challenge for the current account and session. */
+    OAuthPasskeyChallenge: {
+      headers: {
+        "Cache-Control": components["headers"]["NoStore"];
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["PasskeyAuthenticationOptions"];
+      };
+    };
+    /** @description Code requested for the account's email address. */
+    OAuthEmailChallenge: {
+      headers: {
+        "Retry-After": components["headers"]["RetryAfter"];
+        "Cache-Control": components["headers"]["NoStore"];
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["EmailCodeAccepted"];
+      };
+    };
     /** @description Invalid request or unusable authorization result. */
     OAuthInvalid: {
       headers: {
@@ -4190,7 +4307,7 @@ export interface components {
         "application/json": components["schemas"]["PasskeyAuthenticationVerifyError"];
       };
     };
-    /** @description GitHub authorization is disabled. */
+    /** @description Authorization through the selected provider is disabled. */
     OAuthDisabled: {
       headers: {
         "Cache-Control": components["headers"]["NoStore"];
@@ -5630,7 +5747,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Deployment switch, available verification methods and binding metadata, without external identifiers. */
+      /** @description Deployment switches, available verification methods and binding metadata, without external identifiers. */
       200: {
         headers: {
           "Cache-Control": components["headers"]["NoStore"];
@@ -5667,27 +5784,8 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Passkey challenge for the current account and session. */
-      200: {
-        headers: {
-          "Cache-Control": components["headers"]["NoStore"];
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["PasskeyAuthenticationOptions"];
-        };
-      };
-      /** @description Code requested for the account's email address. */
-      202: {
-        headers: {
-          "Retry-After": components["headers"]["RetryAfter"];
-          "Cache-Control": components["headers"]["NoStore"];
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["EmailCodeAccepted"];
-        };
-      };
+      200: components["responses"]["OAuthPasskeyChallenge"];
+      202: components["responses"]["OAuthEmailChallenge"];
       400: components["responses"]["RBACInvalid"];
       401: components["responses"]["AccountAuthenticationRequired"];
       403: components["responses"]["InvalidOrigin"];
@@ -5779,6 +5877,149 @@ export interface operations {
     };
   };
   callbackGitHubOAuth: {
+    parameters: {
+      query: {
+        state: components["schemas"]["OAuthHandle"];
+        code?: string;
+        error?: "access_denied";
+        error_description?: string;
+        error_uri?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Continue on the portal with a browser-bound single-use handle or a fixed failure marker. */
+      303: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          "Referrer-Policy": "no-referrer";
+          Location: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["InvalidRequest"];
+      404: components["responses"]["OAuthDisabled"];
+      405: components["responses"]["PasskeyMethodNotAllowed"];
+      413: components["responses"]["TooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  getQQOAuthStepUpOptions: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
+        Origin: components["parameters"]["Origin"];
+        /** @description Supply the expected account once. The session determines identity. A mismatch returns 401; missing, malformed or repeated values return 400. */
+        "X-XCA-Expected-User": components["parameters"]["MediaExpectedUser"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OAuthStepUpOptionsRequest"];
+      };
+    };
+    responses: {
+      200: components["responses"]["OAuthPasskeyChallenge"];
+      202: components["responses"]["OAuthEmailChallenge"];
+      400: components["responses"]["RBACInvalid"];
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["InvalidOrigin"];
+      405: components["responses"]["PasskeyMethodNotAllowed"];
+      413: components["responses"]["TooLarge"];
+      415: components["responses"]["PasskeyUnsupportedMedia"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  verifyQQOAuthStepUp: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
+        Origin: components["parameters"]["Origin"];
+        /** @description Supply the expected account once. The session determines identity. A mismatch returns 401; missing, malformed or repeated values return 400. */
+        "X-XCA-Expected-User": components["parameters"]["MediaExpectedUser"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OAuthStepUpVerifyRequest"];
+      };
+    };
+    responses: {
+      /** @description The current browser may resume the requested QQ binding action in the same session. */
+      204: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          /** @description Host-only __Host-xca_qq_verify with Secure, HttpOnly, SameSite=Lax, Path=/ and Max-Age matching the recent verification window (default 300 seconds). Local development uses xca_qq_verify_dev without Secure. */
+          "Set-Cookie": string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["RBACInvalid"];
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["InvalidOrigin"];
+      405: components["responses"]["PasskeyMethodNotAllowed"];
+      413: components["responses"]["TooLarge"];
+      415: components["responses"]["PasskeyUnsupportedMedia"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  startQQOAuth: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
+        Origin: components["parameters"]["Origin"];
+        /** @description Optional precondition on the authenticated session, never a source of identity. Supply once; a mismatch returns 401 and a malformed or repeated value returns 400. */
+        "X-XCA-Expected-User"?: components["parameters"]["ExpectedUser"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OAuthStartRequest"];
+      };
+    };
+    responses: {
+      /** @description Navigate to the returned QQ authorization URL in the current tab. */
+      200: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          /** @description Host-only __Host-xca_qq with Secure, HttpOnly, SameSite=Lax, Path=/ and Max-Age=300. Local development uses xca_qq_dev without Secure. */
+          "Set-Cookie": string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OAuthStartResponse"];
+        };
+      };
+      400: components["responses"]["OAuthInvalid"];
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["OAuthForbidden"];
+      404: components["responses"]["OAuthDisabled"];
+      405: components["responses"]["PasskeyMethodNotAllowed"];
+      409: components["responses"]["OAuthConflict"];
+      413: components["responses"]["TooLarge"];
+      415: components["responses"]["PasskeyUnsupportedMedia"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  callbackQQOAuth: {
     parameters: {
       query: {
         state: components["schemas"]["OAuthHandle"];
@@ -5932,6 +6173,11 @@ export interface operations {
              * @enum {boolean}
              */
             github?: true;
+            /**
+             * @description Present only when QQ login is enabled.
+             * @enum {boolean}
+             */
+            qq?: true;
           };
         };
       };

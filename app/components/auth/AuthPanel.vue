@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { UiButton, UiCard, UiNotice, UiStack } from "@neoverse-ui/vue";
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
-import AccountGitHub from "~/components/account/AccountGitHub.vue";
+import AccountOAuth from "~/components/account/AccountOAuth.vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
 import AccountTotp from "~/components/account/AccountTotp.vue";
 import AuthSessionStatus from "~/components/auth/AuthSessionStatus.vue";
@@ -230,12 +230,12 @@ onBeforeUnmount(() => {
       @logout="logout()"
     />
 
-    <AccountGitHub
+    <AccountOAuth
       v-if="snapshot.status === 'authenticated' && snapshot.identity"
       :key="snapshot.identity.user_id"
       :identity="snapshot.identity"
-      :disabled="writesReady !== true || (running !== '' && running !== 'github')"
-      @busy="running = $event ? 'github' : ''"
+      :disabled="writesReady !== true || (running !== '' && running !== 'oauth')"
+      @busy="running = $event ? 'oauth' : ''"
       @read-only="writesReady = false"
     />
 

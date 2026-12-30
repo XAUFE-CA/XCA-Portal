@@ -14,12 +14,14 @@ import {
 } from "./http";
 
 type Schema = components["schemas"];
-export type GitHubBindings = Schema["OAuthBindings"];
-export type GitHubChange =
+export type OAuthProvider = Schema["OAuthProvider"];
+export type OAuthBindings = Schema["OAuthBindings"];
+export type OAuthChange = { provider: OAuthProvider } & (
   | { purpose: "login"; handle: string }
   | { purpose: "bind"; handle: string; userId: string }
-  | { purpose: "unbind"; bindingId: string; userId: string };
-export type GitHubFailure =
+  | { purpose: "unbind"; bindingId: string; userId: string }
+);
+export type OAuthFailure =
   | AuthFailure
   | {
       ok: false;
@@ -31,17 +33,17 @@ export type GitHubFailure =
         | "invalid_or_expired_authentication";
       retryAfterSeconds?: number;
     };
-export type GitHubResult<T> = { ok: true; value: T } | GitHubFailure;
-export type GitHubCompletion = Schema["OAuthLoginResponse"] | null;
+export type OAuthResult<T> = { ok: true; value: T } | OAuthFailure;
+export type OAuthCompletion = Schema["OAuthLoginResponse"] | null;
 
-export const githubBase = "/api/v1/auth/oauth";
+export const oauthBase = "/api/v1/auth/oauth";
 export const opaqueHandle = /^[A-Za-z0-9_-]{43}$/;
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function githubFailure(reply: HttpResponse): GitHubFailure {
+export function oauthFailure(reply: HttpResponse): OAuthFailure {
   if (reply && record(reply.body) && record(reply.body.error)) {
     const { status } = reply.response;
     const { code } = reply.body.error;
@@ -59,23 +61,24 @@ export function githubFailure(reply: HttpResponse): GitHubFailure {
   return failure(reply, "request");
 }
 
-export function githubOperation(command: GitHubChange) {
+export function oauthOperation(command: OAuthChange) {
   const unbind = command.purpose === "unbind";
   const body: Schema["OAuthUnbindRequest"] | Schema["OAuthFinishRequest"] = unbind
     ? { binding_id: command.bindingId }
     : { purpose: command.purpose, handle: command.handle };
+  if (command.provider !== "github") body.provider = command.provider;
   return {
-    path: `${githubBase}/${unbind ? "unbind" : "finish"}`,
+    path: `${oauthBase}/${unbind ? "unbind" : "finish"}`,
     body,
     expectedUser: command.purpose === "login" ? null : command.userId,
     read(reply: HttpResponse) {
       if (command.purpose !== "login") {
         return reply?.response.status === 204
           ? { ok: true as const, value: null }
-          : githubFailure(reply);
+          : oauthFailure(reply);
       }
       const identity = sessionFrom(reply);
-      if (!identity || !record(reply?.body)) return githubFailure(reply);
+      if (!identity || !record(reply?.body)) return oauthFailure(reply);
       const { oidc_request } = reply.body;
       if (
         oidc_request !== undefined &&
@@ -92,58 +95,68 @@ function timestamp(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
 
-export async function getGitHubBindings(
+function providerStatus(value: unknown, expected: OAuthProvider): OAuthBindings["qq"] {
+  if (!record(value) || typeof value.enabled !== "boolean") return;
+  const { enabled, binding } = value;
+  if (binding === null) return { enabled, binding };
+  if (!record(binding)) return;
+  const { id, provider, created_at, last_used_at } = binding;
+  if (
+    !isUUID(id) ||
+    provider !== expected ||
+    !timestamp(created_at) ||
+    (last_used_at !== null && !timestamp(last_used_at))
+  )
+    return;
+  return { enabled, binding: { id, provider: expected, created_at, last_used_at } };
+}
+
+export async function getOAuthBindings(
   userId: string,
   signal: AbortSignal,
   fetcher: Fetcher = fetch,
-): Promise<GitHubResult<GitHubBindings>> {
+): Promise<OAuthResult<OAuthBindings>> {
   const reply = await send(
     forSubject(fetcher, userId),
-    `${githubBase}/bindings`,
+    `${oauthBase}/bindings`,
     undefined,
     signal,
     15_000,
   );
-  if (reply?.response.status !== 200 || !record(reply.body)) return githubFailure(reply);
-  const { user_id, enabled, binding, verification } = reply.body;
+  if (reply?.response.status !== 200 || !record(reply.body)) return oauthFailure(reply);
+  const { user_id, verification } = reply.body;
   if (user_id !== userId) return { ok: false, code: "authentication_required" };
+  const github = providerStatus(reply.body, "github");
+  const qq = providerStatus(reply.body.qq, "qq");
   if (
-    typeof enabled !== "boolean" ||
+    !github ||
+    (reply.body.qq !== undefined && !qq) ||
+    (qq?.binding && qq.binding.id === github.binding?.id) ||
     !record(verification) ||
     typeof verification.passkey !== "boolean" ||
     typeof verification.totp !== "boolean"
   )
     return { ok: false, code: "service_unavailable" };
-  const status = {
-    user_id,
-    enabled,
-    verification: { passkey: verification.passkey, totp: verification.totp },
-  };
-  if (binding === null) return { ok: true, value: { ...status, binding } };
-  if (!record(binding)) return { ok: false, code: "service_unavailable" };
-  const { id, provider, created_at, last_used_at } = binding;
-  if (
-    !isUUID(id) ||
-    provider !== "github" ||
-    !timestamp(created_at) ||
-    (last_used_at !== null && !timestamp(last_used_at))
-  )
-    return { ok: false, code: "service_unavailable" };
   return {
     ok: true,
-    value: { ...status, binding: { id, provider, created_at, last_used_at } },
+    value: {
+      user_id,
+      ...github,
+      ...(qq && { qq }),
+      verification: { passkey: verification.passkey, totp: verification.totp },
+    },
   };
 }
 
-export type GitHubChallenge =
+export type OAuthChallenge =
   | ({ method: "email" } & AcceptedCode)
   | ({ method: "passkey" } & Schema["PasskeyAuthenticationOptions"]);
-export type GitHubProof = Schema["OAuthStepUpVerifyRequest"];
+export type OAuthProof = Schema["OAuthStepUpVerifyRequest"];
 
-export function githubChallenge(
-  method: GitHubChallenge["method"],
+export function oauthChallenge(
+  method: OAuthChallenge["method"],
   reply: HttpResponse,
-): GitHubResult<GitHubChallenge> {
+): OAuthResult<OAuthChallenge> {
   if (method === "email" && reply?.response.status === 202) {
     const accepted = acceptedFrom(reply.body);
     if (accepted && Date.parse(accepted.expires_at) > Date.now())
@@ -153,7 +166,7 @@ export function githubChallenge(
       };
   }
   if (method !== "passkey" || reply?.response.status !== 200 || !record(reply.body))
-    return githubFailure(reply);
+    return oauthFailure(reply);
   const { flow_id, publicKey } = reply.body;
   if (typeof flow_id !== "string" || !opaqueHandle.test(flow_id) || !record(publicKey))
     return { ok: false, code: "service_unavailable" };

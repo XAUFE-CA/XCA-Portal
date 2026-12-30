@@ -24,6 +24,8 @@ Status: adopted
 
 ## 加载与许可
 
+[QQ 登录标识](../../public/brand/qq-login.png) 使用腾讯提供的原图，按 [QQ 互联网站前端页面规范](https://wiki.connect.qq.com/移动应用接入流程（改）test/) 与登录文字一同展示。标识版权归腾讯所有，不适用仓库的开源许可。门户从本站加载图片，不引入 QQ 登录脚本。
+
 字体放在 `app/assets/fonts/`，由 Vite 输出到带内容哈希的 `/_nuxt/` 路径。首页通过 `useHead` 预加载常规字重。
 
 Maple Mono NF CN 上游使用 SIL OFL 1.1，许可证随站点发布在 [public/fonts/OFL.txt](../../public/fonts/OFL.txt)。CA 图形标识来自 SVG，与字体资源分开维护。页脚联合标识中的 [neoverse-wordmark.svg](../../public/brand/neoverse-wordmark.svg) 取自共享库 `apps/playground/src/assets/neoverse-wordmark.svg`，上游为 MIT 许可；门户副本只把 `viewBox` 从 `0 0 2172 724` 裁剪为 `40 200 2100 300`，路径与填色不变。

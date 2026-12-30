@@ -1,0 +1,3 @@
+# Only the local API launcher should read backend/.env.
+# 仅本地 API 启动脚本读取 backend/.env。
+env = false

@@ -2,12 +2,14 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import openapiTS, { astToString, COMMENT_HEADER } from "openapi-typescript";
 import ts from "typescript";
+import { isolateOAuthCredentials } from "./oauth-env.mjs";
 
 const mode = process.argv[2];
 if (mode !== "generate" && mode !== "check") {
   throw new Error("Usage: bun tools/contract.mjs generate|check");
 }
 
+isolateOAuthCredentials();
 const outputPath = "api/openapi.generated.ts";
 const schema = await openapiTS(new URL("../api/openapi.yaml", import.meta.url), {
   transform(node) {

@@ -5,12 +5,12 @@ DO $$
 BEGIN
     IF EXISTS (SELECT FROM oauth_bindings) OR EXISTS (SELECT FROM oauth_flows) OR
        EXISTS (SELECT FROM oauth_operation_effects) OR EXISTS (SELECT FROM auth_operations WHERE kind = 'oauth_manage') OR
-       EXISTS (SELECT FROM sessions WHERE authentication_method = 'oauth_github') THEN
+       EXISTS (SELECT FROM sessions WHERE authentication_method IN ('oauth_github', 'oauth_qq')) THEN
         RAISE EXCEPTION 'OAuth bindings, flows, operations or sessions require migration 000025';
     END IF;
 END $$;
 
-DELETE FROM passkey_step_up WHERE purpose = 'github_manage';
+DELETE FROM passkey_step_up WHERE purpose IN ('github_manage', 'qq_manage');
 ALTER TABLE passkey_step_up DROP CONSTRAINT passkey_step_up_intent;
 ALTER TABLE passkey_step_up ADD CONSTRAINT passkey_step_up_intent CHECK (
     (purpose IN ('oidc_reauth', 'activity_checkin', 'rbac_full_admin', 'invitation_full_admin', 'gallery_purge')

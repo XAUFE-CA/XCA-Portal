@@ -17,6 +17,9 @@ type PurgeTarget = components["schemas"]["GalleryPurgeTarget"];
 type DelegableRole = "activity_admin" | "content_admin" | "membership_admin";
 type CandidateQuery = NonNullable<operations["listRBACCandidates"]["parameters"]["query"]>;
 type Invitation = components["schemas"]["AdminInvitation"];
+type OAuthChange = "finishOAuth" | "unbindOAuth";
+type OAuthVerify = "verifyOAuthStepUp" | "verifyQQOAuthStepUp";
+type OAuthStepUp = OAuthVerify | "getOAuthStepUpOptions" | "getQQOAuthStepUpOptions";
 
 export type ContractAssertions = [
   Assert<Equal<components["schemas"]["RBACGrant"]["role"], DelegableRole>>,
@@ -44,17 +47,16 @@ export type ContractAssertions = [
       components["schemas"]["EmailCodeAccepted"]
     >
   >,
+  Assert<Equal<operations[OAuthStepUp]["parameters"]["header"]["X-XCA-Expected-User"], string>>,
   Assert<
     Equal<
-      operations[
-        | "getOAuthStepUpOptions"
-        | "verifyOAuthStepUp"]["parameters"]["header"]["X-XCA-Expected-User"],
-      string
+      operations[OAuthChange]["requestBody"]["content"]["application/json"]["provider"],
+      "github" | "qq" | undefined
     >
   >,
   Assert<
     Equal<
-      operations["verifyOAuthStepUp"]["requestBody"]["content"]["application/json"],
+      operations[OAuthVerify]["requestBody"]["content"]["application/json"],
       | { method: "email"; flow_id: string; code: string }
       | { method: "totp"; code: string }
       | {
@@ -64,7 +66,7 @@ export type ContractAssertions = [
         }
     >
   >,
-  Assert<Equal<operations["verifyOAuthStepUp"]["responses"][204]["content"], undefined>>,
+  Assert<Equal<operations[OAuthVerify]["responses"][204]["content"], undefined>>,
   Assert<Equal<operations["logout"]["responses"][204]["content"], undefined>>,
   Assert<
     Equal<

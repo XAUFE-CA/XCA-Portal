@@ -20,6 +20,7 @@ const (
 	StepUpRevoke     = "revoke"
 	reauthentication = "oidc_reauth"
 	githubManagement = "github_manage"
+	qqManagement     = "qq_manage"
 )
 
 var (
@@ -130,17 +131,20 @@ func (p *Passkeys) VerifyReauthentication(ctx context.Context, token, flowID str
 	})
 }
 
-func (p *Passkeys) GitHubOptions(ctx context.Context, token string, request [32]byte) (*PasskeyAuthenticationOptions, error) {
+func (p *Passkeys) OAuthOptions(ctx context.Context, token, purpose string, request [32]byte) (*PasskeyAuthenticationOptions, error) {
+	if purpose != githubManagement && purpose != qqManagement {
+		return nil, auth.ErrInvalidRequest
+	}
 	target := hex.EncodeToString(request[:])
-	return p.stepUpOptions(ctx, token, githubManagement, &target)
+	return p.stepUpOptions(ctx, token, purpose, &target)
 }
 
-func (p *Passkeys) VerifyGitHub(ctx context.Context, token, flowID string, request [32]byte, response *protocol.CredentialAssertionResponse, finish func(pgx.Tx, string, string) error) error {
-	if finish == nil {
+func (p *Passkeys) VerifyOAuth(ctx context.Context, token, purpose, flowID string, request [32]byte, response *protocol.CredentialAssertionResponse, finish func(pgx.Tx, string, string) error) error {
+	if finish == nil || (purpose != githubManagement && purpose != qqManagement) {
 		return auth.ErrInvalidRequest
 	}
 	target := hex.EncodeToString(request[:])
-	return p.verifyStepUp(ctx, token, githubManagement, flowID, response, &target, finish)
+	return p.verifyStepUp(ctx, token, purpose, flowID, response, &target, finish)
 }
 
 func (p *Passkeys) verifyStepUp(ctx context.Context, token, purpose, flowID string, response *protocol.CredentialAssertionResponse, target *string, finish func(pgx.Tx, string, string) error) error {

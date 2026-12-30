@@ -1,8 +1,9 @@
 import { getPasskeyWorkflow, type PasskeyWorkflow } from "../auth/passkey/workflow";
 import { type AuthClient, getAuthClient } from "../auth/session/client";
-import { startGitHub } from "../auth/session/github-start";
 import { type AcceptedCode, type AuthIdentity, type AuthResult, send } from "../auth/session/http";
 import type { InvitationLink } from "../auth/session/invitation-link";
+import type { OAuthProvider } from "../auth/session/oauth";
+import { startOAuth } from "../auth/session/oauth-start";
 import { TERMINAL } from "./config";
 import type { AuthGateway, CommandContext, LoginResult } from "./core/types";
 
@@ -12,6 +13,7 @@ export function createTerminalAuth(
   client: AuthClient = getAuthClient(),
   invitation?: () => InvitationLink | undefined,
   oidcRequest?: () => string | undefined,
+  shortcut?: () => OAuthProvider | undefined,
 ): AuthGateway {
   return {
     getSession: (signal) => client.getSessionForDisplay?.(signal) ?? client.getSession(signal),
@@ -21,7 +23,12 @@ export function createTerminalAuth(
     },
     async login(ctx, signal) {
       const link = invitation?.();
-      if (!link?.pending) return login(client, ctx, signal, undefined, oidcRequest?.());
+      if (!link?.pending) {
+        const provider = shortcut?.();
+        return provider
+          ? loginWithOAuth(client, provider, signal, oidcRequest?.())
+          : login(client, ctx, signal, undefined, oidcRequest?.());
+      }
       const discard = () => link.clear();
       signal.addEventListener("abort", discard, { once: true });
       try {
@@ -42,14 +49,15 @@ export function createTerminalAuth(
   };
 }
 
-async function loginCapabilities(signal: AbortSignal) {
+export async function loginCapabilities(signal: AbortSignal) {
   const result = await send(fetch, "/api/v1/auth/passkeys/capabilities", undefined, signal, 3_000);
-  const flags = result?.response.ok ? result.body : null;
+  const flags = result?.response.status === 200 ? result.body : null;
   if (!flags || typeof flags !== "object") return;
   return {
     passkey: "authentication" in flags && flags.authentication === true,
     totp: "totp" in flags && flags.totp === true,
     github: "github" in flags && flags.github === true,
+    qq: "qq" in flags && flags.qq === true,
   };
 }
 
@@ -79,14 +87,18 @@ async function login(
     ...(passkeyAvailable ? [{ id: "passkey", label: ctx.t("passkey.login") }] : []),
     { id: "existing", label: ctx.t("account.emailMethod") },
     ...(!passkeys || capabilities?.totp ? [{ id: "totp", label: ctx.t("auth.totpMethod") }] : []),
-    ...(capabilities?.github ? [{ id: "github", label: ctx.t("github.login") }] : []),
+    ...(["github", "qq"] as const).flatMap((id) =>
+      capabilities?.[id]
+        ? [{ id, label: ctx.t("oauth.login", { provider: ctx.t(`accountCenter.oauth_${id}`) }) }]
+        : [],
+    ),
     { id: "invitation", label: ctx.t("auth.invitation") },
   ]);
   signal.throwIfAborted();
   if (method === "passkey" && passkeys) return loginWithPasskey(client, ctx, signal, passkeys);
   if (method === "totp") return loginWithTotp(client, ctx, signal);
-  if (method === "github" && capabilities?.github)
-    return loginWithGitHub(client, signal, oidcRequest);
+  if ((method === "github" || method === "qq") && capabilities?.[method])
+    return loginWithOAuth(client, method, signal, oidcRequest);
   if (method !== "existing" && method !== "invitation")
     return { ok: false, code: "invalid_request" };
   const activate = method === "invitation";
@@ -102,13 +114,14 @@ async function login(
   return verified;
 }
 
-async function loginWithGitHub(
+async function loginWithOAuth(
   client: AuthClient,
+  provider: OAuthProvider,
   signal: AbortSignal,
   oidcRequest?: string,
 ): Promise<LoginResult> {
   const current = window.location.href;
-  const result = await startGitHub(client, { purpose: "login", oidcRequest }, signal);
+  const result = await startOAuth(client, { provider, purpose: "login", oidcRequest }, signal);
   signal.throwIfAborted();
   if (!result.ok) {
     if (result.code === "already_authenticated" || result.code === "write_coordination_unavailable")

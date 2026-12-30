@@ -38,7 +38,7 @@ test("account decoding rejects versions outside the positive safe integer contra
       fetch.mockResolvedValueOnce(Response.json({ ...endpoint, profile: { ...profile, version } }));
       expect(await getAccount(signal)).toEqual({ ok: false, code: "unavailable" });
     }
-    for (const authentication_method of ["passkey", "totp", "oauth_github"] as const) {
+    for (const authentication_method of ["passkey", "totp", "oauth_github", "oauth_qq"] as const) {
       const value = { ...endpoint, account: { ...endpoint.account, authentication_method } };
       fetch.mockResolvedValueOnce(Response.json(value));
       expect(await getAccount(signal)).toEqual({ ok: true, value });

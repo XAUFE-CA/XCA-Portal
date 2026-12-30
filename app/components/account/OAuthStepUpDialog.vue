@@ -9,17 +9,18 @@ import {
   UiStack,
 } from "@neoverse-ui/vue";
 import { computed, useId, watch } from "vue";
-import type { GitHubStepUp } from "~/features/account/github-step-up";
-import type { GitHubBindings } from "~/features/auth/session/github";
+import type { OAuthStepUp } from "~/features/account/oauth-step-up";
+import type { OAuthBindings } from "~/features/auth/session/oauth";
 
 const props = defineProps<{
-  step: GitHubStepUp;
-  available: GitHubBindings["verification"];
+  step: OAuthStepUp;
+  available: OAuthBindings["verification"];
   name: string;
   disabled: boolean;
 }>();
 const emit = defineEmits<{ cancel: [] }>();
 const { t } = useSiteLocale();
+const provider = props.step.target.provider;
 const field = useId();
 const form = useId();
 const {
@@ -37,7 +38,7 @@ const {
   submit,
 } = props.step;
 const methods = computed(() => {
-  const items = [{ value: "email", label: t("github.emailMethod") }];
+  const items = [{ value: "email", label: t("oauth.emailMethod") }];
   if (props.available.passkey) items.push({ value: "passkey", label: t("accountCenter.passkey") });
   if (props.available.totp) items.push({ value: "totp", label: t("accountCenter.totp") });
   return items;
@@ -65,13 +66,18 @@ watch(
 <template>
   <UiDialog
     open
-    :title="t('github.verifyTitle')"
-    :description="t(`github.verify.${step.target.purpose}`, { name })"
+    :title="t('oauth.verifyTitle')"
+    :description="
+      t(`oauth.verify.${step.target.purpose}`, {
+        name,
+        provider: t(`accountCenter.oauth_${provider}`),
+      })
+    "
     @update:open="!$event && emit('cancel')"
   >
     <form
       :id="form"
-      data-testid="github-step-up"
+      :data-testid="`${provider}-step-up`"
       autocomplete="off"
       novalidate
       :aria-busy="!!pending"
@@ -80,22 +86,22 @@ watch(
       <UiStack :gap="4">
         <UiRadioGroup
           v-if="methods.length > 1"
-          name="github-verification-method"
-          :aria-label="t('github.method')"
+          :name="`${provider}-verification-method`"
+          :aria-label="t('oauth.method')"
           :options="methods"
           :model-value="method"
           :disabled="disabled || (!!pending && pending !== 'prepare')"
           @update:model-value="step.choose($event, available)"
         />
-        <p v-if="initialEmail" class="account-panel__hint">{{ t("github.emailHint") }}</p>
+        <p v-if="initialEmail" class="account-panel__hint">{{ t("oauth.emailHint") }}</p>
         <p v-else-if="method === 'passkey'" class="account-panel__hint" role="status">
-          {{ t(pending === "prepare" ? "github.preparing" : "github.passkeyHint") }}
+          {{ t(pending === "prepare" ? "oauth.preparing" : "oauth.passkeyHint") }}
         </p>
         <UiField
           v-else
           v-slot="{ controlAttrs }"
           :control-id="field"
-          :label="t(method === 'totp' ? 'accountTotp.code' : 'github.emailCode')"
+          :label="t(method === 'totp' ? 'accountTotp.code' : 'oauth.emailCode')"
           :validation="invalid ? 'error' : 'none'"
           :message="invalid ? t('auth.retryCode') : undefined"
           aria-live="polite"
@@ -104,8 +110,8 @@ watch(
           <UiStack direction="row" wrap="wrap" align="center" :gap="2">
             <UiInput
               v-bind="controlAttrs"
-              class="github-code"
-              data-testid="github-step-up-code"
+              class="oauth-code"
+              :data-testid="`${provider}-step-up-code`"
               :model-value="code"
               type="password"
               autocomplete="one-time-code"
@@ -122,7 +128,7 @@ watch(
               v-if="method === 'email'"
               type="button"
               variant="secondary"
-              data-testid="github-step-up-send"
+              :data-testid="`${provider}-step-up-send`"
               :loading="pending === 'send'"
               :disabled="blocked || resendIn > 0"
               @click="options"
@@ -144,12 +150,16 @@ watch(
       </UiStack>
     </form>
     <template #footer>
-      <UiButton variant="secondary" data-testid="github-step-up-cancel" @click="emit('cancel')">
+      <UiButton
+        variant="secondary"
+        :data-testid="`${provider}-step-up-cancel`"
+        @click="emit('cancel')"
+      >
         {{ t("interaction.cancel") }}
       </UiButton>
       <UiButton
         v-if="initialEmail"
-        data-testid="github-step-up-send"
+        :data-testid="`${provider}-step-up-send`"
         :disabled="blocked || resendIn > 0"
         :loading="pending === 'send'"
         @click="options"
@@ -161,12 +171,12 @@ watch(
         v-else
         type="submit"
         :form="form"
-        data-testid="github-step-up-verify"
+        :data-testid="`${provider}-step-up-verify`"
         :disabled="blocked || !ready || retryIn > 0 || unsupported"
         :loading="pending === 'verify' || pending === 'resume' || pending === 'prepare'"
       >
         {{
-          t(method === "passkey" && !passkey && !pending ? "github.prepareAgain" : "github.verify")
+          t(method === "passkey" && !passkey && !pending ? "oauth.prepareAgain" : "oauth.verify")
         }}
       </UiButton>
     </template>
@@ -174,7 +184,7 @@ watch(
 </template>
 
 <style scoped>
-.github-code {
+.oauth-code {
   flex: 1 1 10rem;
   min-inline-size: 0;
 }

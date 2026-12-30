@@ -94,8 +94,9 @@ func (h *router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		passkeyhttp.AuthenticationOptionsPath, passkeyhttp.AuthenticationVerifyPath, passkeyhttp.CapabilitiesPath,
 		passkeyhttp.StepUpOptionsPath, passkeyhttp.StepUpVerifyPath:
 		h.passkeys.ServeHTTP(w, r)
-	case authhttp.OAuthBindings, authhttp.GitHubStart, authhttp.GitHubCallback, authhttp.OAuthFinish, authhttp.OAuthUnbind,
-		authhttp.GitHubStepUpOptions, authhttp.GitHubStepUpVerify:
+	case authhttp.OAuthBindings, authhttp.OAuthFinish, authhttp.OAuthUnbind,
+		authhttp.GitHubStart, authhttp.GitHubCallback, authhttp.GitHubStepUpOptions, authhttp.GitHubStepUpVerify,
+		authhttp.QQStart, authhttp.QQCallback, authhttp.QQStepUpOptions, authhttp.QQStepUpVerify:
 		h.oauth.ServeHTTP(w, r)
 	case authhttp.TOTPStatus, authhttp.TOTPSetup, authhttp.TOTPConfirm, authhttp.TOTPDisable, authhttp.TOTPLogin:
 		h.totp.ServeHTTP(w, r)

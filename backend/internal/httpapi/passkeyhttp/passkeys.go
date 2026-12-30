@@ -33,6 +33,7 @@ type handler struct {
 	passkeys    *passkey.Passkeys
 	totpEnabled bool
 	github      bool
+	qq          bool
 	origin      string
 	maxBody     int64
 	trusted     []netip.Prefix
@@ -44,6 +45,7 @@ func New(passkeys *passkey.Passkeys, cfg *config.Config, cookie transport.Sessio
 	return &handler{
 		passkeys: passkeys, totpEnabled: len(cfg.TOTPEncryptionKey) == 32,
 		github: cfg.GitHubClientID != "" && cfg.GitHubClientSecret != "",
+		qq:     cfg.QQClientID != "" && cfg.QQClientSecret != "",
 		origin: cfg.PublicOrigin, maxBody: cfg.MaxBodyBytes, trusted: cfg.TrustedProxies,
 		cookie: cookie, sessions: sessions,
 	}
@@ -91,7 +93,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Authentication bool `json:"authentication"`
 			TOTP           bool `json:"totp,omitempty"`
 			GitHub         bool `json:"github,omitempty"`
-		}{h.passkeys.ManagementEnabled(), h.passkeys.AuthenticationEnabled(), h.totpEnabled, h.github}, nil)
+			QQ             bool `json:"qq,omitempty"`
+		}{h.passkeys.ManagementEnabled(), h.passkeys.AuthenticationEnabled(), h.totpEnabled, h.github, h.qq}, nil)
 	case RegistrationOptionsPath:
 		var body struct {
 			StepUpID string `json:"step_up_id"`

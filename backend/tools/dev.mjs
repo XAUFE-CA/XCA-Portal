@@ -1,6 +1,9 @@
 import { spawn, spawnSync } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isolateOAuthCredentials, oauthKey } from "./oauth-env.mjs";
 
 const backend = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const modes = new Set(["up", "upgrade", "down"]);
@@ -8,7 +11,7 @@ const delay = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // The Go processes read only the process environment, so load the file here.
 // Go 进程只读取进程环境，因此在这里载入文件。
-async function readEnv(path) {
+export async function readEnv(path, apiCredentials) {
   const file = Bun.file(path);
   if (!(await file.exists())) {
     throw new Error(
@@ -20,8 +23,13 @@ async function readEnv(path) {
     const line = raw.trim();
     if (!line || line.startsWith("#")) continue;
     const separator = line.indexOf("=");
-    if (separator <= 0) throw new Error(`backend/.env 行格式无效：${line}`);
-    values[line.slice(0, separator)] = line.slice(separator + 1);
+    const key = line.slice(0, separator);
+    if (separator <= 0 || !/^[A-Za-z_]\w*$/.test(key) || line.includes("\0")) {
+      throw new Error("backend/.env 行格式无效，请使用 NAME=value。");
+    }
+    const value = line.slice(separator + 1);
+    if (oauthKey.test(key)) apiCredentials[key] = value;
+    else values[key] = value;
   }
   return values;
 }
@@ -125,7 +133,11 @@ async function main() {
   if (!modes.has(mode)) {
     throw new Error("Usage: bun tools/dev.mjs [up|upgrade|down]");
   }
-  const env = { ...process.env, ...(await readEnv(resolve(backend, ".env"))) };
+  const apiCredentials = {};
+  isolateOAuthCredentials(apiCredentials);
+  const local = await readEnv(resolve(backend, ".env"), apiCredentials);
+  const env = { ...process.env, ...local, COMPOSE_DISABLE_ENV_FILE: "1" };
+  delete env.COMPOSE_ENV_FILES;
   const run = (command, args) => {
     console.log(`[backend] ${command} ${args.join(" ")}`);
     const child = spawn(command, args, { cwd: backend, env, stdio: "inherit" });
@@ -150,7 +162,7 @@ async function main() {
   };
 
   if (mode === "down") {
-    await run("docker", ["compose", "--env-file", ".env", "down"]);
+    await run("docker", ["compose", "down"]);
     return;
   }
 
@@ -163,16 +175,26 @@ async function main() {
     return;
   }
 
-  await run("docker", ["compose", "--env-file", ".env", "up", "-d", "--wait"]);
+  await run("docker", ["compose", "up", "-d", "--wait"]);
   await run("go", ["run", "./cmd/migrate", "up"]);
 
-  if (current) {
-    console.log(`[backend] 停止现有 API（PID ${current.pid}，端口 ${current.port}）`);
-    stopProcess(current.pid);
-    await waitForPortFree(current.port);
-  }
+  // Build separately so the Go toolchain never receives the OAuth credentials.
+  // 单独构建 API，避免将 OAuth 凭据传给 Go 工具链。
+  const directory = await mkdtemp(resolve(tmpdir(), "xca-api-"));
+  try {
+    const binary = resolve(directory, process.platform === "win32" ? "api.exe" : "api");
+    await run("go", ["build", "-o", binary, "./cmd/api"]);
+    if (current) {
+      console.log(`[backend] 停止现有 API（PID ${current.pid}，端口 ${current.port}）`);
+      stopProcess(current.pid);
+      await waitForPortFree(current.port);
+    }
 
-  await run("go", ["run", "./cmd/api"]);
+    Object.assign(env, apiCredentials);
+    await run(binary, []);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 }
 
-await main();
+if (import.meta.main) await main();

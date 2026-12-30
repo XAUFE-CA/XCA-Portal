@@ -31,7 +31,10 @@ export function compose(ctx, image, args, timeout = 30000) {
 const mediaPath = "/var/lib/xca";
 const caPath = "/etc/xca/certs/postgres-ca.crt";
 const uploadFlags = ["GALLERY_UPLOADS_ENABLED", "ACTIVITY_UPLOADS_ENABLED"];
-const githubKeys = ["GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET"];
+const oauthPairs = [
+  ["GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET"],
+  ["QQ_OAUTH_CLIENT_ID", "QQ_OAUTH_CLIENT_SECRET"],
+];
 const mediaKeys = ["MEDIA_ROOT", ...uploadFlags, ...Object.keys(limits)];
 
 function validMounts(config, env) {
@@ -62,8 +65,12 @@ function validMounts(config, env) {
 // The parsed Compose model, not the host shell, determines the expected container environment.
 // 以 Compose 解析结果核对容器环境，不采信宿主机变量。
 export function model(ctx, image) {
-  const config = decode(compose(ctx, image, ["config", "--format", "json"]), "Compose");
-  const { api, migrate } = config.services;
+  const config = decode(
+    compose(ctx, image, ["--profile", "ops", "config", "--format", "json"]),
+    "Compose",
+  );
+  const { api, migrate, ...other } = config.services;
+  const nonApi = [migrate, ...Object.values(other)];
   const env = { ...ctx.env, ...ctx.overrides };
   if (
     config.name !== env.COMPOSE_PROJECT_NAME ||
@@ -71,8 +78,12 @@ export function model(ctx, image) {
     migrate.image !== image ||
     api.environment.DATABASE_URL !== env.API_DATABASE_URL ||
     migrate.environment.DATABASE_URL !== env.MIGRATE_DATABASE_URL ||
-    githubKeys.some(
-      (key) => api.environment[key] !== (env[key] ?? "") || Object.hasOwn(migrate.environment, key),
+    oauthPairs.some((pair) =>
+      pair.some(
+        (key) =>
+          api.environment[key] !== (env[key] ?? "") ||
+          nonApi.some((service) => Object.hasOwn(service.environment ?? {}, key)),
+      ),
     ) ||
     api.environment.APP_ENV !== "production" ||
     migrate.environment.APP_ENV !== "production" ||
@@ -131,17 +142,19 @@ function environmentMatches(ctx, api, actual, legacy) {
   const previousLimits =
     api === ctx.previousModel &&
     Object.keys(limits).every((key) => !actual.has(key) && !ctx.env[key]);
-  // Older containers omit both variables when GitHub login is disabled.
-  // 未启用 GitHub 登录时，旧容器可能没有这两个变量。
-  const previousGitHub =
+  // A previous container can predate either provider, but never accept half a pair.
+  // 旧容器可能尚不支持某个登录渠道，但不允许只缺少一项配置。
+  const missingPair = (key) =>
     api === ctx.previousModel &&
-    githubKeys.every((key) => !actual.has(key) && !api.environment[key]);
+    oauthPairs.some(
+      (pair) => pair.includes(key) && pair.every((k) => !actual.has(k) && !api.environment[k]),
+    );
   return !Object.entries(api.environment).some(
     ([key, value]) =>
       !(legacy && mediaKeys.includes(key)) &&
       !(previousLimits && Object.hasOwn(limits, key)) &&
-      !(previousGitHub && githubKeys.includes(key)) &&
-      actual.get(key) !== value,
+      actual.get(key) !== value &&
+      !missingPair(key),
   );
 }
 
@@ -250,6 +263,14 @@ async function probe(ctx, origin, path, key, expected) {
         result?.activity_cover !== (expected.ACTIVITY_UPLOADS_ENABLED === "true")
       )
         throw new Error("unexpected response");
+    } else if (key === "oauth") {
+      if (
+        typeof result?.management !== "boolean" ||
+        typeof result.authentication !== "boolean" ||
+        result.github !== (expected.GITHUB_OAUTH_CLIENT_ID ? true : undefined) ||
+        result.qq !== (expected.QQ_OAUTH_CLIENT_ID ? true : undefined)
+      )
+        throw new Error("unexpected response");
     } else if (result?.[key] !== expected) throw new Error("unexpected response");
   } catch (error) {
     const message = /^(HTTP \d{3}|missing no-store|unexpected response)$/.test(error.message)
@@ -268,6 +289,14 @@ export async function verifyRuntime(ctx, api, imageId, version) {
       await probe(ctx, loopback, "/healthz", "status", "ok");
       await probe(ctx, loopback, "/readyz", "status", "ready");
       await probe(ctx, ctx.env.PUBLIC_ORIGIN, "/api/v1/auth/session", "identity", null);
+      if (version >= 25)
+        await probe(
+          ctx,
+          ctx.env.PUBLIC_ORIGIN,
+          "/api/v1/auth/passkeys/capabilities",
+          "oauth",
+          api.environment,
+        );
       if (version >= 21)
         await probe(
           ctx,

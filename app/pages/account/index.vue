@@ -27,7 +27,7 @@ const props = defineProps<{
 }>();
 
 const { t } = useSiteLocale();
-const { $githubReturn } = useNuxtApp();
+const { $oauthReturn } = useNuxtApp();
 const { status, info, draft, notice, retry } = props.account;
 const {
   data: capabilities,
@@ -48,7 +48,7 @@ watch(selected, () => {
 
 watch(status, (state) => {
   if (state === "ready") recovery.value = false;
-  if (state === "guest" && $githubReturn.value?.purpose === "bind") $githubReturn.value = undefined;
+  if (state === "guest" && $oauthReturn.value?.purpose === "bind") $oauthReturn.value = undefined;
 });
 </script>
 

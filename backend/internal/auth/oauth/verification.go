@@ -47,7 +47,7 @@ func (s *Service) WithVerification(cookie string) *Service {
 	if !ok {
 		return s
 	}
-	return &Service{settings: s.settings, proof: digest}
+	return &Service{settings: s.settings, provider: s.provider, proof: digest}
 }
 
 type Verifier struct {
@@ -60,6 +60,14 @@ func NewVerifier(s *Service, codes *emailcode.Service, passkeys *passkey.Passkey
 	return &Verifier{service: s, codes: codes, passkeys: passkeys}
 }
 
+func (v *Verifier) ForQQ() *Verifier {
+	return NewVerifier(v.service.ForQQ(), v.codes, v.passkeys)
+}
+
+func (s *Service) intent() string {
+	return s.name + "_manage"
+}
+
 type verificationSubject struct {
 	user, email string
 	digest      []byte
@@ -69,7 +77,7 @@ type verificationSubject struct {
 // Scope reauthentication to this session and deployment, independently of OIDC and login challenges.
 // 二次验证只用于当前会话和站点，与 OIDC 重新认证和登录挑战隔离。
 func (s *Service) target(digest []byte, user, email string) [32]byte {
-	return sha256.Sum256([]byte("xca/github/manage/v1\x00" + s.origin + "\x00" + s.github.app.ClientID + "\x00" + user + "\x00" + email + "\x00" + string(digest)))
+	return sha256.Sum256([]byte("xca/" + s.name + "/manage/v1\x00" + s.origin + "\x00" + s.app.ClientID + "\x00" + user + "\x00" + email + "\x00" + string(digest)))
 }
 
 func (v *Verifier) subject(ctx context.Context, token, user string) (verificationSubject, error) {
@@ -80,8 +88,8 @@ func (v *Verifier) subject(ctx context.Context, token, user string) (verificatio
 	a := verificationSubject{user: user, digest: digest}
 	var available bool
 	err := v.service.pool.QueryRow(ctx, `SELECT u.email,$3 OR EXISTS (
-		SELECT FROM oauth_bindings WHERE user_id=u.id AND provider='github')`+session.PrincipalSourceSQL+
-		session.ActivePrincipalWhereSQL+` AND u.id=$2`, digest, user, v.service.github.enabled()).Scan(&a.email, &available)
+		SELECT FROM oauth_bindings WHERE user_id=u.id AND provider=$4)`+session.PrincipalSourceSQL+
+		session.ActivePrincipalWhereSQL+` AND u.id=$2`, digest, user, v.service.enabled(), v.service.name).Scan(&a.email, &available)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, ErrSession
 	}
@@ -114,7 +122,7 @@ func (v *Verifier) PasskeyOptions(ctx context.Context, token, user string) (*pas
 	if !v.service.methods.Passkey {
 		return nil, passkey.ErrPasskeyInvalidStepUp
 	}
-	return v.passkeys.GitHubOptions(ctx, token, a.target)
+	return v.passkeys.OAuthOptions(ctx, token, v.service.intent(), a.target)
 }
 
 func (v *Verifier) VerifyEmail(ctx context.Context, token, user, flowID, code string) (string, error) {
@@ -145,7 +153,7 @@ func (v *Verifier) VerifyPasskey(ctx context.Context, token, user, flowID string
 		return "", passkey.ErrPasskeyInvalidStepUp
 	}
 	return v.issue(ctx, a, func(save saveProof) error {
-		return v.passkeys.VerifyGitHub(ctx, token, flowID, a.target, credential, func(tx pgx.Tx, _, id string) error {
+		return v.passkeys.VerifyOAuth(ctx, token, v.service.intent(), flowID, a.target, credential, func(tx pgx.Tx, _, id string) error {
 			return save(tx, &id, nil)
 		})
 	})
@@ -176,7 +184,7 @@ func (v *Verifier) issue(ctx context.Context, a verificationSubject, verify func
 	err = verify(func(tx pgx.Tx, passkeyID, totpID *string) error {
 		tag, err := tx.Exec(ctx, `INSERT INTO passkey_step_up
 			(flow_id,user_id,session_id,purpose,rp_id,origin,session_data,expires_at,operation_target,credential_id,totp_id,verified_by_otp)
-			SELECT $2,u.id,s.id,'github_manage',$3,$4,jsonb_build_object('verified_at',statement_timestamp()),
+			SELECT $2,u.id,s.id,$12,$3,$4,jsonb_build_object('verified_at',statement_timestamp()),
 				LEAST(s.expires_at,statement_timestamp()+make_interval(secs=>$5)),
 				$6,$7,$8,$9`+session.PrincipalSourceSQL+session.ActivePrincipalWhereSQL+` AND u.id=$10 AND u.email=$11
 			ON CONFLICT(session_id,purpose) DO UPDATE SET flow_id=excluded.flow_id, rp_id=excluded.rp_id,
@@ -184,7 +192,7 @@ func (v *Verifier) issue(ctx context.Context, a verificationSubject, verify func
 				operation_target=excluded.operation_target, credential_id=excluded.credential_id,
 				totp_id=excluded.totp_id, verified_by_otp=excluded.verified_by_otp`,
 			a.digest, proof[:], s.rpID, s.origin, s.recent.Seconds(), hex.EncodeToString(a.target[:]), passkeyID, totpID,
-			passkeyID == nil && totpID == nil, a.user, a.email)
+			passkeyID == nil && totpID == nil, a.user, a.email, s.intent())
 		if err != nil {
 			return auth.ErrUnavailable
 		}

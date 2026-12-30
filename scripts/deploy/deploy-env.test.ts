@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { PassThrough } from "node:stream";
+import { readEnv as readDevEnv } from "../../backend/tools/dev.mjs";
 import {
   buildSanitizedDockerEnv,
   initEnvironment,
@@ -127,6 +128,25 @@ test("OIDC requires the canonical portal origin and an isolated encryption key",
   expect(() => validate({ OTP_PREVIOUS_HMAC_KEYS: `1:${key}` })).toThrow(/OIDC_KEY_ENCRYPTION_KEY/);
 });
 
+test("development strips line padding before separating OAuth credentials for the API", async () => {
+  const path = join(makeTempDir(), ".env");
+  writeFileSync(
+    path,
+    "GITHUB_OAUTH_CLIENT_ID=Ov23.example-id \r\nGITHUB_OAUTH_CLIENT_SECRET=private-test-key \t\r\n" +
+      "QQ_OAUTH_CLIENT_ID=123456\t\nQQ_OAUTH_CLIENT_SECRET=qq-test-key  \n" +
+      "DATABASE_URL=postgres://localhost/test?sslmode=disable  \n",
+  );
+  const api = {};
+  const tools = await readDevEnv(path, api);
+  expect(tools).toEqual({ DATABASE_URL: "postgres://localhost/test?sslmode=disable" });
+  expect(api).toEqual({
+    GITHUB_OAUTH_CLIENT_ID: "Ov23.example-id",
+    GITHUB_OAUTH_CLIENT_SECRET: "private-test-key",
+    QQ_OAUTH_CLIENT_ID: "123456",
+    QQ_OAUTH_CLIENT_SECRET: "qq-test-key",
+  });
+});
+
 test("GitHub OAuth requires a complete private pair and canonical portal callback origin", () => {
   const base = makeValidValues("/etc/xca/pg.crt", {
     GITHUB_OAUTH_CLIENT_ID: "Ov23.example-id",
@@ -143,6 +163,26 @@ test("GitHub OAuth requires a complete private pair and canonical portal callbac
     "GITHUB_OAUTH_CLIENT_SECRET",
   );
   expect(() => validate({ PUBLIC_ORIGIN: `${base.PUBLIC_ORIGIN}:443` })).toThrow("PUBLIC_ORIGIN");
+});
+
+test("QQ OAuth requires a numeric AppID and an independent, complete private pair", () => {
+  const base = makeValidValues("/etc/xca/pg.crt");
+  const validate = (id: string, secret: string, origin = base.PUBLIC_ORIGIN) =>
+    validateEnv(
+      { ...base, PUBLIC_ORIGIN: origin, QQ_OAUTH_CLIENT_ID: id, QQ_OAUTH_CLIENT_SECRET: secret },
+      false,
+    );
+  validate("", "");
+  validate("12345678901234567890", "private-test-key");
+  for (const id of ["", "0", "001", "1e5", "123456789012345678901", " 123", "１２"]) {
+    expect(() => validate(id, "private-test-key")).toThrow("QQ_OAUTH_CLIENT_ID");
+  }
+  for (const key of ["", "123", "CHANGE_ME", "$HOST", "bad\nkey", "k".repeat(256)]) {
+    expect(() => validate("123", key)).toThrow("QQ_OAUTH_CLIENT_SECRET");
+  }
+  expect(() => validate("123", "private-test-key", `${base.PUBLIC_ORIGIN}:443`)).toThrow(
+    "PUBLIC_ORIGIN",
+  );
 });
 
 test("TOTP accepts an independent key without OIDC and rejects reused keys", () => {
@@ -272,11 +312,16 @@ test("redactSecrets strips database passwords and secrets from diagnostic text",
   expect(redacted).toContain("<REDACTED>");
 });
 
-test("GitHub diagnostics omit callback queries, browser handles and authorization state", () => {
+test("OAuth diagnostics omit callback queries, browser handles and authorization state", () => {
   const raw = [
     "GET /api/v1/auth/oauth/github/callback?code=private-code&state=private-state",
     "Location: /account?section=security#github=private-handle",
     "https://github.com/login/oauth/authorize?client_id=test&state=private-state",
+    "GET /api/v1/auth/oauth/qq/callback?code=private-code&state=private-state",
+    "Location: /#qq=private-handle",
+    "https://graph.qq.com/oauth2.0/authorize?client_id=test&state=private-state",
+    "https://graph.qq.com/oauth2.0/token?client_secret=private-key",
+    "https://graph.qq.com/oauth2.0/me?access_token=private-token",
   ];
   expect(redactSecrets(raw.join("\n"))).not.toContain("private-");
 });
@@ -342,14 +387,15 @@ test("initEnvironment is idempotent and supports explicit OTP rotation", async (
   expect(rotated.OTP_HMAC_KEY).not.toBe(first.OTP_HMAC_KEY);
 });
 
-test("reinitialization keeps GitHub credentials out of proxy and migration files", async () => {
+test("reinitialization keeps OAuth credentials out of proxy and migration files", async () => {
   const dir = makeTempDir();
   const envFile = join(dir, "staging.env");
   const migrateEnvFile = join(dir, "staging.migrate.env");
   const proxySecretFile = join(dir, "staging.proxy.env");
   writeFileSync(
     envFile,
-    "GITHUB_OAUTH_CLIENT_ID=dedicated-id\nGITHUB_OAUTH_CLIENT_SECRET=private-credential\n",
+    "GITHUB_OAUTH_CLIENT_ID=dedicated-id\nGITHUB_OAUTH_CLIENT_SECRET=private-credential\n" +
+      "QQ_OAUTH_CLIENT_ID=123456\nQQ_OAUTH_CLIENT_SECRET=private-qq\n",
   );
   await initEnvironment(DEPLOY_DIR, {
     env: "staging",
@@ -362,10 +408,14 @@ test("reinitialization keeps GitHub credentials out of proxy and migration files
   const runtime = parseEnvFile(envFile);
   expect(runtime.GITHUB_OAUTH_CLIENT_ID).toBe("dedicated-id");
   expect(runtime.GITHUB_OAUTH_CLIENT_SECRET).toBe("private-credential");
+  expect(runtime.QQ_OAUTH_CLIENT_ID).toBe("123456");
+  expect(runtime.QQ_OAUTH_CLIENT_SECRET).toBe("private-qq");
   for (const path of [migrateEnvFile, proxySecretFile]) {
     const other = parseEnvFile(path);
     expect(other.GITHUB_OAUTH_CLIENT_ID).toBeUndefined();
     expect(other.GITHUB_OAUTH_CLIENT_SECRET).toBeUndefined();
+    expect(other.QQ_OAUTH_CLIENT_ID).toBeUndefined();
+    expect(other.QQ_OAUTH_CLIENT_SECRET).toBeUndefined();
   }
 });
 
@@ -381,6 +431,8 @@ test("buildSanitizedDockerEnv strips host overrides for Compose-managed keys", (
     TOTP_ENCRYPTION_KEY: "host-key",
     GITHUB_OAUTH_CLIENT_ID: "host-id",
     GITHUB_OAUTH_CLIENT_SECRET: "host-secret",
+    QQ_OAUTH_CLIENT_ID: "123456",
+    QQ_OAUTH_CLIENT_SECRET: "host-qq",
     SMTP_TIMEOUT: "3s",
     OTP_DAILY_MAIL_BUDGET: "999",
     OTP_MONTHLY_MAIL_BUDGET: "9999",

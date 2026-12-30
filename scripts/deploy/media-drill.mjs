@@ -242,28 +242,51 @@ function drillOAuth(ctx, run) {
   sql(ctx, "GRANT DELETE ON oauth_flows TO runtime;");
   sql(
     ctx,
-    "ALTER TABLE sessions ADD CONSTRAINT stale_methods CHECK (authentication_method IN ('email_otp','passkey','totp'));",
+    "ALTER TABLE sessions ADD CONSTRAINT stale_methods CHECK (authentication_method IN ('email_otp','passkey','totp','oauth_github'));",
   );
   assert.throws(() => db.checkMigration(ctx, 25, true), /Unrecognized PostgreSQL schema/);
   sql(ctx, "ALTER TABLE sessions DROP CONSTRAINT stale_methods;");
-  const rejectIntent = () => {
+  const rejectSchema = () => {
     assert.throws(() => db.checkMigration(ctx, 25, true), /Unrecognized PostgreSQL schema/);
     assert.throws(() => db.checkRestoredSchema(ctx), /Unrecognized PostgreSQL schema/);
   };
+  sql(ctx, "ALTER TABLE oauth_flows ALTER COLUMN provider DROP NOT NULL;");
+  rejectSchema();
+  sql(ctx, "ALTER TABLE oauth_flows ALTER COLUMN provider SET NOT NULL;");
+  sql(ctx, "ALTER TABLE oauth_flows ADD CONSTRAINT stale_provider CHECK (provider='github');");
+  rejectSchema();
+  sql(ctx, "ALTER TABLE oauth_flows DROP CONSTRAINT stale_provider;");
+  sql(ctx, "ALTER TABLE sessions DROP CONSTRAINT sessions_oauth_binding_id_fkey;");
   sql(
     ctx,
-    "ALTER TABLE passkey_step_up ADD CONSTRAINT stale_intent CHECK (purpose <> 'github_manage') NOT VALID;",
+    "ALTER TABLE sessions ADD FOREIGN KEY (oauth_binding_id) REFERENCES oauth_bindings(id) ON DELETE SET NULL;",
   );
-  rejectIntent();
+  rejectSchema();
+  sql(
+    ctx,
+    `ALTER TABLE sessions DROP CONSTRAINT sessions_oauth_binding_id_fkey,
+       ADD CONSTRAINT sessions_oauth_binding_id_fkey FOREIGN KEY (oauth_binding_id,user_id,authentication_method)
+       REFERENCES oauth_bindings(id,user_id,authentication_method) ON DELETE SET NULL (oauth_binding_id);`,
+  );
+  sql(
+    ctx,
+    "ALTER TABLE passkey_step_up ADD CONSTRAINT stale_intent CHECK (purpose <> 'qq_manage') NOT VALID;",
+  );
+  rejectSchema();
   sql(ctx, "ALTER TABLE passkey_step_up DROP CONSTRAINT stale_intent;");
   const drop = "ALTER TABLE passkey_step_up DROP CONSTRAINT passkey_step_up_intent;";
   const add = (rule) =>
     `ALTER TABLE passkey_step_up ADD CONSTRAINT passkey_step_up_intent CHECK (${rule});`;
   sql(ctx, drop);
-  rejectIntent();
-  for (const rule of [previous, `${current} OR purpose='github_manage'`]) {
+  rejectSchema();
+  for (const rule of [
+    previous,
+    current.replace(", 'qq_manage'::text", ""),
+    `${current} OR purpose='github_manage'`,
+    `${current} OR purpose='qq_manage'`,
+  ]) {
     sql(ctx, add(rule));
-    rejectIntent();
+    rejectSchema();
     sql(ctx, drop);
   }
   sql(ctx, add(current));

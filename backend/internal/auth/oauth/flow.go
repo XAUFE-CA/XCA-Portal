@@ -26,23 +26,35 @@ var (
 
 type Service struct {
 	*settings
+	*provider
 	proof []byte
 }
 
 type settings struct {
 	verificationPolicy
 	pool        *pgxpool.Pool
-	github      github
+	github, qq  provider
 	rateKey     []byte
 	recent, ttl time.Duration
 }
 
 func New(pool *pgxpool.Pool, cfg *config.Config) *Service {
-	return &Service{settings: &settings{
+	opts := &settings{
 		verificationPolicy: policy(cfg),
-		pool:               pool, github: newGitHub(cfg.GitHubClientID, cfg.GitHubClientSecret, cfg.PublicOrigin),
-		rateKey: cfg.RateLimitHMACKey, recent: cfg.Passkeys.RecentOTP, ttl: cfg.SessionTTL,
-	}}
+		pool:               pool,
+		github:             newGitHub(cfg.GitHubClientID, cfg.GitHubClientSecret, cfg.PublicOrigin),
+		qq:                 newQQ(cfg.QQClientID, cfg.QQClientSecret, cfg.PublicOrigin),
+		rateKey:            cfg.RateLimitHMACKey,
+		recent:             cfg.Passkeys.RecentOTP,
+		ttl:                cfg.SessionTTL,
+	}
+	return &Service{settings: opts, provider: &opts.github}
+}
+
+// ForQQ selects a separate application without carrying a proof across providers.
+// 切换到 QQ 应用时不转移其他平台的二次验证凭证。
+func (s *Service) ForQQ() *Service {
+	return &Service{settings: s.settings, provider: &s.qq}
 }
 
 func (s *Service) admit(ctx context.Context, tx pgx.Tx, ip netip.Addr, user string) error {
@@ -66,19 +78,19 @@ func (s *Service) admit(ctx context.Context, tx pgx.Tx, ip netip.Addr, user stri
 		}
 		return nil
 	}
-	if err := charge("github_ip", ip.String(), 30); err != nil {
+	if err := charge(s.name+"_ip", ip.String(), 30); err != nil {
 		return err
 	}
 	if user != "" {
-		if err := charge("github_bind", user, 6); err != nil {
+		if err := charge(s.name+"_bind", user, 6); err != nil {
 			return err
 		}
 	}
-	return charge("github_start", s.github.app.ClientID, 300)
+	return charge(s.name+"_start", s.app.ClientID, 300)
 }
 
 func (s *Service) Start(ctx context.Context, purpose, token, user, previousBrowser, oidcRequest string, ip netip.Addr) (string, string, error) {
-	if !s.github.enabled() || !ip.IsValid() || (purpose != "login" && purpose != "bind") || (purpose == "bind") != (user != "") {
+	if !s.enabled() || !ip.IsValid() || (purpose != "login" && purpose != "bind") || (purpose == "bind") != (user != "") {
 		return "", "", auth.ErrInvalidRequest
 	}
 	browser, _, err := session.NewToken()
@@ -114,7 +126,7 @@ func (s *Service) Start(ctx context.Context, purpose, token, user, previousBrows
 		}
 		sid = access.sid
 		var bound bool
-		if tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM oauth_bindings WHERE user_id=$1 AND provider='github')`, user).Scan(&bound) != nil {
+		if tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM oauth_bindings WHERE user_id=$1 AND provider=$2)`, user, s.name).Scan(&bound) != nil {
 			return "", "", auth.ErrUnavailable
 		}
 		if bound {
@@ -126,23 +138,23 @@ func (s *Service) Start(ctx context.Context, purpose, token, user, previousBrows
 	}
 	if previousBrowser != "" {
 		old := sha256.Sum256([]byte(previousBrowser))
-		if _, err := tx.Exec(ctx, `DELETE FROM oauth_flows WHERE browser_digest=$1`, old[:]); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM oauth_flows WHERE browser_digest=$1 AND provider=$2`, old[:], s.name); err != nil {
 			return "", "", auth.ErrUnavailable
 		}
 	}
 	cookie := sha256.Sum256([]byte(browser))
-	_, err = tx.Exec(ctx, `INSERT INTO oauth_flows(state_digest,browser_digest,client_id,redirect_uri,user_id,session_id,created_at,expires_at)
-		VALUES ($1,$2,$3,$4,NULLIF($5,'')::uuid,NULLIF($6,'')::uuid,statement_timestamp(),statement_timestamp()+interval '5 minutes')`,
-		digest[:], cookie[:], s.github.app.ClientID, s.github.app.RedirectURL, user, sid)
+	_, err = tx.Exec(ctx, `INSERT INTO oauth_flows(state_digest,browser_digest,client_id,redirect_uri,user_id,session_id,provider,created_at,expires_at)
+		VALUES ($1,$2,$3,$4,NULLIF($5,'')::uuid,NULLIF($6,'')::uuid,$7,statement_timestamp(),statement_timestamp()+interval '5 minutes')`,
+		digest[:], cookie[:], s.app.ClientID, s.app.RedirectURL, user, sid, s.name)
 	if err != nil || tx.Commit(ctx) != nil {
 		return "", "", auth.ErrUnavailable
 	}
-	return s.github.authorize(state, browser), browser, nil
+	return s.authorize(state, browser), browser, nil
 }
 
 func (s *Service) Callback(ctx context.Context, browser, state, code string) (string, string, error) {
 	digest, ok := session.Digest(state)
-	if !s.github.enabled() || !ok || browser == "" {
+	if !s.enabled() || !ok || browser == "" {
 		return "", "", ErrInvalid
 	}
 	// Claim once across all instances before exchanging the code, without holding a lock during I/O.
@@ -150,10 +162,10 @@ func (s *Service) Callback(ctx context.Context, browser, state, code string) (st
 	cookie := sha256.Sum256([]byte(browser))
 	var purpose string
 	err := s.pool.QueryRow(ctx, `UPDATE oauth_flows SET claimed=true
-		WHERE state_digest=$1 AND browser_digest=$2 AND client_id=$3 AND redirect_uri=$4
+		WHERE state_digest=$1 AND browser_digest=$2 AND client_id=$3 AND redirect_uri=$4 AND provider=$5
 		AND NOT claimed AND expires_at>clock_timestamp()
 		RETURNING CASE WHEN user_id IS NULL THEN 'login' ELSE 'bind' END`,
-		digest, cookie[:], s.github.app.ClientID, s.github.app.RedirectURL).Scan(&purpose)
+		digest, cookie[:], s.app.ClientID, s.app.RedirectURL, s.name).Scan(&purpose)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", ErrInvalid
 	}
@@ -163,7 +175,7 @@ func (s *Service) Callback(ctx context.Context, browser, state, code string) (st
 	if code == "" {
 		return purpose, "", ErrDenied
 	}
-	subject, err := s.github.subject(ctx, state, browser, code)
+	subject, err := s.subject(ctx, state, browser, code)
 	if err != nil {
 		return purpose, "", err
 	}
@@ -173,16 +185,16 @@ func (s *Service) Callback(ctx context.Context, browser, state, code string) (st
 	}
 	query := `UPDATE oauth_flows f SET result_digest=$2,subject=$3 WHERE state_digest=$1
 		AND expires_at>clock_timestamp() AND NOT EXISTS (SELECT FROM oauth_bindings b
-		WHERE b.provider='github' AND (b.user_id=f.user_id OR (b.namespace='github.com' AND b.subject=$3)))`
+		WHERE b.provider=f.provider AND (b.user_id=f.user_id OR (b.namespace=$4 AND b.subject=$3)))`
 	if purpose == "login" {
 		// An authorization already in flight must not log into a later replacement binding.
 		// 授权开始后才新建的绑定不能用于这次登录。
 		query = `UPDATE oauth_flows f SET result_digest=$2,binding_id=b.id FROM oauth_bindings b
 			JOIN users u ON u.id=b.user_id AND u.status='active'
 			WHERE f.state_digest=$1 AND f.expires_at>clock_timestamp() AND b.created_at<=f.created_at
-			AND b.provider='github' AND b.namespace='github.com' AND b.subject=$3`
+			AND b.provider=f.provider AND b.namespace=$4 AND b.subject=$3`
 	}
-	tag, err := s.pool.Exec(ctx, query, digest, result[:], subject)
+	tag, err := s.pool.Exec(ctx, query, digest, result[:], subject, s.namespace)
 	if err != nil {
 		return purpose, "", auth.ErrUnavailable
 	}
@@ -194,7 +206,7 @@ func (s *Service) Callback(ctx context.Context, browser, state, code string) (st
 
 func (s *Service) Finish(ctx context.Context, purpose, token, user, browser, handle, operation string) (string, auth.Identity, string, error) {
 	var empty auth.Identity
-	if !s.github.enabled() || !session.ValidOperationID(operation) || (purpose != "login" && purpose != "bind") || (purpose == "bind") != (user != "") {
+	if !s.enabled() || !session.ValidOperationID(operation) || (purpose != "login" && purpose != "bind") || (purpose == "bind") != (user != "") {
 		return "", empty, "", auth.ErrInvalidRequest
 	}
 	result, ok := session.Digest(handle)

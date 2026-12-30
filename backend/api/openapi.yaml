@@ -1471,14 +1471,14 @@ paths:
   /api/v1/auth/oauth/bindings:
     get:
       operationId: getOAuthBindings
-      summary: Read the signed-in account's GitHub binding even when login is disabled
+      summary: Read the signed-in account's OAuth bindings even when login is disabled
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: "#/components/parameters/OptionalOrigin"
         - $ref: "#/components/parameters/MediaExpectedUser"
       responses:
         "200":
-          description: Deployment switch, available verification methods and binding metadata, without external identifiers.
+          description: Deployment switches, available verification methods and binding metadata, without external identifiers.
           headers:
             Cache-Control: { $ref: "#/components/headers/NoStore" }
           content:
@@ -1506,21 +1506,8 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/OAuthStepUpOptionsRequest" }
       responses:
-        "200":
-          description: Passkey challenge for the current account and session.
-          headers:
-            Cache-Control: { $ref: "#/components/headers/NoStore" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/PasskeyAuthenticationOptions" }
-        "202":
-          description: Code requested for the account's email address.
-          headers:
-            Retry-After: { $ref: "#/components/headers/RetryAfter" }
-            Cache-Control: { $ref: "#/components/headers/NoStore" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/EmailCodeAccepted" }
+        "200": { $ref: "#/components/responses/OAuthPasskeyChallenge" }
+        "202": { $ref: "#/components/responses/OAuthEmailChallenge" }
         "400": { $ref: "#/components/responses/RBACInvalid" }
         "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
         "403": { $ref: "#/components/responses/InvalidOrigin" }
@@ -1638,11 +1625,145 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/auth/oauth/qq/step-up/options:
+    post:
+      operationId: getQQOAuthStepUpOptions
+      summary: Request an email code or Passkey challenge for QQ binding management
+      description: Uses only the signed-in account. Omit X-XCA-Auth-Operation. Available for existing bindings even when QQ login is disabled.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/MediaExpectedUser"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OAuthStepUpOptionsRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/OAuthPasskeyChallenge" }
+        "202": { $ref: "#/components/responses/OAuthEmailChallenge" }
+        "400": { $ref: "#/components/responses/RBACInvalid" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/InvalidOrigin" }
+        "405": { $ref: "#/components/responses/PasskeyMethodNotAllowed" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/PasskeyUnsupportedMedia" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/auth/oauth/qq/step-up/verify:
+    post:
+      operationId: verifyQQOAuthStepUp
+      summary: Verify an email code, authenticator code or Passkey for QQ binding management
+      description: Does not sign in or replace the portal session. Omit X-XCA-Auth-Operation. Available for existing bindings even when QQ login is disabled.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/MediaExpectedUser"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OAuthStepUpVerifyRequest" }
+      responses:
+        "204":
+          description: The current browser may resume the requested QQ binding action in the same session.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Set-Cookie:
+              required: true
+              description: Host-only __Host-xca_qq_verify with Secure, HttpOnly, SameSite=Lax, Path=/ and Max-Age matching the recent verification window (default 300 seconds). Local development uses xca_qq_verify_dev without Secure.
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/RBACInvalid" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/InvalidOrigin" }
+        "405": { $ref: "#/components/responses/PasskeyMethodNotAllowed" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/PasskeyUnsupportedMedia" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/auth/oauth/qq/start:
+    post:
+      operationId: startQQOAuth
+      summary: Start a five-minute QQ authorization in the current browser
+      description: Login requires a guest without X-XCA-Expected-User. Binding requires a session, X-XCA-Expected-User and recent verification independent of OAuth.
+      security: [{}, { sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/ExpectedUser"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OAuthStartRequest" }
+      responses:
+        "200":
+          description: Navigate to the returned QQ authorization URL in the current tab.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Set-Cookie:
+              required: true
+              description: Host-only __Host-xca_qq with Secure, HttpOnly, SameSite=Lax, Path=/ and Max-Age=300. Local development uses xca_qq_dev without Secure.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OAuthStartResponse" }
+        "400": { $ref: "#/components/responses/OAuthInvalid" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/OAuthForbidden" }
+        "404": { $ref: "#/components/responses/OAuthDisabled" }
+        "405": { $ref: "#/components/responses/PasskeyMethodNotAllowed" }
+        "409": { $ref: "#/components/responses/OAuthConflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/PasskeyUnsupportedMedia" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/auth/oauth/qq/callback:
+    get:
+      operationId: callbackQQOAuth
+      summary: Receive a top-level QQ redirect without issuing a session or binding
+      description: Requires the QQ flow cookie and state, plus either code or access_denied with optional diagnostics. Failure never reflects provider data.
+      security: []
+      parameters:
+        - in: query
+          name: state
+          required: true
+          schema: { $ref: "#/components/schemas/OAuthHandle" }
+        - in: query
+          name: code
+          schema: { type: string, minLength: 1, maxLength: 1024 }
+        - in: query
+          name: error
+          schema: { type: string, enum: [access_denied] }
+        - in: query
+          name: error_description
+          schema: { type: string, minLength: 1, maxLength: 1024 }
+        - in: query
+          name: error_uri
+          schema: { type: string, minLength: 1, maxLength: 1024 }
+      responses:
+        "303":
+          description: Continue on the portal with a browser-bound single-use handle or a fixed failure marker.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Referrer-Policy:
+              required: true
+              schema: { type: string, enum: [no-referrer] }
+            Location:
+              required: true
+              schema:
+                type: string
+                pattern: '^/(account\?section=security)?#qq=([A-Za-z0-9_-]{43}|invalid|denied|unavailable)$'
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "404": { $ref: "#/components/responses/OAuthDisabled" }
+        "405": { $ref: "#/components/responses/PasskeyMethodNotAllowed" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /api/v1/auth/oauth/finish:
     post:
       operationId: finishOAuth
-      summary: Consume the result to sign in or confirm a new GitHub binding
-      description: Requires the original flow cookie. Login requires a guest without X-XCA-Expected-User. Binding requires the original session, X-XCA-Expected-User and recent verification independent of GitHub.
+      summary: Consume the result to sign in or confirm a new OAuth binding
+      description: Requires the selected provider's original flow cookie. Login requires a guest without X-XCA-Expected-User. Binding requires the original session, X-XCA-Expected-User and recent verification independent of OAuth. Omitting provider selects GitHub.
       security: [{}, { sessionCookie: [] }]
       parameters:
         - $ref: "#/components/parameters/Origin"
@@ -1680,7 +1801,7 @@ paths:
     post:
       operationId: unbindOAuth
       summary: Remove a specific binding and revoke sessions issued through it
-      description: Requires recent verification independent of GitHub. Available even when GitHub login is disabled.
+      description: Requires recent verification independent of OAuth. Available even when login through the selected provider is disabled. Omitting provider selects GitHub.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: "#/components/parameters/Origin"
@@ -1711,7 +1832,7 @@ paths:
   /api/v1/auth/passkeys/capabilities:
     get:
       operationId: getPasskeyCapabilities
-      summary: Read deployment switches for Passkey, authenticator and GitHub sign-in
+      summary: Read deployment switches for Passkey, authenticator, GitHub and QQ sign-in
       description: Returns deployment switches only, without account, session, or credential data.
       security: []
       parameters:
@@ -1740,6 +1861,10 @@ paths:
                     type: boolean
                     enum: [true]
                     description: Present only when GitHub login is enabled.
+                  qq:
+                    type: boolean
+                    enum: [true]
+                    description: Present only when QQ login is enabled.
         "403":
           $ref: "#/components/responses/InvalidOrigin"
         "405":
@@ -5318,7 +5443,7 @@ components:
         id: { type: string, format: uuid }
         status: { $ref: "#/components/schemas/AccountStatus" }
         authentication_method:
-          { type: string, enum: [email_otp, passkey, totp, oauth_github, unknown] }
+          { type: string, enum: [email_otp, passkey, totp, oauth_github, oauth_qq, unknown] }
         created_at: { type: string, format: date-time }
     AccountProfileCodeRequest:
       type: object
@@ -5450,13 +5575,16 @@ components:
     OAuthHandle:
       type: string
       pattern: "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    OAuthProvider:
+      type: string
+      enum: [github, qq]
     OAuthBinding:
       type: object
       additionalProperties: false
       required: [id, provider, created_at, last_used_at]
       properties:
         id: { type: string, format: uuid }
-        provider: { type: string, enum: [github] }
+        provider: { $ref: "#/components/schemas/OAuthProvider" }
         created_at: { type: string, format: date-time }
         last_used_at: { type: [string, "null"], format: date-time }
     OAuthBindings:
@@ -5465,7 +5593,7 @@ components:
       required: [user_id, enabled, verification, binding]
       properties:
         user_id: { type: string, format: uuid }
-        enabled: { type: boolean }
+        enabled: { type: boolean, description: Whether GitHub login is enabled. }
         verification:
           description: Enabled methods enrolled by this account. Email verification is always available.
           type: object
@@ -5475,9 +5603,21 @@ components:
             passkey: { type: boolean }
             totp: { type: boolean }
         binding:
+          description: The GitHub binding, if present.
           oneOf:
             - $ref: "#/components/schemas/OAuthBinding"
             - type: "null"
+        qq:
+          description: Present only when QQ login is enabled or a QQ binding exists.
+          type: object
+          additionalProperties: false
+          required: [enabled, binding]
+          properties:
+            enabled: { type: boolean }
+            binding:
+              oneOf:
+                - $ref: "#/components/schemas/OAuthBinding"
+                - type: "null"
     OAuthStepUpOptionsRequest:
       type: object
       additionalProperties: false
@@ -5527,12 +5667,13 @@ components:
         authorization_url:
           type: string
           format: uri
-          pattern: '^https://github\.com/login/oauth/authorize\?'
+          pattern: '^https://(github\.com/login/oauth/authorize|graph\.qq\.com/oauth2\.0/authorize)\?'
     OAuthFinishRequest:
       type: object
       additionalProperties: false
       required: [purpose, handle]
       properties:
+        provider: { $ref: "#/components/schemas/OAuthProvider" }
         purpose: { type: string, enum: [login, bind] }
         handle: { $ref: "#/components/schemas/OAuthHandle" }
     OAuthLoginResponse:
@@ -5547,6 +5688,7 @@ components:
       additionalProperties: false
       required: [binding_id]
       properties:
+        provider: { $ref: "#/components/schemas/OAuthProvider" }
         binding_id: { type: string, format: uuid }
     PasskeyBase64url:
       type: string
@@ -7470,6 +7612,21 @@ components:
                   code:
                     type: string
                     enum: [profile_version_conflict, login_name_unavailable]
+    OAuthPasskeyChallenge:
+      description: Passkey challenge for the current account and session.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/PasskeyAuthenticationOptions" }
+    OAuthEmailChallenge:
+      description: Code requested for the account's email address.
+      headers:
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/EmailCodeAccepted" }
     OAuthInvalid:
       description: Invalid request or unusable authorization result.
       headers:
@@ -7478,7 +7635,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/PasskeyAuthenticationVerifyError" }
     OAuthDisabled:
-      description: GitHub authorization is disabled.
+      description: Authorization through the selected provider is disabled.
       headers:
         Cache-Control: { $ref: "#/components/headers/NoStore" }
       content:
