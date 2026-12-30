@@ -22,6 +22,7 @@ type Session = Pick<AuthClient, "getSnapshot" | "subscribe" | "getSession" | "co
 type Browser = Pick<PasskeyBrowser, "get" | "supported">;
 type DepartmentWrite = components["schemas"]["MemberDepartmentWrite"];
 type WriteBody =
+  | components["schemas"]["GalleryReview"]
   | components["schemas"]["GalleryPurgeRequest"]
   | components["schemas"]["InvitationCreateRequest"]
   | components["schemas"]["InvitationBatchRequest"]

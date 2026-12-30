@@ -2,6 +2,8 @@ import activityEn from "./activity/activity.en.json";
 import activityZh from "./activity/activity.zh-CN.json";
 import auditEn from "./admin/audit.en.json";
 import auditZh from "./admin/audit.zh-CN.json";
+import galleryEn from "./admin/gallery.en.json";
+import galleryZh from "./admin/gallery.zh-CN.json";
 import invitationsEn from "./admin/invitations.en.json";
 import invitationsZh from "./admin/invitations.zh-CN.json";
 import membersEn from "./admin/members.en.json";
@@ -21,6 +23,7 @@ export const zh = {
   ...membersZh,
   ...rolesZh,
   ...auditZh,
+  ...galleryZh,
   ...invitationsZh,
   ...activityZh,
   ...mediaZh,
@@ -31,6 +34,7 @@ export const en = {
   ...membersEn,
   ...rolesEn,
   ...auditEn,
+  ...galleryEn,
   ...invitationsEn,
   ...activityEn,
   ...mediaEn,

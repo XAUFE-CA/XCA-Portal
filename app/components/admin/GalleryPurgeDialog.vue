@@ -1,15 +1,25 @@
 <script setup lang="ts">
-import { UiButton, UiDialog, UiField, UiInput, UiNotice, UiRadioGroup } from "@neoverse-ui/vue";
+import {
+  UiButton,
+  UiDialog,
+  UiField,
+  UiInput,
+  UiNotice,
+  UiRadioGroup,
+  UiStack,
+} from "@neoverse-ui/vue";
 import { computed, onBeforeUnmount, ref, useId } from "vue";
 import TotpField from "~/components/admin/TotpField.vue";
+import { useAdmin } from "~/features/admin/context";
+import { GalleryPurge, type PurgeCandidate, purgeMessage } from "~/features/admin/gallery-review";
 import { validAdminReason } from "~/features/authorization/reason";
 import { validTotpCode } from "~/features/authorization/step-up";
+import ProjectField from "~/features/vibe-hall/ProjectField.vue";
 import type { MessageKey } from "~/i18n";
-import type { GallerySession } from "./gallery";
-import { GalleryPurge, type PurgeCandidate, purgeMessage } from "./galleryPurge";
-import ProjectField from "./ProjectField.vue";
 
-const props = defineProps<{ session: GallerySession; item: PurgeCandidate }>();
+const props = defineProps<{ item: PurgeCandidate }>();
+const admin = useAdmin();
+const actor = admin.actor.value;
 const emit = defineEmits<{ close: []; refresh: [message: MessageKey] }>();
 const { t } = useSiteLocale();
 const reasonId = useId();
@@ -45,20 +55,23 @@ onBeforeUnmount(() => {
 });
 
 async function confirm() {
-  const { session, item } = props;
-  if (busy.value || !valid.value || session.signal.aborted) return;
-  const operation = new GalleryPurge(session, {
+  const { item } = props;
+  const current = () =>
+    admin.actor.value === actor && admin.can("gallery.purge") && props.item === item;
+  if (busy.value || !valid.value || !current()) return;
+  const target = {
     projectId: item.id,
     confirmationName: confirmationName.value,
     reason: reason.value.trim(),
-  });
+  };
+  const operation = new GalleryPurge({ actor, target }, admin.request, current);
   active = operation;
   busy.value = true;
   error.value = undefined;
-  const current = code.value;
+  const otp = code.value;
   code.value = "";
-  const result = await operation.submit(method.value, current);
-  if (active !== operation || session.signal.aborted) return;
+  const result = await operation.submit(method.value, otp);
+  if (active !== operation || !current()) return;
   active = undefined;
   busy.value = false;
   switch (result) {
@@ -66,10 +79,12 @@ async function confirm() {
     case "conflict":
     case "notFound":
     case "uncertain":
+      emit("refresh", purgeMessage(result));
+      return;
     case "sessionChanged":
     case "signIn":
     case "denied":
-      emit("refresh", purgeMessage(result));
+      void admin.refresh();
       return;
     default:
       error.value = purgeMessage(result);
@@ -84,13 +99,13 @@ async function confirm() {
     :description="t('vibe.purgeHint')"
     @update:open="!$event && !busy && emit('close')"
   >
-    <div class="gallery-purge" :inert="busy">
+    <UiStack class="gallery-purge" :gap="3" :inert="busy">
       <p>{{ t("vibe.author") }} · <bdi>{{ item.author }}</bdi></p>
       <UiField
         v-slot="{ controlAttrs }"
         :control-id="reasonId"
-        :label="t('vibe.purgeReason')"
-        :description="t('vibe.purgeReasonHint')"
+        :label="t('galleryReview.purgeReason')"
+        :description="t('galleryReview.purgeReasonHint')"
         required
       >
         <UiInput
@@ -105,7 +120,7 @@ async function confirm() {
         <ProjectField
           v-model="confirmationName"
           :label="t('vibe.purgeName')"
-          :warning="confirmationName && !matches ? t('vibe.purgeMismatch') : undefined"
+          :warning="confirmationName && !matches ? t('galleryReview.purgeMismatch') : undefined"
           autocomplete="off"
           required
         />
@@ -123,7 +138,7 @@ async function confirm() {
       </fieldset>
       <p>{{ t("adminMembers.highRiskHint") }}</p>
       <TotpField v-if="method === 'totp'" v-model="code" :busy="busy" focus />
-    </div>
+    </UiStack>
     <p v-if="busy" role="status">{{ t("adminMembers.submitting") }}</p>
     <UiNotice v-if="error" variant="warning" role="alert">{{ t(error) }}</UiNotice>
     <template #footer>
@@ -139,8 +154,6 @@ async function confirm() {
 
 <style scoped>
 .gallery-purge {
-  display: grid;
-  gap: var(--neoverse-space-3);
   overflow-wrap: anywhere;
 }
 .gallery-purge__name {

@@ -5,6 +5,7 @@
   "admin.roles": "Roles",
   "admin.invitations": "Invitations",
   "admin.activities": "Activities",
+  "admin.galleryReviews": "Review projects",
   "adminOverview.accounts": "Portal accounts",
   "adminOverview.activeInvitations": "Active invitations",
   "admin.audit": "Audit log",

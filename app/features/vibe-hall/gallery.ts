@@ -5,16 +5,15 @@ import { authorHandle } from "./projects";
 type Schemas = components["schemas"];
 export type GalleryProject = Schemas["GalleryProject"];
 export type GalleryMine = Schemas["GalleryMine"];
-export type Decision = Schemas["GalleryReview"]["decision"];
 export type AuthorDecision = Extract<
-  Decision,
+  Schemas["GalleryReview"]["decision"],
   "author_withdrawn" | "trash" | "restore" | "purge" | "cancel_submission"
 >;
 
 const base = "/api/v1/gallery";
 
-export async function galleryProjects(signal?: AbortSignal) {
-  const projects = await $fetch<GalleryProject[]>(`${base}/projects`, { retry: 0, signal });
+export async function galleryProjects() {
+  const projects = await $fetch<GalleryProject[]>(`${base}/projects`, { retry: 0 });
   // Keep legacy names out of both the catalogue and its search index.
   // 展示和搜索都只使用符合规则的署名。
   for (const project of projects) project.author = authorHandle(project.author);
@@ -38,24 +37,12 @@ export class GallerySession {
     return $fetch<GalleryMine>(`${base}/mine`, { retry: 0, signal: this.signal });
   }
 
-  pending() {
-    return $fetch<GalleryProject[]>(`${base}/reviews`, { retry: 0, signal: this.signal });
-  }
-
   submit(submission: Schemas["GallerySubmission"]) {
     return this.write("projects", submission);
   }
 
   authorAction(projectId: string, decision: AuthorDecision, confirmationName?: string) {
     return this.write("reviews", { projectId, decision, confirmationName });
-  }
-
-  review(projectId: string, decision: Decision, reason: string) {
-    return this.write("reviews", {
-      projectId,
-      decision,
-      reason,
-    } satisfies Schemas["GalleryReview"]);
   }
 
   // A peer can change the cookie before its session notification arrives.

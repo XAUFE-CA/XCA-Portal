@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import type { components } from "../../../backend/api/openapi.generated";
 import { returnFocus } from "../support/account-center";
-import { cleanup, galleryMember, purgeWithdrawn } from "./gallery-fixture";
+import {
+  cleanup,
+  galleryMember,
+  openReview,
+  purgeWithdrawn,
+  withdrawPublished,
+} from "./gallery-fixture";
 import {
   dbExec,
   dbScalar,
@@ -56,10 +62,9 @@ async function submitAndReopen(page: Page, title: string) {
   await submit.click();
   await expect(page.getByText("作品已提交，等待审核。")).toBeVisible();
   await page.reload();
-  await page.getByText(/^我的投稿/).click();
+  await page.locator("summary").filter({ hasText: "我的投稿" }).click();
   await expect(page.getByRole("heading", { name: `${title} · 1` })).toBeVisible();
-  await page.getByText("作品审核").click();
-  await expect(page.getByText(title, { exact: true })).toBeVisible();
+  await expect(page.getByText("作品审核")).toHaveCount(0);
 }
 
 test("@live-passkey gallery revision and author withdrawal", async ({ page, request }) => {
@@ -74,29 +79,28 @@ test("@live-passkey gallery revision and author withdrawal", async ({ page, requ
     await openSecurity(page);
     await otpLogin(page, request, member);
     await submitAndReopen(page, title);
-    await page.getByText(title, { exact: true }).click();
+    await openReview(page, title);
     const approve = page.getByRole("button", { name: "通过并发布" });
     await approve.click();
     await expect(approve).toHaveCount(0);
     const [first] = await published();
     expect(first.version).toBe("1");
-    await page.reload();
-    await page.getByText(/^我的投稿/).click();
+    await page.goto("/showcase/submit");
+    await page.locator("summary").filter({ hasText: "我的投稿" }).click();
     await page.getByRole("button", { name: "编辑作品" }).click();
     await page.getByRole("textbox", { name: "当前版本" }).fill("2");
     await page.getByRole("button", { name: "提交修改" }).click();
     await expect(page.getByText("修改稿待审核", { exact: true })).toBeVisible();
     expect(await published()).toEqual([first]);
-    await page.reload();
-    await page.getByText("作品审核").click();
-    await page.getByText(title, { exact: true }).first().click();
-    await expect(page.getByText("原版本 · 1", { exact: true })).toBeVisible();
-    await expect(page.getByText("待审核版 · 2", { exact: true })).toBeVisible();
+    await openReview(page, title);
+    const changes = page.getByRole("region", { name: "修改对比" });
+    await expect(changes.locator('dt:text-is("当前版本") ~ dd')).toHaveText(["1", "2"]);
+    await expect(page.getByText(title, { exact: true })).toHaveCount(1);
     await approve.click();
     await expect(approve).toHaveCount(0);
     expect(await published()).toMatchObject([{ id: first.id, version: "2" }]);
-    await page.reload();
-    await page.getByText(/^我的投稿/).click();
+    await page.goto("/showcase/submit");
+    await page.locator("summary").filter({ hasText: "我的投稿" }).click();
     await page.getByRole("button", { name: "下架作品" }).click();
     await page.getByRole("button", { name: "确认下架" }).click();
     await expect.poll(published).toEqual([]);
@@ -111,6 +115,7 @@ test("@live-passkey a peer logout clears gallery records, reviews and an outstan
   request,
 }) => {
   const peer = await context.newPage();
+  const queue = await context.newPage();
   const author = galleryMember();
   const reviewer = galleryMember("content_admin");
   const title = `Private ${randomUUID()}`;
@@ -121,6 +126,7 @@ test("@live-passkey a peer logout clears gallery records, reviews and an outstan
     await logout(peer);
     await otpLogin(peer, request, reviewer);
     await submitAndReopen(page, title);
+    await openReview(queue, title);
     const draft = page.getByRole("textbox", { name: "作品名称" });
     await draft.fill("Private draft");
     await chooseCover(page);
@@ -144,6 +150,8 @@ test("@live-passkey a peer logout clears gallery records, reviews and an outstan
     await page.getByRole("button", { name: "刷新", exact: true }).first().click();
     await held.promise;
     await logout(peer);
+    await expect(queue.getByRole("article", { name: title })).toHaveCount(0);
+    await expect(queue.getByText(/请在首页终端登录后再访问管理后台/)).toBeVisible();
     await expect(page.getByText(/请先在首页终端输入 login/)).toBeVisible();
     await expect(page.getByText(title)).toHaveCount(0);
     await expect(page.getByText("作品审核")).toHaveCount(0);
@@ -154,12 +162,13 @@ test("@live-passkey a peer logout clears gallery records, reviews and an outstan
     await expect(coverPreview(page)).toHaveCount(0);
     release.resolve();
     await page.unrouteAll({ behavior: "wait" });
-    await page.getByText(/^我的投稿/).click();
+    await page.locator("summary").filter({ hasText: "我的投稿" }).click();
     await expect(page.getByText("还没有投稿。")).toBeVisible();
     await expect(page.getByText(title)).toHaveCount(0);
     await expect(page.getByText("作品审核")).toHaveCount(0);
   } finally {
     release.resolve();
+    await queue.close();
     await peer.close();
     cleanup(title, reviewer.id, author.id);
   }
@@ -183,31 +192,35 @@ test("@live-passkey gallery writes recheck a changed account before any peer not
     await otpLogin(page, request, reviewer);
     const reviewerCookies = await context.cookies(origin);
     await submitAndReopen(page, title);
-    const reason = page.getByRole("textbox", { name: "退回或下架原因" });
-    const reject = page.getByRole("button", { name: "退回", exact: true });
-    await page.getByText(title, { exact: true }).click();
+    await openReview(page, title);
+    const reason = page.getByRole("textbox", { name: "退回原因" });
+    const reject = page.getByRole("button", { name: "确认退回", exact: true });
+    await page.getByRole("button", { name: "退回", exact: true }).click();
     await reason.fill("Private note");
 
     // Two live sessions let the cookie change before the shared client receives an event.
     // 用两个真实会话模拟 Cookie 先于跨标签通知发生变化。
     await context.addCookies(await other.cookies(origin));
     await reject.click();
-    await expect(page.getByText("作品审核")).toHaveCount(0);
+    await expect(page.getByRole("main")).toContainText("访问被拒绝");
     await expect(page.getByText(title)).toHaveCount(0);
+    await page.goto("/showcase/submit");
     const submit = await fillSubmission(page, title);
     await context.addCookies(reviewerCookies);
     await submit.click();
-    await expect(page.getByText("作品审核")).toBeVisible();
+    await expect(page.getByText("作品审核")).toHaveCount(0);
     await expect(page.getByRole("textbox", { name: "作品名称" })).toHaveValue("");
     expect(
       dbScalar(`SELECT count(*) FROM gallery.projects WHERE content->>'name'='${title}'`),
     ).toBe("1");
-    await page.getByText("作品审核").click();
-    await page.getByText(title, { exact: true }).click();
+    await openReview(page, title);
+    await page.getByRole("button", { name: "退回", exact: true }).click();
     await expect(reason).toHaveValue("");
     await reason.fill("Please revise");
     await reject.click();
-    await page.getByText(/^我的投稿/).click();
+    await expect(page.getByText(/作品已退回/)).toBeVisible();
+    await page.goto("/showcase/submit");
+    await page.locator("summary").filter({ hasText: "我的投稿" }).click();
     await expect(page.getByText("Please revise", { exact: true })).toBeVisible();
   } finally {
     await other.close();
@@ -318,18 +331,18 @@ test("@live-passkey after a lost gallery response a content administrator publis
       },
       { times: 1 },
     );
-    const review = queue.locator(".gallery-review");
+    const review = queue.getByRole("article", { name: title });
     const approve = review.getByRole("button", { name: "通过并发布" });
     try {
       await queue.goto("/account");
       const reviewsLink = queue.getByRole("link", { name: "作品审核" });
-      await expect(reviewsLink).toHaveAttribute("href", "/showcase/submit#reviews");
-      await expect(queue.locator('a[href^="/admin"]')).toHaveAttribute(
+      await expect(reviewsLink).toHaveAttribute("href", "/admin/gallery-reviews");
+      await expect(queue.getByRole("link", { name: "内容审计" })).toHaveAttribute(
         "href",
         "/admin/gallery-audit",
       );
       await reviewsLink.click();
-      await queue.getByText(title, { exact: true }).click();
+      await queue.getByRole("link", { name: `审核 ${title}`, exact: true }).click();
       await expect(review.locator(".cover-skeleton")).toBeVisible();
       await expect(approve).toBeDisabled();
     } finally {
@@ -356,10 +369,7 @@ test("@live-passkey after a lost gallery response a content administrator publis
       src,
     );
 
-    await queue.getByText(title, { exact: true }).click();
-    await queue.getByRole("textbox", { name: "退回或下架原因" }).fill("Remove from public view");
-    await queue.getByRole("button", { name: "下架", exact: true }).click();
-    await expect(queue.getByRole("button", { name: "下架", exact: true })).toHaveCount(0);
+    await withdrawPublished(queue, title);
     expect((await request.get(src)).status()).toBe(404);
     expect((await queue.request.get(link)).status()).toBe(404);
     expect((await page.request.get(link)).status()).toBe(200);
@@ -415,15 +425,16 @@ test("@live-passkey retry keeps the upload until replacement and missing covers 
     expect(attempts[2].requestId).not.toBe(attempts[0].requestId);
 
     await page.route("**/api/v1/media/images/*", (route) => route.abort("failed"));
-    await page.reload();
-    await page.getByText("作品审核").click();
-    await page.getByText(title, { exact: true }).click();
-    const review = page.locator(".gallery-review");
+    await openReview(page, title);
+    const review = page.getByRole("article", { name: title });
     await expect(review.getByText("封面暂时无法显示")).toBeVisible();
     await expect(review.getByRole("button", { name: "通过并发布" })).toBeDisabled();
-    await review.getByRole("textbox", { name: "退回或下架原因" }).fill("Cover missing");
     await review.getByRole("button", { name: "退回", exact: true }).click();
-    await page.getByText(/^我的投稿/).click();
+    await page.getByRole("textbox", { name: "退回原因" }).fill("Cover missing");
+    await page.getByRole("button", { name: "确认退回" }).click();
+    await expect(page.getByText(/作品已退回/)).toBeVisible();
+    await page.goto("/showcase/submit");
+    await page.locator("summary").filter({ hasText: "我的投稿" }).click();
     await expect(page.getByText("Cover missing", { exact: true })).toBeVisible();
   } finally {
     cleanup(title, reviewer.id, reviewer.id);
@@ -461,8 +472,8 @@ test("@live-passkey switching the session after a cover upload stops the gallery
       await route.fulfill({ response });
     });
     await submit.click();
-    await expect(page.getByText("作品审核")).toBeVisible();
     await expect(page.getByRole("textbox", { name: "作品名称" })).toHaveValue("");
+    await expect(page.getByText("作品审核")).toHaveCount(0);
     await expect(coverPreview(page)).toHaveCount(0);
     expect(uploaded).toBe(true);
     expect(submissions).toBe(0);
@@ -566,8 +577,9 @@ async function completePreview(page: Page) {
   await expect(page.locator(".vibe-backdrop")).toBeVisible();
   await expect(page.getByRole("tab", { name: "创意大厅", selected: true })).toBeVisible();
   const form = page.getByRole("form", { name: "作品信息" });
-  await expect(form).toHaveAttribute("data-surface", "glass-elevated");
   const preview = page.getByRole("complementary", { name: "展示预览" });
+  await expect(preview).toBeVisible();
+  await expect(page.getByRole("button", { name: "通过并发布" })).toHaveCount(0);
   await expect(page.locator("#xca-command-input")).toHaveCount(0);
   await form.getByRole("textbox", { name: "作品名称" }).fill("Review project");
   await form.getByRole("textbox", { name: "作者" }).fill("Reviewer");
@@ -645,9 +657,7 @@ test("@live-passkey a reviewed submission retains its category, tags and image a
     const queue = await context.newPage();
     await openSecurity(queue);
     await otpLogin(queue, request, reviewer);
-    await queue.goto("/showcase/submit");
-    await queue.getByText("作品审核").click();
-    await queue.getByText("Review project", { exact: true }).click();
+    await openReview(queue, "Review project");
     await queue.getByRole("button", { name: "通过并发布" }).click();
     await expect(queue.getByRole("button", { name: "通过并发布" })).toHaveCount(0);
     await page.goto("/showcase");

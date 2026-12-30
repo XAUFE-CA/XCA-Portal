@@ -3,7 +3,7 @@ import { UiAction, UiCard, UiDivider, UiNavigationItem, UiSkeleton } from "@neov
 import { computed } from "vue";
 import { NuxtLink } from "#components";
 import SiteIcon from "~/components/site/SiteIcon.vue";
-import { ACCOUNT_ROUTE, SITE } from "~/config/site";
+import { ACCOUNT_ROUTE } from "~/config/site";
 import { type AccountSection, accountLink, accountSections } from "~/features/account/sections";
 import {
   type AdminModule,
@@ -57,13 +57,6 @@ const groups = computed(() => {
       active: props.module === name,
       testId: name === "overview" ? "account-admin-entry" : undefined,
     }));
-  if (can("gallery.review")) {
-    management.push({
-      to: `${SITE.routes.vibeSubmit}#reviews`,
-      label: t("vibe.reviewQueue"),
-      icon: "applications",
-    });
-  }
   if (management.length) {
     groups.push({ title: t("admin.title"), label: t("admin.nav"), entries: management });
   }

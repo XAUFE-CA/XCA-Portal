@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { components } from "../../../backend/api/openapi.generated";
 import { alternate, installAccountFixture, member, returnFocus } from "../support/account-center";
+import { roleSnapshot } from "../support/role-snapshot";
 
 test.use({ reducedMotion: "reduce" });
 
@@ -36,13 +37,15 @@ async function setup(page: Page) {
     reads: 0,
     writes: [] as unknown[],
   };
-  await page.route("**/api/v1/media/capabilities", (route) =>
-    route.fulfill({ json: { gallery_thumbnail: false, activity_cover: false } }),
-  );
-  await page.route("**/api/v1/gallery/mine", (route) => {
-    const original = account.account?.account.id === member.account.id;
+  await page.route("**/api/v1/account/permissions", (route) => {
+    const user_id = account.account?.account.id;
+    const grants = roleSnapshot("content_admin");
+    if (state.allowed === undefined) grants.permissions = ["gallery.review"];
     return route.fulfill({
-      json: { member: true, canReview: true, canPurge: original && state.allowed, projects: [] },
+      json:
+        user_id === member.account.id && state.allowed !== false
+          ? grants
+          : { ...roleSnapshot(), user_id },
     });
   });
   for (const resource of ["reviews", "projects"]) {
@@ -65,13 +68,13 @@ async function setup(page: Page) {
 }
 
 async function openReviews(page: Page) {
-  await page.goto("/showcase/submit");
-  await page.getByText(/作品审核|Review projects/).click();
+  await page.goto("/admin/gallery-reviews");
+  await page.getByRole("tab", { name: /已下架|Withdrawn/ }).click();
 }
 
 function controls(page: Page) {
   const dialog = page.getByRole("dialog");
-  const record = page.getByRole("article").filter({ hasText: candidate.author });
+  const record = page.getByRole("row").filter({ hasText: candidate.author });
   return {
     dialog,
     record,
@@ -89,15 +92,18 @@ test("review permission alone never fetches withdrawn projects; losing purge acc
 }) => {
   const state = await setup(page);
   state.allowed = undefined;
-  await openReviews(page);
-  const withdrawn = page.getByRole("heading", { name: "已下架作品" });
-  await expect(page.getByText("待审核 0")).toBeVisible();
+  await page.goto("/admin/gallery-reviews");
+  const withdrawn = page.getByRole("tab", { name: "已下架" });
+  await expect(page.getByRole("main")).toContainText("无法确认会话或权限");
   await expect(withdrawn).toHaveCount(0);
   expect(state.reads).toBe(0);
   state.allowed = true;
   state.listDown = true;
   await returnFocus(page);
-  await expect(page.getByText(/无法读取已下架作品/)).toBeVisible();
+  await expect(page.getByText("暂无待审核的作品")).toBeVisible();
+  expect(state.reads).toBe(0);
+  await withdrawn.click();
+  await expect(page.getByText(/无法读取作品列表/)).toBeVisible();
   state.listDown = false;
   await page.getByRole("button", { name: "刷新", exact: true }).click();
   const { dialog, remove, reason, name, totp, code } = controls(page);
@@ -110,10 +116,11 @@ test("review permission alone never fetches withdrawn projects; losing purge acc
   await returnFocus(page);
   await expect(dialog).toHaveCount(0);
   await expect(withdrawn).toHaveCount(0);
-  await expect(page.getByText("作品审核")).toBeVisible();
+  await expect(page.getByRole("main")).toContainText("访问被拒绝");
   expect(state.reads).toBe(2);
   state.allowed = true;
   await returnFocus(page);
+  await withdrawn.click();
   await remove.click();
   await expect(reason).toHaveValue("");
   await expect(name).toHaveValue("");
@@ -315,8 +322,8 @@ test("switching the session before a TOTP proof returns cannot send the deletion
   await code.fill("012345");
   await confirm.click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText("作品审核")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "已下架作品" })).toHaveCount(0);
+  await expect(page.getByRole("main")).toContainText("访问被拒绝");
+  await expect(page.getByRole("tab", { name: "已下架" })).toHaveCount(0);
   expect(state.account.account).toBe(alternate);
   expect(state.writes).toEqual([]);
 });

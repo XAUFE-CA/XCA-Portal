@@ -42,12 +42,17 @@ test("navigation and member deep links follow the current effective grants, not 
   grants = activityGrants;
   expect(visible()).toEqual(["activities"]);
   expect(allowsModule(member, can)).toBe(false);
-  grants = ["gallery.review", "gallery.purge"];
+  const reviews = moduleAt("/admin/gallery-reviews/");
+  grants = ["gallery.review"];
+  expect(visible()).toEqual(["galleryReviews"]);
+  expect(allowsModule(reviews, can)).toBe(true);
+  grants = ["gallery.purge"];
   expect(visible()).toEqual([]);
   grants = ["gallery.audit.read"];
   expect(visible()).toEqual(["galleryAudit"]);
+  expect(allowsModule(reviews, can)).toBe(false);
   grants = content;
-  expect(visible()).toEqual(["galleryAudit"]);
+  expect(visible()).toEqual(["galleryReviews", "galleryAudit"]);
   expect(allowsModule(moduleAt("/admin/gallery-audit/"), can)).toBe(true);
   expect(allowsModule(member, can)).toBe(false);
   grants = [...members, ...content, ...activityGrants];
@@ -56,6 +61,7 @@ test("navigation and member deep links follow the current effective grants, not 
     "members",
     "invitations",
     "activities",
+    "galleryReviews",
     "audit",
     "galleryAudit",
   ]);
@@ -65,6 +71,7 @@ test("navigation and member deep links follow the current effective grants, not 
     "members",
     "invitations",
     "activities",
+    "galleryReviews",
     "roles",
     "audit",
     "galleryAudit",

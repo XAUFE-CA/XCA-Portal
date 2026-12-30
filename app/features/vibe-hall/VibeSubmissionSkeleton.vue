@@ -20,7 +20,7 @@ import ProjectFieldSkeleton from "./ProjectFieldSkeleton.vue";
         <h2><UiSkeleton variant="title" width="7rem" effect="none" /></h2>
         <div class="vibe-submission__row vibe-submission__identity">
           <ProjectFieldSkeleton required limit />
-          <ProjectFieldSkeleton required limit />
+          <ProjectFieldSkeleton required description limit />
           <ProjectFieldSkeleton required />
         </div>
         <ProjectFieldSkeleton description />

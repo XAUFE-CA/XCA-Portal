@@ -66,6 +66,12 @@ test("a standalone content administrator can reach only project reviews and cont
   page,
 }) => {
   await asContentAdmin(page);
+  const response = await page.request.get("/admin/gallery-reviews");
+  expect(response.status()).toBe(200);
+  expect(response.headers()["cache-control"]).toContain("no-store");
+  expect(response.headers()["x-robots-tag"]).toContain("noindex");
+  expect(response.headers()["referrer-policy"]).toBe("no-referrer");
+  expect(await response.text()).not.toContain(member.account.id);
   const unrelated: string[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
@@ -79,10 +85,13 @@ test("a standalone content administrator can reach only project reviews and cont
   await openAccount(page);
   const nav = page.getByRole("navigation", { name: "后台导航" });
   await expect(nav.getByRole("link")).toHaveCount(2);
-  await expect(nav.getByRole("link", { name: "作品审核" })).toHaveAttribute(
-    "href",
-    "/showcase/submit#reviews",
-  );
+  const reviews = nav.getByRole("link", { name: "作品审核" });
+  await expect(reviews).toHaveAttribute("href", "/admin/gallery-reviews");
+  await page.route("**/api/v1/gallery/reviews", (route) => route.fulfill({ json: [] }));
+  await reviews.press("Enter");
+  await expect(reviews).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText("暂无待审核的作品")).toBeVisible();
+  await expect(page.getByRole("form", { name: "作品信息" })).toHaveCount(0);
   const link = nav.getByRole("link", { name: "内容审计" });
   await expect(link).toHaveAttribute("href", path);
   await link.press("Enter");
@@ -109,10 +118,14 @@ test("membership and activity audit grants never trigger a content audit read", 
     route.fulfill({ json: roleSnapshot("membership_admin", "activity_admin") }),
   );
   let reads = 0;
-  await page.route(audit, (route) => {
+  await page.route("**/api/v1/gallery/**", (route) => {
     reads++;
-    return route.fulfill({ json: result(recent) });
+    return route.fulfill({ status: 403 });
   });
+  await page.goto("/admin/gallery-reviews");
+  await expect(page.getByRole("main")).toContainText("访问被拒绝");
+  await expect(page.getByRole("link", { name: "作品审核" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "待审核" })).toHaveCount(0);
   await page.goto(path);
   await expect(page.getByRole("main")).toContainText("访问被拒绝");
   await expect(page.getByRole("link", { name: "操作审计" })).toBeVisible();

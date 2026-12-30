@@ -59,8 +59,8 @@ export function useGalleryAccount() {
     const { user_id: id, user } = snapshot.identity;
     if (account.value.session?.userId === id) {
       account.value.session.username = user;
-      // A returning member can have lost submission or review access in another tab.
-      // 返回页面时，同一账户的投稿或审核权限也可能已经失效。
+      // Membership may have changed while the author was away.
+      // 返回页面时，投稿人的成员资格可能已变化。
       if (account.value.state === "ready") void refresh();
       return;
     }

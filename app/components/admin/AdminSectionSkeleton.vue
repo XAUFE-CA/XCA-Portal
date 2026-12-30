@@ -28,7 +28,7 @@ const fields = { members: 5, invitations: 2, roles: 2, audit: 4, galleryAudit: 3
       <AdminFactsSkeleton :variant="detail" />
     </UiCard>
   </template>
-  <template v-else-if="module === 'activities'">
+  <template v-else-if="module === 'activities' || module === 'galleryReviews'">
     <AccountSkeletonHeading action />
     <UiCard class="admin-panel" surface="auto">
       <AccountSkeletonBlocks variant="table" action />

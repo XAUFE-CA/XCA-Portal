@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { galleryForm, member } from "../support/account-center";
 import { acknowledgePreview } from "../support/entry";
+import { roleSnapshot } from "../support/role-snapshot";
 
 test.beforeEach(acknowledgePreview);
 test.use({ reducedMotion: "reduce" });
@@ -50,7 +51,7 @@ for (const replace of [false, true]) {
       return route.fulfill({ json: { id: revision.id } });
     });
     await page.goto("/showcase/submit");
-    await page.getByText(/^我的投稿/).click();
+    await page.locator("summary").filter({ hasText: "我的投稿" }).click();
     const edit = page.getByRole("button", { name: "编辑作品" });
     await edit.click();
     const form = page.getByRole("form", { name: "作品信息" });
@@ -106,7 +107,7 @@ test("a legacy credit stays private until the author chooses a handle for the re
     return route.fulfill({ json: { id: crypto.randomUUID() } });
   });
   await page.goto("/showcase/submit");
-  await page.getByText(/^我的投稿/).click();
+  await page.locator("summary").filter({ hasText: "我的投稿" }).click();
   await page.getByRole("button", { name: "编辑作品" }).click();
   const form = page.getByRole("form", { name: "作品信息" });
   const author = form.getByRole("textbox", { name: "作者" });
@@ -128,55 +129,181 @@ test("a legacy credit stays private until the author chooses a handle for the re
   expect(writes).toMatchObject([{ revisionOf: legacy.id, project: { author: "Studio_9-Works" } }]);
 });
 
-test("review compares revisions and withdraws the actual publication, not its public alias", async ({
-  page,
-}) => {
+async function galleryReviewer(page: Page) {
   await galleryForm(page);
+  await page.route("**/api/v1/account/permissions", (route) =>
+    route.fulfill({ json: roleSnapshot("content_admin") }),
+  );
+}
+
+test("compare revisions and withdraw the publication, not its alias", async ({ page }) => {
+  await galleryReviewer(page);
   const current = { ...published, id: crypto.randomUUID(), revisionOf: published.id, version: "2" };
   const pending = {
     ...current,
     id: crypto.randomUUID(),
     name: "Proposed",
+    description: "Revised description",
+    preview: { source: "author", url: "https://example.org/next" },
     status: "pending",
     revisionOf: current.id,
     previous: current,
   };
+  const projects = [current, { ...published, status: "withdrawn", reason: "superseded" }];
   await page.route("**/api/v1/gallery/mine", (route) =>
+    route.fulfill({ json: { member: true, canReview: true, projects } }),
+  );
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (request.method() === "GET" && url.pathname.startsWith("/api/v1/gallery/"))
+      reads.push(url.pathname.split("/").at(-1) ?? "");
+  });
+  let withdrawn = false;
+  await page.route("**/api/v1/gallery/projects", (route) =>
     route.fulfill({
-      json: {
-        member: true,
-        canReview: true,
-        projects: [current, { ...published, status: "withdrawn", reason: "superseded" }],
-      },
+      json: withdrawn ? [] : [{ ...current, id: published.id, publicationId: current.id }],
     }),
   );
-  await page.route("**/api/v1/gallery/projects", (route) =>
-    route.fulfill({ json: [{ ...current, id: published.id, publicationId: current.id }] }),
-  );
-  await page.route("**/api/v1/gallery/reviews", (route) =>
-    route.fulfill({ json: route.request().method() === "GET" ? [pending] : {} }),
-  );
-  await page.goto("/showcase/submit");
-  await page.getByText(/^我的投稿/).click();
+  await page.route("**/api/v1/gallery/reviews", (route) => {
+    expect(route.request().headers()["x-xca-expected-user"]).toBe(member.account.id);
+    if (route.request().method() === "GET") return route.fulfill({ json: [pending] });
+    withdrawn = true;
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/showcase/submit#reviews");
+  await page.locator("summary").filter({ hasText: "我的投稿" }).click();
   await expect(page.getByText("已替换")).toBeVisible();
   await expect(page.getByText("superseded")).toHaveCount(0);
-  await page.getByText("作品审核").click();
-  await page.getByText("Proposed", { exact: true }).click();
-  await expect(page.getByText("原版本 · Original")).toBeVisible();
-  await expect(page.getByText("待审核版 · Proposed")).toBeVisible();
-  await page.getByText("Original", { exact: true }).click();
-  const article = page
-    .getByRole("article")
-    .filter({ has: page.getByRole("button", { name: "下架", exact: true }) });
-  await article.getByRole("textbox", { name: "退回或下架原因" }).fill("Withdraw current version");
+  await expect(page.getByText("作品审核")).toHaveCount(0);
+  await expect(page.getByRole("form", { name: "作品信息" })).toBeVisible();
+  expect(reads).toEqual(["mine"]);
+  await page.goto("/admin/gallery-reviews");
+  const queue = page.getByRole("table", { name: "作品列表" });
+  await expect(queue.getByRole("row").filter({ hasText: "Proposed" })).toContainText("修改稿");
+  await queue.getByRole("link", { name: "审核 Proposed" }).click();
+  const detail = page.getByRole("article", { name: "Proposed" });
+  await expect(detail).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("id")).toBe(pending.id);
+  await expect(queue).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const changes = detail.getByRole("region", { name: "修改对比" });
+  await expect(changes.getByRole("heading")).toHaveText(["原版本", "待审核版"]);
+  const names = changes.locator('dt:text-is("作品名称") ~ dd');
+  await expect(names).toHaveText([current.name, pending.name]);
+  for (const text of [pending.name, pending.description, pending.releaseDate])
+    await expect(detail.getByText(text, { exact: true })).toHaveCount(1);
+  await expect(detail.getByRole("img")).toHaveCount(1);
+  const preview = changes.getByRole("link", { name: pending.preview.url });
+  await expect(preview).toHaveAttribute("href", pending.preview.url);
+  const [left, right] = await names.evaluateAll((cells) =>
+    cells.map((cell) => cell.getBoundingClientRect().toJSON()),
+  );
+  expect(left.top).toBe(right.top);
+  expect(left.right).toBeLessThanOrEqual(right.left);
+  await expect(detail.getByRole("button", { name: "通过并发布" })).toBeEnabled();
+  await page.goBack();
+  await expect(detail).toHaveCount(0);
+  await expect(page.getByText(/^我的投稿/)).toHaveCount(0);
+  expect(reads).toEqual(["mine", "reviews"]);
+  await page.getByRole("tab", { name: "已发布" }).click();
+  await queue.getByRole("link", { name: "查看 Original" }).click();
+  const publication = page.getByRole("article", { name: "Original" });
+  await expect(publication).toBeVisible();
+  const address = page.url();
+  await page.reload();
+  await publication.getByRole("button", { name: "下架", exact: true }).click();
+  const confirm = publication.getByRole("button", { name: "确认下架" });
+  await expect(confirm).toBeDisabled();
+  await publication.getByRole("textbox", { name: "下架原因" }).fill(" Withdraw current version ");
   const request = page.waitForRequest(
     (req) => req.method() === "POST" && req.url().endsWith("/gallery/reviews"),
   );
-  await article.getByRole("button", { name: "下架" }).click();
-  expect((await request).postDataJSON()).toMatchObject({
+  await confirm.click();
+  expect((await request).postDataJSON()).toEqual({
     projectId: current.id,
     decision: "withdrawn",
+    reason: "Withdraw current version",
   });
+  await expect(page.getByText("暂无已发布的作品")).toBeVisible();
+  await page.goto(address);
+  await expect(page.getByText(/作品已不在当前列表中/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "下架", exact: true })).toHaveCount(0);
+});
+
+test("the review queue keeps the decision and cover tied to the selected project on narrow screens", async ({
+  page,
+}) => {
+  await galleryReviewer(page);
+  const first = { ...published, name: "Pixel Prompt", status: "pending" };
+  const second = {
+    ...first,
+    id: crypto.randomUUID(),
+    name: "Canvas",
+    author: "Studio_9",
+    version: "v2.0",
+    thumbnail: "/vibe-thumbnails/unavailable.svg",
+  };
+  const writes: unknown[] = [];
+  let items = [first, second];
+  await page.route("**/unavailable.svg", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/v1/gallery/reviews", (route) => {
+    const request = route.request();
+    if (request.method() === "GET") return route.fulfill({ json: items });
+    expect(request.headers()["x-xca-expected-user"]).toBe(member.account.id);
+    const review = request.postDataJSON();
+    writes.push(review);
+    items = items.filter((item) => item.id !== review.projectId);
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/admin/gallery-reviews");
+  const approve = page.getByRole("button", { name: "通过并发布" });
+  const firstReview = page.getByRole("link", { name: `审核 ${first.name}` });
+  await expect(firstReview).toBeVisible();
+  await expect(approve).toHaveCount(0);
+  await test.info().attach("review-desktop", {
+    body: await page.screenshot({ animations: "disabled" }),
+    contentType: "image/png",
+  });
+  await firstReview.click();
+  await expect(approve).toBeEnabled();
+  await page.goBack();
+  await expect(firstReview).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const search = page.getByRole("searchbox");
+  await search.fill("studio_9");
+  await expect(page.getByRole("link", { name: /Pixel Prompt/ })).toHaveCount(0);
+  const row = page.getByRole("link", { name: /Canvas/ });
+  await row.press("Enter");
+  await expect(page.getByRole("article", { name: second.name })).toContainText("封面暂时无法显示");
+  await expect(approve).toBeDisabled();
+  await page.getByRole("link", { name: "返回作品列表" }).click();
+  await expect(row).toBeFocused();
+  await expect(search).toHaveValue("studio_9");
+  await row.click();
+  await page.getByRole("button", { name: "退回", exact: true }).click();
+  const reason = page.getByRole("textbox", { name: "退回原因" });
+  const confirm = page.getByRole("button", { name: "确认退回" });
+  await expect(reason).toBeFocused();
+  await reason.fill("  ");
+  await expect(confirm).toBeDisabled();
+  await reason.fill(" 请更换封面 ");
+  await confirm.click();
+  await expect(page.getByText(/作品已退回/)).toBeVisible();
+  await page.getByRole("button", { name: "清空搜索" }).last().click();
+  await page.getByRole("link", { name: /Pixel Prompt/ }).click();
+  await expect(approve).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await test.info().attach("review-mobile", {
+    body: await page.screenshot({ animations: "disabled" }),
+    contentType: "image/png",
+  });
+  await approve.click();
+  await expect(page.getByText("暂无待审核的作品")).toBeVisible();
+  expect(writes).toEqual([
+    { projectId: second.id, decision: "rejected", reason: "请更换封面" },
+    { projectId: first.id, decision: "approved" },
+  ]);
 });
 
 test("a former member can cancel, retry and withdraw a publication with a pending revision", async ({
@@ -207,7 +334,7 @@ test("a former member can cancel, retry and withdraw a publication with a pendin
     return route.fulfill({ status: attempts === 1 ? 503 : 204 });
   });
   await page.goto("/showcase/submit");
-  await page.getByText(/^我的投稿/).click();
+  await page.locator("summary").filter({ hasText: "我的投稿" }).click();
   const withdraw = page.getByRole("button", { name: "下架作品" });
   const dialog = page.getByRole("dialog", { name: "下架「Original」？" });
   await withdraw.click();
@@ -260,7 +387,7 @@ test("only the latest author withdrawal can be resubmitted and never inherits it
     return route.fulfill({ json: { id: pending.id } });
   });
   await page.goto("/showcase/submit");
-  await page.getByText(/^我的投稿/).click();
+  await page.locator("summary").filter({ hasText: "我的投稿" }).click();
   await expect(page.getByText("Removed", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "删除作品" })).toHaveCount(1);
   const edit = page.getByRole("button", { name: "编辑并重新送审" });
@@ -308,7 +435,7 @@ test("a former member can cancel a submission, move it to Trash and restore it p
     return route.fulfill({ status: writes.length === 2 ? 409 : 204 });
   });
   await page.goto("/showcase/submit");
-  await page.getByText(/^我的投稿/).click();
+  await page.locator("summary").filter({ hasText: "我的投稿" }).click();
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const dialog = page.getByRole("dialog");
   await expect(button("删除作品")).toHaveCount(0);
@@ -369,7 +496,7 @@ test("permanent deletion requires a fresh exact name for one project in Trash", 
     return route.fulfill({ status: writes.length === 1 ? 409 : 204 });
   });
   await page.goto("/showcase/submit");
-  await page.getByText(/^我的投稿/).click();
+  await page.locator("summary").filter({ hasText: "我的投稿" }).click();
   const purge = page.getByRole("button", { name: "永久删除", exact: true });
   await expect(purge).toHaveCount(0);
   await page.getByRole("button", { name: "回收站（2）" }).click();
@@ -434,7 +561,7 @@ test("returned submissions start fresh while replaced versions stay read-only ac
     route.fulfill({ json: { id: crypto.randomUUID() } }),
   );
   await page.goto("/showcase/submit");
-  await page.getByText(/^我的投稿/).click();
+  await page.locator("summary").filter({ hasText: "我的投稿" }).click();
   const history = page.getByRole("article").filter({ hasText: "已替换" });
   await expect(history).toContainText(old.name);
   await expect(history.getByRole("button")).toHaveCount(0);

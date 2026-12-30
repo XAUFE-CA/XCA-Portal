@@ -158,7 +158,9 @@ test("@live-passkey member directory confirms bound status and department change
     await expect(page.getByText(/cannot change your own membership/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Change membership status" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Review projects" })).toHaveCount(0);
-    await page.goto("/showcase/submit#reviews");
+    await page.goto("/admin/gallery-reviews");
+    await expect(page.getByRole("main")).toContainText("Access denied");
+    await page.goto("/showcase/submit");
     await expect(page.getByRole("form", { name: "Project information" })).toBeVisible();
     await expect(page.getByText("Review projects", { exact: true })).toHaveCount(0);
     for (const resource of ["reviews", "purge"]) {

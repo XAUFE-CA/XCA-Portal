@@ -9,7 +9,6 @@ import CoverPickerSkeleton from "~/features/media/CoverPickerSkeleton.vue";
 import { coverUploadMessage, useCoverUpload } from "~/features/media/useCoverUpload";
 import type { MessageKey } from "~/i18n";
 import GalleryMine from "./GalleryMine.vue";
-import GalleryReviews from "./GalleryReviews.vue";
 import type { GalleryProject, GallerySession } from "./gallery";
 import { galleryDraft, limits, revisionHistory } from "./galleryDraft";
 import ProjectField from "./ProjectField.vue";
@@ -49,7 +48,6 @@ const editHint = computed(() => {
   if (!revision.value) return "vibe.newSubmission";
   return original.value ? "vibe.editing" : "vibe.restoring";
 });
-const reviews = useTemplateRef<InstanceType<typeof GalleryReviews>>("reviews");
 const tagsId = useId();
 const tagDraft = ref("");
 const previewId = useId();
@@ -86,7 +84,6 @@ const sourceOptions = computed(() =>
 );
 const source = computed(() => previewSources.find((value) => value === form.source));
 const url = computed(() => parsePreviewUrl(form.url));
-const labels = computed(() => new Map(options.value.map(({ value, label }) => [value, label])));
 const repository = computed(() => parsePreviewUrl(form.repository));
 const project = computed(() => ({
   name: form.name.trim(),
@@ -274,21 +271,12 @@ async function submit(event: SubmitEvent) {
         <UiNotice v-if="!canSubmit">{{ t("vibe.membersOnly") }}</UiNotice>
         <GalleryMine
           :session="account.session"
-          @changed="reviews?.refreshAfterAuthorAction()"
           :mine="mine"
           :history="history"
           :busy="saving || !!editing"
           @edit="edit"
           :saved="saved"
           :refreshing="refreshing"
-          @refresh="emit('refresh')"
-        />
-        <GalleryReviews
-          v-if="mine.canReview === true"
-          ref="reviews"
-          :mine="mine"
-          :session="account.session"
-          :labels="labels"
           @refresh="emit('refresh')"
         />
       </template>

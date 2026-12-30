@@ -28,6 +28,21 @@ export function cleanup(title: string, reviewer: string, author: string) {
     UPDATE memberships SET status='left' WHERE user_id IN ('${reviewer}','${author}')`);
 }
 
+export async function openReview(page: Page, title: string) {
+  await page.goto("/admin/gallery-reviews");
+  await page.getByRole("link", { name: `审核 ${title}`, exact: true }).click();
+  await expect(page.getByRole("article", { name: title })).toBeVisible();
+}
+
+export async function withdrawPublished(page: Page, title: string) {
+  await page.getByRole("tab", { name: "已发布" }).click();
+  await page.getByRole("link", { name: `查看 ${title}`, exact: true }).click();
+  await page.getByRole("button", { name: "下架", exact: true }).click();
+  await page.getByRole("textbox", { name: "下架原因" }).fill("Remove from public view");
+  await page.getByRole("button", { name: "确认下架" }).click();
+  await expect(page.getByText("作品已下架。", { exact: true })).toBeVisible();
+}
+
 type AuditPage = components["schemas"]["GalleryAuditPage"];
 
 function expectPrivateAudit(audit: AuditPage, title: string, src: string) {
@@ -60,7 +75,8 @@ export async function purgeWithdrawn(page: Page, title: string, reviewer: string
     next_cursor: null,
   });
   expectPrivateAudit(before, title, src);
-  const record = page.getByRole("article").filter({ hasText: title });
+  await page.getByRole("tab", { name: "已下架" }).click();
+  const record = page.getByRole("row").filter({ hasText: title });
   await record.getByRole("button", { name: "永久删除" }).click();
   const dialog = page.getByRole("dialog");
   const confirm = dialog.getByRole("button", { name: "确认永久删除" });

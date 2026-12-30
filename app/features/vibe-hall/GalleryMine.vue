@@ -16,7 +16,7 @@ const props = defineProps<{
   saved: boolean;
   refreshing: boolean;
 }>();
-const emit = defineEmits<{ refresh: []; changed: []; edit: [item: GalleryProject] }>();
+const emit = defineEmits<{ refresh: []; edit: [item: GalleryProject] }>();
 const { locale, t } = useSiteLocale();
 const trash = ref(false);
 const projects = computed(() => (trash.value ? (props.mine.trash ?? []) : props.mine.projects));
@@ -128,10 +128,7 @@ async function confirm() {
     failed.value = decision;
   } finally {
     working.value = undefined;
-    if (!session.signal.aborted) {
-      emit("changed");
-      emit("refresh");
-    }
+    if (!session.signal.aborted) emit("refresh");
   }
 }
 </script>
