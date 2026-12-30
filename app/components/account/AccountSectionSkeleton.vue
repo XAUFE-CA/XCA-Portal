@@ -184,7 +184,7 @@ const profileFields = {
   </template>
   <div v-else class="account-security">
     <UiCard
-      v-for="panel in ['email', 'session', 'totp', 'passkey']"
+      v-for="panel in ['email', 'session', 'github', 'totp', 'passkey']"
       :key="panel"
       surface="auto"
       class="account-panel"

@@ -362,7 +362,6 @@ test("admins search members to add speakers, use clock controls for agenda slots
   await page.getByRole("radio", { name: "议程与资料" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const content = page.getByTestId("admin-activity-content");
-
   // Search active members inline instead of using a long dropdown.
   // 通过内联成员搜索选择主讲人，而不是长下拉框。
   await content.getByTestId("editor-speaker-pick-toggle").click();
