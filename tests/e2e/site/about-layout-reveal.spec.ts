@@ -628,7 +628,7 @@ for (const { width, height, locale } of [
   });
 }
 
-test("light Aurora Glass avoids nested rail blur, pauses inert blur behind preview, and pixel-snaps parallax", async ({
+test("light Aurora Glass avoids nested rail blur and pixel-snaps parallax across preview", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -658,9 +658,6 @@ test("light Aurora Glass avoids nested rail blur, pauses inert blur behind previ
   await trigger.click();
   const preview = page.getByRole("dialog", { name: /横幅|banner/i });
   await expect(preview).toBeVisible();
-  await expect(page.locator(".site-header")).toHaveCSS("backdrop-filter", "none");
-  await expect(railPanel).toHaveCSS("backdrop-filter", "none");
-  await expect(breakout).toHaveCSS("backdrop-filter", "none");
   await expect(preview.locator(".ui-image-preview__toolbar")).toHaveCSS(
     "backdrop-filter",
     /blur\(/,

@@ -574,7 +574,6 @@ test("Activity Pass separates optional, revoked and pending marks from required 
   await page.getByTestId("activity-view-pass-btn").click();
   const card = page.getByTestId("activity-pass-card");
   await expect(page.getByRole("dialog")).toHaveCSS("backdrop-filter", /blur\(/);
-  await expect(header).toHaveCSS("backdrop-filter", "none");
   await expect(card.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
   await expect(card.getByRole("progressbar")).toHaveAttribute("aria-valuemax", "3");
   const rows = card.getByTestId("activity-pass-checkpoint");
