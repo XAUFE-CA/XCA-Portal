@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/ratelimit"
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/authorization"
 )
 
@@ -88,10 +89,11 @@ func normalizeSourceIP(ip netip.Addr) string {
 	if !ip.IsValid() {
 		return ""
 	}
-	if ip.Is6() {
-		return netip.PrefixFrom(ip, 64).Masked().String()
+	source := ratelimit.SourcePrefix(ip)
+	if source.Addr().Is6() {
+		return source.String()
 	}
-	return ip.String()
+	return source.Addr().String()
 }
 
 type pulseAttemptSpec struct {

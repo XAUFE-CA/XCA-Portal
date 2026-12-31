@@ -264,6 +264,36 @@ func TestMediaMissingFileAndUploadLimits(t *testing.T) {
 	}
 }
 
+func TestMediaUploadIPv6SourceQuota(t *testing.T) {
+	f := mediaSetup(t)
+	data := samplePNG(t, 28)
+	upload := func(peer, id string, want int) {
+		t.Helper()
+		r := httptest.NewRequest("PUT", covers+id, bytes.NewReader(data))
+		r.RemoteAddr = peer
+		r.AddCookie(f.author)
+		r.Header.Set("Origin", adminOrigin)
+		r.Header.Set("X-XCA-Expected-User", f.user)
+		r.Header.Set("Content-Type", "image/png")
+		w := httptest.NewRecorder()
+		f.h.ServeHTTP(w, r)
+		if w.Code != want || want == 429 && w.Header().Get("Retry-After") == "" {
+			t.Fatalf("upload from %s: got %d, want %d with appropriate retry headers", peer, w.Code, want)
+		}
+	}
+	upload("[2001:db8::1]:443", firstUpload, 201)
+	// Fill only the source allowance, including the next window if the clock rolls over.
+	// 只填满来源额度，同时覆盖测试跨过窗口边界的情况。
+	if _, err := f.pool.Exec(t.Context(), `WITH filled AS (
+		UPDATE media.quotas SET bytes = 24 * 1024 * 1024 WHERE scope <> 'global' RETURNING *
+	) INSERT INTO media.quotas (scope, window_start, bytes)
+	SELECT scope, window_start + interval '10 minutes', bytes FROM filled`); err != nil {
+		t.Fatal(err)
+	}
+	upload("[2001:db8::2]:443", nextUpload, 429)
+	upload("[2001:db8:0:1::1]:443", nextUpload, 201)
+}
+
 func TestMediaChunkedUpload(t *testing.T) {
 	f := mediaSetup(t)
 	server := httptest.NewServer(f.h)

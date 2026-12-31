@@ -260,14 +260,15 @@ function parseIPv6Bits(ip) {
   return acc;
 }
 
-// Validates comma-separated canonical IPv4/IPv6 CIDRs and forbids /0 catch-all ranges.
-// 校验以逗号分隔的标准 IPv4/IPv6 CIDR 网段，禁止 /0 全通网段与非规范主机位。
+// Match the API's production bounds: even disjoint ranges cannot cover an address family.
+// 与 API 生产配置保持一致，即使所有网段互不重叠也不能覆盖整个地址族。
 export function validateCidrList(raw) {
   const parts = String(raw ?? "")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
   if (parts.length === 0) return ["TRUSTED_PROXY_CIDRS must specify at least one CIDR"];
+  if (parts.length > 255) return ["TRUSTED_PROXY_CIDRS must specify at most 255 CIDRs"];
   const errors = [];
   for (const cidr of parts) {
     const [ip, prefixStr, extra] = cidr.split("/");
@@ -282,8 +283,8 @@ export function validateCidrList(raw) {
       errors.push(`TRUSTED_PROXY_CIDRS contains invalid CIDR: ${cidr}`);
       continue;
     }
-    if (prefix === 0) {
-      errors.push("TRUSTED_PROXY_CIDRS must not include 0.0.0.0/0 or ::/0");
+    if (prefix < 8) {
+      errors.push("TRUSTED_PROXY_CIDRS prefix length must be at least 8");
       continue;
     }
     const addrBits = family === 4 ? parseIPv4Bits(ip) : parseIPv6Bits(ip);

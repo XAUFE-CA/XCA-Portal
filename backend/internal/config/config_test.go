@@ -254,7 +254,7 @@ func TestProductionMailAndTransport(t *testing.T) {
 	production["SMTP_USERNAME"] = "service"
 	production["SMTP_PASSWORD"] = "secret-password"
 	production["PUBLIC_ORIGIN"] = "https://example.org"
-	production["TRUSTED_PROXY_CIDRS"] = "192.0.2.0/24,2001:db8::/32"
+	production["TRUSTED_PROXY_CIDRS"] = "10.0.0.0/8,192.0.2.0/24,2001:db8::/32"
 	if _, err := loadMap(production); err != nil {
 		t.Fatalf("valid production: %v", err)
 	}
@@ -264,6 +264,10 @@ func TestProductionMailAndTransport(t *testing.T) {
 		{"DATABASE_URL", "postgres://test:password@db.example.org/xca?sslmode=require"},
 		{"TRUSTED_PROXY_CIDRS", "0.0.0.0/0"},
 		{"TRUSTED_PROXY_CIDRS", "::/0"},
+		{"TRUSTED_PROXY_CIDRS", "0.0.0.0/1,128.0.0.0/1"},
+		{"TRUSTED_PROXY_CIDRS", "::/1,8000::/1"},
+		{"TRUSTED_PROXY_CIDRS", "10.0.0.0/7"},
+		{"TRUSTED_PROXY_CIDRS", strings.Repeat("10.0.0.0/8,", 255) + "192.0.2.1/32"},
 	} {
 		env := make(map[string]string, len(production))
 		for k, v := range production {

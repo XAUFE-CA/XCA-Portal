@@ -36,7 +36,7 @@ Go 从进入请求处理器起给正文读取和后续业务操作共用的上�
 | 数据库传输 | `sslmode=disable` | 强制 TLS 1.3 + `X25519MLKEM768` + `sslmode=verify-full` + 已验证证书链（`api`、`migrate`、`xcactl` 一致执行） |
 | 邮件 | Mailpit，`SMTP_TLS_MODE=none` | 真实邮件服务商，`implicit` 或 `starttls`，需要凭据 |
 | 来源与暴露 | `http://localhost:4100`；`127.0.0.1:8080` | HTTPS 公网来源；容器内 `0.0.0.0:8080`，宿主机仅映射 `127.0.0.1:8081` 或 `8080` |
-| 代理链 | `TRUSTED_PROXY_CIDRS` 为回环地址 | 宿主机 Nginx 所在 Docker 网桥网关精确 `/32` 网段，禁止 `0.0.0.0/0` 与 `::/0` |
+| 代理链 | `TRUSTED_PROXY_CIDRS` 为回环地址 | 宿主机 Nginx 所在 Docker 网桥网关精确 `/32` 网段，网段数量与前缀长度限制见[后端配置](backend.md#配置) |
 | 密钥与 PKI | 本机 `backend/.env` | 仓库外 `/etc/xca/`（`0600` 原子写入）与统一 `/etc/xca/pki/` 目录 |
 
 ## 容器镜像与 GHCR 供应链安全

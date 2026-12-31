@@ -60,11 +60,7 @@ func (s *Service) Login(ctx context.Context, email, code, operation string, ip n
 	if err != nil || !ValidCode(code) || !session.ValidOperationID(operation) || !ip.IsValid() {
 		return "", auth.Identity{}, auth.ErrInvalidRequest
 	}
-	ip = ip.Unmap()
-	if ip.Is6() {
-		ip = netip.PrefixFrom(ip, 64).Masked().Addr()
-	}
-	if err := s.reserve(ctx, "login", email, ip.String()); err != nil {
+	if err := s.reserve(ctx, "login", email, ratelimit.SourceKey(ip)); err != nil {
 		return "", auth.Identity{}, err
 	}
 	token, digest, err := session.NewToken()

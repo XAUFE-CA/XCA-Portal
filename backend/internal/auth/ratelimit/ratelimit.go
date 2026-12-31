@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"net/netip"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,6 +15,22 @@ type Error struct {
 }
 
 func (e *Error) Error() string { return "rate_limited" }
+
+// SourcePrefix groups clients by IPv4 address or IPv6 /64 after proxy resolution.
+// SourcePrefix 在解析代理链后按 IPv4 地址或 IPv6 /64 划分来源。
+func SourcePrefix(ip netip.Addr) netip.Prefix {
+	ip = ip.Unmap()
+	if ip.Is4() {
+		return netip.PrefixFrom(ip, 32)
+	}
+	return netip.PrefixFrom(ip, 64).Masked()
+}
+
+// SourceKey keeps the address-only format used by persisted authentication counters.
+// SourceKey 沿用持久化认证计数器不带前缀长度的地址格式。
+func SourceKey(ip netip.Addr) string {
+	return SourcePrefix(ip).Addr().String()
+}
 
 func SubjectDigest(key []byte, scope, value string) []byte {
 	mac := hmac.New(sha256.New, key)

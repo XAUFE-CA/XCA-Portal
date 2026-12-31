@@ -14,6 +14,42 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+func TestReauthenticationResendOnlyReplacesSameTarget(t *testing.T) {
+	env := setupIntegration(t)
+	ctx, email, ip := t.Context(), testEmail(t), netip.MustParseAddr("192.0.2.9")
+	profileUser(t, env, email, "reauth-user")
+	var lastID string
+	issue := func(target []byte) func() error {
+		t.Helper()
+		ch, err := env.svc.RequestReauthentication(ctx, email, ip, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitDelivered(t, env.pool, ch.FlowID)
+		id, code := mailpitMessage(t, email, lastID)
+		lastID = id
+		return func() error {
+			return env.svc.VerifyReauthentication(ctx, ch.FlowID, code, target, acceptVerification)
+		}
+	}
+
+	first, second := sha256.Sum256([]byte("oidc")), sha256.Sum256([]byte("management"))
+	old := issue(first[:])
+	expireCooldown(t, env)
+	other := issue(second[:])
+	expireCooldown(t, env)
+	current := issue(first[:])
+	if !errors.Is(old(), ErrInvalidCode) {
+		t.Fatal("resend left the previous code valid for the same target")
+	}
+	if err := other(); err != nil {
+		t.Fatalf("resend invalidated another target: %v", err)
+	}
+	if err := current(); err != nil {
+		t.Fatalf("replacement code rejected: %v", err)
+	}
+}
+
 func TestMailpitReauthenticationCannotCreateSession(t *testing.T) {
 	env := setupIntegration(t)
 	ctx, email, ip := t.Context(), testEmail(t), netip.MustParseAddr("192.0.2.9")

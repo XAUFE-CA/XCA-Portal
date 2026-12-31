@@ -60,7 +60,7 @@ func (p *Passkeys) admitPasskeyTraffic(ctx context.Context, tx pgx.Tx, source ne
 	if count > globalLimit {
 		return now, passkeyRetry(until.Sub(now))
 	}
-	ipDigest := ratelimit.SubjectDigest(p.rateLimitKey, sourceScope, source.Unmap().String())
+	ipDigest := ratelimit.SubjectDigest(p.rateLimitKey, sourceScope, ratelimit.SourceKey(source))
 	count, until, err = ratelimit.Count(ctx, tx, sourceScope, ipDigest, now, start, expires, sourceLimit, false)
 	if err != nil {
 		return now, auth.ErrUnavailable

@@ -298,10 +298,18 @@ test("validateEnv rejects malformed Postgres URLs, origins, ports, and CIDRs", (
     /API_HOST_PORT/,
   );
 
-  expect(validateCidrList("0.0.0.0/0")).not.toHaveLength(0);
-  expect(validateCidrList("::/0")).not.toHaveLength(0);
-  expect(validateCidrList("172.28.0.5/24")).not.toHaveLength(0);
-  expect(validateCidrList("172.28.0.0/24, 2001:db8::/32")).toEqual([]);
+  for (const cidrs of [
+    "0.0.0.0/0",
+    "::/0",
+    "0.0.0.0/1,128.0.0.0/1",
+    "::/1,8000::/1",
+    "10.0.0.0/7",
+    Array.from({ length: 256 }, (_, i) => `${i}.0.0.0/8`).join(","),
+    "172.28.0.5/24",
+  ]) {
+    expect(validateCidrList(cidrs)).not.toHaveLength(0);
+  }
+  expect(validateCidrList("10.0.0.0/8, 172.28.0.0/24, 2001:db8::/32")).toEqual([]);
 });
 
 test("redactSecrets strips database passwords and secrets from diagnostic text", () => {

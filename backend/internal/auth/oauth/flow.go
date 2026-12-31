@@ -58,10 +58,6 @@ func (s *Service) ForQQ() *Service {
 }
 
 func (s *Service) admit(ctx context.Context, tx pgx.Tx, ip netip.Addr, user string) error {
-	ip = ip.Unmap()
-	if ip.Is6() {
-		ip = netip.PrefixFrom(ip, 64).Masked().Addr()
-	}
 	var now time.Time
 	if tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&now) != nil {
 		return auth.ErrUnavailable
@@ -78,7 +74,7 @@ func (s *Service) admit(ctx context.Context, tx pgx.Tx, ip netip.Addr, user stri
 		}
 		return nil
 	}
-	if err := charge(s.name+"_ip", ip.String(), 30); err != nil {
+	if err := charge(s.name+"_ip", ratelimit.SourceKey(ip), 30); err != nil {
 		return err
 	}
 	if user != "" {

@@ -168,7 +168,7 @@ func (s *Service) request(ctx context.Context, email string, ip netip.Addr, requ
 		return Challenge{}, auth.ErrUnavailable
 	}
 	defer tx.Rollback(context.Background())
-	ipDigest := ratelimit.SubjectDigest(s.rateKey, "ip", ip.Unmap().String())
+	ipDigest := ratelimit.SubjectDigest(s.rateKey, "ip", ratelimit.SourceKey(ip))
 	emailDigest := ratelimit.SubjectDigest(s.rateKey, "email", email)
 	cooldownDigest := ratelimit.SubjectDigest(s.rateKey, "email_cooldown", email)
 	if err := lockLimitSubjects(ctx, tx, ipDigest, emailDigest); err != nil {
@@ -193,7 +193,7 @@ func (s *Service) request(ctx context.Context, email string, ip netip.Addr, requ
 		return Challenge{}, auth.ErrUnavailable
 	}
 	owned = false
-	go s.deliver(flow, email, code, eligible)
+	go s.deliver(flow, email, code, eligible, ipDigest)
 	return Challenge{FlowID: flow, ExpiresAt: now.Add(challengeTTL).UTC(), RetryAfterSeconds: int(resendDelay / time.Second)}, nil
 }
 
@@ -227,7 +227,7 @@ func (s *Service) storeChallenge(ctx context.Context, tx pgx.Tx, request challen
 		digest = challengeDigest(key, flow, code, request.reauth)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE email_challenges SET used_at = $2 WHERE email = $1 AND used_at IS NULL
-		AND (reauth_request IS NULL) = ($3::bytea IS NULL)
+		AND reauth_request IS NOT DISTINCT FROM $3::bytea
 		AND (profile_request IS NULL) = ($4::bytea IS NULL)
 		AND ($4::bytea IS NULL OR user_id = $5::uuid)`, email, now, request.reauth, request.profile, userID); err != nil {
 		return false, auth.ErrUnavailable
@@ -242,13 +242,13 @@ func (s *Service) storeChallenge(ctx context.Context, tx pgx.Tx, request challen
 	return eligible, nil
 }
 
-func (s *Service) deliver(flow, email, code string, eligible bool) {
+func (s *Service) deliver(flow, email, code string, eligible bool, ipDigest []byte) {
 	defer s.release()
 	// A fixed worker lifetime avoids revealing eligibility through capacity.
 	// 固定任务占用时长，避免通过容量状态推断账户资格。
 	ctx, cancel := context.WithTimeout(s.ctx, s.mailTimeout+2*s.confirmationTimeout)
 	defer cancel()
-	if eligible && s.admitDelivery(ctx, flow) {
+	if eligible && s.admitDelivery(ctx, flow, ipDigest) {
 		sendCtx, cancelSend := context.WithTimeout(ctx, s.mailTimeout)
 		err := s.sender.Send(sendCtx, mail.Message{To: email, Code: code, ExpiresIn: challengeTTL})
 		cancelSend()

@@ -2,10 +2,7 @@ package emailcode
 
 import (
 	"context"
-	"errors"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -13,19 +10,19 @@ const (
 	MailMonthlyScope = "otp_mail_monthly"
 )
 
-func (s *Service) admitDelivery(parent context.Context, flow string) bool {
+func (s *Service) admitDelivery(parent context.Context, flow string, ipDigest []byte) bool {
 	ctx, cancel := context.WithTimeout(parent, s.confirmationTimeout)
 	defer cancel()
-	allowed, err := s.reserveDelivery(ctx, flow)
+	allowed, err := s.reserveDelivery(ctx, flow, ipDigest)
 	if err != nil && s.logger != nil && parent.Err() == nil {
 		s.logger.Warn("mail quota reservation failed")
 	}
 	return err == nil && allowed
 }
 
-// reserveDelivery charges both windows atomically before calling the provider.
-// reserveDelivery 调用邮件服务商前原子预占两个窗口的额度。
-func (s *Service) reserveDelivery(ctx context.Context, flow string) (bool, error) {
+// reserveDelivery charges source and global quotas atomically before calling the provider.
+// reserveDelivery 调用邮件服务商前在同一事务中预占来源和全站额度。
+func (s *Service) reserveDelivery(ctx context.Context, flow string, ipDigest []byte) (bool, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return false, err
@@ -51,27 +48,32 @@ func (s *Service) reserveDelivery(ctx context.Context, flow string) (bool, error
    WHERE scope = 'otp_daily' AND subject_digest = $1 AND window_start = $2), 0)`, zero, day).Scan(&legacy); err != nil {
 		return false, err
 	}
+	// Reserve at least half of each budget for other sources unless only one send is configured.
+	// 每个窗口至少为其他来源留出一半额度，单封额度仍可使用。
+	tomorrow, nextMonth := day.Add(24*time.Hour), month.AddDate(0, 1, 0)
 	for _, limit := range []struct {
 		scope        string
+		digest       []byte
 		start, until time.Time
 		cap          int
 	}{
-		{MailDailyScope, day, day.Add(24 * time.Hour), s.limits.DailyMailBudget - legacy},
-		{MailMonthlyScope, month, month.AddDate(0, 1, 0), s.limits.MonthlyMailBudget},
+		{"otp_mail_ip_daily", ipDigest, day, tomorrow, max(1, s.limits.DailyMailBudget/2)},
+		{"otp_mail_ip_monthly", ipDigest, month, nextMonth, max(1, s.limits.MonthlyMailBudget/2)},
+		{MailDailyScope, zero, day, tomorrow, s.limits.DailyMailBudget - legacy},
+		{MailMonthlyScope, zero, month, nextMonth, s.limits.MonthlyMailBudget},
 	} {
 		if limit.cap <= 0 {
 			return false, nil
 		}
-		var value int
-		err := tx.QueryRow(ctx, `INSERT INTO auth_rate_limits(scope, subject_digest, window_start, expires_at, count)
+		tag, err := tx.Exec(ctx, `INSERT INTO auth_rate_limits(scope, subject_digest, window_start, expires_at, count)
    VALUES ($1, $2, $3, $4, 1)
    ON CONFLICT (scope, subject_digest, window_start) DO UPDATE SET count = auth_rate_limits.count + 1
-   WHERE auth_rate_limits.count < $5 RETURNING count`, limit.scope, zero, limit.start, limit.until, limit.cap).Scan(&value)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return false, nil
-		}
+   WHERE auth_rate_limits.count < $5`, limit.scope, limit.digest, limit.start, limit.until, limit.cap)
 		if err != nil {
 			return false, err
+		}
+		if tag.RowsAffected() == 0 {
+			return false, nil
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {

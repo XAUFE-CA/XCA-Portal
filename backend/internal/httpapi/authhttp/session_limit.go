@@ -5,6 +5,8 @@ import (
 	"net/netip"
 	"sync"
 	"time"
+
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/ratelimit"
 )
 
 const (
@@ -46,14 +48,6 @@ type sessionLimit struct {
 	nextSweep time.Time
 }
 
-func sessionSource(ip netip.Addr) netip.Prefix {
-	ip = ip.Unmap()
-	if ip.Is4() {
-		return netip.PrefixFrom(ip, 32)
-	}
-	return netip.PrefixFrom(ip, 64).Masked()
-}
-
 func (l *sessionLimit) admit(ip netip.Addr, now time.Time) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -69,7 +63,7 @@ func (l *sessionLimit) admit(ip netip.Addr, now time.Time) int {
 		l.nextSweep = now.Add(sessionSweepInterval)
 	}
 
-	key := sessionSource(ip)
+	key := ratelimit.SourcePrefix(ip)
 	source, known := l.sources[key]
 	if !known && len(l.sources) >= sessionSourceCap {
 		return int(sessionSweepInterval / time.Second)

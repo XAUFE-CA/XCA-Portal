@@ -578,6 +578,42 @@ func TestPasskeyAuthenticationCancellationDuringWrite(t *testing.T) {
 	}
 }
 
+func TestPasskeyAuthenticationIPv6SourceQuotas(t *testing.T) {
+	f := setupPasskeyLogin(t)
+	missing := base64.RawURLEncoding.EncodeToString(make([]byte, 32))
+	for _, tc := range []struct {
+		name    string
+		limit   int
+		request func(netip.Addr) error
+		want    error
+	}{
+		{"options", passkeyOptionsSource, func(ip netip.Addr) error {
+			_, err := f.login.AuthenticationOptions(f.ctx, ip)
+			return err
+		}, nil},
+		{"verify", passkeyVerifySource, func(ip netip.Addr) error {
+			return f.submit(t, ip, missing, nil).err
+		}, ErrPasskeyInvalidAuthentication},
+	} {
+		ip := netip.MustParseAddr("2001:db8::1")
+		var retry *ratelimit.Error
+		// Allow for one minute boundary while exercising the real database clock.
+		// 使用数据库时钟，允许测试跨过一次分钟边界。
+		for i := range 2*tc.limit + 1 {
+			err := tc.request(ip)
+			if i >= tc.limit && errors.As(err, &retry) {
+				break
+			}
+			passkeyError(t, err, tc.want)
+			ip = ip.Next()
+		}
+		if retry == nil || retry.RetryAfterSeconds < 1 || retry.RetryAfterSeconds > 60 {
+			t.Fatalf("%s did not enforce the shared IPv6 /64 quota", tc.name)
+		}
+		passkeyError(t, tc.request(netip.MustParseAddr("2001:db8:0:1::1")), tc.want)
+	}
+}
+
 func TestPasskeyAuthenticationGlobalQuotasAndFlowCapacity(t *testing.T) {
 	f := setupPasskeyLogin(t)
 	var retry *ratelimit.Error

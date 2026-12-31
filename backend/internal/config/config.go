@@ -117,13 +117,8 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	if err := loadMedia(&c, lookup); err != nil {
 		return c, err
 	}
-	if c.TrustedProxies, err = proxies(value(lookup, "TRUSTED_PROXY_CIDRS", "")); err != nil {
+	if c.TrustedProxies, err = proxies(value(lookup, "TRUSTED_PROXY_CIDRS", ""), c.Environment == "production"); err != nil {
 		return c, err
-	}
-	for _, prefix := range c.TrustedProxies {
-		if c.Environment == "production" && prefix.Bits() == 0 {
-			return c, invalid("TRUSTED_PROXY_CIDRS")
-		}
 	}
 	if err := loadLimits(&c, lookup); err != nil {
 		return c, err
@@ -349,14 +344,19 @@ func validOAuthCredential(s string) bool {
 	return true
 }
 
-func proxies(raw string) ([]netip.Prefix, error) {
+func proxies(raw string, production bool) ([]netip.Prefix, error) {
 	if raw == "" {
 		return nil, nil
 	}
 	var result []netip.Prefix
-	for _, part := range strings.Split(raw, ",") {
+	for part := range strings.SplitSeq(raw, ",") {
 		prefix, err := netip.ParsePrefix(strings.TrimSpace(part))
 		if err != nil || prefix != prefix.Masked() {
+			return nil, invalid("TRUSTED_PROXY_CIDRS")
+		}
+		// Fewer than 256 networks of /8 or narrower cannot cover either address family.
+		// 每个网段的前缀长度至少为 8，少于 256 个网段就无法覆盖整个地址族。
+		if production && (prefix.Bits() < 8 || len(result) >= 255) {
 			return nil, invalid("TRUSTED_PROXY_CIDRS")
 		}
 		result = append(result, prefix)

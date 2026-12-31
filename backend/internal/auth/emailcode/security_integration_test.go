@@ -250,6 +250,27 @@ func TestRateLimitWindowBoundaries(t *testing.T) {
 	}
 }
 
+func TestEmailRequestsShareIPv6SourceQuota(t *testing.T) {
+	env := setupIntegration(t)
+	env.svc.limits.PerIP = 1
+	var limited *ratelimit.Error
+	// Three requests also cover a possible fixed-window boundary.
+	// 三次申请也覆盖测试恰好跨过固定窗口边界的情况。
+	for _, source := range []string{"2001:db8::1", "2001:db8::2", "2001:db8::ffff"} {
+		_, err := env.svc.Request(t.Context(), testEmail(t), "", netip.MustParseAddr(source))
+		if errors.As(err, &limited) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if limited == nil || limited.RetryAfterSeconds < 1 {
+		t.Fatal("addresses in one IPv6 /64 did not share the request limit")
+	}
+	request(t, env.svc, testEmail(t), "", "2001:db8:0:1::1")
+}
+
 func TestAtomicLimitsAndRestart(t *testing.T) {
 	env := setupIntegration(t)
 	ctx := context.Background()

@@ -75,7 +75,7 @@ func (h *handler) upload(w http.ResponseWriter, r *http.Request, token string, u
 	digest := sha256.Sum256(data)
 	u.Digest = digest[:]
 	u.Size = len(data)
-	u.Source = hex.EncodeToString(ratelimit.SubjectDigest(h.key, "media", ip.String()))
+	u.Source = hex.EncodeToString(ratelimit.SubjectDigest(h.key, "media", ratelimit.SourceKey(ip)))
 	ctx, cancel = context.WithTimeout(r.Context(), h.timeout)
 	reservation, err := h.service.ReserveUpload(ctx, token, u)
 	cancel()
