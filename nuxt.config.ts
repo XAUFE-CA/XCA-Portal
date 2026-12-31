@@ -4,6 +4,7 @@ import { neoverseUi } from "@neoverse-ui/vue/vite";
 import { readBuildInfo } from "./scripts/build/build-info";
 import { compilePortalDocuments } from "./scripts/build/portal-documents";
 
+const buildInfo = readBuildInfo() ?? undefined;
 const vibeCatalogue = new URL("./content/vibe/catalogue.yml", import.meta.url);
 
 // The footer quotation is the only display copy, so its two faces are requested with the
@@ -58,7 +59,7 @@ export default defineNuxtConfig({
     // Only this origin's banner files may be relayed for clipboard encoding.
     // 只有该源站的横幅文件可以转发给剪贴板编码。
     assetOrigin: "https://assets.shenshijun.space",
-    public: { buildInfo: readBuildInfo() ?? undefined },
+    public: { buildInfo },
   },
   modules: ["@nuxtjs/mdc"],
   mdc: { components: { prose: false } },
@@ -79,7 +80,19 @@ export default defineNuxtConfig({
     "/vibe/submit": { redirect: "/showcase/submit" },
   },
   vite: {
-    plugins: [neoverseUi()],
+    plugins: [
+      neoverseUi(),
+      {
+        name: "xca:preload-chunk-hash",
+        apply: "build",
+        applyToEnvironment: ({ name }) => name === "client",
+        // Vite adds preload URLs after hashing. Nuxt's #entry alias hides entry CSS changes.
+        // Vite 在计算哈希后写入预加载地址，Nuxt 的 #entry 别名会隐藏入口样式的变化。
+        augmentChunkHash(chunk) {
+          if (chunk.dynamicImports.length) return buildInfo?.sha;
+        },
+      },
+    ],
     resolve: { dedupe: ["vue"] },
   },
   css: [
