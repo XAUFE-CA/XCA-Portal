@@ -548,7 +548,7 @@ test.describe("audit time filters", () => {
     await page.mouse.wheel(0, before > 0 ? -160 : 160);
     await expect.poll(() => years.evaluate((el) => el.scrollTop)).not.toBe(before);
     await expect(years).toHaveCSS("scrollbar-width", "none");
-    expect(await years.evaluate((el) => el.offsetWidth - el.clientWidth)).toBe(0);
+    expect(await years.evaluate((el: HTMLElement) => el.offsetWidth - el.clientWidth)).toBe(0);
   });
 });
 

@@ -123,6 +123,9 @@ export async function captureRoomMaterials(page: Page) {
       }));
       const selector = Number(shaders[0]?.source.match(/#define INTRO_MATERIAL (\d+)/)?.[1]);
       if (selector < 9 || !Number.isFinite(selector) || materials[selector]) return;
+      materials[selector] = { shaders, uniforms: captureUniforms(gl, program) };
+    };
+    const captureUniforms = (gl: WebGL2RenderingContext, program: WebGLProgram) => {
       const uniforms: CapturedMaterial["uniforms"] = [];
       for (
         let index = 0;
@@ -144,7 +147,7 @@ export async function captureRoomMaterials(page: Page) {
             typeof value === "number" || typeof value === "boolean" ? Number(value) : [...value],
         });
       }
-      materials[selector] = { shaders, uniforms };
+      return uniforms;
     };
     const arrays = prototype.drawArrays,
       elements = prototype.drawElements;
@@ -192,78 +195,79 @@ function uploadRoomUniforms(material: number) {
   const captured = window.introMaterials[material];
   if (!replay || !captured) throw new Error("Actual room program required");
   const { gl, program, textures } = replay;
+  const bindSampler = (type: number, location: WebGLUniformLocation | null) => {
+    // Only illumination is neutralized; the captured geometry/opacity shader stays unmodified.
+    // 仅中和照明纹理，捕获的几何与不透明度着色器保持原样。
+    const cube = type === gl.SAMPLER_CUBE;
+    const target = cube ? gl.TEXTURE_CUBE_MAP : gl.TEXTURE_2D;
+    const texture = gl.createTexture();
+    if (!texture)
+      throw new Error(
+        cube ? "Probe environment texture required" : "Probe illumination texture required",
+      );
+    const unit = textures.length;
+    textures.push(texture);
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(target, texture);
+    gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    if (type === gl.SAMPLER_2D_SHADOW) {
+      gl.texImage2D(
+        target,
+        0,
+        gl.DEPTH_COMPONENT16,
+        1,
+        1,
+        0,
+        gl.DEPTH_COMPONENT,
+        gl.UNSIGNED_SHORT,
+        new Uint16Array([65535]),
+      );
+      gl.texParameteri(target, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+      gl.texParameteri(target, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+    } else {
+      const white = new Uint8Array([255, 255, 255, 255]);
+      const first = cube ? gl.TEXTURE_CUBE_MAP_POSITIVE_X : target;
+      const faces = cube ? 6 : 1;
+      for (let face = 0; face < faces; face++)
+        gl.texImage2D(first + face, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, white);
+    }
+    gl.uniform1i(location, unit);
+  };
   for (const { name, type, value } of captured.uniforms) {
     const location = gl.getUniformLocation(program, name);
     const values = typeof value === "number" ? [value] : value;
-    if (type === gl.FLOAT) gl.uniform1fv(location, values);
-    else if (type === gl.FLOAT_VEC2) gl.uniform2fv(location, values);
-    else if (type === gl.FLOAT_VEC3) gl.uniform3fv(location, values);
-    else if (type === gl.FLOAT_VEC4) gl.uniform4fv(location, values);
-    else if (type === gl.FLOAT_MAT3) gl.uniformMatrix3fv(location, false, values);
-    else if (type === gl.FLOAT_MAT4) gl.uniformMatrix4fv(location, false, values);
-    else if (type === gl.INT || type === gl.BOOL) gl.uniform1iv(location, values);
-    else if (type === gl.SAMPLER_CUBE) {
-      const texture = gl.createTexture();
-      if (!texture) throw new Error("Probe environment texture required");
-      const unit = textures.length;
-      textures.push(texture);
-      gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.bindTexture(gl.TEXTURE_CUBE_MAP, texture);
-      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      for (let face = 0; face < 6; face++)
-        gl.texImage2D(
-          gl.TEXTURE_CUBE_MAP_POSITIVE_X + face,
-          0,
-          gl.RGBA8,
-          1,
-          1,
-          0,
-          gl.RGBA,
-          gl.UNSIGNED_BYTE,
-          new Uint8Array([255, 255, 255, 255]),
-        );
-      gl.uniform1i(location, unit);
-    } else if (type === gl.SAMPLER_2D || type === gl.SAMPLER_2D_SHADOW) {
-      // Only illumination is neutralized; the captured geometry/opacity shader stays unmodified.
-      // 仅中和照明纹理，捕获的几何与不透明度着色器保持原样。
-      const texture = gl.createTexture();
-      if (!texture) throw new Error("Probe illumination texture required");
-      const unit = textures.length;
-      textures.push(texture);
-      gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      if (type === gl.SAMPLER_2D_SHADOW) {
-        gl.texImage2D(
-          gl.TEXTURE_2D,
-          0,
-          gl.DEPTH_COMPONENT16,
-          1,
-          1,
-          0,
-          gl.DEPTH_COMPONENT,
-          gl.UNSIGNED_SHORT,
-          new Uint16Array([65535]),
-        );
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
-      } else {
-        gl.texImage2D(
-          gl.TEXTURE_2D,
-          0,
-          gl.RGBA8,
-          1,
-          1,
-          0,
-          gl.RGBA,
-          gl.UNSIGNED_BYTE,
-          new Uint8Array([255, 255, 255, 255]),
-        );
-      }
-      gl.uniform1i(location, unit);
-    } else throw new Error(`Unsupported actual room uniform ${name}: ${type}`);
+    switch (type) {
+      case gl.FLOAT:
+        gl.uniform1fv(location, values);
+        break;
+      case gl.FLOAT_VEC2:
+        gl.uniform2fv(location, values);
+        break;
+      case gl.FLOAT_VEC3:
+        gl.uniform3fv(location, values);
+        break;
+      case gl.FLOAT_VEC4:
+        gl.uniform4fv(location, values);
+        break;
+      case gl.FLOAT_MAT3:
+        gl.uniformMatrix3fv(location, false, values);
+        break;
+      case gl.FLOAT_MAT4:
+        gl.uniformMatrix4fv(location, false, values);
+        break;
+      case gl.INT:
+      case gl.BOOL:
+        gl.uniform1iv(location, values);
+        break;
+      case gl.SAMPLER_CUBE:
+      case gl.SAMPLER_2D:
+      case gl.SAMPLER_2D_SHADOW:
+        bindSampler(type, location);
+        break;
+      default:
+        throw new Error(`Unsupported actual room uniform ${name}: ${type}`);
+    }
   }
 }
 

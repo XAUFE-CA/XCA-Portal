@@ -102,6 +102,16 @@ function tag(data: DataView, at: number) {
   );
 }
 
+function checkAvifDimensions(data: DataView, offset: number, length: number, key: string) {
+  if (key === "/moov/trak/mdia/minf/stbl/stsd/av01") {
+    if (length < 28) invalid();
+    checkPixels(data.getUint16(offset + 24), data.getUint16(offset + 26));
+  } else {
+    if (length < 12) invalid();
+    checkPixels(data.getUint32(offset + 4), data.getUint32(offset + 8));
+  }
+}
+
 // Follow container boundaries so metadata or compressed bytes cannot masquerade as dimensions.
 // 只沿容器边界读取尺寸，避免将元数据或压缩内容中的字节误认为尺寸。
 async function avif(file: File) {
@@ -144,13 +154,8 @@ async function avif(file: File) {
           await visit(body + 8, limit, key);
           break;
         case "/moov/trak/mdia/minf/stbl/stsd/av01":
-          if (body + 28 > limit) invalid();
-          checkPixels(data.getUint16(body - base + 24), data.getUint16(body - base + 26));
-          found = true;
-          break;
         case "/meta/iprp/ipco/ispe":
-          if (body + 12 > limit) invalid();
-          checkPixels(data.getUint32(body - base + 4), data.getUint32(body - base + 8));
+          checkAvifDimensions(data, body - base, limit - body, key);
           found = true;
           break;
       }

@@ -24,7 +24,7 @@ async function observeCity(page: Page, theme: "light" | "dark") {
     Object.assign(window, { fadeProbe: probe });
     const prototype = WebGL2RenderingContext.prototype;
     const composites = new WeakMap<WebGLProgram, WebGLUniformLocation | null>();
-    const inspect = (gl: WebGL2RenderingContext) => {
+    const cityOpacity = (gl: WebGL2RenderingContext) => {
       if (
         !(gl.canvas instanceof HTMLCanvasElement) ||
         !gl.canvas.classList.contains("xca-ca-intro__mesh")
@@ -36,7 +36,10 @@ async function observeCity(page: Page, theme: "light" | "dark") {
         const texture = gl.getUniformLocation(program, "cityTexture");
         composites.set(program, texture ? gl.getUniformLocation(program, "cityOpacity") : null);
       }
-      const opacity = composites.get(program);
+      return composites.get(program);
+    };
+    const inspect = (gl: WebGL2RenderingContext) => {
+      const opacity = cityOpacity(gl);
       if (!opacity) return null;
       probe.layer = true;
       // Three caches unchanged uniforms, so override the real consumer immediately before drawing.

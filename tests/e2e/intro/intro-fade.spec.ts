@@ -103,6 +103,20 @@ async function observeRoad(page: Page) {
       WebGLProgram,
       { location: WebGLUniformLocation; opacity: number } | null
     >();
+    const applyDeckOpacity = (gl: WebGL2RenderingContext, program: WebGLProgram) => {
+      if (!decks.has(program)) {
+        const isDeck = gl
+          .getAttachedShaders(program)
+          ?.some((shader) =>
+            /#define INTRO_MATERIAL 1(?:\.0)?\s*\n/.test(gl.getShaderSource(shader) ?? ""),
+          );
+        const location = isDeck ? gl.getUniformLocation(program, "opacity") : null;
+        const opacity = location ? gl.getUniform(program, location) : null;
+        decks.set(program, location && typeof opacity === "number" ? { location, opacity } : null);
+      }
+      const deck = decks.get(program);
+      if (deck) gl.uniform1f(deck.location, deck.opacity * probe.deck);
+    };
     const before = (gl: WebGL2RenderingContext) => {
       if (
         !(gl.canvas instanceof HTMLCanvasElement) ||
@@ -121,23 +135,7 @@ async function observeRoad(page: Page) {
       const opacity = composites.get(program);
       if (opacity) gl.uniform1f(opacity, probe.opacity);
       const onscreen = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) === null;
-      if (onscreen) {
-        if (!decks.has(program)) {
-          const isDeck = gl
-            .getAttachedShaders(program)
-            ?.some((shader) =>
-              /#define INTRO_MATERIAL 1(?:\.0)?\s*\n/.test(gl.getShaderSource(shader) ?? ""),
-            );
-          const location = isDeck ? gl.getUniformLocation(program, "opacity") : null;
-          const opacity = location ? gl.getUniform(program, location) : null;
-          decks.set(
-            program,
-            location && typeof opacity === "number" ? { location, opacity } : null,
-          );
-        }
-        const deck = decks.get(program);
-        if (deck) gl.uniform1f(deck.location, deck.opacity * probe.deck);
-      }
+      if (onscreen) applyDeckOpacity(gl, program);
       return onscreen;
     };
     const after = (gl: WebGL2RenderingContext) => {

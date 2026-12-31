@@ -232,10 +232,8 @@ export function readSchema(ctx) {
 
 // Check release landmarks here; the image's Go migration guard checks full fingerprints under lock.
 // 此处排除旧实验结构，完整指纹由镜像中的 Go 迁移器在锁内核对。
-function checkStructure(ctx, version) {
-  const [compatible, legacyAccess, reviewer, mediaRule] = query(
-    ctx,
-    `${publicFields} SELECT EXISTS (SELECT FROM fields WHERE relname='account_profiles' AND attname='version')
+function structureQuery(version) {
+  return `${publicFields} SELECT EXISTS (SELECT FROM fields WHERE relname='account_profiles' AND attname='version')
     AND (SELECT count(*) FROM fields WHERE relname='invitations'
       AND attname IN ('account_type','department_slugs','approval_assignment_id','roles','approval_access_id','approval_activity_id'))=${version >= 12 ? 6 : 3}
     AND (SELECT count(*) FROM fields WHERE (relname='account_profiles' AND attname IN ('college','major','class_name'))
@@ -287,8 +285,13 @@ function checkStructure(ctx, version) {
       JOIN public.permissions p ON p.id=rp.permission_id WHERE p.id='gallery.review'),
     (SELECT pg_get_expr(conbin, conrelid) FROM pg_constraint
       WHERE conrelid=to_regclass('media.images') AND conname='images_content_type_check'
-        AND contype='c' AND convalidated AND conenforced)`,
-  ).split("|");
+        AND contype='c' AND convalidated AND conenforced)`;
+}
+
+function checkStructure(ctx, version) {
+  const [compatible, legacyAccess, reviewer, mediaRule] = query(ctx, structureQuery(version)).split(
+    "|",
+  );
   if (
     compatible !== "t" ||
     (version >= 18 && version < 20 && (legacyAccess !== "t" || reviewer !== "")) ||

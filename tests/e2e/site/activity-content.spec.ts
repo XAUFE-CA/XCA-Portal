@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { installAccountFixture, member } from "../support/account-center";
+import { installActivityCategories } from "../support/activity-categories";
 import { expectSingleBackdrop } from "../support/paint";
 import { roleSnapshot } from "../support/role-snapshot";
 
@@ -69,16 +70,7 @@ async function setupAdmin(page: Page, canReadMembers = true) {
     ? roleSnapshot("activity_admin", "membership_admin")
     : roleSnapshot("activity_admin");
   await page.route("**/api/v1/account/permissions", (route) => route.fulfill({ json: snapshot }));
-  await page.route("**/api/v1/activity-categories", (route) =>
-    route.fulfill({
-      json: {
-        categories: [
-          { code: "tech_talk", name_zh: "技术分享", name_en: "Tech Talk" },
-          { code: "workshop", name_zh: "工作坊", name_en: "Workshop" },
-        ],
-      },
-    }),
-  );
+  await installActivityCategories(page);
   await page.route("**/registrations", (route) => route.fulfill({ json: { registrations: [] } }));
 }
 

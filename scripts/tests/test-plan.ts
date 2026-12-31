@@ -45,17 +45,19 @@ function parseFlags(values: string[]): PlanFlags {
       flags.shard = shard;
     } else reject(`unknown flag ${value}`);
   }
+  validateFlags(flags);
+  return flags;
+}
+
+function validateFlags(flags: PlanFlags) {
+  const browserSelection = flags.scene || flags.snapshot || flags.noSnapshot || flags.shard;
   if (flags.snapshot && flags.noSnapshot) reject("--snapshot and --no-snapshot conflict");
-  if (flags.live && (flags.scene || flags.snapshot || flags.noSnapshot || flags.shard))
+  if (flags.live && browserSelection)
     reject("--live must be run independently of browser shards and other selections");
-  if (
-    flags.passkey &&
-    (flags.live || flags.scene || flags.snapshot || flags.noSnapshot || flags.shard)
-  )
+  if (flags.passkey && (flags.live || browserSelection))
     reject("--passkey must be run independently of browser shards and other selections");
   if (flags.ignoreSnapshots && flags.updateSnapshots)
     reject("--ignore-snapshots and --update-snapshots conflict");
-  return flags;
 }
 
 function selectScopes(scopes: TestScope[], levels: TestLevel[], flags: PlanFlags): TestScope[] {

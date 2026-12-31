@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { ActivityPass, CheckpointMark } from "../../../app/features/activity/types";
 import { installAccountFixture, member, returnFocus } from "../support/account-center";
+import { installActivityCategories } from "../support/activity-categories";
 import { expectSingleBackdrop } from "../support/paint";
 
 const slug = "campus-workshop";
@@ -122,16 +123,7 @@ async function fits(page: Page) {
 test.beforeEach(async ({ context, page }) => {
   await installAccountFixture(context);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.route("**/api/v1/activity-categories", (route) =>
-    route.fulfill({
-      json: {
-        categories: [
-          { code: "tech_talk", name_zh: "技术分享", name_en: "Tech Talk" },
-          { code: "workshop", name_zh: "工作坊", name_en: "Workshop" },
-        ],
-      },
-    }),
-  );
+  await installActivityCategories(page);
   await page.route("**/api/v1/activities?*", (route) =>
     route.fulfill({ json: { activities: [activity] } }),
   );

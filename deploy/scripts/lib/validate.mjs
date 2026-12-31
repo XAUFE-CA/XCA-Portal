@@ -471,10 +471,7 @@ function checkCertPath(certPath, checkCertFile, errors) {
   }
 }
 
-// Validates all required deployment variables with structured parsing and production digest enforcement.
-// 使用结构化解析校验全部必填部署变量，并在生产环境强制不可变镜像摘要。
-export function validateEnv(values, checkCertFile, options = {}) {
-  const errors = [];
+function validateDeployment(values, options, errors) {
   for (const key of REQUIRED_KEYS) {
     const value = values[key] ?? "";
     if (!value) errors.push(`${key} is empty or missing`);
@@ -508,7 +505,9 @@ export function validateEnv(values, checkCertFile, options = {}) {
   ) {
     errors.push("POSTGRES_NETWORK must be a valid Docker network name");
   }
+}
 
+function validateDatabaseSettings(values, options, errors) {
   let migParsed = null;
   let apiParsed = null;
   for (const key of ["MIGRATE_DATABASE_URL", "API_DATABASE_URL"]) {
@@ -529,6 +528,10 @@ export function validateEnv(values, checkCertFile, options = {}) {
       errors.push("MIGRATE_DATABASE_URL and API_DATABASE_URL must use distinct database roles");
     }
   }
+  validateOperatorDatabase(values, options, apiParsed, migParsed, errors);
+}
+
+function validateOperatorDatabase(values, options, apiParsed, migParsed, errors) {
   if (options.oidcOperator && !values.OIDC_ISSUER) {
     errors.push("xcactl oidc requires OIDC_ISSUER");
   }
@@ -553,7 +556,9 @@ export function validateEnv(values, checkCertFile, options = {}) {
       errors.push(error instanceof Error ? error.message : String(error));
     }
   }
+}
 
+function validateServiceSettings(values, errors) {
   if (values.PUBLIC_ORIGIN) validateOrigin(values.PUBLIC_ORIGIN, errors);
   validateFeatureSettings(values, errors);
   validateOidcSettings(values, errors);
@@ -571,6 +576,9 @@ export function validateEnv(values, checkCertFile, options = {}) {
   if (values.SMTP_HOST && values.SMTP_PORT && values.SMTP_TLS_MODE && values.MAIL_FROM) {
     validateSmtp(values, errors);
   }
+}
+
+function validateRateLimits(values, errors) {
   for (const [key, max] of [
     ["OTP_LIMIT_PER_IP", 1000],
     ["OTP_LIMIT_PER_EMAIL", 20],
@@ -600,6 +608,16 @@ export function validateEnv(values, checkCertFile, options = {}) {
   ) {
     errors.push("OTP_HMAC_KEY and RATE_LIMIT_HMAC_KEY must differ");
   }
+}
+
+// Validates all required deployment variables with structured parsing and production digest enforcement.
+// 使用结构化解析校验全部必填部署变量，并在生产环境强制不可变镜像摘要。
+export function validateEnv(values, checkCertFile, options = {}) {
+  const errors = [];
+  validateDeployment(values, options, errors);
+  validateDatabaseSettings(values, options, errors);
+  validateServiceSettings(values, errors);
+  validateRateLimits(values, errors);
   checkCertPath(values.POSTGRES_CA_CERT_PATH, checkCertFile, errors);
   if (errors.length > 0) {
     throw new Error(`Environment validation failed:\n- ${errors.join("\n- ")}`);

@@ -121,7 +121,8 @@ function preferenceSurfaces(page: Page) {
       pill: [...surfaces].every(isPill) && isPill(navigation),
       highlight: background !== "none",
       sameHeight:
-        Math.abs(language.getBoundingClientRect().height - theme.getBoundingClientRect().height) < 1,
+        Math.abs(language.getBoundingClientRect().height - theme.getBoundingClientRect().height) <
+        1,
     };
   });
 }

@@ -116,7 +116,13 @@ function triangle(
   emit(vertices, object, axis, axis === "z" ? b : c);
 }
 
-function ringVertex(point: SectionPoint, t: number, nu: number, nv: number, axial: number): Vertex {
+function ringVertex(
+  point: SectionPoint,
+  t: number,
+  axial: number,
+  nu = point[2],
+  nv = point[3],
+): Vertex {
   const scale = axial === 0 ? 1 : Math.SQRT1_2;
   return [point[0], point[1], t, nu * scale, nv * scale, axial * scale];
 }
@@ -143,13 +149,17 @@ function connectRings(
     const c = end[next];
     const d = end[index];
     if (!a || !b || !c || !d) continue;
-    const length = smooth ? 1 : Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const nu = smooth ? 0 : (b[1] - a[1]) / length;
-    const nv = smooth ? 0 : (a[0] - b[0]) / length;
-    const av = ringVertex(a, startT, smooth ? a[2] : nu, smooth ? a[3] : nv, axial);
-    const bv = ringVertex(b, startT, smooth ? b[2] : nu, smooth ? b[3] : nv, axial);
-    const cv = ringVertex(c, endT, smooth ? c[2] : nu, smooth ? c[3] : nv, axial);
-    const dvtx = ringVertex(d, endT, smooth ? d[2] : nu, smooth ? d[3] : nv, axial);
+    let nu: number | undefined;
+    let nv: number | undefined;
+    if (!smooth) {
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      nu = (b[1] - a[1]) / length;
+      nv = (a[0] - b[0]) / length;
+    }
+    const av = ringVertex(a, startT, axial, nu, nv);
+    const bv = ringVertex(b, startT, axial, nu, nv);
+    const cv = ringVertex(c, endT, axial, nu, nv);
+    const dvtx = ringVertex(d, endT, axial, nu, nv);
     triangle(vertices, object, axis, av, bv, cv);
     triangle(vertices, object, axis, av, cv, dvtx);
   }
@@ -163,31 +173,30 @@ function cap(
   t: number,
   normal: number,
 ) {
+  const face = (a: Vertex, b: Vertex, c: Vertex) =>
+    triangle(vertices, object, axis, a, normal < 0 ? c : b, normal < 0 ? b : c);
   if (object.geometry?.profile) {
     const width = object.size[0];
     const height = axis === "y" ? object.size[2] : object.size[1];
+    const point = (p: SectionPoint, scale: number): Vertex => [
+      width / 2 + (p[0] - width / 2) * scale,
+      height / 2 + (p[1] - height / 2) * scale,
+      t,
+      0,
+      0,
+      normal,
+    ];
     for (let ring = 0; ring < 4; ring++) {
+      const inner = ring / 4;
+      const outer = (ring + 1) / 4;
       for (let index = 0; index < section.length; index++) {
         const a = section[index];
         const b = section[(index + 1) % section.length];
         if (!a || !b) continue;
-        const point = (p: SectionPoint, scale: number): Vertex => [
-          width / 2 + (p[0] - width / 2) * scale,
-          height / 2 + (p[1] - height / 2) * scale,
-          t,
-          0,
-          0,
-          normal,
-        ];
-        const inner = ring / 4;
-        const outer = (ring + 1) / 4;
-        const aa = point(a, inner),
-          bb = point(b, inner);
-        const cc = point(b, outer),
-          dd = point(a, outer);
-        if (ring > 0)
-          triangle(vertices, object, axis, aa, normal < 0 ? cc : bb, normal < 0 ? bb : cc);
-        triangle(vertices, object, axis, aa, normal < 0 ? dd : cc, normal < 0 ? cc : dd);
+        const aa = point(a, inner);
+        const cc = point(b, outer);
+        if (ring > 0) face(aa, point(b, inner), cc);
+        face(aa, cc, point(a, outer));
       }
     }
     return;
@@ -201,7 +210,7 @@ function cap(
     if (!point || !next) continue;
     const b: Vertex = [point[0], point[1], t, 0, 0, normal];
     const c: Vertex = [next[0], next[1], t, 0, 0, normal];
-    triangle(vertices, object, axis, a, normal < 0 ? c : b, normal < 0 ? b : c);
+    face(a, b, c);
   }
 }
 

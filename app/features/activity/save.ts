@@ -33,6 +33,14 @@ export function unknownSave(result: { status: number; code: string }) {
   );
 }
 
+function matchesField(input: ActivityInput, detail: ActivityDetail, key: keyof ActivityInput) {
+  if (key === "cover_change" || key === "cover_url") return true;
+  if (key === "starts_at" || key === "ends_at")
+    return Date.parse(input[key]) === Date.parse(detail[key]);
+  if (Array.isArray(input[key])) return JSON.stringify(input[key]) === JSON.stringify(detail[key]);
+  return (input[key] ?? null) === (detail[key] ?? null);
+}
+
 export function matchesActivitySave(
   input: ActivityInput,
   detail: ActivityDetail,
@@ -45,12 +53,7 @@ export function matchesActivitySave(
   if (input.cover_change?.action === "remove" && (detail.cover_url || detail.cover_image))
     return false;
   for (const key of Object.keys(input) as (keyof ActivityInput)[]) {
-    if (key === "cover_change" || key === "cover_url") continue;
-    if (key === "starts_at" || key === "ends_at") {
-      if (Date.parse(input[key]) !== Date.parse(detail[key])) return false;
-    } else if (Array.isArray(input[key])) {
-      if (JSON.stringify(input[key]) !== JSON.stringify(detail[key])) return false;
-    } else if ((input[key] ?? null) !== (detail[key] ?? null)) return false;
+    if (!matchesField(input, detail, key)) return false;
   }
   return true;
 }

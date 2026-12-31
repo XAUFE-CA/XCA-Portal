@@ -22,6 +22,7 @@ import {
   ACTIVITY_ONLINE_POLICIES,
   ACTIVITY_VISIBILITIES,
   type ActivityDetail,
+  type ActivityInput,
   activityErrorKey,
 } from "~/features/activity/types";
 import { ContextMenuHost, useCoverMenu } from "~/features/context-menu";
@@ -159,6 +160,31 @@ async function loadLatest() {
   error.value = "activity.editor.review";
 }
 
+async function submit(input: ActivityInput, edit?: ActivityDetail) {
+  if (file.value) {
+    const imageId = await media.upload(owner, edit?.id);
+    if (!active() || !imageId) return;
+    input.cover_url = null;
+    input.cover_change = { action: "set", image_id: imageId };
+  } else if (removed.value && supported.value) {
+    input.cover_url = null;
+    input.cover_change = { action: "remove" };
+  }
+  editor.pending = input;
+  const res = await writeActivity(input, edit, owner, signal);
+  if (!active()) return;
+  if (!res.ok && unknownSave(res)) return checkSave();
+  editor.pending = undefined;
+  if (res.ok) saved(res.data);
+  else if (!accessLost(res.status)) {
+    stale.value = res.code === "version_conflict";
+    error.value =
+      file.value && res.code === "activity_conflict"
+        ? "activity.cover.conflict"
+        : activityErrorKey(res.code, !edit || input.slug !== edit.slug ? "create" : "edit");
+  }
+}
+
 async function save() {
   if (busy.value || stale.value || !active()) return;
   busy.value = true;
@@ -176,29 +202,7 @@ async function save() {
       error.value = payload.error;
       return;
     }
-    const { input } = payload;
-    if (file.value) {
-      const imageId = await media.upload(owner, edit?.id);
-      if (!active() || !imageId) return;
-      input.cover_url = null;
-      input.cover_change = { action: "set", image_id: imageId };
-    } else if (removed.value && supported.value) {
-      input.cover_url = null;
-      input.cover_change = { action: "remove" };
-    }
-    editor.pending = input;
-    const res = await writeActivity(input, edit, owner, signal);
-    if (!active()) return;
-    if (!res.ok && unknownSave(res)) return await checkSave();
-    editor.pending = undefined;
-    if (res.ok) saved(res.data);
-    else if (!accessLost(res.status)) {
-      stale.value = res.code === "version_conflict";
-      error.value =
-        file.value && res.code === "activity_conflict"
-          ? "activity.cover.conflict"
-          : activityErrorKey(res.code, !edit || input.slug !== edit.slug ? "create" : "edit");
-    }
+    await submit(payload.input, edit);
   } catch (cause) {
     if (!active()) return;
     if (cause instanceof CoverUploadError && (cause.status === 401 || cause.status === 403)) {

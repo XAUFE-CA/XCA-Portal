@@ -315,6 +315,13 @@ export function activityContentPayload(
   };
 }
 
+function capacityError(capacity: number | null, edit?: ActivityDetail): MessageKey | undefined {
+  if (capacity === null) return;
+  if (!Number.isInteger(capacity) || capacity < 1 || capacity > 10000)
+    return "activity.editor.invalidCapacity";
+  if (edit && capacity < edit.registered_count) return "activity.editor.belowRegistered";
+}
+
 export function activityPayload(
   form: ActivityDraft,
   edit?: ActivityDetail,
@@ -348,13 +355,8 @@ export function activityPayload(
     return { error: "activity.editor.invalidDates" };
   }
   const capacity = form.capacity.trim() ? Number(form.capacity) : null;
-  if (capacity !== null) {
-    if (!Number.isInteger(capacity) || capacity < 1 || capacity > 10000) {
-      return { error: "activity.editor.invalidCapacity" };
-    }
-    if (edit && capacity < edit.registered_count)
-      return { error: "activity.editor.belowRegistered" };
-  }
+  const error = capacityError(capacity, edit);
+  if (error) return { error };
   const offline = form.format === "offline";
   const onlineURL = offline ? null : form.online_url.trim() || null;
   if (onlineURL && !validHttpsUrl(onlineURL)) return { error: "activity.editor.invalidUrl" };

@@ -272,7 +272,7 @@ function gitTree(ctx, sha) {
   return result.tree;
 }
 
-function migrationChain(ctx, revision) {
+function migrationTree(ctx, revision) {
   const commit = github(ctx, `repos/${REPOSITORY}/git/commits/${revision}`);
   if (commit?.sha !== revision) throw new Error("Git commit differs from the verified source");
   let tree = gitTree(ctx, commit.tree?.sha);
@@ -283,9 +283,13 @@ function migrationChain(ctx, revision) {
     }
     tree = gitTree(ctx, entries[0].sha);
   }
+  return tree;
+}
+
+function migrationChain(ctx, revision) {
   const files = [];
   let oauthRollback = false;
-  for (const entry of tree) {
+  for (const entry of migrationTree(ctx, revision)) {
     if (typeof entry?.path !== "string") throw new Error("Invalid migration tree entry");
     if (!entry.path.endsWith(".sql")) continue;
     if (
@@ -305,6 +309,10 @@ function migrationChain(ctx, revision) {
       oauthRollback = true;
     }
   }
+  return verifiedMigrationFiles(files, oauthRollback);
+}
+
+function verifiedMigrationFiles(files, oauthRollback) {
   files.sort((a, b) => Number(a.path.slice(0, 6)) - Number(b.path.slice(0, 6)));
   if (!files.length || files.some((entry, i) => Number(entry.path.slice(0, 6)) !== i + 1)) {
     throw new Error("Missing or duplicate migration version in verified source");

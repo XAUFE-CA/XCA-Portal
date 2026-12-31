@@ -131,7 +131,7 @@ function readCamera({ view, frame }: Pipeline, camera: HTMLElement) {
 }
 
 function draw(state: Pipeline, { front, travel, signs, aura }: RenderElements, warm = false) {
-  const { renderer, frame, scene, view, city, sky } = state;
+  const { renderer, frame, scene, view, city } = state;
   const movement = new DOMMatrixReadOnly(getComputedStyle(travel).transform).m43;
   const changed = frame.travel.value !== movement;
   frame.travel.value = movement;
@@ -167,28 +167,7 @@ function draw(state: Pipeline, { front, travel, signs, aura }: RenderElements, w
   }
   renderer.shadowMap.needsUpdate = false;
   renderer.clear();
-  if (outside) {
-    // Daylight enters later; night retains its existing reveal cadence.
-    // 日景延后显现，夜景保留原有的显现节奏。
-    const auraOpacity = Number.parseFloat(getComputedStyle(aura).opacity || "0");
-    const reveal =
-      state.palette.daylight >= 0.5
-        ? MathUtils.smoothstep(auraOpacity, 0.18, 0.92)
-        : Math.min(1, auraOpacity / 0.58);
-    if (warm || reveal > 0) sky.draw(view.camera, reveal);
-    if (warm || cityOpacity > 0) city.composite(cityOpacity, state.palette.daylight);
-    const worldVisible = warm || frame.growth.value > 0 || frame.arrival.value > 0;
-    if (worldVisible || scene.mark.visible) {
-      // Skip geometry that the road and arrival shaders would discard during the mark orbit.
-      // 绕行标识期间不提交尚未显现的道路与到达段几何。
-      scene.world.visible = worldVisible;
-      view.camera.layers.set(INTRO_LAYERS.exterior);
-      state.fog.near = 6000;
-      state.fog.far = 30000;
-      renderer.render(scene.scene, view.camera);
-      scene.world.visible = true;
-    }
-  }
+  if (outside) drawExterior(state, aura, cityOpacity, warm);
   view.camera.layers.set(INTRO_LAYERS.auditorium);
   state.lighting.useAuditorium();
   renderer.shadowMap.needsUpdate = shadows;
@@ -199,6 +178,30 @@ function draw(state: Pipeline, { front, travel, signs, aura }: RenderElements, w
       sign.element.style.opacity = opacity;
       sign.opacity = opacity;
     }
+  }
+}
+
+function drawExterior(state: Pipeline, aura: HTMLElement, cityOpacity: number, warm: boolean) {
+  const { renderer, frame, scene, view, city, sky } = state;
+  // Daylight enters later; night retains its existing reveal cadence.
+  // 日景延后显现，夜景保留原有的显现节奏。
+  const auraOpacity = Number.parseFloat(getComputedStyle(aura).opacity || "0");
+  const reveal =
+    state.palette.daylight >= 0.5
+      ? MathUtils.smoothstep(auraOpacity, 0.18, 0.92)
+      : Math.min(1, auraOpacity / 0.58);
+  if (warm || reveal > 0) sky.draw(view.camera, reveal);
+  if (warm || cityOpacity > 0) city.composite(cityOpacity, state.palette.daylight);
+  const worldVisible = warm || frame.growth.value > 0 || frame.arrival.value > 0;
+  if (worldVisible || scene.mark.visible) {
+    // Skip geometry that the road and arrival shaders would discard during the mark orbit.
+    // 绕行标识期间不提交尚未显现的道路与到达段几何。
+    scene.world.visible = worldVisible;
+    view.camera.layers.set(INTRO_LAYERS.exterior);
+    state.fog.near = 6000;
+    state.fog.far = 30000;
+    renderer.render(scene.scene, view.camera);
+    scene.world.visible = true;
   }
 }
 

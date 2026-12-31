@@ -480,9 +480,7 @@ test("ASCII wordmark remains aligned and unclipped on desktop, mobile and narrow
   }
 });
 
-test("overlay scrollbars preserve terminal width and never scroll the banner", async ({
-  page,
-}) => {
+test("overlay scrollbars preserve terminal width and never scroll the banner", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.evaluate(() => document.fonts.ready);

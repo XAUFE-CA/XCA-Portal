@@ -223,20 +223,22 @@ function landmark(vertices: number[], x: number, z: number, height: number, prof
   };
   prism(vertices, tower);
   appendCityLed(vertices, tower, true);
+  const upperRoof = GROUND - height;
+  let crown = tower;
   if (profile !== 1) {
-    prism(vertices, {
+    crown = {
       ...tower,
       x: tower.x + (profile === 2 ? -60 : 70),
       z: tower.z - 60,
       width: width * (profile === 3 ? 0.84 : 0.74),
       depth: depth * 0.78,
-      top: GROUND - height,
+      top: upperRoof,
       bottom: shoulder + 4,
       topScale: profile === 0 ? 0.86 : 1,
       bevel: 28,
-    });
+    };
+    prism(vertices, crown);
   }
-  const upperRoof = GROUND - height;
   neonEdge(
     vertices,
     tower.x + width * 0.32,
@@ -244,50 +246,44 @@ function landmark(vertices: number[], x: number, z: number, height: number, prof
     shoulder + 160,
     podiumTop + 500,
   );
-  const crown: Volume = {
-    ...tower,
-    x: tower.x + (profile === 1 ? 0 : profile === 2 ? -60 : 70),
-    z: tower.z - (profile === 1 ? 0 : 60),
-    width: profile === 1 ? width : width * (profile === 3 ? 0.84 : 0.74),
-    depth: profile === 1 ? depth : depth * 0.78,
-  };
   neonCrown(vertices, crown, upperRoof);
-  if (profile === 0 || profile === 1) {
-    const roof = GROUND - height;
+  if (profile === 0 || profile === 1) landmarkMast(vertices, tower, upperRoof, profile);
+  entranceCanopy(vertices, x, z + 1150, 1300);
+}
+
+function landmarkMast(vertices: number[], tower: Volume, roof: number, profile: number) {
+  prism(vertices, {
+    x: tower.x + 60,
+    z: tower.z - 100,
+    width: profile === 0 ? 250 : 320,
+    depth: 300,
+    top: roof - 140,
+    bottom: roof + 4,
+    material: 5.2,
+    bottomFace: false,
+  });
+  if (profile === 1) {
     prism(vertices, {
       x: tower.x + 60,
       z: tower.z - 100,
-      width: profile === 0 ? 250 : 320,
-      depth: 300,
-      top: roof - 140,
-      bottom: roof + 4,
+      width: 18,
+      depth: 18,
+      top: roof - 390,
+      bottom: roof - 135,
       material: 5.2,
       bottomFace: false,
     });
-    if (profile === 1) {
-      prism(vertices, {
-        x: tower.x + 60,
-        z: tower.z - 100,
-        width: 18,
-        depth: 18,
-        top: roof - 390,
-        bottom: roof - 135,
-        material: 5.2,
-        bottomFace: false,
-      });
-      prism(vertices, {
-        x: tower.x + 60,
-        z: tower.z - 100,
-        width: 22,
-        depth: 22,
-        top: roof - 412,
-        bottom: roof - 386,
-        material: 6,
-        bottomFace: false,
-      });
-    }
+    prism(vertices, {
+      x: tower.x + 60,
+      z: tower.z - 100,
+      width: 22,
+      depth: 22,
+      top: roof - 412,
+      bottom: roof - 386,
+      material: 6,
+      bottomFace: false,
+    });
   }
-  entranceCanopy(vertices, x, z + 1150, 1300);
 }
 
 /**
@@ -404,6 +400,18 @@ function distantCity(vertices: number[]) {
   }
 }
 
+function cityBlock(vertices: number[], side: number, column: number, row: number) {
+  if (isCityPark(side, column, row)) return;
+  const { x, z } = cityParcel(side, column, row);
+  if (side < 0 && column === 1 && row === 2) return landmark(vertices, x, z, 6600, 0);
+  if (side > 0 && column === 1 && row === 4) return landmark(vertices, x, z, 8200, 1);
+  if (side < 0 && column === 3 && row === 5) return landmark(vertices, x, z, 5600, 2);
+  if (side > 0 && column === 2 && row === 6) return landmark(vertices, x, z, 7100, 3);
+  const seed = row * 7 + column * 13 + (side + 1) * 5;
+  if (column === 0) streetBlock(vertices, x, z, seed, row === 0 || row === 1 || row === 3);
+  else officeBlock(vertices, x, z, seed, column <= 2);
+}
+
 /**
  * One static district spans low street edges, clustered offices and a continuous distant city.
  * 单一静态街区包含低层街沿、簇状办公楼与连续远城。
@@ -414,16 +422,7 @@ export function createCityMesh(): number[] {
   for (const side of [-1, 1]) {
     for (let column = 0; column < CITY_GRID.columns; column++) {
       for (let row = 0; row < CITY_GRID.rows; row++) {
-        if (isCityPark(side, column, row)) continue;
-        const { x, z } = cityParcel(side, column, row);
-        const seed = row * 7 + column * 13 + (side + 1) * 5;
-        if (side < 0 && column === 1 && row === 2) landmark(vertices, x, z, 6600, 0);
-        else if (side > 0 && column === 1 && row === 4) landmark(vertices, x, z, 8200, 1);
-        else if (side < 0 && column === 3 && row === 5) landmark(vertices, x, z, 5600, 2);
-        else if (side > 0 && column === 2 && row === 6) landmark(vertices, x, z, 7100, 3);
-        else if (column === 0)
-          streetBlock(vertices, x, z, seed, row === 0 || row === 1 || row === 3);
-        else officeBlock(vertices, x, z, seed, column <= 2);
+        cityBlock(vertices, side, column, row);
       }
     }
   }

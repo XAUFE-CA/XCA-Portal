@@ -240,6 +240,36 @@ async function exercise(edge, old) {
     if (path.endsWith(".js")) return "application/javascript";
     return "application/octet-stream";
   }
+  function setOAuthResponse(path, body, res) {
+    const route = /^\/api\/v1\/auth\/oauth\/(github|qq)\/(start|step-up\/(?:options|verify))$/.exec(
+      path,
+    );
+    if (route || path === unbind || path === `${oauth}/finish`) {
+      if (path.endsWith("/start")) {
+        res.setHeader("Set-Cookie", `__Host-xca_${route[1]}${attributes}`);
+      } else if (path.endsWith("/finish")) {
+        res.setHeader("Set-Cookie", replacement);
+      } else if (path.endsWith("/options")) {
+        res.removeHeader("Set-Cookie");
+        if (body.toString() === '{"method":"email"}') {
+          res.statusCode = 202;
+          res.setHeader("Retry-After", "60");
+        }
+      } else {
+        res.statusCode = 204;
+        res.setHeader(
+          "Set-Cookie",
+          path === unbind ? replacement : `__Host-xca_${route[1]}_verify${attributes}`,
+        );
+      }
+      if (managementStatus) res.statusCode = managementStatus;
+      if (managementCookie) res.setHeader("Set-Cookie", managementCookie);
+    }
+  }
+  function upstreamStatus(url, callback) {
+    if (url.endsWith("?error")) return 403;
+    return callback || url.startsWith("/api/v1/oidc/authorize") ? 303 : 200;
+  }
   const servers = [3000, 8080, 8081].map((port) =>
     createServer(async (req, res) => {
       if (req.url.endsWith("?partial")) {
@@ -253,8 +283,7 @@ async function exercise(edge, old) {
       if (req.url.endsWith("?slow")) return;
       const asset = req.url.startsWith("/_nuxt/");
       const callback = /^\/api\/v1\/auth\/oauth\/(github|qq)\/callback/.test(req.url);
-      const redirect = callback || req.url.startsWith("/api/v1/oidc/authorize");
-      res.statusCode = req.url.endsWith("?error") ? 403 : redirect ? 303 : 200;
+      res.statusCode = upstreamStatus(req.url, callback);
       const path = req.url.split("?", 1)[0];
       res.setHeader("Content-Type", contentType(path, req.url));
       res.setHeader("Cache-Control", "public");
@@ -268,29 +297,7 @@ async function exercise(edge, old) {
       ) {
         res.setHeader("Set-Cookie", ["session=sensitive; HttpOnly", "second=1"]);
       }
-      const route =
-        /^\/api\/v1\/auth\/oauth\/(github|qq)\/(start|step-up\/(?:options|verify))$/.exec(path);
-      if (route || path === unbind || path === `${oauth}/finish`) {
-        if (path.endsWith("/start")) {
-          res.setHeader("Set-Cookie", `__Host-xca_${route[1]}${attributes}`);
-        } else if (path.endsWith("/finish")) {
-          res.setHeader("Set-Cookie", replacement);
-        } else if (path.endsWith("/options")) {
-          res.removeHeader("Set-Cookie");
-          if (body.toString() === '{"method":"email"}') {
-            res.statusCode = 202;
-            res.setHeader("Retry-After", "60");
-          }
-        } else {
-          res.statusCode = 204;
-          res.setHeader(
-            "Set-Cookie",
-            path === unbind ? replacement : `__Host-xca_${route[1]}_verify${attributes}`,
-          );
-        }
-        if (managementStatus) res.statusCode = managementStatus;
-        if (managementCookie) res.setHeader("Set-Cookie", managementCookie);
-      }
+      setOAuthResponse(path, body, res);
       res.end(res.statusCode === 204 ? undefined : Buffer.from([0, 255, 128]));
     }).listen(port, "127.0.0.1"),
   );
@@ -471,9 +478,7 @@ async function exercise(edge, old) {
         assert.equal((await send(callback, { status: 303 })).response.location, undefined);
       }
     }
-    for (const provider of ["github", "qq"]) {
-      const other = provider === "github" ? "qq" : "github";
-      await checkOAuth(provider, other);
+    async function checkStepUp(provider, other) {
       const stepUp = `${oauth}/${provider}/step-up`;
       const optionsPath = `${stepUp}/options`;
       const verifyPath = `${stepUp}/verify`;
@@ -501,6 +506,12 @@ async function exercise(edge, old) {
           else assert.equal(result.response["set-cookie"], undefined);
         }
       }
+      await checkRejectedCookies(verifyPath, optionsPath, proof, other);
+      for (const path of [stepUp, `${verifyPath}/`, `${optionsPath}/extra`])
+        await deny(path, 404, { method });
+      await deny(`${stepUp}/%76erify`, 400, { method });
+    }
+    async function checkRejectedCookies(verifyPath, optionsPath, proof, other) {
       for (const path of [verifyPath, unbind]) {
         for (const status of [200, 400, 403, 429]) {
           managementStatus = status;
@@ -534,10 +545,11 @@ async function exercise(edge, old) {
       }
       managementCookie = undefined;
       managementStatus = undefined;
-      for (const path of [stepUp, `${verifyPath}/`, `${optionsPath}/extra`])
-        await deny(path, 404, { method });
-      await deny(`${stepUp}/%76erify`, 400, { method });
     }
+    await checkOAuth("github", "qq");
+    await checkStepUp("github", "qq");
+    await checkOAuth("qq", "github");
+    await checkStepUp("qq", "github");
     for (const route of ["status", "setup", "confirm", "disable"]) {
       const result = await send(`/api/v1/auth/totp/${route}`, {
         method: route === "status" ? "GET" : "POST",
@@ -546,36 +558,39 @@ async function exercise(edge, old) {
       assert.equal(result.headers["x-xca-expected-user"], token);
       assert.equal(result.response["set-cookie"], undefined);
     }
-    const redirect = await send("/api/v1/oidc/authorize", { status: 303 });
-    assert.equal(redirect.response.location, "/auth/login#sensitive");
-    for (const route of [
-      "token",
-      "revoke",
-      "userinfo",
-      "jwks",
-      "openid-configuration",
-      "oauth-authorization-server",
-    ]) {
-      const path = `/api/v1/oidc/${route}`;
-      const result = await send(path);
-      assert.equal(
-        result.headers.authorization,
-        ["token", "userinfo", "revoke"].includes(route) ? auth : undefined,
-      );
-      assert.equal(result.headers.cookie, undefined);
-      assert.equal(result.headers[operation], undefined);
-      assert.equal(result.response["set-cookie"], undefined);
-      if (route.includes("-")) {
-        const discovery = `/.well-known/${route}`;
-        for (const method of ["GET", "HEAD"]) {
-          const found = await send(discovery + query, { method });
-          assert.equal(found.path, path + query);
-          assert.equal(found.headers.cookie, undefined);
-          assert.equal(found.headers.authorization, undefined);
+    async function checkOidc() {
+      const redirect = await send("/api/v1/oidc/authorize", { status: 303 });
+      assert.equal(redirect.response.location, "/auth/login#sensitive");
+      for (const route of [
+        "token",
+        "revoke",
+        "userinfo",
+        "jwks",
+        "openid-configuration",
+        "oauth-authorization-server",
+      ]) {
+        const path = `/api/v1/oidc/${route}`;
+        const result = await send(path);
+        assert.equal(
+          result.headers.authorization,
+          ["token", "userinfo", "revoke"].includes(route) ? auth : undefined,
+        );
+        assert.equal(result.headers.cookie, undefined);
+        assert.equal(result.headers[operation], undefined);
+        assert.equal(result.response["set-cookie"], undefined);
+        if (route.includes("-")) {
+          const discovery = `/.well-known/${route}`;
+          for (const method of ["GET", "HEAD"]) {
+            const found = await send(discovery + query, { method });
+            assert.equal(found.path, path + query);
+            assert.equal(found.headers.cookie, undefined);
+            assert.equal(found.headers.authorization, undefined);
+          }
+          await deny(discovery, 405, { method: "POST" });
         }
-        await deny(discovery, 405, { method: "POST" });
       }
     }
+    await checkOidc();
     for (const host of ["portal.test", "api.xcac.net", "api.xca.shenshijun.space"]) {
       if (host !== "portal.test")
         await deny(display, 403, { host, headers: { "x-xca-proxy-secret": edge } });

@@ -292,26 +292,26 @@ export function advanceUntil(page: Page, condition: string, budget = 120_000): P
   return page.evaluate(
     async ({ condition, budget }) => {
       const satisfied = new Function(`return (${condition})`) as () => boolean;
+      const finishCue = (animation: Animation) => {
+        if (animation.constructor.name !== "Animation") return;
+        const duration = Number(animation.effect?.getComputedTiming().duration ?? 0);
+        if (!Number.isFinite(duration) || duration <= 0) return;
+        if (Number(animation.currentTime ?? 0) >= duration) return;
+        // finish() resolves the finished promise the presentation awaits, unlike a paused seek.
+        // 结束当前提示以兑现展示层等待的 finished 承诺，单纯的暂停跳转并不保证这一点。
+        try {
+          animation.finish();
+        } catch {
+          animation.cancel();
+        }
+      };
       const deadline = performance.now() + budget;
       while (performance.now() < deadline) {
         if (satisfied()) return true;
         // Finish the cue that is currently running; the next one is only created after it ends,
         // so this advances one stage per frame instead of skipping ahead.
         // 结束当前正在跑的提示；下一个提示在它结束后才创建，因此每帧只推进一个阶段而不会跳过。
-        for (const animation of document.getAnimations()) {
-          if (animation.constructor.name !== "Animation") continue;
-          const duration = Number(animation.effect?.getComputedTiming().duration ?? 0);
-          if (!Number.isFinite(duration) || duration <= 0) continue;
-          if (Number(animation.currentTime ?? 0) >= duration) continue;
-          // finish() resolves the finished promise the presentation awaits, which a paused
-          // seek does not guarantee. 结束当前提示以兑现展示层等待的 finished 承诺，
-          // 单纯的暂停跳转并不保证这一点。
-          try {
-            animation.finish();
-          } catch {
-            animation.cancel();
-          }
-        }
+        for (const animation of document.getAnimations()) finishCue(animation);
         await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
       }
       return satisfied();

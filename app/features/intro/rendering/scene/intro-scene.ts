@@ -74,6 +74,35 @@ function orientFaces(geometry: BufferGeometry) {
   }
 }
 
+function vertexSlot(
+  slots: Uint32Array,
+  positionBits: Uint32Array,
+  normalBits: Uint32Array,
+  start: number,
+) {
+  const mask = slots.length - 1;
+  let hash = 0x811c9dc5;
+  for (let axis = 0; axis < 3; axis++) {
+    hash = Math.imul(hash ^ (positionBits[start + axis] ?? 0), 0x01000193);
+    hash = Math.imul(hash ^ (normalBits[start + axis] ?? 0), 0x01000193);
+  }
+  let slot = hash & mask;
+  while (slots[slot]) {
+    const other = ((slots[slot] ?? 0) - 1) * 3;
+    if (
+      positionBits[start] === positionBits[other] &&
+      positionBits[start + 1] === positionBits[other + 1] &&
+      positionBits[start + 2] === positionBits[other + 2] &&
+      normalBits[start] === normalBits[other] &&
+      normalBits[start + 1] === normalBits[other + 1] &&
+      normalBits[start + 2] === normalBits[other + 2]
+    )
+      break;
+    slot = (slot + 1) & mask;
+  }
+  return slot;
+}
+
 // Index exact duplicates without welding positions across hard normals or changing triangles.
 // 只合并位置与法线完全相同的顶点，保留硬边和原有三角形。
 function indexGeometry(geometry: BufferGeometry, positions: Float32Array, normals: Float32Array) {
@@ -81,48 +110,27 @@ function indexGeometry(geometry: BufferGeometry, positions: Float32Array, normal
   const positionBits = new Uint32Array(positions.buffer);
   const normalBits = new Uint32Array(normals.buffer);
   const slots = new Uint32Array(2 ** Math.ceil(Math.log2(count * 2)));
-  const mask = slots.length - 1;
   const indices = count < 65536 ? new Uint16Array(count) : new Uint32Array(count);
   const attributes = Object.entries(geometry.attributes);
   let unique = 0;
   for (let vertex = 0; vertex < count; vertex++) {
-    const start = vertex * 3;
-    let hash = 0x811c9dc5;
-    for (let axis = 0; axis < 3; axis++) {
-      hash = Math.imul(hash ^ (positionBits[start + axis] ?? 0), 0x01000193);
-      hash = Math.imul(hash ^ (normalBits[start + axis] ?? 0), 0x01000193);
+    const slot = vertexSlot(slots, positionBits, normalBits, vertex * 3);
+    const indexed = (slots[slot] ?? 0) - 1;
+    if (indexed >= 0) {
+      indices[vertex] = indexed;
+      continue;
     }
-    let slot = hash & mask;
-    for (;;) {
-      const indexed = (slots[slot] ?? 0) - 1;
-      const other = indexed * 3;
-      if (indexed < 0) {
-        indices[vertex] = unique;
-        slots[slot] = unique + 1;
-        // The indexed surfaces derive UVs and road attributes from position and normal.
-        // 采用索引的表面根据位置和法线推导纹理与道路坐标。
-        if (unique !== vertex) {
-          for (const [, attribute] of attributes) {
-            const size = attribute.itemSize;
-            attribute.array.copyWithin(unique * size, vertex * size, (vertex + 1) * size);
-          }
-        }
-        unique++;
-        break;
+    indices[vertex] = unique;
+    slots[slot] = unique + 1;
+    // The indexed surfaces derive UVs and road attributes from position and normal.
+    // 采用索引的表面根据位置和法线推导纹理与道路坐标。
+    if (unique !== vertex) {
+      for (const [, attribute] of attributes) {
+        const size = attribute.itemSize;
+        attribute.array.copyWithin(unique * size, vertex * size, (vertex + 1) * size);
       }
-      if (
-        positionBits[start] === positionBits[other] &&
-        positionBits[start + 1] === positionBits[other + 1] &&
-        positionBits[start + 2] === positionBits[other + 2] &&
-        normalBits[start] === normalBits[other] &&
-        normalBits[start + 1] === normalBits[other + 1] &&
-        normalBits[start + 2] === normalBits[other + 2]
-      ) {
-        indices[vertex] = indexed;
-        break;
-      }
-      slot = (slot + 1) & mask;
     }
+    unique++;
   }
   for (const [name, attribute] of attributes)
     geometry.setAttribute(
@@ -133,6 +141,37 @@ function indexGeometry(geometry: BufferGeometry, positions: Float32Array, normal
       ),
     );
   geometry.setIndex(new BufferAttribute(indices, 1));
+}
+
+function ledOffset(
+  source: Float32Array,
+  offset: number,
+  x: number,
+  y: number,
+  z: number,
+  nx: number,
+) {
+  const width = Math.hypot((source[offset + 7] ?? x) - x, (source[offset + 9] ?? z) - z);
+  const height = Math.abs((source[offset + 15] ?? y) - y);
+  const centerX = (x + (source[offset + 14] ?? x)) / 2;
+  const centerZ = (z + (source[offset + 16] ?? z)) / 2;
+  const column = Math.round(
+    (Math.abs(centerX - JOURNEY.roadX) - (LED_PARCEL_ORIGIN.x - JOURNEY.roadX)) / CITY_GRID.width,
+  );
+  const row = Math.round((LED_PARCEL_ORIGIN.z - centerZ) / CITY_GRID.depth);
+  const face = Math.abs(nx) > 0.5 ? 1 : 0;
+  const pattern = (row + column + (centerX < JOURNEY.roadX ? 0 : 2) + face) % CITY_LED_VARIANTS;
+  return (height > width ? CITY_LED_PORTRAIT_U : 0) + pattern * CITY_LED_PATTERN_U;
+}
+
+function axisShade(shade: Color, nx: number, ny: number, nz: number) {
+  const light = Math.abs(nz) > 0.99 ? 1 : 0.65 + 0.27 * Math.abs(ny) + 0.08 * Math.abs(nx);
+  return shade.setRGB(light, light, light, SRGBColorSpace);
+}
+
+function surfaceU(city: boolean, nx: number, x: number, z: number) {
+  if (!city) return (x + z * 0.43) / 500;
+  return (Math.abs(nx) > 0.5 ? z : x) / 500;
 }
 
 function geometryFor(source: Float32Array, material: number, triangles: number[]): BufferGeometry {
@@ -156,40 +195,21 @@ function geometryFor(source: Float32Array, material: number, triangles: number[]
     positions[vertex * 3 + 1] = -y;
     positions[vertex * 3 + 2] = z;
     normals[vertex * 3] = nx;
-    normals[vertex * 3 + 1] = -(source[offset + 4] ?? 0);
-    normals[vertex * 3 + 2] = source[offset + 5] ?? 0;
+    const ny = source[offset + 4] ?? 0;
+    const nz = source[offset + 5] ?? 0;
+    normals[vertex * 3 + 1] = -ny;
+    normals[vertex * 3 + 2] = nz;
     // Preserve the former display-space axis shading, independent of the city's lights.
     // 保留原有显示空间轴向明暗，不受城市灯光影响。
     if (colors && shade) {
-      const ny = source[offset + 4] ?? 0;
-      const nz = source[offset + 5] ?? 0;
-      const light = Math.abs(nz) > 0.99 ? 1 : 0.65 + 0.27 * Math.abs(ny) + 0.08 * Math.abs(nx);
-      shade.setRGB(light, light, light, SRGBColorSpace);
-      colors[vertex * 3] = shade.r;
-      colors[vertex * 3 + 1] = shade.g;
-      colors[vertex * 3 + 2] = shade.b;
+      axisShade(shade, nx, ny, nz).toArray(colors, vertex * 3);
     }
     if (material === CITY_LED_MATERIAL) {
-      if (vertex % 6 === 0) {
-        const width = Math.hypot((source[offset + 7] ?? x) - x, (source[offset + 9] ?? z) - z);
-        const height = Math.abs((source[offset + 15] ?? y) - y);
-        ledShape = height > width ? CITY_LED_PORTRAIT_U : 0;
-        const centerX = (x + (source[offset + 14] ?? x)) / 2;
-        const centerZ = (z + (source[offset + 16] ?? z)) / 2;
-        const column = Math.round(
-          (Math.abs(centerX - JOURNEY.roadX) - (LED_PARCEL_ORIGIN.x - JOURNEY.roadX)) /
-            CITY_GRID.width,
-        );
-        const row = Math.round((LED_PARCEL_ORIGIN.z - centerZ) / CITY_GRID.depth);
-        const face = Math.abs(nx) > 0.5 ? 1 : 0;
-        const pattern =
-          (row + column + (centerX < JOURNEY.roadX ? 0 : 2) + face) % CITY_LED_VARIANTS;
-        ledShape += pattern * CITY_LED_PATTERN_U;
-      }
+      if (vertex % 6 === 0) ledShape = ledOffset(source, offset, x, y, z, nx);
       uv[vertex * 2] = (CITY_LED_UV[(vertex % 6) * 2] ?? 0) + ledShape;
       uv[vertex * 2 + 1] = CITY_LED_UV[(vertex % 6) * 2 + 1] ?? 0;
     } else {
-      uv[vertex * 2] = (city ? (Math.abs(nx) > 0.5 ? z : x) : x + z * 0.43) / 500;
+      uv[vertex * 2] = surfaceU(city, nx, x, z);
       uv[vertex * 2 + 1] = y / 320;
     }
     across[vertex] = (x - roadBend(z).x - JOURNEY.roadX) / JOURNEY.roadWidth + 0.5;

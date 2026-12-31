@@ -70,6 +70,9 @@ export function createSeats(
     };
   });
   const visible = new Uint8Array(seats.length);
+  function setSeat(index: number, matrix: Matrix4) {
+    for (const mesh of meshes) mesh.setMatrixAt(index, matrix);
+  }
   function select(camera: PerspectiveCamera | null) {
     const view = camera && frustum(camera);
     let changed = false;
@@ -81,7 +84,7 @@ export function createSeats(
       if (visible[i] !== active) changed = true;
       visible[i] = active;
       if (!active) continue;
-      if (changed) for (const mesh of meshes) mesh.setMatrixAt(count, seat.matrix);
+      if (changed) setSeat(count, seat.matrix);
       count++;
     }
     if (!changed) return;

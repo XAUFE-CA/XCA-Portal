@@ -93,6 +93,21 @@ function observeBundle(rows: unknown[], userId: string, bundle: RoleBundle): Ass
   };
 }
 
+function observeRows(
+  assignments: unknown[],
+  input: AssignmentRequest,
+  role: Role,
+  activeOnly: boolean,
+): AssignmentObservation | undefined {
+  if (input.bundle) return observeBundle(assignments, input.userId, input.bundle);
+  for (const entry of assignments) {
+    const row = assignmentRow(entry, input.userId);
+    if (row?.role !== role || (activeOnly && !row.active)) return { state: "unknown" };
+    if (input.action === "grant" || row.id === input.assignmentId)
+      return { state: row.active ? "active" : "revoked", assignmentId: row.id };
+  }
+}
+
 // An observation describes the current record, not which request caused its state.
 // 查询结果表示当前分配状态，不用于推断是哪一次请求导致了变更。
 export async function observeAssignment(
@@ -121,13 +136,8 @@ export async function observeAssignment(
       (cursor !== null && (!isUUID(cursor) || seen.has(cursor) || activeOnly))
     )
       return { state: "unknown" };
-    if (input.bundle) return observeBundle(assignments, input.userId, input.bundle);
-    for (const entry of assignments) {
-      const row = assignmentRow(entry, input.userId);
-      if (row?.role !== role || (activeOnly && !row.active)) return { state: "unknown" };
-      if (input.action === "grant" || row.id === input.assignmentId)
-        return { state: row.active ? "active" : "revoked", assignmentId: row.id };
-    }
+    const observation = observeRows(assignments, input, role, activeOnly);
+    if (observation) return observation;
     if (cursor === null) return { state: "absent" };
     seen.add(cursor);
     query.set("cursor", cursor);

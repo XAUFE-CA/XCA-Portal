@@ -296,15 +296,16 @@ function installCoordinates(shader: WebGLProgramParametersWithUniforms, uniforms
     );
 }
 
-function buildMaterial(selector: number): IntroMaterial {
-  let material: IntroMaterial;
-  if (selector === 0) {
-    material = new MeshBasicMaterial({ color: 0xffffff, toneMapped: false, vertexColors: true });
-  } else if (selector >= 9) {
-    material = createAuditoriumMaterial(selector);
-  } else if (selector === 1 || selector === 4) {
+function isCoated(selector: number) {
+  return selector === 5 || selector === 5.4 || selector === 5.8 || selector === 8;
+}
+
+function surfaceMaterial(selector: number): IntroMaterial {
+  if (selector === 0) return new MeshBasicMaterial({ toneMapped: false, vertexColors: true });
+  if (selector >= 9) return createAuditoriumMaterial(selector);
+  if (selector === 1 || selector === 4) {
     const deck = selector === 1;
-    material = new MeshPhysicalMaterial({
+    return new MeshPhysicalMaterial({
       roughness: deck ? 0.085 : 0.16,
       metalness: deck ? 0.12 : 0,
       transmission: deck ? 0 : 0.76,
@@ -314,10 +315,11 @@ function buildMaterial(selector: number): IntroMaterial {
       clearcoat: deck ? 1 : 0,
       clearcoatRoughness: 0.045,
     });
-  } else if (selector === 5 || selector === 5.4 || selector === 5.8 || selector === 8) {
+  }
+  if (isCoated(selector)) {
     // A thin metallic solar coating supplies frontal reflection without a fictitious IOR.
     // 薄金属遮阳镀层提供正视反射，无需虚构的高折射率。
-    material = new MeshPhysicalMaterial({
+    return new MeshPhysicalMaterial({
       roughness: 0.05,
       metalness: 0.62,
       clearcoat: 0.95,
@@ -325,22 +327,20 @@ function buildMaterial(selector: number): IntroMaterial {
       specularIntensity: 1,
       ior: 1.5,
     });
-  } else if (selector === 5.2 || selector === 2) {
-    material = new MeshPhysicalMaterial({
-      roughness: selector === 5.2 ? 0.88 : 0.4,
-      metalness: selector === 5.2 ? 0 : 0.82,
-    });
-  } else {
-    let roughness = 0.55;
-    if (selector === 5.6 || selector === 5.9) roughness = 0.94;
-    if (selector === 5.7) roughness = 0.86;
-    if (selector === 8.1) roughness = 0.72;
-    if (selector === 8.4 || selector === ROOF_GLASS) roughness = 0.28;
-    material = new MeshStandardMaterial({
-      roughness,
-      metalness: selector === 8.4 || selector === ROOF_GLASS ? 0.24 : 0,
-    });
   }
+  if (selector === 5.2) return new MeshPhysicalMaterial({ roughness: 0.88, metalness: 0 });
+  if (selector === 2) return new MeshPhysicalMaterial({ roughness: 0.4, metalness: 0.82 });
+  if (selector === 8.4 || selector === ROOF_GLASS)
+    return new MeshStandardMaterial({ roughness: 0.28, metalness: 0.24 });
+  let roughness = 0.55;
+  if (selector === 5.6 || selector === 5.9) roughness = 0.94;
+  if (selector === 5.7) roughness = 0.86;
+  if (selector === 8.1) roughness = 0.72;
+  return new MeshStandardMaterial({ roughness, metalness: 0 });
+}
+
+function buildMaterial(selector: number): IntroMaterial {
+  const material = surfaceMaterial(selector);
   material.name = `intro-pbr-${selector}`;
   material.side = material.shadowSide = DoubleSide;
   material.dithering = true;
@@ -360,20 +360,23 @@ function updateMaterial(material: IntroMaterial, selector: number, palette: Intr
     material.color.copy(palette.brand);
     return;
   }
-  const daylight = palette.daylight;
-  if (selector >= 9) {
-    updateAuditoriumMaterial(material, selector, palette.auditorium);
-    return;
-  }
+  if (selector >= 9) return updateAuditoriumMaterial(material, selector, palette.auditorium);
   material.emissive.setRGB(0, 0, 0);
   material.envMapIntensity = 0.65;
-  if (selector === 1 || selector === 5.6) {
-    material.color.copy(selector === 1 ? palette.glazing : palette.pavement);
-    material.envMapIntensity = selector === 1 ? 1.55 + (1 - daylight) * 0.65 : 0.55;
+  if (material instanceof MeshPhysicalMaterial) material.sheenColor.copy(palette.fabric);
+  if (selector === 3 || selector === 6 || selector === 7)
+    return updateLight(material, selector, palette);
+  const daylight = palette.daylight;
+  if (selector === 1) {
+    material.color.copy(palette.glazing);
+    material.envMapIntensity = 1.55 + (1 - daylight) * 0.65;
+  } else if (selector === 5.6) {
+    material.color.copy(palette.pavement);
+    material.envMapIntensity = 0.55;
   } else if (selector === 4) {
     material.color.copy(palette.glazing).lerp(palette.alloy, 0.2);
     material.envMapIntensity = 1.0 + (1 - daylight) * 0.75;
-  } else if (selector === 5 || selector === 5.4 || selector === 5.8 || selector === 8) {
+  } else if (isCoated(selector)) {
     material.color.copy(palette.architecture);
     material.envMapIntensity = 1.15 + (1 - daylight) * 1.25;
   } else if (selector === 2 || selector === 5.2) {
@@ -392,24 +395,23 @@ function updateMaterial(material: IntroMaterial, selector: number, palette: Intr
   } else if (selector === 8.1 || selector === 8.4) {
     material.color.setRGB(1, 1, 1);
   } else {
-    material.color.copy(palette.architecture).multiplyScalar(selector === 8 ? 0.76 : 1);
+    material.color.copy(palette.architecture);
   }
-  if (material instanceof MeshPhysicalMaterial) material.sheenColor.copy(palette.fabric);
-  // Light sources retain colored radiance; reflective roofs never share their emission.
-  // 光源保留彩色辐射，反射屋面不会共用光源的自发光。
-  if (selector === 3 || selector === 6 || selector === 7) {
-    material.color
-      .copy(palette.accentLight)
-      .lerp(palette.accentSecondary, selector === 3 ? 0.78 : 0.18);
-    material.emissive.copy(material.color);
-    material.emissiveIntensity =
-      selector === 3
-        ? 0.004 + (1 - daylight) * 0.14
-        : selector === 6
-          ? 0.04 + (1 - daylight) * 0.28
-          : 0.48;
-    if (selector === 3) material.color.multiplyScalar(0.22);
-  }
+}
+
+function updateLight(material: MeshStandardMaterial, selector: number, palette: IntroPalette) {
+  const daylight = palette.daylight;
+  material.color
+    .copy(palette.accentLight)
+    .lerp(palette.accentSecondary, selector === 3 ? 0.78 : 0.18);
+  material.emissive.copy(material.color);
+  material.emissiveIntensity =
+    selector === 3
+      ? 0.004 + (1 - daylight) * 0.14
+      : selector === 6
+        ? 0.04 + (1 - daylight) * 0.28
+        : 0.48;
+  if (selector === 3) material.color.multiplyScalar(0.22);
 }
 
 export function createIntroMaterials(renderer: WebGLRenderer, frame: IntroFrame): IntroMaterials {

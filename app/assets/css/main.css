@@ -202,6 +202,11 @@
      压住一帧。 */
   will-change: transform;
 }
+.site-header-wrap--floating .site-header {
+  width: var(--xca-header-floating-width);
+  transform: translateY(var(--xca-header-floating-offset));
+  padding-inline: var(--xca-header-floating-padding);
+}
 .site-header-wrap:not(.site-header-wrap--floating) .site-header {
   border-radius: var(--neoverse-radius-none) var(--neoverse-radius-none) var(--neoverse-radius-card)
     var(--neoverse-radius-card);
@@ -231,11 +236,6 @@
       transform var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-linear),
       padding var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-linear);
   }
-}
-.site-header-wrap--floating .site-header {
-  width: var(--xca-header-floating-width);
-  transform: translateY(var(--xca-header-floating-offset));
-  padding-inline: var(--xca-header-floating-padding);
 }
 .site-header__brand {
   position: relative;
