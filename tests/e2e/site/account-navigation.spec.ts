@@ -44,6 +44,59 @@ test("a signed-in visitor gains the account tab and loses it after signing out",
   await expect(tabs(page)).toHaveCount(SITE.navigation.length);
 });
 
+test("sidebar motion does not add a scroll range when both layouts fit", async ({
+  page,
+  context,
+}) => {
+  const fixture = await installAccountFixture(context);
+  await page.route("**/api/v1/oidc/applications", (route) =>
+    route.fulfill({ json: { user_id: fixture.account?.account.id, applications: [] } }),
+  );
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await page.goto("/account?section=applications");
+  const rail = page.locator(".workspace-sidebar .skeleton-reveal__content .workspace-rail");
+  await expect(rail.locator('a[aria-current="page"]')).toBeVisible();
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    await page.emulateMedia({ reducedMotion });
+    const ranges = await rail.evaluate(async (sidebar) => {
+      const list = sidebar.querySelector(".ui-sidebar__nav");
+      const toggle = sidebar.querySelector("button");
+      if (!list || !toggle) throw new Error("Missing sidebar controls");
+      const ranges = [];
+      for (const collapsed of [true, false]) {
+        const before = sidebar.clientWidth;
+        toggle.click();
+        await Promise.resolve();
+        const transitions = sidebar.getAnimations();
+        let overflow = 0;
+        do {
+          overflow = Math.max(overflow, list.scrollHeight - list.clientHeight);
+          const frame = Promise.withResolvers<number>();
+          requestAnimationFrame(frame.resolve);
+          await frame.promise;
+        } while (transitions.some((motion) => motion.playState === "running"));
+        const after = sidebar.clientWidth;
+        if (collapsed ? after >= before : after <= before) {
+          throw new Error("Sidebar did not resize");
+        }
+        ranges.push(overflow);
+      }
+      return ranges;
+    });
+    expect(ranges, reducedMotion).toEqual([0, 0]);
+  }
+
+  await page.setViewportSize({ width: 1280, height: 340 });
+  const list = rail.locator(".ui-sidebar__nav");
+  const limit = await list.evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(limit).toBeGreaterThan(0);
+  const links = rail.getByRole("link");
+  await links.first().scrollIntoViewIfNeeded();
+  expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
+  await links.last().scrollIntoViewIfNeeded();
+  expect(await list.evaluate((el) => el.scrollTop)).toBe(limit);
+});
+
 test("the admin header morphs to the active sidebar icon and respects reduced motion", async ({
   page,
   context,

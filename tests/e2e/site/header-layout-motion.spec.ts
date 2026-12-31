@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { installAccountFixture } from "../support/account-center";
 import { useBriefEntry } from "../support/entry";
 import { setThemePreference } from "../support/preferences";
 
@@ -40,17 +41,18 @@ async function sampleBrandAndNavigationTrajectory(page: Page) {
       const rect = element.getBoundingClientRect();
       return { x: rect.x, width: rect.width };
     };
-    const navigationCentre = () => {
-      const element = document.querySelector(".site-navigation .ui-tabs__list");
-      if (!element) throw new Error("The navigation shell is required");
-      const rect = element.getBoundingClientRect();
-      return rect.x + rect.width / 2;
-    };
+    const list = document.querySelector(".site-navigation [role=tablist]");
+    if (!list) throw new Error("The navigation shell is required");
     const positions = [0, 0.1, 0.25, 0.5, 0.75, 1].map((progress) => {
       for (const animation of observed.headerWidths) {
         animation.currentTime = Number(animation.effect?.getComputedTiming().duration) * progress;
       }
-      return { ...brand(), centre: navigationCentre() };
+      const rect = list.getBoundingClientRect();
+      return {
+        ...brand(),
+        centre: rect.x + rect.width / 2,
+        overflow: list.scrollWidth - list.clientWidth,
+      };
     });
     const finished = observed.headerWidths.map((animation) => animation.finished);
     for (const animation of observed.headerWidths) animation.finish();
@@ -105,6 +107,7 @@ test("language changes resize the brand shell without rebounding and keep the na
       const current = samples.positions[index];
       const previous = samples.positions[index - 1];
       if (!current) throw new Error("A sampled position is required");
+      expect(current.overflow).toBeLessThanOrEqual(1);
       if (!previous) continue;
       expect(current.centre).toBeCloseTo(first.centre, 0);
       expect((current.width - previous.width) * direction).toBeGreaterThanOrEqual(-0.1);
@@ -114,6 +117,43 @@ test("language changes resize the brand shell without rebounding and keep the na
     expect(last.centre).toBeCloseTo(samples.barCentre, 0);
     await expect(page.locator("html")).not.toHaveAttribute("data-neoverse-view-transitioning");
   }
+});
+
+test("the account tab joins without a horizontal scrollbar while the profile loads", async ({
+  page,
+  context,
+}) => {
+  await installAccountFixture(context);
+  const session = Promise.withResolvers<void>();
+  await page.route("**/api/v1/auth/session", async (route) => {
+    await session.promise;
+    await route.fallback();
+  });
+  await page.goto("/account?section=profile", { waitUntil: "domcontentloaded" });
+  const shell = page.locator(".site-header .site-navigation__tabs");
+  try {
+    await expect(shell).toBeVisible();
+    await pauseHeaderWidthAnimations(page);
+  } finally {
+    session.resolve();
+  }
+  await expect(page.getByTestId("profile-save")).toBeVisible();
+  const frames = await shell.evaluate((element) => {
+    const list = element.querySelector('[role="tablist"]');
+    const [resize] = element.getAnimations();
+    if (!list || !resize?.effect) throw new Error("Expected the tab strip to expand");
+    const duration = Number(resize.effect.getComputedTiming().duration);
+    const frames = [0, 0.1, 0.5, 1].map((progress) => {
+      resize.currentTime = duration * progress;
+      return { width: element.clientWidth, overflow: list.scrollWidth - list.clientWidth };
+    });
+    resize.finish();
+    return frames;
+  });
+  expect(frames[1].width).toBeGreaterThan(frames[0].width);
+  expect(frames[1].width).toBeLessThan(frames[3].width);
+  for (const frame of frames) expect(frame.overflow).toBe(0);
+  await expect(shell.getByRole("tab", { name: "个人中心" })).toBeInViewport({ ratio: 1 });
 });
 
 test("a translated navigation item visibly interpolates its own width", async ({ page }) => {

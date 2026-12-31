@@ -13,6 +13,26 @@ body {
 ::selection {
   background: var(--neoverse-color-accent-soft);
 }
+/* The selection can still have its old offset on the first frame of a shrinking tab row.
+   Bound it by the last tab, not the viewport: long rows must still scroll to their end.
+   标签行收窄的首帧，滑块可能还在旧位置。以末项而非视口为界，保留长列表的实际滚动范围。 */
+@supports (anchor-scope: --xca-tabs-end) {
+  .ui-tabs [role="tablist"] {
+    anchor-scope: --xca-tabs-end;
+
+    > [role="tab"]:last-child {
+      anchor-name: --xca-tabs-end;
+    }
+    > .ui-tabs__indicator {
+      left: min(
+        0px,
+        anchor(--xca-tabs-end right) -
+        var(--neoverse-selection-offset, 0px) -
+        var(--neoverse-selection-width, 0px)
+      );
+    }
+  }
+}
 @layer base {
   /* Padded section icons size the glyph, not the outer box.
      带内边距的分节图标以图形定尺寸，基础重置不能覆盖组件的盒模型。 */

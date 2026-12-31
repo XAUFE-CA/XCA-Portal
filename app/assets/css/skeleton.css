@@ -15,6 +15,11 @@
   overflow: clip;
   pointer-events: none;
 }
+/* A shorter result clips the outgoing layer, not the rows inside its table scrollport.
+   结果较短时，由淡出层裁切骨架，不压缩表格滚动区。 */
+.skeleton-reveal__skeleton.skeleton-swap-leave-active {
+  grid-auto-rows: max-content;
+}
 @media (prefers-reduced-motion: no-preference) {
   .skeleton-swap-enter-active,
   .skeleton-swap-leave-active {

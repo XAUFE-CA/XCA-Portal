@@ -121,9 +121,11 @@ const groups = computed(() => {
       :aria-label="group.label"
       data-neoverse-selection-group
     >
-      <p v-if="!compact">
-        <UiSkeleton v-if="loading" width="48%" :lines="1" />
-        <template v-else>{{ group.title }}</template>
+      <p :aria-hidden="compact">
+        <span>
+          <UiSkeleton v-if="loading" width="48%" :lines="1" />
+          <template v-else>{{ group.title }}</template>
+        </span>
       </p>
       <template v-if="loading">
         <div v-for="entry in group.entries" :key="entry.to" class="workspace-placeholder__item">
@@ -196,18 +198,55 @@ const groups = computed(() => {
 }
 .workspace-group {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--neoverse-sidebar-gap);
   padding-block-start: var(--neoverse-space-4);
+  overflow-x: clip;
+}
+/* Lay out labels at the expanded width from the first frame. Only add the part of the
+   rail still to open, so an actual scrollbar keeps its gutter.
+   首帧即按展开宽度排版，只补齐侧栏尚未展开的部分，保留实际滚动条的空间。 */
+.workspace-group:not(.workspace-group--compact) {
+  grid-template-columns: calc(
+      100% +
+      var(--neoverse-sidebar-inline-size) -
+      var(--neoverse-sidebar-padding-inline) -
+      100cqi
+    );
 }
 .workspace-group p {
+  display: grid;
+  grid-template-rows: 1fr;
+  justify-self: stretch;
   margin: 0 var(--neoverse-space-2) var(--neoverse-space-2);
   color: var(--neoverse-color-text-muted);
   font-size: var(--neoverse-font-size-xs);
   line-height: var(--neoverse-line-height-snug);
 }
+.workspace-group p > span {
+  min-block-size: 0;
+  overflow: clip;
+}
 .workspace-group--compact {
   justify-items: center;
-  padding-block-start: var(--neoverse-space-2);
+  padding-block-start: calc(var(--neoverse-space-2) - var(--neoverse-sidebar-gap));
+}
+.workspace-group--compact p {
+  grid-template-rows: 0fr;
+  margin-block-end: 0;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-group {
+    --workspace-resize: var(--neoverse-motion-spatial-duration)
+      var(--neoverse-motion-spatial-easing);
+    transition: padding-block-start var(--workspace-resize);
+  }
+  .workspace-group p {
+    transition:
+      grid-template-rows var(--workspace-resize),
+      margin-block-end var(--workspace-resize);
+  }
 }
 .workspace-group + .workspace-group {
   margin-block-start: var(--neoverse-space-2);

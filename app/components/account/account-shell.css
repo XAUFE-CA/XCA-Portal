@@ -68,6 +68,7 @@
 }
 .workspace-rail {
   --neoverse-sidebar-inline-size: var(--neoverse-layout-sidebar-width);
+  container-type: inline-size;
   border: 0;
   border-radius: inherit;
   block-size: auto;
@@ -78,6 +79,24 @@
     2 *
     var(--neoverse-border-width-thin)
   );
+}
+/* Keep the previous selection inside the last group while section headings collapse.
+   分组标题收起时，旧位置的选中底板不能撑高导航滚动区。 */
+@supports (anchor-scope: --xca-sidebar-end) {
+  .workspace-rail {
+    anchor-scope: --xca-sidebar-end;
+  }
+  .workspace-group:last-child {
+    anchor-name: --xca-sidebar-end;
+  }
+  .workspace-rail .ui-navigation-selection {
+    top: min(
+      0px,
+      anchor(--xca-sidebar-end bottom) -
+      var(--neoverse-selection-block-offset, 0px) -
+      var(--neoverse-selection-height, 0px)
+    );
+  }
 }
 .workspace-placeholder__item {
   display: flex;

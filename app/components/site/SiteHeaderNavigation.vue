@@ -77,6 +77,13 @@ watch(
       if (before.has(tab)) continue;
       tab.classList.add(presenceAppearClassName);
       tab.setAttribute(presenceDataAttribute, "fade");
+      // The shell can keep growing after the tab finishes fading in.
+      // 标签淡入结束后，外框可能仍在展开。裁切跟随外框动画的结束或取消。
+      const resize = tab.closest(".site-navigation__tabs")?.getAnimations()[0];
+      if (!resize) continue;
+      tab.setAttribute("data-xca-joining", "");
+      const release = () => tab.removeAttribute("data-xca-joining");
+      void resize.finished.then(release, release);
     }
   },
 );

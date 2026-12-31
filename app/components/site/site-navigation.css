@@ -11,6 +11,15 @@
   .site-navigation__dock {
     display: none;
   }
+  /* Reveal the full-width list through the expanding rail, not a shrinking scrollport.
+     标签列表保持内容宽度，由展开中的外框裁切，避免短暂触发横向滚动。 */
+  .site-navigation__tabs :has(> [role="tablist"] > [data-xca-joining]) {
+    overflow: clip;
+
+    > [role="tablist"] {
+      min-inline-size: max-content;
+    }
+  }
   .site-header-wrap > .site-navigation {
     position: absolute;
     inset-block-start: 0;
