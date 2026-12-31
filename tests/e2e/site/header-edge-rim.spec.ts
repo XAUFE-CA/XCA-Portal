@@ -13,6 +13,18 @@ function headerRadius(page: Page) {
   });
 }
 
+async function expectCapsule(page: Page) {
+  const header = page.locator(".site-header");
+  await expect(header).toHaveCSS("border-radius", await rootValue(page, "--neoverse-radius-pill"));
+  await header.evaluate(async (element) => {
+    const transitions = element.getAnimations().filter((motion) => motion instanceof CSSTransition);
+    await Promise.all(transitions.map((motion) => motion.finished));
+  });
+  if (await page.evaluate(() => CSS.supports("corner-shape", "round"))) {
+    await expect(header).toHaveCSS("corner-shape", /^(round|superellipse\(1\))$/);
+  }
+}
+
 function rootValue(page: Page, property: string) {
   return page.evaluate(
     (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(),
@@ -56,7 +68,7 @@ test("the desktop header detaches into a compact capsule without changing its he
 
   await page.evaluate(() => window.scrollTo({ top: 240, behavior: "instant" }));
   await expect(page.locator(".site-header-wrap")).toHaveClass(/floating/);
-  await expect.poll(() => headerRadius(page)).toBe(`${attached.height / 2}px`);
+  await expectCapsule(page);
   expect((await header.boundingBox())?.height).toBe(attached.height);
 });
 
@@ -75,7 +87,7 @@ test("the mobile header becomes a compact capsule without replacing the bottom D
 
   await page.evaluate(() => window.scrollTo({ top: 240, behavior: "instant" }));
   await expect(page.locator(".site-header-wrap")).toHaveClass(/floating/);
-  await expect.poll(() => headerRadius(page)).toBe(`${attached.height / 2}px`);
+  await expectCapsule(page);
   await expect(dock).toBeVisible();
   expect((await header.boundingBox())?.height).toBe(attached.height);
 });

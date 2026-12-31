@@ -174,9 +174,6 @@
   );
   --xca-header-floating-offset: var(--neoverse-space-4);
   --xca-header-floating-padding: var(--neoverse-space-5);
-  /* Match the end radius to the bar height so the corners round at the pace of the morph.
-     端部半径取顶栏高度的一半，让收拢时的圆角跟随形变。 */
-  --xca-header-floating-radius: calc(var(--xca-header-min-height) / 2);
   width: 100%;
   margin-inline: auto;
   min-height: var(--xca-header-min-height);
@@ -188,16 +185,16 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: var(--neoverse-space-5);
-  /* Keep the lower corners rounded before the bar detaches.
-     顶栏收拢前，底部两角也保留卡片圆角。 */
-  border-radius: var(--neoverse-radius-none) var(--neoverse-radius-none) var(--neoverse-radius-card)
-    var(--neoverse-radius-card);
   transform: translateY(0);
   /* Keep the glass bar on one composited layer across tab visibility changes; otherwise Chrome
      can wake the page with the bar painted behind the content for one frame.
      让玻璃页头在标签页可见性变化时保持同一合成层；否则 Chrome 唤醒页面时页头可能被内容
      压住一帧。 */
   will-change: transform;
+}
+.site-header-wrap:not(.site-header-wrap--floating) .site-header {
+  border-radius: var(--neoverse-radius-none) var(--neoverse-radius-none) var(--neoverse-radius-card)
+    var(--neoverse-radius-card);
 }
 /* Paint the restored header before hydration, without playing a timed morph.
    水合前直接绘制恢复后的顶栏形态，不播放形变过渡。 */
@@ -212,7 +209,8 @@
   to {
     width: var(--xca-header-floating-width);
     transform: translateY(var(--xca-header-floating-offset));
-    border-radius: var(--xca-header-floating-radius);
+    border-radius: var(--neoverse-radius-pill);
+    corner-shape: var(--neoverse-corner-capsule);
     padding-inline: var(--xca-header-floating-padding);
   }
 }
@@ -221,14 +219,12 @@
     transition:
       width var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-linear),
       transform var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-linear),
-      border-radius var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-linear),
       padding var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-linear);
   }
 }
 .site-header-wrap--floating .site-header {
   width: var(--xca-header-floating-width);
   transform: translateY(var(--xca-header-floating-offset));
-  border-radius: var(--xca-header-floating-radius);
   padding-inline: var(--xca-header-floating-padding);
 }
 .site-header__brand {

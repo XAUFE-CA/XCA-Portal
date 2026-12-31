@@ -163,7 +163,13 @@ onBeforeUnmount(() => {
     :data-xca-account="authenticated ? 'member' : 'guest'"
   >
     <a class="skip-link" href="#main-content">{{ t("nav.skip") }}</a>
-    <UiSurface as="header" surface="auto" id="xca-header-surface" class="site-header">
+    <UiSurface
+      as="header"
+      surface="auto"
+      :radius="floating ? 'pill' : undefined"
+      id="xca-header-surface"
+      class="site-header"
+    >
       <div class="site-header__brand">
         <SiteLogo />
         <UiBadge size="sm" variant="info" class="site-brand-tag">
