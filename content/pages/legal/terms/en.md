@@ -3,7 +3,7 @@ document: terms
 locale: en
 title: Terms of Service
 description: Terms for accessing and using XCA Portal, including accounts, authentication, the account center, membership and permissions, activity participation, Showcase submissions, unified identity authorization, acceptable use, intellectual property, and liability.
-updated: "2026-12-30"
+updated: "2026-12-31"
 status: effective
 ---
 
@@ -94,7 +94,7 @@ An invitation is bound to the target email address and may be used only by the i
 
 ### 3.2 Safekeeping credentials
 
-Protect access to your bound email account, safeguard invitation codes, verification codes, session credentials, authenticator secrets, recovery codes and Passkey authenticators, and do not disclose authentication credentials to others. If you discover unauthorized use of your account or lose your Passkey, contact XCA immediately under Section 11.
+Protect access to your bound email account, keep any GitHub or QQ account you link secure, safeguard invitation codes, verification codes, session credentials, authenticator secrets, recovery codes and Passkey authenticators, and do not disclose authentication credentials to others. If you discover unauthorized use of your account or lose your Passkey, contact XCA immediately under Section 11.
 
 To remove an authenticator app, you need recent email verification and must confirm with a TOTP or recovery code. Removal invalidates all Portal sessions started with TOTP for your account and their linked authorized app sessions. It does not end Portal sessions started by other methods and may not end local app sessions.
 

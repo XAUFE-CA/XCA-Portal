@@ -3,7 +3,7 @@ document: privacy
 locale: en
 title: Privacy Policy
 description: How XCA Portal processes personal information in public browsing, accounts and authentication, the account center, membership and permissions, activity registration and check-in, Showcase submissions, unified identity authorization, and external resource requests.
-updated: "2026-12-30"
+updated: "2026-12-31"
 status: effective
 ---
 
@@ -67,6 +67,7 @@ Accounts require an invitation. Sign in with a code sent to your bound email or,
 | TOTP credentials | Enrolled in account security | Store the encrypted shared secret, enrollment time, last accepted time step and recovery code digests for sign-in, step-up verification, replay prevention and removal. The browser creates the setup QR code locally. |
 | GitHub sign-in | You choose to link or sign in with GitHub | Identify the link by the numeric account ID returned by GitHub and record when you linked and last signed in. The Portal extracts only this ID from public profile data. It does not match email addresses or usernames or store authorization codes, access tokens or other GitHub profile data. |
 | QQ sign-in | You choose to link or sign in with QQ | Store the website application ID (AppID), your QQ identifier for that application (OpenID) and when you linked and last signed in. Although QQ's default permission includes basic profile access, the Portal does not request your profile, read your nickname, avatar or QQ number, or store authorization codes, access tokens or refresh tokens. |
+| Third-party sign-in authorization flows | When you choose GitHub or QQ to sign in, link or unlink | Temporarily store the provider, app ID (GitHub OAuth App or QQ AppID), callback URL, random state and browser-binding digests, external account identifier, linked account, session or binding, and a one-time result digest to bind the callback to the initiating browser and complete the operation once; valid for up to 5 minutes from initiation, deleted on success and cleared on schedule after expiry. |
 
 The Portal does not store plaintext verification codes, invitation credentials, or session credentials. Email addresses, invitation codes and verification codes entered through authentication flows do not enter terminal history, terminal output or Portal application logs; information entered manually in ordinary commands may enter history.
 
@@ -367,7 +368,7 @@ To request removal or deletion of a cover, email the address in Section 10 with 
 
 ### 7.3 Deletion and backups
 
-On account deletion, the Portal invalidates sign-in sessions, app grants and authorized app sessions and revokes or deletes Passkey and TOTP credentials. XCA must delete or anonymize email addresses, usernames, real names, academic details, bios, avatars and other personal information. Registration, attendance, review and audit records are not automatically erased. Using an account ID only as an internal link does not by itself make a record anonymous. This section also applies to records that can still identify a person.
+On account deletion, the Portal invalidates sign-in sessions, app grants and authorized app sessions, revokes or deletes Passkey and TOTP credentials, and removes or deletes GitHub and QQ account links. XCA must delete or anonymize email addresses, usernames, real names, academic details, bios, avatars and other personal information. Registration, attendance, review and audit records are not automatically erased. Using an account ID only as an internal link does not by itself make a record anonymous. This section also applies to records that can still identify a person.
 
 If a retention period set by law or administrative regulation has not expired or deletion or anonymization is technically difficult, all processing other than storage and necessary security measures must stop. Backup copies are removed as their backups rotate or are cleaned. Manual archives have no fixed 30-day period. Confirmed deletion requests must be applied before restoring access under Section 5.5.
 
