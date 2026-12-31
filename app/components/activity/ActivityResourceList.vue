@@ -81,6 +81,7 @@ function displayHost(raw: string) {
   gap: var(--neoverse-space-3);
   padding: var(--neoverse-space-3) var(--neoverse-space-4);
   border-radius: inherit;
+  corner-shape: inherit;
 }
 
 .resource-main {

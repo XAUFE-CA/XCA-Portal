@@ -227,7 +227,6 @@ async function choose(day: number) {
 .week-selection {
   grid-area: 1 / 1;
   display: grid;
-  justify-items: center;
   pointer-events: none;
   translate: calc(var(--day-index) * (100% + var(--day-gap)));
 }
@@ -264,8 +263,10 @@ async function choose(day: number) {
   scroll-margin-block-start: var(--activity-top);
 }
 .week-selection::before,
+.week-days button::after,
 .week-label {
   inline-size: min(100%, var(--neoverse-space-16));
+  margin-inline: auto;
 }
 .week-label {
   align-self: stretch;

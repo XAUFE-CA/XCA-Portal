@@ -302,4 +302,16 @@ async function reload(message?: MessageKey) {
 .review-search {
   flex: 1;
 }
+@container ui-table (width <= 48rem) {
+  /* The stacked body owns the visible corners; the caption stays outside the clip.
+     堆叠时由表体统一裁切圆角，表格标题留在裁切范围外。 */
+  tbody {
+    overflow: clip;
+    border-radius: inherit;
+    corner-shape: inherit;
+  }
+  td {
+    border-radius: 0;
+  }
+}
 </style>
