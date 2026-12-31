@@ -46,6 +46,18 @@ watch(busy, (value) => emit("busy", value), { flush: "sync" });
 watch(removed, (value) => {
   if (value) emit("removed");
 });
+
+function downloadRecoveryCodes() {
+  const codes = recovery.value;
+  if (!codes) return;
+  const file = new Blob([codes.join("\r\n"), "\r\n"], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "xca-recovery-codes.txt";
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
 </script>
 
 <template>
@@ -104,8 +116,13 @@ watch(removed, (value) => {
       >
         <li v-for="(item, index) in recovery" :key="index"><code>{{ item }}</code></li>
       </UiGrid>
-      <div class="account-actions">
-        <UiButton data-testid="totp-saved" @click="dismiss">{{ t("accountTotp.saved") }}</UiButton>
+      <div class="account-actions" data-neoverse-locale-group>
+        <UiButton type="button" data-testid="totp-download" @click="downloadRecoveryCodes">
+          {{ t("accountTotp.download") }}
+        </UiButton>
+        <UiButton type="button" variant="secondary" data-testid="totp-saved" @click="dismiss">
+          {{ t("accountTotp.saved") }}
+        </UiButton>
       </div>
     </template>
     <ManagementEmailForm

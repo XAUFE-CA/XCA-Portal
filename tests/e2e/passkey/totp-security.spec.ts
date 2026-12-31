@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import {
   account,
@@ -60,6 +61,27 @@ async function submitCode(page: Page, action: "confirm" | "disable", code: strin
   expect(response.headers()["cache-control"]).toContain("no-store");
 }
 
+async function downloadRecoveryCodes(page: Page, codes: string[]) {
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const button = page.getByTestId("totp-download");
+  await button.scrollIntoViewIfNeeded();
+  await expect(button).toBeInViewport({ ratio: 1 });
+  const [file] = await Promise.all([page.waitForEvent("download"), button.click()]);
+  try {
+    expect(file.suggestedFilename()).toBe("xca-recovery-codes.txt");
+    const text = await readFile(await file.path(), "utf8");
+    // Keep recovery codes out of assertion diagnostics.
+    // 断言失败时不输出恢复码。
+    expect(text.trimEnd().replaceAll("\r\n", "\n") === codes.join("\n")).toBe(true);
+    await expect(page.getByTestId("totp-recovery")).toBeVisible();
+    await expect(page.getByTestId("totp-saved")).toBeEnabled();
+  } finally {
+    await file.delete();
+    if (viewport) await page.setViewportSize(viewport);
+  }
+}
+
 test("@live-passkey account binds an authenticator, clears recovery codes on logout and removes it", async ({
   page,
   request,
@@ -105,6 +127,7 @@ test("@live-passkey account binds an authenticator, clears recovery codes on log
     const first = codes[0];
     if (!first || !/^[A-F0-9]{20}$/.test(first)) throw new Error("Missing recovery code");
     expect(new Set(codes).size).toBe(codes.length);
+    await downloadRecoveryCodes(page, codes);
 
     const peer = await context.newPage();
     try {
@@ -131,6 +154,7 @@ test("@live-passkey account binds an authenticator, clears recovery codes on log
     await expectSessionWithoutOTP(await sessionCookie(context));
     await expect(page.getByTestId("totp-readiness")).toContainText("24");
     expect(await recovery.count()).toBe(0);
+    await expect(page.getByTestId("totp-download")).toHaveCount(0);
     await page.getByTestId("totp-remove").click();
     await verifyEmail();
     await expectSessionWithoutOTP(await sessionCookie(context));
