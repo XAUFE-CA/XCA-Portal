@@ -86,6 +86,17 @@ test("a full member directory and status history share their panels' blur", asyn
   const results = page.getByTestId("admin-members").locator(".admin-panel").last();
   const links = results.getByRole("link");
   await expect(links).toHaveCount(members.length);
+  await expect(results).toHaveCSS("backdrop-filter", /blur\(/);
+  const moving = await results.evaluate(async (panel) => {
+    const tint = getComputedStyle(panel).backgroundColor;
+    const scrolled = Promise.withResolvers<void>();
+    window.addEventListener("scroll", () => scrolled.resolve(), { once: true });
+    window.scrollBy({ top: innerHeight / 2, behavior: "instant" });
+    await scrolled.promise;
+    const style = getComputedStyle(panel);
+    return { filter: style.backdropFilter, sameTint: style.backgroundColor === tint };
+  });
+  expect(moving).toEqual({ filter: "none", sameTint: true });
   await expectFlatRows(results.locator("tbody tr"), members.length);
   await expect(links.last()).toBeInViewport();
   await expect(results).toHaveCSS("backdrop-filter", /blur\(/);

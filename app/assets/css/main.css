@@ -31,7 +31,6 @@
         var(--neoverse-color-ambient-violet),
         transparent
       );
-    background-attachment: fixed;
   }
 }
 .page-container {
@@ -65,7 +64,24 @@
     );
   background-color: var(--xca-home-canvas);
   background-image: var(--xca-home-canvas-image);
-  background-attachment: fixed;
+}
+/* Paint the shared gradients once on a viewport layer, not on every scrolling tile.
+   Inherit the images so theme changes and the UI library's document palette stay in sync.
+   渐变仅在视口层绘制，不随长页面的每块内容重复栅格化。继承原图层以同步主题和组件库配色。 */
+body,
+.site-shell--home,
+.site-shell--activities {
+  background-size: 0 0;
+}
+body::before,
+.site-shell--home::before,
+.site-shell--activities::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: inherit;
 }
 /* Keep the document rail clear of the header and near the viewport edge.
    让文档滚动条避开页头并贴近视口边缘。 */

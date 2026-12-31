@@ -8,7 +8,16 @@
 }
 body {
   margin: 0;
-  background-color: var(--neoverse-color-surface-canvas);
+  background-color: transparent;
+  background-attachment: scroll;
+}
+/* The table only covers the page canvas. Keep its tint instead of switching to the
+   opaque capture color when sampling stops, especially in the dark theme.
+   表格面板下方只有画布。暂停采样时保留原有底色，避免深色主题闪过不透明的截取底色。 */
+@layer neoverse-glass-nesting {
+  .site-main :is(.admin-panel, .activity-panel)[data-neoverse-glass-sampling="paused"] {
+    background-color: revert-layer;
+  }
 }
 ::selection {
   background: var(--neoverse-color-accent-soft);

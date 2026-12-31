@@ -1,7 +1,10 @@
-/* The opaque site shell covers the fixed body gradients, but they still trigger scroll repaints.
-   站点框架的不透明底色已盖住 body 的固定渐变，保留它们仍会触发滚动重绘。 */
+/* The about page paints its own backdrop instead of the document gradients.
+   关于页自绘背景，无需文档渐变层。 */
 html[data-xca-about-page] body {
   background-image: none;
+  &::before {
+    content: none;
+  }
 }
 .about-page {
   --about-hero-overlap: clamp(var(--neoverse-space-6), 4.2vw, var(--neoverse-space-14));
