@@ -57,7 +57,9 @@ function cookie(r) {
     const route = oauthRoute.exec(r.uri);
     if (!route && !/xca_(?:totp|passkey|admin)_verify/.test(incoming)) return incoming;
     const write = r.method === "POST";
-    const totp = write ? totpWrite.test(r.uri) : r.method === "GET" && r.uri === "/api/v1/auth/totp/status";
+    const totp = write
+      ? totpWrite.test(r.uri)
+      : r.method === "GET" && r.uri === "/api/v1/auth/totp/status";
     return incoming
       .split(";")
       .map((part) => part.trim())

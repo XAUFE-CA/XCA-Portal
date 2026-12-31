@@ -60,9 +60,7 @@ function requestHeaders(pathname: string, method?: string) {
   if (CLIENT_ENDPOINTS.includes(pathname)) return CLIENT_HEADERS;
   if (PUBLIC_ENDPOINTS.includes(pathname)) return PUBLIC_HEADERS;
   if (/^\/api\/v1\/auth\/(?:totp|passkeys|admin)\/email(?:\/|$)/.test(pathname))
-    return method === "POST" && MANAGEMENT_EMAIL.test(pathname)
-      ? STEP_UP_HEADERS
-      : PUBLIC_HEADERS;
+    return method === "POST" && MANAGEMENT_EMAIL.test(pathname) ? STEP_UP_HEADERS : PUBLIC_HEADERS;
   if (pathname.startsWith(OAUTH_PREFIX)) {
     const route = OAUTH_ROUTE.exec(pathname);
     if (route) return route[2]?.startsWith("step-up/") ? STEP_UP_HEADERS : BROWSER_HEADERS;

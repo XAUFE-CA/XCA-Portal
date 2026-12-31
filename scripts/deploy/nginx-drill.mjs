@@ -260,7 +260,10 @@ async function exercise(edge, old) {
       } else {
         res.statusCode = 204;
         const key = email ? (email[1] === "passkeys" ? "passkey" : email[1]) : route?.[1];
-        res.setHeader("Set-Cookie", path === unbind ? replacement : `__Host-xca_${key}_verify${attributes}`);
+        res.setHeader(
+          "Set-Cookie",
+          path === unbind ? replacement : `__Host-xca_${key}_verify${attributes}`,
+        );
       }
       if (managementStatus) res.statusCode = managementStatus;
       if (managementCookie) res.setHeader("Set-Cookie", managementCookie);
@@ -552,8 +555,16 @@ async function exercise(edge, old) {
     await checkOAuth("qq", "github");
     await checkStepUp("qq", "github");
     const proofs = `${cookie}; __Host-xca_totp_verify=sensitive; __Host-xca_passkey_verify=sensitive; __Host-xca_admin_verify=sensitive; xca_admin_verify_dev=wrong`;
-    for (const path of [session, "/api/v1/rbac/step-up/verify", "/api/v1/gallery/purge", "/api/v1/auth/passkeys/step-up/options"]) {
-      assert.equal((await send(path, { method, headers: { cookie: proofs } })).headers.cookie, cookie);
+    for (const path of [
+      session,
+      "/api/v1/rbac/step-up/verify",
+      "/api/v1/gallery/purge",
+      "/api/v1/auth/passkeys/step-up/options",
+    ]) {
+      assert.equal(
+        (await send(path, { method, headers: { cookie: proofs } })).headers.cookie,
+        cookie,
+      );
     }
     const managementRoutes = {
       totp: ["status", "setup", "confirm", "disable"].map((route) => `auth/totp/${route}`),

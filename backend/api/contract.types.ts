@@ -45,7 +45,9 @@ export type ContractAssertions = [
   >,
   Assert<
     Equal<
-      operations["requestEmailCode" | ManagementCode]["responses"][202]["content"]["application/json"],
+      operations[
+        | "requestEmailCode"
+        | ManagementCode]["responses"][202]["content"]["application/json"],
       components["schemas"]["EmailCodeAccepted"]
     >
   >,
