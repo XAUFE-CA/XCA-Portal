@@ -11,6 +11,7 @@
   skills/                可复用的方法与模板
     repo-conventions/     规范入口：通用方法指向 SkillLoom，此处只列本仓库路径
     conventional-commits/ 提交信息、暂存范围与提交前核对流程（提交时直接调用）
+    pre-push-check/       推送前快速检查与失败阻断（推送时直接调用）
 ```
 
 ## notes/

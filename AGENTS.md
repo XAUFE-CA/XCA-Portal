@@ -157,5 +157,6 @@ public/                 静态资产
 - `docs/` 放现行架构与接口、ADR、测试和写作规范。部署手册归 `deploy/runbooks/`，审计快照与实施计划归 `.agents/notes/`。命名和归档见 [文档分工](docs/AGENTS.md#命名与分工)。`.agents/skills/` 放可复用的方法与模板，其余子目录预留给 commands 等 Agent 资源，不放过程材料。
 - 完成前核对 Diff/status，交付修改原因、文件、实际验证结果、失败和遗留风险。
 - 只有明确请求才提交；提交信息按 [组织协作规范](https://github.com/XAUFE-CA/.github/blob/main/COLLABORATION.md#4-git-commit-message-规范) 使用 Conventional Commits，提交前直接调用 `conventional-commits` skill（`.agents/skills/conventional-commits/SKILL.md`）。多 Agent 如被授权，先按模块协调文件所有权，不相互覆盖。
+- 每次推送前直接调用 [pre-push-check](.agents/skills/pre-push-check/SKILL.md) skill。未获明确推送授权或检查未通过时，禁止推送。
 
 相关测试与实现同笔提交，不另拆测试提交。远端 CI 与 required checks 的配置和结果须分别核验。
