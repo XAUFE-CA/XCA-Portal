@@ -142,6 +142,12 @@ function environmentMatches(ctx, api, actual, legacy) {
   const previousLimits =
     api === ctx.previousModel &&
     Object.keys(limits).every((key) => !actual.has(key) && !ctx.env[key]);
+  // Before v23 Compose omitted the TOTP key rather than passing an empty value.
+  // v23 以前的 Compose 不传 TOTP 密钥，而不是传入空值。
+  const beforeTotp =
+    api === ctx.previousModel &&
+    ctx.record.previousSchema < 23 &&
+    !actual.has("TOTP_ENCRYPTION_KEY");
   // A previous container can predate either provider, but never accept half a pair.
   // 旧容器可能尚不支持某个登录渠道，但不允许只缺少一项配置。
   const missingPair = (key) =>
@@ -153,6 +159,7 @@ function environmentMatches(ctx, api, actual, legacy) {
     ([key, value]) =>
       !(legacy && mediaKeys.includes(key)) &&
       !(previousLimits && Object.hasOwn(limits, key)) &&
+      !(beforeTotp && key === "TOTP_ENCRYPTION_KEY" && value === "") &&
       actual.get(key) !== value &&
       !missingPair(key),
   );

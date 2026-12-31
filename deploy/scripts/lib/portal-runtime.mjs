@@ -194,7 +194,7 @@ function checkContainer(item, artifact, expected, base, temporary) {
     c.Labels["com.docker.compose.oneoff"] !== (temporary ? "True" : "False") ||
     c.User !== user ||
     !equal(c.Cmd, base.Cmd) ||
-    !equal(c.Entrypoint, base.Entrypoint) ||
+    !equal(c.Entrypoint ?? null, base.Entrypoint ?? null) ||
     c.WorkingDir !== base.WorkingDir ||
     !equal(c.Healthcheck, base.Healthcheck) ||
     !equal(c.Env.toSorted(), env.sort()) ||

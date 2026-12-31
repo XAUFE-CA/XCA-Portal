@@ -61,6 +61,25 @@ test("OAuth preflight rejects leaked CLI credentials and partial legacy environm
   expect(host.changes).toEqual([]);
 });
 
+test("only a pre-v23 API with TOTP disabled may omit the key", async () => {
+  const host = fixture();
+  host.initial = host.schema = 22;
+  host.target = MAX_SCHEMA;
+  const plan = () => host.run("plan", "--digest", NEW);
+  expect((await plan()).status).toBe("PASS");
+
+  host.schema = 23;
+  expect((await plan()).error).toContain("environment");
+  host.schema = 22;
+  const key = Buffer.alloc(32, "totp").toString("base64");
+  host.activeSettings.TOTP_ENCRYPTION_KEY = key;
+  expect((await plan()).error).toContain("environment");
+  delete host.activeSettings.TOTP_ENCRYPTION_KEY;
+  writeSecretFile(host.config, `${readFileSync(host.config, "utf8")}TOTP_ENCRYPTION_KEY=${key}\n`);
+  expect((await plan()).error).toContain("environment");
+  expect(host.changes).toEqual([]);
+});
+
 for (const version of [22, 23, 24]) {
   test(`v${version} remains healthy while planning its remaining migrations and cannot replace a migrated v25 API`, async () => {
     const host = fixture();

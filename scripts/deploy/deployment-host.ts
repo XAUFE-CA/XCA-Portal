@@ -109,6 +109,7 @@ class Host {
   inspect() {
     const changed = this.failure === "runtime" && this.current === NEW;
     const hasMedia = this.current === NEW || this.initial >= 21;
+    const totp = this.current === OLD && this.initial >= 23 ? { TOTP_ENCRYPTION_KEY: "" } : {};
     return JSON.stringify([
       {
         Id: id,
@@ -119,7 +120,7 @@ class Host {
           Image: REPO + this.current,
           Cmd: ["/usr/local/bin/api"],
           Env: Object.entries(
-            hasMedia ? { ...this.api, ...this.media, ...this.activeSettings } : this.api,
+            hasMedia ? { ...this.api, ...this.media, ...totp, ...this.activeSettings } : this.api,
           ).map(([key, value]) => `${key}=${changed ? "wrong" : value}`),
         },
         Mounts: [
@@ -225,6 +226,7 @@ class Host {
     const { XCA_BACKEND_IMAGE: image, ...settings } = env;
     const values = parseEnvFile(this.config);
     for (const key of [
+      "TOTP_ENCRYPTION_KEY",
       "GITHUB_OAUTH_CLIENT_ID",
       "GITHUB_OAUTH_CLIENT_SECRET",
       "QQ_OAUTH_CLIENT_ID",

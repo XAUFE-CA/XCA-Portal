@@ -243,6 +243,15 @@ test("status reports unverified runtime state without probing or changing contai
   expect(() => portalExists(ctx)).toThrow("exactly one");
 });
 
+test("Docker reports a null container entrypoint when the image omits it", async () => {
+  const { ctx, live } = host();
+  Object.assign(live.Config, { Entrypoint: null });
+  expect(await inspectPortal(ctx, artifact, settings)).toMatchObject({
+    imageId,
+    health: "healthy",
+  });
+});
+
 test("public SSR is opt-in and stale build, CSS and disabled proxy regressions block acceptance", async () => {
   const { ctx, state, urls } = host();
   state.publicRevision = "stale";
@@ -283,6 +292,9 @@ driftCases(host, {
   },
   version: ({ local }) => {
     local.Config.Labels["org.opencontainers.image.version"] = "old";
+  },
+  entrypoint: ({ live }) => {
+    Object.assign(live.Config, { Entrypoint: ["/bin/sh"] });
   },
   port: ({ live }) => {
     live.NetworkSettings.Ports["3000/tcp"][0].HostIp = "0.0.0.0";
