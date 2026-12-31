@@ -92,6 +92,37 @@ test("the mobile header becomes a compact capsule without replacing the bottom D
   expect((await header.boundingBox())?.height).toBe(attached.height);
 });
 
+test("the mobile header covers the safe area until it floats below it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const session = await page.context().newCDPSession(page);
+  const top = 32;
+  await session.send("Emulation.setSafeAreaInsetsOverride", { insets: { top } });
+  await page.goto("/about");
+  const header = page.locator(".site-header");
+  const wrap = page.locator(".site-header-wrap");
+  await expect(wrap).toHaveClass(/animated/);
+  const attached = await header.boundingBox();
+  if (!attached) throw new Error("The mobile header must be visible");
+  expect(attached.y).toBe(0);
+  for (const control of [".site-header__brand", ".site-menu"]) {
+    expect((await header.locator(control).boundingBox())?.y).toBeGreaterThanOrEqual(top);
+  }
+
+  const height = (await wrap.boundingBox())?.height;
+  await page.evaluate(() => window.scrollTo({ top: 240, behavior: "instant" }));
+  await expect(wrap).toHaveClass(/floating/);
+  const floating = await header.boundingBox();
+  if (!floating) throw new Error("The floating header must be visible");
+  expect(floating.y).toBeGreaterThanOrEqual(top);
+  expect(floating.height).toBe(attached.height - top);
+  expect((await wrap.boundingBox())?.height).toBe(height);
+
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(wrap).not.toHaveClass(/floating/);
+  expect(await header.boundingBox()).toEqual(attached);
+});
+
 test("the header keeps the shared glass edge and outer shadow without an inset stroke", async ({
   page,
 }) => {

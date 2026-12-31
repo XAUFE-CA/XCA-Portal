@@ -189,7 +189,7 @@ body::before,
   top: 0;
   z-index: var(--neoverse-layout-layer-sticky);
   --xca-header-min-height: var(--neoverse-space-15);
-  padding-block-start: env(safe-area-inset-top, 0px);
+  --xca-header-safe-top: env(safe-area-inset-top, 0px);
   min-height: calc(var(--xca-header-min-height) + var(--neoverse-space-4));
   padding-bottom: var(--neoverse-space-4);
 }
@@ -200,10 +200,15 @@ body::before,
   );
   --xca-header-floating-offset: var(--neoverse-space-4);
   --xca-header-floating-padding: var(--neoverse-space-5);
+  /* Keep the safe area inside the glass at the page top and above the floating capsule.
+     贴顶时玻璃覆盖安全区，悬浮时安全区留在胶囊上方。 */
+  --xca-header-inset: var(--xca-header-safe-top);
   width: 100%;
   margin-inline: auto;
-  min-height: var(--xca-header-min-height);
-  padding: var(--neoverse-space-1) var(--neoverse-layout-gutter-inline);
+  margin-top: calc(var(--xca-header-safe-top) - var(--xca-header-inset));
+  min-height: calc(var(--xca-header-min-height) + var(--xca-header-inset));
+  padding: calc(var(--neoverse-space-1) + var(--xca-header-inset))
+    var(--neoverse-layout-gutter-inline) var(--neoverse-space-1);
   display: grid;
   /* Equal side tracks keep the middle track on the bar's midline, so the navigation stays
      centred even while the brand and settings animate to another language's width. */
@@ -219,6 +224,7 @@ body::before,
   will-change: transform;
 }
 .site-header-wrap--floating .site-header {
+  --xca-header-inset: 0px;
   width: var(--xca-header-floating-width);
   transform: translateY(var(--xca-header-floating-offset));
   padding-inline: var(--xca-header-floating-padding);
@@ -238,6 +244,7 @@ body::before,
 }
 @keyframes xca-header-restored {
   to {
+    --xca-header-inset: 0px;
     width: var(--xca-header-floating-width);
     transform: translateY(var(--xca-header-floating-offset));
     border-radius: var(--neoverse-radius-pill);
@@ -250,6 +257,8 @@ body::before,
     transition:
       width var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-linear),
       transform var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-linear),
+      margin-top var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-linear),
+      min-height var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-linear),
       padding var(--neoverse-motion-duration-standard) var(--neoverse-motion-easing-linear);
   }
 }
