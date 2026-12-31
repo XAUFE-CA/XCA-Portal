@@ -309,10 +309,6 @@ test("switching the session before a TOTP proof returns cannot send the deletion
   page,
 }) => {
   const state = await setup(page);
-  await page.route(options, (route) => {
-    state.account.account = alternate;
-    return route.fulfill({ json: { step_up_id: proof } });
-  });
   await openReviews(page);
   const { dialog, remove, reason, name, totp, code, confirm } = controls(page);
   await remove.click();
@@ -320,6 +316,14 @@ test("switching the session before a TOTP proof returns cannot send the deletion
   await name.fill(candidate.name);
   await totp.press("Space");
   await code.fill("012345");
+  // The first session check refreshes the original profile in parallel with the TOTP request.
+  // 首次会话检查会与 TOTP 请求并行刷新原账号资料，等资料返回后再切换账号。
+  const originalProfile = page.waitForResponse("**/api/v1/account/me");
+  await page.route(options, async (route) => {
+    await originalProfile;
+    state.account.account = alternate;
+    return route.fulfill({ json: { step_up_id: proof } });
+  });
   await confirm.click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("main")).toContainText("访问被拒绝");
