@@ -173,7 +173,7 @@
   justify-content: space-between;
 }
 @media (max-width: 38rem), (pointer: coarse) {
-  .xca-terminal-interaction__footer kbd {
+  .xca-terminal-interaction__footer .ui-button__trailing {
     display: none;
   }
 }

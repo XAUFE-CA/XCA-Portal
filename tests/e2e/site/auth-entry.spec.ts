@@ -264,6 +264,24 @@ async function rejectDamagedLink({ page }: PlaywrightTestArgs) {
   await expect(page.locator("#xca-interaction-input")).toHaveCount(0);
 }
 
+async function expectMobileLoginCentered(page: PlaywrightTestArgs["page"]) {
+  const login = page.locator(".xca-terminal-interaction button[type=submit]");
+  await expect(login.locator("kbd")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(login.locator("kbd")).toBeHidden();
+  await expect
+    .poll(() =>
+      login.evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        const text = document.createRange();
+        text.selectNodeContents(button);
+        const label = text.getBoundingClientRect();
+        return Math.abs(label.x + label.width / 2 - box.x - box.width / 2);
+      }),
+    )
+    .toBeLessThan(1);
+}
+
 test("guest uses the terminal to choose Passkey or explicitly request an email", async ({
   page,
 }) => {
@@ -341,6 +359,7 @@ test("guest uses the terminal to choose Passkey or explicitly request an email",
   await field.fill("guest@example.invalid");
   await field.press("Enter");
   await expect(field).toHaveAttribute("autocomplete", "one-time-code");
+  await expectMobileLoginCentered(page);
   await field.fill("654321");
   await field.press("Enter");
   await expect(field).toHaveAttribute("aria-invalid", "true");
