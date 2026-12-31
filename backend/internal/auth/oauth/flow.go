@@ -166,6 +166,9 @@ func (s *Service) Callback(ctx context.Context, browser, state, code string) (st
 		return "", "", ErrInvalid
 	}
 	if err != nil {
+		if s.name == "github" {
+			return "", "", githubFailure("claim_flow", "database", 0, err)
+		}
 		return "", "", auth.ErrUnavailable
 	}
 	if code == "" {
@@ -192,6 +195,9 @@ func (s *Service) Callback(ctx context.Context, browser, state, code string) (st
 	}
 	tag, err := s.pool.Exec(ctx, query, digest, result[:], subject, s.namespace)
 	if err != nil {
+		if s.name == "github" {
+			return purpose, "", githubFailure("save_result", "database", 0, err)
+		}
 		return purpose, "", auth.ErrUnavailable
 	}
 	if tag.RowsAffected() != 1 {

@@ -244,7 +244,7 @@ export function useOAuth(userId: string, readOnly: () => void) {
           provider: flow.provider,
           handle: flow.handle,
         };
-      else oauth.notice.value = flow.error === "invalid" ? "oauth.expired" : `oauth.${flow.error}`;
+      else oauth.notice.value = flow.error === "denied" ? "oauth.denied" : "oauth.linkFailed";
     }
     void oauth.refresh();
     window.addEventListener("focus", visible);

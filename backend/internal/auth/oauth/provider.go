@@ -35,7 +35,13 @@ func (p *provider) authorize(state, browser string) string {
 }
 
 func (p *provider) subject(ctx context.Context, state, browser, code string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	timeout := 8 * time.Second
+	if p.name == "github" {
+		// Leave time for the database write and redirect within the 15s proxy deadline.
+		// 在代理的 15 秒期限内为写库和重定向预留时间。
+		timeout = 13 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if p.name == "qq" {
 		return p.qqSubject(ctx, code)

@@ -255,6 +255,23 @@ test("losing the link response fences other tabs and never resends the one-time 
   expect(attempts).toEqual(["bind"]);
 });
 
+test("failed GitHub binding returns to authorization without requesting email", async ({
+  context,
+  page,
+}) => {
+  const fixture = await installAccountFixture(context);
+  if (fixture.account) fixture.account.account.authentication_method = "passkey";
+  await page.route(`${oauth}/bindings`, (route) =>
+    route.fulfill({ json: { user_id: userId, enabled: true, binding: null, verification } }),
+  );
+  for (const error of ["unavailable", "invalid"]) {
+    await page.goto(`${security}#github=${error}`);
+    await expect(page.getByText(/未能完成 GitHub 绑定|Could not link GitHub/)).toBeVisible();
+    await expect(page.getByText(/重新授权|authorize again/i)).toBeVisible();
+    await page.goto("/");
+  }
+});
+
 test("linking requires confirmation on return and unlinking remains available when disabled", async ({
   context,
   page,

@@ -1,8 +1,10 @@
 package oauth
 
 import (
+	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -73,6 +75,32 @@ func TestGitHubExchange(t *testing.T) {
 	subject, err := g.subject(t.Context(), state, browser, "private-code")
 	if err != nil || subject != "9007199254740993" || requests != 2 {
 		t.Fatalf("must use exact numeric ID, not a name or email: %q %d %v", subject, requests, err)
+	}
+}
+
+func TestGitHubFailureLogs(t *testing.T) {
+	var logs strings.Builder
+	previous := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	g := newGitHub("client", "private-secret", origin)
+	g.client.Transport = providerTransport(func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodPost {
+			return response(200, formType, tokenForm), nil
+		}
+		return nil, context.DeadlineExceeded
+	})
+	_, err := g.subject(t.Context(), "private-state", "private-browser", "private-code")
+	if !errors.Is(err, auth.ErrUnavailable) || !strings.Contains(logs.String(), "stage=profile reason=timeout") {
+		t.Fatal("missing profile timeout diagnostic")
+	}
+	g.client.Transport = providerTransport(func(*http.Request) (*http.Response, error) {
+		return response(400, formType, "error=private-error&error_description=private-description"), nil
+	})
+	_, err = g.subject(t.Context(), "private-state", "private-browser", "private-code")
+	if !errors.Is(err, auth.ErrUnavailable) || !strings.Contains(logs.String(), "stage=exchange reason=rejected status=400") ||
+		strings.Contains(logs.String(), "private-") {
+		t.Fatal("missing or unsafe exchange diagnostic")
 	}
 }
 
