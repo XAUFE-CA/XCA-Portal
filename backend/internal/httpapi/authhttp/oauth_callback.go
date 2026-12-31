@@ -24,13 +24,21 @@ func oauthHandle(value string) bool {
 	return err == nil && n == len(dst)
 }
 
-func callbackFields(raw string) (state, code string, ok bool) {
-	if len(raw) > 4096 || strings.Count(raw, "&") > 3 {
+func callbackFields(provider, raw string) (state, code string, ok bool) {
+	if len(raw) > 4096 || strings.Count(raw, "&") > 4 {
 		return "", "", false
 	}
 	q, err := url.ParseQuery(raw)
 	if err != nil || !oauthHandle(q.Get("state")) {
 		return "", "", false
+	}
+	// Validate the optional RFC 9207 issuer before checking the success or denial fields.
+	// 先核对可选的 RFC 9207 签发方，再检查授权成功或取消时的字段。
+	if issuers, present := q["iss"]; present {
+		if provider != "github" || len(issuers) != 1 || issuers[0] != oauth.GitHubIssuer {
+			return "", "", false
+		}
+		q.Del("iss")
 	}
 	for name, values := range q {
 		if len(values) != 1 || values[0] == "" || len(values[0]) > 1024 || !utf8.ValidString(values[0]) || strings.ContainsAny(values[0], "\r\n\x00") {
@@ -55,7 +63,7 @@ func callbackFields(raw string) (state, code string, ok bool) {
 }
 
 func (h *oauthProvider) callback(w http.ResponseWriter, r *http.Request) {
-	state, code, valid := callbackFields(r.URL.RawQuery)
+	state, code, valid := callbackFields(h.name, r.URL.RawQuery)
 	browser := transport.CookieValue(r, h.flow.Name)
 	if !valid || browser == "" {
 		h.callbackRedirect(w, "", "", oauth.ErrInvalid)

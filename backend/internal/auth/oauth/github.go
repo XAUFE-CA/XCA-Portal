@@ -16,7 +16,10 @@ import (
 	"golang.org/x/oauth2"
 )
 
-const GitHubCallback = "/api/v1/auth/oauth/github/callback"
+const (
+	GitHubCallback = "/api/v1/auth/oauth/github/callback"
+	GitHubIssuer   = "https://github.com/login/oauth"
+)
 
 func newGitHub(id, secret, origin string) provider {
 	return provider{
@@ -24,8 +27,8 @@ func newGitHub(id, secret, origin string) provider {
 		app: oauth2.Config{
 			ClientID: id, ClientSecret: secret, RedirectURL: origin + GitHubCallback,
 			Endpoint: oauth2.Endpoint{
-				AuthURL:   "https://github.com/login/oauth/authorize",
-				TokenURL:  "https://github.com/login/oauth/access_token",
+				AuthURL:   GitHubIssuer + "/authorize",
+				TokenURL:  GitHubIssuer + "/access_token",
 				AuthStyle: oauth2.AuthStyleInParams,
 			},
 		},

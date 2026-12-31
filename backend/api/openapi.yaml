@@ -1595,6 +1595,9 @@ paths:
           required: true
           schema: { $ref: "#/components/schemas/OAuthHandle" }
         - in: query
+          name: iss
+          schema: { type: string, enum: ["https://github.com/login/oauth"] }
+        - in: query
           name: code
           schema: { type: string, minLength: 1, maxLength: 1024 }
         - in: query

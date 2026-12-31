@@ -149,7 +149,7 @@ func protectedCookie(t *testing.T, w *httptest.ResponseRecorder, name string) *h
 
 func TestGitHubOAuthHTTPSequence(t *testing.T) {
 	call, user, portal := newOAuthHTTP(t, githubProvider{}, false)
-	returnFromGitHub := func(purpose, owner, prefix string, active *http.Cookie) (string, *http.Cookie) {
+	start := func(purpose, owner string, active *http.Cookie) (string, *http.Cookie) {
 		t.Helper()
 		w := call(authhttp.GitHubStart, `{"purpose":"`+purpose+`"}`, owner, "", 200, active)
 		browser := protectedCookie(t, w, "__Host-xca_github")
@@ -163,8 +163,12 @@ func TestGitHubOAuthHTTPSequence(t *testing.T) {
 		if err != nil || u.Query().Get("redirect_uri") != oauthOrigin+authhttp.GitHubCallback || browser.MaxAge != 300 {
 			t.Fatal("unexpected redirect or flow lifetime")
 		}
-		path := authhttp.GitHubCallback + "?code=private-code&state=" + u.Query().Get("state")
-		w = call(path, "", "", "", 303, browser, active)
+		return authhttp.GitHubCallback + "?iss=https%3A%2F%2Fgithub.com%2Flogin%2Foauth&state=" + u.Query().Get("state"), browser
+	}
+	returnFromGitHub := func(purpose, owner, prefix string, active *http.Cookie) (string, *http.Cookie) {
+		t.Helper()
+		path, browser := start(purpose, owner, active)
+		w := call(path+"&code=private-code", "", "", "", 303, browser, active)
 		handle, ok := strings.CutPrefix(w.Header().Get("Location"), prefix)
 		if !ok || len(handle) != 43 || w.Header().Get("Set-Cookie") != "" || w.Body.Len() != 0 || w.Header().Get("Referrer-Policy") != "no-referrer" {
 			t.Fatal("callback did not isolate authorization from the portal session")
@@ -172,6 +176,11 @@ func TestGitHubOAuthHTTPSequence(t *testing.T) {
 		return `{"purpose":"` + purpose + `","handle":"` + handle + `"}`, browser
 	}
 	call(authhttp.GitHubStart, `{"purpose":"login"}`, "", "", 409, portal)
+	path, browser := start("bind", user, portal)
+	denied := call(path+"&error=access_denied&error_description=cancelled&error_uri=https%3A%2F%2Fgithub.com", "", "", "", 303, browser, portal)
+	if denied.Header().Get("Location") != "/account?section=security#github=denied" {
+		t.Fatal("denied GitHub binding did not return to account security")
+	}
 	bind, flow := returnFromGitHub("bind", user, "/account?section=security#github=", portal)
 	w := call(authhttp.OAuthFinish, bind, user, oauthUUID, 204, flow, portal)
 	if w.Header().Get("Set-Cookie") != "" {

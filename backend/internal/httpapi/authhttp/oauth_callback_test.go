@@ -16,12 +16,15 @@ import (
 
 func TestOAuthCallbackFields(t *testing.T) {
 	state := strings.Repeat("A", 43)
+	const issuer = "iss=https%3A%2F%2Fgithub.com%2Flogin%2Foauth"
 	for _, tc := range []struct{ suffix, wantCode string }{
 		{"code=abc-123", "abc-123"},
+		{"code=abc-123&" + issuer, "abc-123"},
 		{"error=access_denied", ""},
 		{"error=access_denied&error_description=cancelled+by+user&error_uri=https%3A%2F%2Fgithub.com", ""},
+		{issuer + "&error=access_denied&error_description=cancelled+by+user&error_uri=https%3A%2F%2Fgithub.com", ""},
 	} {
-		got, code, ok := callbackFields("state=" + state + "&" + tc.suffix)
+		got, code, ok := callbackFields("github", "state="+state+"&"+tc.suffix)
 		if !ok || got != state || code != tc.wantCode {
 			t.Errorf("rejected %s: %q %q %t", tc.suffix, got, code, ok)
 		}
@@ -32,13 +35,19 @@ func TestOAuthCallbackFields(t *testing.T) {
 		"code=", "code=abc%0D%0A", "code=%ZZ", "code=" + strings.Repeat("a", 1025),
 		"error=unknown", "error=access_denied&error=access_denied", "error=access_denied&error_uri=x&error_uri=y",
 		"error=access_denied&error_description=" + strings.Repeat("%41", 1500),
+		"code=abc&iss=", "code=abc&iss=https://github.com", "code=abc&" + issuer + "/",
+		"code=abc&" + issuer + "&" + issuer, "code=abc&" + issuer + "&error=access_denied",
+		"error=access_denied&iss=https://other.invalid/login/oauth",
 	} {
-		if _, _, ok := callbackFields("state=" + state + "&" + suffix); ok {
+		if _, _, ok := callbackFields("github", "state="+state+"&"+suffix); ok {
 			t.Errorf("accepted ambiguous callback %.60s", suffix)
 		}
 	}
+	if _, _, ok := callbackFields("qq", "state="+state+"&code=abc&"+issuer); ok {
+		t.Error("QQ accepted the GitHub issuer")
+	}
 	for _, invalid := range []string{"", state + "=", state[:42] + "B", state[:42] + "%0A"} {
-		if _, _, ok := callbackFields("state=" + invalid + "&code=abc"); ok {
+		if _, _, ok := callbackFields("github", "state="+invalid+"&code=abc"); ok {
 			t.Errorf("accepted invalid state %q", invalid)
 		}
 	}

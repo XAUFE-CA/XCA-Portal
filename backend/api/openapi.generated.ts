@@ -5996,6 +5996,7 @@ export interface operations {
     parameters: {
       query: {
         state: components["schemas"]["OAuthHandle"];
+        iss?: "https://github.com/login/oauth";
         code?: string;
         error?: "access_denied";
         error_description?: string;
