@@ -66,7 +66,7 @@ const departmentCounts = computed(() => {
           <UiSkeleton
             variant="rect"
             height="var(--neoverse-progress-track-size-lg)"
-            radius="var(--neoverse-progress-track-radius)"
+            class="skeleton-pill"
           />
           <UiSkeleton class="pending-count" width="3ch" />
         </div>

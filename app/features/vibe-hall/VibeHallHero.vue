@@ -31,7 +31,7 @@ const { t } = useSiteLocale();
           <UiSkeleton
             variant="rect"
             height="var(--neoverse-action-height-md)"
-            radius="var(--neoverse-radius-control-compact)"
+            class="skeleton-button"
             effect="none"
           />
         </template>
@@ -58,7 +58,7 @@ const { t } = useSiteLocale();
         <UiSurface surface="auto" content-overflow="clip" class="vibe-hall__cover-frame">
           <SkeletonReveal class="vibe-hall__artwork" :loading="!title">
             <template #skeleton>
-              <UiSkeleton variant="rect" height="100%" effect="none" />
+              <UiSkeleton variant="rect" height="100%" radius="0" effect="none" />
             </template>
             <img
               :src="artwork.light"

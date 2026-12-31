@@ -55,7 +55,11 @@ async function show() {
               <UiSkeleton width="25%" />
               <UiSkeleton width="42%" />
             </UiStack>
-            <UiSkeleton height="var(--neoverse-progress-track-size-sm)" variant="rect" />
+            <UiSkeleton
+              class="skeleton-pill"
+              height="var(--neoverse-progress-track-size-sm)"
+              variant="rect"
+            />
           </div>
         </UiCard>
       </template>

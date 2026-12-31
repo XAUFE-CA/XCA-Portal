@@ -147,6 +147,11 @@ html[data-xca-about-page] body {
   position: relative;
   display: block;
 }
+.about-card__banner-trigger,
+.about-card__banner-skeleton {
+  border-radius: calc(var(--neoverse-radius-panel) - var(--neoverse-space-2));
+  corner-shape: var(--neoverse-corner-shape);
+}
 .about-card__banner-trigger {
   position: relative;
   z-index: 1;
@@ -155,7 +160,6 @@ html[data-xca-about-page] body {
   padding: 0;
   border: 0;
   background: none;
-  border-radius: calc(var(--neoverse-radius-panel) - var(--neoverse-space-2));
   overflow: hidden;
   cursor: zoom-in;
 }
@@ -164,6 +168,7 @@ html[data-xca-about-page] body {
   width: 100%;
   height: auto;
   border-radius: inherit;
+  corner-shape: inherit;
 }
 .about-card__banner img:not([data-ready]) {
   visibility: hidden;
@@ -445,8 +450,7 @@ html[data-xca-about-page] body {
 }
 .about-card__skeleton-action {
   width: 9rem;
-  height: var(--neoverse-space-10);
-  border-radius: var(--neoverse-radius-control);
+  height: var(--neoverse-action-height-md);
 }
 
 /* Scroll values belong to the painted plane, not its content.

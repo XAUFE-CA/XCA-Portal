@@ -96,6 +96,7 @@ watch(image, (node, _, cleanup) => {
   min-inline-size: 0;
   aspect-ratio: var(--cover-ratio, 16 / 9);
   border-radius: var(--cover-radius, var(--neoverse-radius-md));
+  corner-shape: var(--neoverse-corner-shape);
 }
 .cover-image img {
   position: absolute;
@@ -104,6 +105,7 @@ watch(image, (node, _, cleanup) => {
   height: 100%;
   aspect-ratio: inherit;
   border-radius: inherit;
+  corner-shape: inherit;
   object-fit: cover;
 }
 .cover-image[aria-busy="true"] img {
@@ -117,6 +119,7 @@ watch(image, (node, _, cleanup) => {
   place-content: center;
   justify-items: center;
   border-radius: inherit;
+  corner-shape: inherit;
   color: var(--neoverse-color-text-secondary);
   font-size: var(--neoverse-font-size-sm);
   overflow-wrap: anywhere;

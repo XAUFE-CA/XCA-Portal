@@ -47,6 +47,7 @@ import ProjectFieldSkeleton from "./ProjectFieldSkeleton.vue";
           variant="rect"
           width="5rem"
           height="var(--neoverse-button-height-md)"
+          class="skeleton-button"
           effect="none"
         />
       </div>

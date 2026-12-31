@@ -72,7 +72,12 @@ withDefaults(
             <AccountSkeletonHeading />
             <UiSkeleton width="min(30ch, 100%)" :lines="1" />
           </UiStack>
-          <UiSkeleton variant="rect" width="9ch" height="var(--neoverse-button-height-md)" />
+          <UiSkeleton
+            class="skeleton-button"
+            variant="rect"
+            width="9ch"
+            height="var(--neoverse-button-height-md)"
+          />
         </div>
       </UiCard>
     </UiGrid>
@@ -81,7 +86,12 @@ withDefaults(
     <UiCard v-for="item in 2" :key="item" class="account-panel" surface="auto">
       <UiStack direction="row" justify="between" align="center" wrap="wrap" :gap="3">
         <AccountSkeletonHeading />
-        <UiSkeleton variant="rect" width="8ch" height="var(--neoverse-button-height-sm)" />
+        <UiSkeleton
+          class="skeleton-button"
+          variant="rect"
+          width="8ch"
+          height="var(--neoverse-button-height-sm)"
+        />
       </UiStack>
       <UiDivider decorative />
       <AccountSkeletonBlocks variant="details" grid />
@@ -95,7 +105,12 @@ withDefaults(
       <UiSkeleton width="64%" :lines="1" />
       <UiSkeleton width="85%" :lines="1" />
     </UiStack>
-    <UiSkeleton variant="rect" width="9ch" height="var(--neoverse-button-height-sm)" />
+    <UiSkeleton
+      class="skeleton-button"
+      variant="rect"
+      width="9ch"
+      height="var(--neoverse-button-height-sm)"
+    />
   </UiStack>
   <UiTable
     v-else
@@ -120,6 +135,7 @@ withDefaults(
         >
           <UiSkeleton
             v-if="action && column === columns"
+            class="skeleton-button"
             variant="rect"
             width="min(100%, 8ch)"
             height="var(--neoverse-button-height-sm)"

@@ -18,6 +18,7 @@ const iconSize = "calc(var(--neoverse-icon-size-lg) + 2 * var(--neoverse-space-1
     </UiStack>
     <UiSkeleton
       v-if="action"
+      class="skeleton-button"
       variant="rect"
       width="10ch"
       height="var(--neoverse-button-height-md)"

@@ -28,7 +28,12 @@ defineProps<{ detail?: ActivityDetail }>();
             <p><UiSkeleton width="32%" effect="none" /></p>
             <p class="activity-muted"><UiSkeleton width="72%" effect="none" /></p>
           </div>
-          <UiSkeleton variant="rect" height="var(--neoverse-button-height-md)" effect="none" />
+          <UiSkeleton
+            class="skeleton-button"
+            variant="rect"
+            height="var(--neoverse-button-height-md)"
+            effect="none"
+          />
         </div>
         <div
           v-if="!detail || detail.status === 'published'"
@@ -39,6 +44,7 @@ defineProps<{ detail?: ActivityDetail }>();
           <UiSkeleton
             variant="rect"
             height="var(--neoverse-button-height-sm)"
+            class="skeleton-button"
             width="5rem"
             effect="none"
           />
@@ -46,7 +52,12 @@ defineProps<{ detail?: ActivityDetail }>();
       </UiCard>
     </aside>
     <UiCard class="activity-panel activity-detail-reading" surface="auto">
-      <UiSkeleton variant="rect" height="var(--neoverse-form-control-min-height)" effect="none" />
+      <UiSkeleton
+        variant="rect"
+        height="var(--neoverse-form-control-min-height)"
+        radius="var(--neoverse-control-segmented-rounded-corner-radius)"
+        effect="none"
+      />
       <UiSkeleton variant="title" width="42%" effect="none" />
       <UiSkeleton :lines="4" width="92%" effect="none" />
     </UiCard>

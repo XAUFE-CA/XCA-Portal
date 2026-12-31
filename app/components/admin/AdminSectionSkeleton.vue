@@ -66,6 +66,7 @@ const fields = { members: 5, invitations: 2, roles: 2, audit: 4, galleryAudit: 3
           variant="rect"
           width="10ch"
           height="var(--neoverse-button-height-md)"
+          class="skeleton-button"
         />
         <div v-else-if="module === 'members'" class="admin-actions">
           <UiSkeleton
@@ -73,6 +74,7 @@ const fields = { members: 5, invitations: 2, roles: 2, audit: 4, galleryAudit: 3
             :key="action"
             variant="rect"
             width="9ch"
+            class="skeleton-button"
             height="var(--neoverse-form-control-min-height)"
           />
         </div>
@@ -81,14 +83,22 @@ const fields = { members: 5, invitations: 2, roles: 2, audit: 4, galleryAudit: 3
         <div v-if="module === 'audit'" class="admin-toolbar audit-fields">
           <UiStack v-for="item in 8" :key="item" :gap="2">
             <UiSkeleton width="48%" :lines="1" />
-            <UiSkeleton variant="rect" height="var(--neoverse-form-control-min-height)" />
+            <UiSkeleton
+              variant="rect"
+              height="var(--neoverse-form-control-min-height)"
+              radius="var(--neoverse-form-control-radius)"
+            />
           </UiStack>
         </div>
         <div class="admin-date-filters">
           <UiGrid min-column-width="18rem" :gap="3">
             <UiStack v-for="date in 2" :key="date" :gap="2">
               <UiSkeleton width="40%" :lines="1" />
-              <UiSkeleton variant="rect" height="var(--neoverse-form-control-min-height)" />
+              <UiSkeleton
+                variant="rect"
+                height="var(--neoverse-form-control-min-height)"
+                radius="var(--neoverse-form-control-radius)"
+              />
             </UiStack>
           </UiGrid>
           <div class="admin-actions">
@@ -97,6 +107,7 @@ const fields = { members: 5, invitations: 2, roles: 2, audit: 4, galleryAudit: 3
               :key="action"
               variant="rect"
               width="9ch"
+              class="skeleton-button"
               height="var(--neoverse-form-control-min-height)"
             />
           </div>

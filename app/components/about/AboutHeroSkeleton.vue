@@ -24,7 +24,8 @@ const chipWidths = [4.5, 5, 4.5] as const;
         :key="index"
         variant="rect"
         :width="`${width}rem`"
-        height="1.5rem"
+        class="skeleton-pill"
+        height="var(--neoverse-space-6)"
       />
     </div>
   </UiProse>

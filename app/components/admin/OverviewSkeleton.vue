@@ -13,7 +13,12 @@ const { live, can } = useAdmin();
   <section v-if="!live || can('membership.read')" class="admin-stack">
     <header class="admin-heading">
       <UiSkeleton variant="title" width="9ch" />
-      <UiSkeleton variant="rect" width="14ch" height="var(--neoverse-button-height-md)" />
+      <UiSkeleton
+        class="skeleton-button"
+        variant="rect"
+        width="14ch"
+        height="var(--neoverse-button-height-md)"
+      />
     </header>
     <OverviewCharts />
     <UiGrid
@@ -43,14 +48,24 @@ const { live, can } = useAdmin();
             height="var(--neoverse-typography-display-md-size)"
           />
         </div>
-        <UiSkeleton variant="rect" width="10ch" height="var(--neoverse-button-height-md)" />
+        <UiSkeleton
+          class="skeleton-button"
+          variant="rect"
+          width="10ch"
+          height="var(--neoverse-button-height-md)"
+        />
       </UiCard>
     </UiGrid>
   </section>
   <section v-if="can('rbac.assignment.read')" class="admin-stack">
     <header class="admin-heading">
       <UiSkeleton variant="title" width="13ch" />
-      <UiSkeleton variant="rect" width="14ch" height="var(--neoverse-button-height-md)" />
+      <UiSkeleton
+        class="skeleton-button"
+        variant="rect"
+        width="14ch"
+        height="var(--neoverse-button-height-md)"
+      />
     </header>
     <div class="ui-stat-grid">
       <UiStatCard v-for="item in 3" :key="item" label="" value="">

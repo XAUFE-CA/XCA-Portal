@@ -11,7 +11,12 @@ const groups = { members: [6], invitations: [4, 5], audit: [5, 6, 3] } as const;
       <UiSkeleton variant="avatar" width="var(--neoverse-avatar-size-md)" />
       <UiSkeleton variant="title" width="12ch" />
     </div>
-    <UiSkeleton variant="rect" width="10ch" height="var(--neoverse-button-height-md)" />
+    <UiSkeleton
+      class="skeleton-button"
+      variant="rect"
+      width="10ch"
+      height="var(--neoverse-button-height-md)"
+    />
   </header>
   <UiDetailList
     variant="grid"
@@ -37,7 +42,12 @@ const groups = { members: [6], invitations: [4, 5], audit: [5, 6, 3] } as const;
   </UiDetailList>
   <UiSkeleton v-if="variant === 'members'" width="68%" :lines="1" />
   <div v-else class="admin-actions">
-    <UiSkeleton variant="rect" width="12ch" height="var(--neoverse-button-height-md)" />
+    <UiSkeleton
+      class="skeleton-button"
+      variant="rect"
+      width="12ch"
+      height="var(--neoverse-button-height-md)"
+    />
   </div>
 </template>
 

@@ -46,14 +46,14 @@ const fallbackCardCount = 6;
               variant="rect"
               width="2.5rem"
               height="var(--neoverse-space-7)"
-              radius="var(--neoverse-radius-pill)"
+              class="skeleton-pill"
               effect="none"
             />
             <UiSkeleton
               variant="rect"
               width="6rem"
-              height="var(--neoverse-space-6)"
-              radius="var(--neoverse-radius-control-compact)"
+              height="var(--neoverse-space-5)"
+              class="skeleton-pill"
               effect="none"
             />
           </div>
@@ -63,7 +63,7 @@ const fallbackCardCount = 6;
           variant="rect"
           width="4.5rem"
           height="var(--neoverse-button-height-sm)"
-          radius="var(--neoverse-radius-control-compact)"
+          class="skeleton-button"
           effect="none"
         />
       </UiCard>

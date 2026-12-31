@@ -19,6 +19,7 @@ defineProps<{ cover: boolean }>();
         variant="rect"
         width="6rem"
         height="var(--neoverse-button-height-md)"
+        class="skeleton-button"
         effect="none"
       />
     </div>
@@ -29,11 +30,17 @@ defineProps<{ cover: boolean }>();
         variant="rect"
         width="6rem"
         height="var(--neoverse-button-height-md)"
+        class="skeleton-button"
         effect="none"
       />
     </div>
   </UiCard>
-  <UiSkeleton variant="rect" height="var(--neoverse-form-control-min-height)" effect="none" />
+  <UiSkeleton
+    class="skeleton-pill"
+    variant="rect"
+    height="var(--neoverse-form-control-min-height)"
+    effect="none"
+  />
   <UiCard class="admin-panel" surface="auto">
     <AccountSkeletonBlocks variant="table" :columns="3" action />
   </UiCard>

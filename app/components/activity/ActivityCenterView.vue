@@ -244,7 +244,12 @@ watch([scope, filters, search], load);
     <div :id="panelId" role="tabpanel" :aria-labelledby="`${panelId}-${scope}`">
       <SkeletonReveal class="activity-stack" :loading="loading" :label="t('activity.loading')">
         <template #skeleton>
-          <UiSkeleton variant="rect" height="5.5rem" effect="none" />
+          <UiSkeleton
+            variant="rect"
+            height="5.5rem"
+            radius="var(--neoverse-radius-card)"
+            effect="none"
+          />
           <div v-for="row in 3" :key="row" class="activity-row">
             <UiSkeleton class="activity-date" width="3rem" effect="none" />
             <UiCard class="activity-panel" surface="auto">

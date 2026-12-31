@@ -12,6 +12,7 @@ import {
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import { avatarStyles, profileLimits } from "~/features/account/profile";
 import type { AccountSection } from "~/features/account/sections";
+import CoverSkeleton from "~/features/media/CoverSkeleton.vue";
 import AccountNavigation from "./AccountNavigation.vue";
 import AccountSkeletonBlocks from "./AccountSkeletonBlocks.vue";
 import AccountSkeletonHeading from "./AccountSkeletonHeading.vue";
@@ -45,6 +46,7 @@ const profileFields = {
             variant="rect"
             width="var(--neoverse-space-24)"
             height="var(--neoverse-button-height-md)"
+            class="skeleton-button"
           />
         </div>
       </UiCard>
@@ -134,6 +136,7 @@ const profileFields = {
           variant="rect"
           width="var(--neoverse-space-24)"
           height="var(--neoverse-button-height-md)"
+          class="skeleton-button"
         />
       </UiStack>
     </div>
@@ -151,6 +154,7 @@ const profileFields = {
       <UiSkeleton
         variant="rect"
         width="var(--neoverse-space-28)"
+        class="skeleton-button"
         height="var(--neoverse-button-height-md)"
       />
     </UiStack>
@@ -161,15 +165,21 @@ const profileFields = {
       <UiSkeleton
         variant="rect"
         width="min(75%, 16rem)"
+        class="skeleton-pill"
         height="var(--neoverse-button-height-md)"
       />
-      <UiSkeleton variant="circle" width="var(--neoverse-button-height-md)" />
+      <UiSkeleton
+        variant="rect"
+        class="submission-refresh"
+        width="var(--neoverse-button-height-md)"
+        height="var(--neoverse-button-height-md)"
+      />
     </UiStack>
     <UiCard class="account-panel">
       <template v-for="row in 2" :key="row">
         <UiDivider v-if="row > 1" decorative />
         <UiStack direction="row" align="center" :gap="4">
-          <UiSkeleton variant="rect" width="min(30%, 9rem)" height="4.5rem" />
+          <CoverSkeleton class="submission-cover" />
           <UiSkeleton width="50%" :lines="2" />
         </UiStack>
       </template>
@@ -178,7 +188,12 @@ const profileFields = {
   <template v-else-if="section === 'applications'">
     <UiStack direction="row" align="center" justify="between" wrap="wrap" :gap="3">
       <p class="account-panel__hint">{{ t("accountApps.hint") }}</p>
-      <UiSkeleton variant="rect" width="10ch" height="var(--neoverse-button-height-md)" />
+      <UiSkeleton
+        class="skeleton-button"
+        variant="rect"
+        width="10ch"
+        height="var(--neoverse-button-height-md)"
+      />
     </UiStack>
     <AccountSkeletonBlocks variant="applications" />
   </template>
@@ -202,6 +217,14 @@ const profileFields = {
 </template>
 
 <style scoped>
+.submission-refresh {
+  border-radius: var(--neoverse-radius-sm);
+  corner-shape: var(--neoverse-corner-round);
+}
+.submission-cover {
+  flex: none;
+  inline-size: min(28%, 9rem);
+}
 .ui-profile-card__name {
   inline-size: min(11ch, 75%);
 }

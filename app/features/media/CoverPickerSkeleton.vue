@@ -11,7 +11,7 @@ defineProps<{ preview?: boolean }>();
       class="cover-picker-skeleton__drop"
       variant="rect"
       height="10.25rem"
-      radius="var(--neoverse-radius-lg)"
+      radius="var(--neoverse-file-upload-radius)"
       effect="none"
     />
     <CoverSkeleton v-if="preview" />

@@ -46,7 +46,8 @@ const stepPlaceholders = [0, 1, 2] as const;
                 :key="index"
                 variant="rect"
                 width="4.75rem"
-                height="1.5rem"
+                class="skeleton-pill"
+                height="var(--neoverse-space-6)"
               />
             </div>
           </div>
@@ -99,7 +100,8 @@ const stepPlaceholders = [0, 1, 2] as const;
               :key="index"
               variant="rect"
               :width="`${width}rem`"
-              height="1.5rem"
+              class="skeleton-pill"
+              height="var(--neoverse-space-6)"
             />
           </div>
         </UiCard>
@@ -122,7 +124,8 @@ const stepPlaceholders = [0, 1, 2] as const;
               :key="index"
               variant="rect"
               :width="`${width}rem`"
-              height="1.5rem"
+              class="skeleton-pill"
+              height="var(--neoverse-space-6)"
             />
           </div>
         </UiCard>
@@ -147,6 +150,7 @@ const stepPlaceholders = [0, 1, 2] as const;
                 :key="step"
                 variant="rect"
                 height="4.75rem"
+                radius="var(--neoverse-radius-control)"
               />
             </div>
           </div>
@@ -157,8 +161,8 @@ const stepPlaceholders = [0, 1, 2] as const;
           class="about-actions about-participate__dock"
           data-about-depth="foreground"
         >
-          <UiSkeleton variant="rect" class="about-card__skeleton-action" />
-          <UiSkeleton variant="rect" class="about-card__skeleton-action" />
+          <UiSkeleton variant="rect" class="about-card__skeleton-action skeleton-button" />
+          <UiSkeleton variant="rect" class="about-card__skeleton-action skeleton-button" />
         </UiCard>
       </div>
     </section>

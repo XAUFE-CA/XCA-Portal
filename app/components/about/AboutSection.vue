@@ -279,16 +279,10 @@ watch(
                       'about-card__banner-skeleton--' + theme,
                       { 'skeleton-swap-leave-active': loadedBanners.has(page.banner[theme]) },
                     ]"
-                    radius="calc(var(--neoverse-radius-panel) - var(--neoverse-space-2))"
                   />
                 </template>
               </div>
-              <UiSkeleton
-                v-else
-                variant="rect"
-                class="about-card__banner-skeleton"
-                radius="calc(var(--neoverse-radius-panel) - var(--neoverse-space-2))"
-              />
+              <UiSkeleton v-else variant="rect" class="about-card__banner-skeleton" />
             </UiCard>
           </div>
           <Suspense v-if="enteredWithSkeleton" @resolve="handleContentResolve">

@@ -88,6 +88,7 @@
   width: 100%;
 }
 .pass-photo {
+  corner-shape: var(--neoverse-corner-shape);
   aspect-ratio: 16 / 9;
   object-fit: contain;
   border-radius: var(--neoverse-radius-sm);

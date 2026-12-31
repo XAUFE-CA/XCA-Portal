@@ -1,3 +1,11 @@
+.skeleton-button {
+  border-radius: var(--neoverse-radius-control-compact);
+  corner-shape: var(--neoverse-corner-shape);
+}
+.skeleton-pill {
+  border-radius: var(--neoverse-radius-pill);
+  corner-shape: var(--neoverse-corner-capsule);
+}
 .skeleton-reveal {
   position: relative;
 }
