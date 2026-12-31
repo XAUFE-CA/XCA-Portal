@@ -188,7 +188,7 @@ function toggle(id: string) {
               </time>
             </div>
             <UiCard class="activity-entry" surface="auto">
-              <div class="activity-entry-head">
+              <div class="activity-entry-head" data-neoverse-material="solid">
                 <ActivityCover :activity="item" lazy />
                 <ActivityInfo :item="item" :now="now" :compact="split" />
                 <div class="activity-entry-actions">

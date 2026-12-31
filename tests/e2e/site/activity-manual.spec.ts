@@ -99,7 +99,9 @@ async function openAdminActivity(page: Page, candidates = [walkin, walkinTwo, ac
   await page.route(`**/api/v1/admin/activities/${id}`, (route) =>
     route.fulfill({ json: activity }),
   );
-  await page.route("**/registrations", (route) => route.fulfill({ json: { registrations: [] } }));
+  await page
+    .context()
+    .route("**/registrations", (route) => route.fulfill({ json: { registrations: [] } }));
   await page.route("**/participant-candidates*", (route) =>
     route.fulfill({ json: { candidates, next_cursor: null } }),
   );
@@ -107,6 +109,33 @@ async function openAdminActivity(page: Page, candidates = [walkin, walkinTwo, ac
   await page.getByTestId("admin-act-select").click();
   await expect(page.getByTestId("admin-activity-detail")).toBeVisible();
 }
+
+test("a full registration roster keeps the glass panel without blurring each attendee", async ({
+  page,
+}) => {
+  const registrations = Array.from({ length: 60 }, (_, index) => ({
+    id: `reg-${index}`,
+    user_id: `11111111-1111-4111-8111-${String(index).padStart(12, "0")}`,
+    login_name: `attendee-${index}`,
+    real_name: "",
+    status: "registered",
+  }));
+  await page.route(`**/api/v1/admin/activities/${id}/registrations`, (route) =>
+    route.fulfill({ json: { registrations } }),
+  );
+  await openAdminActivity(page);
+  const rows = page.getByTestId("admin-activity-detail").locator("tbody tr");
+  await expect(rows).toHaveCount(registrations.length);
+  await rows.last().scrollIntoViewIfNeeded();
+  await expect(rows.last().getByRole("button")).toBeInViewport();
+  await expect(rows.last()).toContainText("attendee-59");
+  const content = rows.locator("*");
+  expect(
+    await content.evaluateAll((nodes) =>
+      nodes.some((node) => getComputedStyle(node).backdropFilter !== "none"),
+    ),
+  ).toBe(false);
+});
 
 test("admin activity management supports picker-based manual registration without UUID input", async ({
   page,

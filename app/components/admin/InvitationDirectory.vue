@@ -85,7 +85,7 @@ function page(next: boolean) {
               <th scope="col">{{ t("adminInvitations.expiresAt") }}</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody data-neoverse-material="solid">
             <tr v-for="row in data.invitations" :key="row.id" data-testid="invitation-row">
               <td :data-label="t('adminInvitations.recipient')">
                 <div class="admin-identity">

@@ -1,4 +1,13 @@
-import type { Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+
+export async function expectSingleBackdrop(card: Locator) {
+  await expect(card).toHaveCSS("backdrop-filter", /blur\(/);
+  const descendants = card.locator("*");
+  const nested = await descendants.evaluateAll((nodes) =>
+    nodes.some((node) => getComputedStyle(node).backdropFilter !== "none"),
+  );
+  expect(nested).toBe(false);
+}
 
 export async function sampleRegionBrightness(
   page: Page,

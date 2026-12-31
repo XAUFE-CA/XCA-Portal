@@ -236,7 +236,11 @@ onBeforeUnmount(() => {
           {{ t("activity.manual.selectPageAll", { count: pageSelectable.length }) }}
         </UiCheckbox>
       </div>
-      <ul v-if="page.candidates.length" class="participant-picker-list">
+      <ul
+        v-if="page.candidates.length"
+        class="participant-picker-list"
+        data-neoverse-material="solid"
+      >
         <li
           v-for="item in page.candidates"
           :key="item.user_id"

@@ -38,7 +38,12 @@ const active = computed(() => data.value?.invitations.some((row) => row.status =
     </h3>
     <InvitationReadState :state="state" variant="line" @refresh="refresh">
       <template v-if="data?.invitations.length">
-        <div v-for="row in data.invitations" :key="row.id" class="admin-inset invitation-match">
+        <div
+          v-for="row in data.invitations"
+          :key="row.id"
+          class="admin-inset invitation-match"
+          data-neoverse-material="solid"
+        >
           <div class="admin-heading">
             <NuxtLink
               class="ui-hover-link"

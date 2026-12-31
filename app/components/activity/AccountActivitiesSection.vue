@@ -106,7 +106,7 @@ onMounted(load);
             surface="auto"
             data-testid="passport-activity-item"
           >
-            <div class="account-passport__row">
+            <div class="account-passport__row" data-neoverse-material="solid">
               <UiStack :gap="2">
                 <UiStack direction="row" align="center" wrap="wrap" :gap="2">
                   <UiStatusIndicator
@@ -164,6 +164,7 @@ onMounted(load);
                 (item.completed_count || item.registration_status === 'registered')
               "
               size="sm"
+              data-neoverse-material="solid"
               :tone="item.completed ? 'success' : 'accent'"
               :value="item.completed_count"
               :max="item.required_count"

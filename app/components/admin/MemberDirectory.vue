@@ -206,7 +206,9 @@ function page(next: boolean) {
                 <th scope="col">{{ t("adminMembers.departments") }}</th>
               </tr>
             </thead>
-            <tbody>
+            <!-- Let the panel own the blur. Per-row avatar and badge filters can drop entire tiles in Chromium.
+                 仅由面板提供背景模糊，避免逐行叠加头像和徽章滤镜导致 Chromium 整块漏绘。 -->
+            <tbody data-neoverse-material="solid">
               <tr v-for="member in data.members" :key="member.user_id">
                 <td :data-label="identityLabel">
                   <div class="admin-identity">

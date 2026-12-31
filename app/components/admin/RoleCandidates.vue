@@ -116,7 +116,7 @@ function applySearch() {
               <th scope="col">{{ t("adminRoles.action") }}</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody data-neoverse-material="solid">
             <tr v-for="row in data.candidates" :key="row.user_id">
               <td :data-label="t('adminRoles.account')">
                 <div class="admin-identity">

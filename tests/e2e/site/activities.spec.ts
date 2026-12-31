@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { ActivityPass, CheckpointMark } from "../../../app/features/activity/types";
 import { installAccountFixture, member, returnFocus } from "../support/account-center";
+import { expectSingleBackdrop } from "../support/paint";
 
 const slug = "campus-workshop";
 const title = "开源工作坊";
@@ -445,6 +446,7 @@ test("phone filters and calendar controls fit without scrolling sideways", async
   }
   await expect(skeleton).toHaveCount(0);
   await expect(page.getByTestId("activity-list-row")).toBeVisible();
+  await expectSingleBackdrop(page.locator(".activity-entry"));
   await expect(page.locator(".xca-document-scrollbar")).toBeHidden();
   const past = page.getByRole("tab", { name: "历史活动" });
   await expect(past).toBeInViewport({ ratio: 1 });
@@ -459,6 +461,7 @@ test("phone filters and calendar controls fit without scrolling sideways", async
   await page.getByRole("button", { name: "日历", exact: true }).click();
   const calendar = page.getByTestId("activity-calendar");
   await calendar.scrollIntoViewIfNeeded();
+  await expect(page.locator(".activity-calendar-cell").nth(0)).toHaveCSS("backdrop-filter", "none");
   await expect(calendar.getByRole("button", { name: "下个月" })).toBeInViewport({ ratio: 1 });
   await fits(page);
 

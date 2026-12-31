@@ -35,7 +35,12 @@ const cells = computed(() => {
 </script>
 
 <template>
-  <div :key="month.getTime()" class="activity-calendar-grid nv-appear" v-bind="presence('rise')">
+  <div
+    :key="month.getTime()"
+    class="activity-calendar-grid nv-appear"
+    data-neoverse-material="solid"
+    v-bind="presence('rise')"
+  >
     <p class="activity-calendar-empty">{{ t("activity.empty") }}</p>
     <div v-for="day in weekdays" :key="day" class="activity-calendar-weekday">{{ day }}</div>
     <UiSurface

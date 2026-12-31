@@ -210,7 +210,11 @@ async function confirm() {
     >
       <ContextMenuHost :menu="menu" />
       <p v-if="trash" class="account-panel__hint">{{ t("vibe.trashHint") }}</p>
-      <SkeletonReveal :loading="refreshing" :label="t('vibe.loading')">
+      <SkeletonReveal
+        :loading="refreshing"
+        :label="t('vibe.loading')"
+        data-neoverse-material="solid"
+      >
         <template #skeleton>
           <UiSkeleton v-if="!projects.length" width="40%" effect="none" />
           <div v-for="item in projects" :key="item.id" class="gallery-mine__record">

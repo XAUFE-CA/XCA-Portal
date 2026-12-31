@@ -81,7 +81,14 @@ watch(revoking, (busy) => emit("busy", busy), { flush: "sync" });
           data-testid="oidc-application"
           :aria-labelledby="`account-app-${index}`"
         >
-          <UiStack direction="row" align="center" justify="between" wrap="wrap" :gap="3">
+          <UiStack
+            direction="row"
+            align="center"
+            justify="between"
+            wrap="wrap"
+            :gap="3"
+            data-neoverse-material="solid"
+          >
             <h2 :id="`account-app-${index}`" class="ui-section-title">
               <SiteIcon name="applications" aria-hidden="true" />
               <bdi>{{ app.name }}</bdi>
@@ -99,7 +106,7 @@ watch(revoking, (busy) => emit("busy", busy), { flush: "sync" });
           </UiStack>
           <p v-if="app.description" class="account-panel__hint" dir="auto">{{ app.description }}</p>
           <UiDivider decorative />
-          <UiDetailList variant="grid">
+          <UiDetailList variant="grid" data-neoverse-material="solid">
             <div>
               <dt>{{ t("accountApps.clientId") }}</dt>
               <dd><code>{{ app.client_id }}</code></dd>
@@ -124,6 +131,7 @@ watch(revoking, (busy) => emit("busy", busy), { flush: "sync" });
             min-column-width="20rem"
             :gap="2"
             class="account-app__scopes"
+            data-neoverse-material="solid"
             data-testid="oidc-scopes"
           >
             <li v-for="scope in app.scopes" :key="scope">

@@ -169,7 +169,7 @@ onMounted(loadList);
               <th scope="col">{{ t("adminRoles.action") }}</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody data-neoverse-material="solid">
             <tr v-for="item in items" :key="item.id">
               <td>
                 <div class="activity-entry-title">

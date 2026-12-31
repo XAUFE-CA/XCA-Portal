@@ -142,7 +142,7 @@ const dates = computed(
                 <th scope="col">{{ t("adminMembers.after") }}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody data-neoverse-material="solid">
               <tr v-for="(row, index) in member.status_history" :key="index">
                 <td :data-label="t('adminMembers.changedAt')">
                   <time :datetime="row.changed_at">{{

@@ -142,13 +142,14 @@ onBeforeUnmount(() => {
               :options="tabs"
               :aria-label="t('activity.viewLabel')"
             />
-            <div :key="activeTab" class="activity-stack nv-appear" v-bind="presence('rise')">
+            <div
+              :key="activeTab"
+              class="activity-stack nv-appear"
+              data-neoverse-material="solid"
+              v-bind="presence('rise')"
+            >
               <template v-if="activeTab === 'overview'">
-                <ActivityMarkdown
-                  v-if="detail.description_md"
-                  :content="detail.description_md"
-                  data-neoverse-material="solid"
-                />
+                <ActivityMarkdown v-if="detail.description_md" :content="detail.description_md" />
                 <p v-else>{{ detail.summary || t("activity.noDescription") }}</p>
                 <section v-if="detail.speakers.length" class="activity-section">
                   <h2>{{ t("activity.speakers") }}</h2>
@@ -222,7 +223,7 @@ onBeforeUnmount(() => {
                 </section>
                 <section v-if="detail.recap_md" class="activity-section">
                   <h2>{{ t("activity.recap") }}</h2>
-                  <ActivityMarkdown :content="detail.recap_md" data-neoverse-material="solid" />
+                  <ActivityMarkdown :content="detail.recap_md" />
                 </section>
                 <p v-if="!detail.resources.length && !detail.recap_md" class="activity-muted">
                   {{ t("activity.noResources") }}

@@ -319,7 +319,12 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
           :save="addCheckpoint"
         />
         <p v-else class="activity-muted">{{ t("activity.conflict.checkpoint") }}</p>
-        <div v-for="cp in detail.checkpoints" :key="cp.id" class="activity-section admin-inset">
+        <div
+          v-for="cp in detail.checkpoints"
+          :key="cp.id"
+          class="activity-section admin-inset"
+          data-neoverse-material="solid"
+        >
           <div class="activity-toolbar">
             <h3 class="ui-section-title">
               <SiteIcon name="scan" aria-hidden="true" />{{ cp.title }}
@@ -420,7 +425,12 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
         />
       </template>
       <p v-else class="activity-muted">{{ t("activity.admin.organizerPermission") }}</p>
-      <div v-for="org in detail.organizers" :key="org.id" class="activity-toolbar admin-inset">
+      <div
+        v-for="org in detail.organizers"
+        :key="org.id"
+        class="activity-toolbar admin-inset"
+        data-neoverse-material="solid"
+      >
         <span class="admin-identity">
           <UiAvatar
             :name="org.real_name || org.login_name"

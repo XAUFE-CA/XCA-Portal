@@ -6,6 +6,7 @@ import {
   member,
   overview,
 } from "../support/account-center";
+import { expectSingleBackdrop } from "../support/paint";
 import { roleSnapshot } from "../support/role-snapshot";
 
 // Sample both layers in one DOM update, independent of the renderer's frame rate.
@@ -277,6 +278,35 @@ test("member reads keep summary labels in place and align pending table columns"
   }
   await expect(members.getByRole("table")).toBeVisible();
   expect(await position()).toEqual(before);
+});
+
+test("authorized app cards share their backdrop with sessions, scopes and actions", async ({
+  page,
+  context,
+}) => {
+  await installAccountFixture(context);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  const applications = Array.from({ length: 25 }, (_, index) => ({
+    client_id: `notes-${index}`,
+    name: `Notes ${index}`,
+    description: "Private notebook",
+    scopes: ["openid", "profile"],
+    granted_at: "2026-01-02T03:04:05Z",
+    sessions: 2,
+  }));
+  await page.route("**/api/v1/oidc/applications", (route) =>
+    route.fulfill({ json: { user_id: member.account.id, applications } }),
+  );
+  await page.goto("/account?section=applications");
+  const cards = page.getByTestId("oidc-application");
+  await expect(cards).toHaveCount(applications.length);
+  const last = cards.last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last.getByTestId("oidc-revoke")).toBeInViewport();
+  await expectSingleBackdrop(last);
+  await last.getByTestId("oidc-revoke").click();
+  await expect(page.getByRole("alertdialog")).toContainText("Notes 24");
 });
 
 test("authorized apps keep the toolbar and replace a slow read with an empty state without motion", async ({

@@ -141,6 +141,7 @@ function move(index: number, delta: number) {
       v-for="(item, idx) in items"
       :key="itemKey(item)"
       class="activity-editor-item"
+      data-neoverse-material="solid"
       data-testid="editor-agenda-item"
     >
       <div class="activity-toolbar">

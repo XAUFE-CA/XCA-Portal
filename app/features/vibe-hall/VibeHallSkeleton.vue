@@ -36,8 +36,8 @@ const fallbackCardCount = 6;
     </div>
     <div class="vibe-hall__grid">
       <UiCard v-for="slot in fallbackCardCount" :key="slot" class="vibe-project">
-        <CoverSkeleton />
-        <div class="vibe-project__copy">
+        <CoverSkeleton data-neoverse-material="solid" />
+        <div class="vibe-project__copy" data-neoverse-material="solid">
           <UiSkeleton class="vibe-project__title" :lines="1" width="48%" effect="none" />
           <UiSkeleton :lines="2" width="92%" effect="none" />
           <div class="vibe-project__meta">
@@ -59,6 +59,7 @@ const fallbackCardCount = 6;
           </div>
         </div>
         <UiSkeleton
+          data-neoverse-material="solid"
           variant="rect"
           width="4.5rem"
           height="var(--neoverse-button-height-sm)"

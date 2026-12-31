@@ -179,8 +179,13 @@ async function save() {
     </UiCard>
   </form>
 
-  <div v-else class="admin-stack activity-program" data-testid="admin-activity-content">
-    <section class="activity-section">
+  <UiCard
+    v-else
+    class="admin-panel admin-stack activity-program"
+    surface="auto"
+    data-testid="admin-activity-content"
+  >
+    <section class="activity-section" data-neoverse-material="solid">
       <h3 class="ui-section-title">
         <SiteIcon name="clock" aria-hidden="true" />{{ t("activity.tabAgenda") }}
       </h3>
@@ -199,7 +204,7 @@ async function save() {
       <UiEmptyState v-else variant="compact" :title="t('activity.noAgenda')" />
     </section>
 
-    <section class="activity-section">
+    <section class="activity-section" data-neoverse-material="solid">
       <h3 class="ui-section-title">
         <SiteIcon name="audit" aria-hidden="true" />{{ t("activity.tabRecap") }}
       </h3>
@@ -218,14 +223,14 @@ async function save() {
       />
     </section>
 
-    <section class="activity-section">
+    <section class="activity-section" data-neoverse-material="solid">
       <h3 class="ui-section-title">
         <SiteIcon name="members" aria-hidden="true" />{{ t("activity.speakers") }}
       </h3>
       <ActivitySpeakerList v-if="detail.speakers.length" :speakers="detail.speakers" />
       <UiEmptyState v-else variant="compact" :title="t('activity.admin.noSpeakers')" />
     </section>
-  </div>
+  </UiCard>
 </template>
 
 <style scoped>

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { installAccountFixture, member } from "../support/account-center";
+import { expectSingleBackdrop } from "../support/paint";
 import { roleSnapshot } from "../support/role-snapshot";
 
 const id = "9dc801a1-43a1-4905-b8f2-e9df83a03f21";
@@ -407,6 +408,12 @@ test("admins search members to add speakers, use clock controls for agenda slots
   await expect(content.getByRole("alert")).toContainText("HTTPS");
 
   await content.locator("#act-resource-url-0").fill("https://example.org/slides");
+  const fields = content.locator(".activity-editor-item :is(input, textarea)");
+  expect(
+    await fields.evaluateAll((nodes) =>
+      nodes.every((node) => getComputedStyle(node).backdropFilter === "none"),
+    ),
+  ).toBe(true);
   await content.locator("#act-resource-kind-0").click();
   await page.getByRole("option", { name: "演示文稿" }).click();
   await content.locator("#act-recap").fill("本次活动完成了端到端演练。");
@@ -664,6 +671,7 @@ test("archived activities keep agenda and materials readable while disabling inl
   const content = page.getByTestId("admin-activity-content");
   await expect(content).toContainText("14:00 – 15:00");
   await expect(content).toContainText("结营总结");
+  await expectSingleBackdrop(content);
   await expect(content.getByText("小雨", { exact: true })).toBeVisible();
   await expect(content.getByText("欧阳小雨", { exact: true })).toBeVisible();
   await expect(content).toContainText("归档资料");

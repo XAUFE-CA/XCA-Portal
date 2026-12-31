@@ -136,7 +136,7 @@ function filterAccount() {
               <th scope="col">{{ t("adminRoles.action") }}</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody data-neoverse-material="solid">
             <tr v-for="row in rows" :key="row.id">
               <td :data-label="t('adminRoles.record')">
                 <strong>{{ t(`accountPermissions.${row.role}`) }}</strong>

@@ -65,7 +65,7 @@ onMounted(() => heading.value?.focus());
         <th scope="col">{{ t("adminInvitations.preset") }}</th>
       </tr>
     </thead>
-    <tbody>
+    <tbody data-neoverse-material="solid">
       <tr v-for="(recipient, index) in intent.target.recipients" :key="recipient.request_id">
         <td :data-label="t('adminInvitations.row')">
           <UiBadge variant="info" size="sm">{{ intent.lines[index] }}</UiBadge>

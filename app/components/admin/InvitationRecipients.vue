@@ -98,6 +98,7 @@ function customize(row: RecipientDraft, checked: boolean) {
         v-for="(row, index) in list"
         :key="row.key"
         class="admin-stack admin-inset"
+        data-neoverse-material="solid"
         :aria-label="t('adminInvitations.line', { line: index + 1 })"
         data-testid="invitation-editable-row"
       >

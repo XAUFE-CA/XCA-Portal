@@ -151,7 +151,7 @@ watch([() => props.detail, () => props.audit], load, { immediate: true });
               <th scope="col">{{ t("adminRoles.action") }}</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody data-neoverse-material="solid">
             <tr v-for="r in registrations" :key="r.id">
               <td>
                 <span class="admin-identity">

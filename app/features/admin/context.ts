@@ -75,7 +75,9 @@ export function provideAdmin(
               .catch(() => null)
           )?.error?.code === "permission_denied"))
     ) {
-      void refresh();
+      // Recheck in place: closing and reopening the gate would replay the denied GET on mount.
+      // 原地复核权限，避免门禁关闭后重新挂载页面，反复发起被拒绝的读取请求。
+      void controller.foreground();
     }
     return reply;
   };

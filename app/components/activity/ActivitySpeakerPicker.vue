@@ -156,7 +156,7 @@ function departmentSummary(member: MemberSummary) {
       <p class="activity-muted" role="status">
         {{ t("adminMembers.matches", { count: data.matched_accounts }) }}
       </p>
-      <ul v-if="data.members.length" class="speaker-picker-list">
+      <ul v-if="data.members.length" class="speaker-picker-list" data-neoverse-material="solid">
         <li
           v-for="member in data.members"
           :key="member.user_id"

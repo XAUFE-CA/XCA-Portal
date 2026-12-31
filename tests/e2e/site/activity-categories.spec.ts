@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { ActivityInput } from "../../../app/features/activity/types";
 import { installAccountFixture, member } from "../support/account-center";
+import { expectSingleBackdrop } from "../support/paint";
 
 const id = "5ae801a1-43a1-4905-b8f2-e9df83a03f20";
 const custom = "cat_ef573245d2";
@@ -259,6 +260,8 @@ test("the passport and check-in context use the same ordered bilingual directory
     activity_slug: slug,
     activity_status: "published",
     registration_status: "registered",
+    required_count: 2,
+    completed_count: 1,
     categories: [custom, "tech_talk"],
   };
   await page.route("**/api/v1/activity-categories", (route) =>
@@ -287,7 +290,10 @@ test("the passport and check-in context use the same ordered bilingual directory
     }),
   );
   await page.goto("/account?section=activities");
-  await expect(page.getByTestId("passport-activity-item")).toContainText("开源交流 · 专题讲座");
+  const card = page.getByTestId("passport-activity-item");
+  await expect(card).toContainText("开源交流 · 专题讲座");
+  await expect(card.getByRole("progressbar")).toBeVisible();
+  await expectSingleBackdrop(card);
   await page.goto(`/activities/${slug}/checkin`);
   await expect(page.getByTestId("pulse-checkin-page")).toContainText("开源交流 · 专题讲座");
 });

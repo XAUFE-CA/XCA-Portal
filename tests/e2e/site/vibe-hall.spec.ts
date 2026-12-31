@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { galleryForm, loginName, member } from "../support/account-center";
 import { acknowledgePreview, useBriefEntry } from "../support/entry";
+import { expectSingleBackdrop } from "../support/paint";
 
 test.beforeEach(acknowledgePreview);
 test.beforeEach(async ({ page }) => {
@@ -200,6 +201,7 @@ test("navigation, keyboard filtering and language share the portal shell", async
   await expect(page.locator(".about-backdrop")).toHaveCount(0);
   const catalogue = page.getByRole("region", { name: "作品浏览" });
   await expect(catalogue.getByRole("article")).toHaveCount(2);
+  await expectSingleBackdrop(catalogue.getByRole("article").first());
   const categories = page.getByRole("combobox", { name: "作品分类" });
   await categories.press("Enter");
   await page.getByRole("option", { name: "网站" }).press("Enter");

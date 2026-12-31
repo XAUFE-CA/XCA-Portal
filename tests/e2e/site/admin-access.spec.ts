@@ -380,6 +380,7 @@ test("an invitation batch at capacity cannot add a row and loses its private pre
   await expect(page.getByTestId("invitation-list")).toHaveValue(recipients.join("\n"));
   await page.getByTestId("invitation-convert").click();
   await expect(page.getByTestId("invitation-add")).toBeDisabled();
+  await expect(page.getByTestId("invitation-row-20-email")).toHaveCSS("backdrop-filter", "none");
   await page.getByTestId("invitation-reason").fill("Approve intake");
   await page.getByTestId("invitation-review").click();
   await expect(page.getByTestId("invitation-preview").locator("tbody tr")).toHaveCount(20);

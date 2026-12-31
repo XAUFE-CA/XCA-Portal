@@ -238,7 +238,7 @@ async function reload(message?: MessageKey) {
                 <th scope="col">{{ t("galleryReview.action") }}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody data-neoverse-material="solid">
               <tr v-for="item in results" :key="item.id">
                 <td :data-label="t('vibe.name')">
                   <UiStack direction="row" align="center" wrap="wrap" :gap="2">

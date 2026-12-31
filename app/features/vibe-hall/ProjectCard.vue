@@ -13,6 +13,7 @@ const { t } = useSiteLocale();
   <UiCard as="article" class="vibe-project">
     <UiButton
       class="vibe-project__preview"
+      data-neoverse-material="solid"
       variant="ghost"
       surface="none"
       stretch
@@ -22,7 +23,7 @@ const { t } = useSiteLocale();
     >
       <ProjectThumbnail :project="project" lazy />
     </UiButton>
-    <div class="vibe-project__copy">
+    <div class="vibe-project__copy" data-neoverse-material="solid">
       <h3 class="vibe-project__title">{{ project.name }}</h3>
       <p class="vibe-project__secondary">{{ project.description }}</p>
       <div class="vibe-project__meta">
@@ -40,6 +41,7 @@ const { t } = useSiteLocale();
     <UiButton
       size="sm"
       variant="secondary"
+      data-neoverse-material="solid"
       aria-haspopup="dialog"
       :aria-label="t('vibe.namedDetails', { name: project.name })"
       @click="$emit('details')"

@@ -74,7 +74,7 @@ async function copy(id: string) {
   <p v-else-if="rows[0]">
     {{ t("adminInvitations.delivery", { time: time(rows[0].expires_at) }) }}
   </p>
-  <ul class="invitation-deliveries">
+  <ul class="invitation-deliveries" data-neoverse-material="solid">
     <li v-for="row in rows" :key="row.id" class="admin-inset" data-testid="invitation-delivery">
       <div class="admin-actions">
         <strong>{{ row.login_name }}</strong>
