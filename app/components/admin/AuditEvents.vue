@@ -90,7 +90,7 @@ const targetIcons = {
 }
 .audit-operation {
   display: inline-flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--neoverse-space-2);
   max-inline-size: 100%;
   font-weight: var(--neoverse-font-weight-semibold);

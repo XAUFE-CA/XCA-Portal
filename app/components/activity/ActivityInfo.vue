@@ -96,8 +96,7 @@ const { locale, t } = useSiteLocale();
 .activity-facts :deep([data-icon]) {
   flex: none;
   inline-size: var(--neoverse-icon-size-md);
-  block-size: var(--neoverse-icon-size-md);
-  margin-block-start: calc((1lh - var(--neoverse-icon-size-md)) / 2);
+  block-size: 1lh;
 }
 .activity-labels {
   gap: var(--neoverse-space-2);
