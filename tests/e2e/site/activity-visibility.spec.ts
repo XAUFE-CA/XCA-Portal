@@ -91,6 +91,43 @@ test("same-account suspension and restoration update speaker cards and the selec
   await expect(agenda).toContainText("欧阳**");
 });
 
+test("the quick view keeps its outer shadow and scrolls only an overflowing agenda", async ({
+  page,
+}) => {
+  await installActivities(page);
+  await page.goto("/activities");
+  await page.getByRole("button", { name: `展开快览 · ${workshop.title}` }).click();
+  const preview = page.getByTestId("activity-preview");
+  const viewport = page.getByRole("region", { name: workshop.title });
+  const speaker = viewport.getByText("欧阳小雨");
+  await expect(speaker).toBeVisible();
+  await expect(preview).toHaveCSS("overflow", "visible");
+  expect(await preview.evaluate((el) => getComputedStyle(el, "::after").boxShadow)).not.toBe(
+    "none",
+  );
+  await expect(viewport).toHaveCSS("scrollbar-width", "none");
+  expect(
+    await viewport.evaluate((el) => [
+      el.scrollWidth - el.clientWidth,
+      el.scrollHeight - el.clientHeight,
+    ]),
+  ).toEqual([0, 0]);
+
+  await page.setViewportSize({ width: 1024, height: 320 });
+  await viewport.scrollIntoViewIfNeeded();
+  await expect(speaker).not.toBeInViewport();
+  await viewport.press("End");
+  await expect.poll(() => viewport.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect(speaker).toBeInViewport({ ratio: 1 });
+  expect(await viewport.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(page.getByTestId("activity-list-row").getByTestId("activity-preview")).toContainText(
+    "欧阳小雨",
+  );
+  await expect(viewport).toHaveCSS("overflow", "visible");
+});
+
 test("foreground polling updates the member-only list and an open public quick view", async ({
   page,
 }) => {

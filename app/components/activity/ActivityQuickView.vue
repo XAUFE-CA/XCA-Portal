@@ -4,9 +4,9 @@ import {
   UiAction,
   UiBadge,
   UiButton,
-  UiCard,
   UiIconButton,
   UiNotice,
+  UiScrollArea,
   UiSkeleton,
 } from "@neoverse-ui/vue";
 import { computed, onMounted, watch } from "vue";
@@ -42,110 +42,113 @@ watch([() => props.revision, () => props.item.slug], load);
 </script>
 
 <template>
-  <UiCard
-    as="section"
-    :surface="inline ? 'none' : 'auto'"
-    class="activity-quick activity-stack"
+  <component
+    :is="inline ? 'section' : UiScrollArea"
+    class="activity-quick"
     :class="{ 'quick-inline': inline, 'nv-appear': !inline }"
     v-bind="inline ? undefined : presence('slide-end')"
     data-testid="activity-preview"
     :aria-label="current.title"
   >
-    <template v-if="!inline">
-      <UiIconButton
-        class="quick-close"
-        variant="ghost"
-        :label="t('activity.collapse')"
-        @click="emit('close')"
-        ><SiteIcon name="close" /></UiIconButton
-      >
-      <ActivityInfo :item="current" :now="now" variant="preview" />
-    </template>
-    <p v-if="current.summary && (!inline || !checkIn)" class="quick-summary">
-      {{ current.summary }}
-    </p>
-    <div class="activity-toolbar quick-actions">
-      <div class="activity-inline-actions">
-        <ActivityCapacity :item="current" />
-        <UiBadge
-          v-if="!inline && current.my_registration_status"
-          size="sm"
-          :variant="registrationBadgeVariant(current.my_registration_status)"
+    <div class="activity-stack quick-content" data-neoverse-material="solid">
+      <template v-if="!inline">
+        <UiIconButton
+          class="quick-close"
+          variant="ghost"
+          :label="t('activity.collapse')"
+          @click="emit('close')"
+          ><SiteIcon name="close" /></UiIconButton
         >
-          {{ t(`activity.reg.${current.my_registration_status}`) }}
-        </UiBadge>
-        <span v-if="current.waitlisted_count" class="activity-muted">{{
-          t("activity.waitlistCount", { count: current.waitlisted_count })
-        }}</span>
-      </div>
-      <div class="activity-inline-actions">
-        <UiAction
-          v-if="!checkIn"
-          :as="NuxtLink"
-          :to="`/activities/${current.slug}`"
-          variant="secondary"
-        >
-          {{ t("activity.tabOverview") }}
-        </UiAction>
-        <UiAction
-          v-else
-          :as="NuxtLink"
-          :to="`/activities/${current.slug}/checkin`"
-          :title="t('activity.enterPulse')"
-          variant="primary"
-        >
-          <template #leading><SiteIcon name="scan" /></template>{{ t("activity.checkIn") }}
-        </UiAction>
-      </div>
-    </div>
-    <p v-if="current.registration_open && !current.my_registration_status" class="activity-meta">
-      <strong v-if="remaining === 0" class="quick-full">
-        {{ t(current.waitlist_enabled ? "activity.fullWaitlist" : "activity.error.activity_full") }}
-      </strong>
-      <template v-else>
-        <strong v-if="remaining !== null">{{
-          t("activity.remainingSeats", { count: remaining })
-        }}</strong>
-        {{
-          t(
-            `activity.eligibility.${current.visibility === "member" ? "active_member" : current.eligibility}`,
-          )
-        }}
+        <ActivityInfo :item="current" :now="now" variant="preview" />
       </template>
-    </p>
-    <div class="quick-program" aria-live="polite">
-      <div v-if="failure" class="activity-inline-actions">
-        <UiNotice variant="warning">{{ t(failure) }}</UiNotice>
-        <UiButton size="sm" variant="secondary" @click="load">{{ t("activity.retry") }}</UiButton>
+      <p v-if="current.summary && (!inline || !checkIn)" class="quick-summary">
+        {{ current.summary }}
+      </p>
+      <div class="activity-toolbar quick-actions">
+        <div class="activity-inline-actions">
+          <ActivityCapacity :item="current" />
+          <UiBadge
+            v-if="!inline && current.my_registration_status"
+            size="sm"
+            :variant="registrationBadgeVariant(current.my_registration_status)"
+          >
+            {{ t(`activity.reg.${current.my_registration_status}`) }}
+          </UiBadge>
+          <span v-if="current.waitlisted_count" class="activity-muted">{{
+            t("activity.waitlistCount", { count: current.waitlisted_count })
+          }}</span>
+        </div>
+        <div class="activity-inline-actions">
+          <UiAction
+            v-if="!checkIn"
+            :as="NuxtLink"
+            :to="`/activities/${current.slug}`"
+            variant="secondary"
+          >
+            {{ t("activity.tabOverview") }}
+          </UiAction>
+          <UiAction
+            v-else
+            :as="NuxtLink"
+            :to="`/activities/${current.slug}/checkin`"
+            :title="t('activity.enterPulse')"
+            variant="primary"
+          >
+            <template #leading><SiteIcon name="scan" /></template>{{ t("activity.checkIn") }}
+          </UiAction>
+        </div>
       </div>
-      <div
-        v-else-if="!detail"
-        class="activity-stack"
-        role="status"
-        :aria-label="t('activity.loading')"
-      >
-        <UiSkeleton variant="title" width="30%" effect="none" />
-        <UiSkeleton variant="rect" height="1.25rem" effect="none" />
-        <UiSkeleton width="72%" effect="none" />
+      <p v-if="current.registration_open && !current.my_registration_status" class="activity-meta">
+        <strong v-if="remaining === 0" class="quick-full">
+          {{
+            t(current.waitlist_enabled ? "activity.fullWaitlist" : "activity.error.activity_full")
+          }}
+        </strong>
+        <template v-else>
+          <strong v-if="remaining !== null">{{
+            t("activity.remainingSeats", { count: remaining })
+          }}</strong>
+          {{
+            t(
+              `activity.eligibility.${current.visibility === "member" ? "active_member" : current.eligibility}`,
+            )
+          }}
+        </template>
+      </p>
+      <div class="quick-program" aria-live="polite">
+        <div v-if="failure" class="activity-inline-actions">
+          <UiNotice variant="warning">{{ t(failure) }}</UiNotice>
+          <UiButton size="sm" variant="secondary" @click="load">{{ t("activity.retry") }}</UiButton>
+        </div>
+        <div
+          v-else-if="!detail"
+          class="activity-stack"
+          role="status"
+          :aria-label="t('activity.loading')"
+        >
+          <UiSkeleton variant="title" width="30%" effect="none" />
+          <UiSkeleton variant="rect" height="1.25rem" effect="none" />
+          <UiSkeleton width="72%" effect="none" />
+        </div>
+        <ActivityProgram v-else-if="detail.agenda.length" :detail="detail" :now="now" />
+        <span v-else class="activity-muted">{{ t("activity.noAgenda") }}</span>
       </div>
-      <ActivityProgram v-else-if="detail.agenda.length" :detail="detail" :now="now" />
-      <span v-else class="activity-muted">{{ t("activity.noAgenda") }}</span>
+      <UiButton v-if="inline" class="quick-collapse" variant="ghost" @click="emit('close')">
+        {{ t("activity.collapse") }}
+        <template #trailing><SiteIcon name="chevron" /></template>
+      </UiButton>
     </div>
-    <UiButton v-if="inline" class="quick-collapse" variant="ghost" @click="emit('close')">
-      {{ t("activity.collapse") }}
-      <template #trailing><SiteIcon name="chevron" /></template>
-    </UiButton>
-  </UiCard>
+  </component>
 </template>
 
 <style scoped>
-.activity-quick {
+.activity-quick:not(.quick-inline) {
+  max-block-size: calc(100dvh - var(--activity-top) - var(--neoverse-space-4));
+}
+.quick-content {
   position: relative;
   padding: clamp(var(--neoverse-space-4), 2vw, var(--neoverse-space-5));
   gap: var(--neoverse-space-3);
-  max-block-size: calc(100dvh - var(--activity-top) - var(--neoverse-space-4));
-  overflow: auto;
-  scrollbar-width: thin;
 }
 .quick-close {
   position: absolute;
@@ -175,11 +178,8 @@ watch([() => props.revision, () => props.item.slug], load);
 .quick-program {
   min-inline-size: 0;
 }
-.activity-quick.quick-inline {
+.quick-inline .quick-content {
   padding: var(--neoverse-space-3);
-  border-radius: 0;
-  max-block-size: none;
-  overflow: visible;
 }
 .quick-collapse {
   justify-self: center;

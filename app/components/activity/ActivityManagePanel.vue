@@ -53,6 +53,7 @@ const { locale, t } = useSiteLocale();
 const menu = useCoverMenu("activity");
 const { categoryNames } = useActivityCategories();
 const admin = useAdmin();
+useScrollport("tabs", "horizontal");
 const panel = ref("registrations");
 const error = ref<MessageKey>();
 const busy = ref(false);
@@ -193,7 +194,7 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
 </script>
 
 <template>
-  <section class="admin-stack" data-testid="admin-activity-detail">
+  <section class="admin-stack activity-scroll-frame" data-testid="admin-activity-detail">
     <UiCard class="activity-panel" surface="auto">
       <ContextMenuHost :menu="menu" />
       <div :ref="menu.regionRef" class="activity-toolbar activity-brief">
@@ -280,10 +281,9 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
       </div>
       <UiNotice v-if="error && !target" variant="warning" role="alert">{{ t(error) }}</UiNotice>
     </UiCard>
-    <div class="activity-tabs">
+    <div ref="tabs" class="activity-tabs">
       <UiSegmentedControl
         v-model="panel"
-        surface="auto"
         :disabled="pending"
         :options="panels"
         :aria-label="t('activity.admin.heading')"

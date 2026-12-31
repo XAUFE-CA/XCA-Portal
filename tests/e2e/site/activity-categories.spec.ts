@@ -217,8 +217,10 @@ test("a custom-category pass stays readable when the activity cover is no longer
     route.fulfill({ json: { categories } }),
   );
   await page.route(`**/api/v1/activities/${slug}`, (route) => route.fulfill({ json: item }));
-  await page.route(`**/api/v1/account/activities/${id}/pass`, (route) =>
-    route.fulfill({
+  const passRead = Promise.withResolvers<void>();
+  await page.route(`**/api/v1/account/activities/${id}/pass`, async (route) => {
+    await passRead.promise;
+    await route.fulfill({
       json: {
         ...base,
         activity_id: id,
@@ -227,8 +229,8 @@ test("a custom-category pass stays readable when the activity cover is no longer
         display_name: member.profile.login_name,
         login_name: member.profile.login_name,
       },
-    }),
-  );
+    });
+  });
   await page.route(`**${url}`, (route) =>
     route.fulfill({ path: "tests/e2e/support/project-thumbnail.png" }),
   );
@@ -236,7 +238,22 @@ test("a custom-category pass stays readable when the activity cover is no longer
   const open = page.getByTestId("activity-view-pass-btn");
   const card = page.getByTestId("activity-pass-card");
   await open.click();
+  try {
+    const loading = page.getByRole("dialog").locator(".activity-pass");
+    await expect(loading).toHaveCSS("overflow", "visible");
+    await expect(loading.locator(".pass-sheet")).toHaveCSS("overflow", "clip");
+  } finally {
+    passRead.resolve();
+  }
   await expect(card.locator("img")).toHaveJSProperty("naturalWidth", 16);
+  await expect(card).toHaveCSS("overflow", "visible");
+  expect(await card.evaluate((el) => getComputedStyle(el, "::after").boxShadow)).not.toBe("none");
+  const sheet = card.locator(".pass-sheet");
+  await expect(sheet).toHaveCSS("overflow", "clip");
+  await expect(sheet).toHaveCSS(
+    "border-radius",
+    await card.evaluate((el) => getComputedStyle(el).borderRadius),
+  );
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
 

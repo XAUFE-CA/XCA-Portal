@@ -51,7 +51,7 @@ const transcriptScrolled = ref(false);
 const transcriptMoreBelow = ref(false);
 const probe = ref<InstanceType<typeof UiTerminalLine> | null>(null);
 const probeElement = computed<HTMLElement | null>(() => probe.value?.$el ?? null);
-const appRegion = ref<HTMLElement | null>(null);
+const appRegion = useScrollport("appRegion");
 const { columns, bannerColumns, bannerScale, scheduleMeasurement } = useTerminalMetrics({
   session: props.session,
   editor,
@@ -408,7 +408,7 @@ defineExpose({
         :label="t('terminal.output')"
         live="off"
       >
-        <div class="xca-terminal-flow">
+        <div v-show="!application" class="xca-terminal-flow">
           <div class="xca-terminal-history">
             <TerminalTranscript
               :entries="intro ? session.welcome : entries"
@@ -429,7 +429,7 @@ defineExpose({
             :cancel="() => session.cancel()"
           />
           <form
-            v-show="!visibleInteraction && !application"
+            v-show="!visibleInteraction"
             class="xca-terminal-prompt"
             autocomplete="off"
             @submit.prevent="submit"

@@ -2,7 +2,6 @@
   container-type: inline-size;
   min-inline-size: 0;
   padding: 0;
-  overflow: clip;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
@@ -20,6 +19,9 @@
   display: grid;
   gap: var(--gap);
   padding: var(--pad);
+  overflow: clip;
+  border-radius: inherit;
+  corner-shape: inherit;
   background: var(--paper);
   color: var(--ink);
   font-size: var(--neoverse-font-size-sm);

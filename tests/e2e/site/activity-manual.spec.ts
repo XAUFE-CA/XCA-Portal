@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { installAccountFixture, member } from "../support/account-center";
 
 const slug = "campus-workshop";
@@ -135,6 +135,63 @@ test("a full registration roster keeps the glass panel without blurring each att
       nodes.some((node) => getComputedStyle(node).backdropFilter !== "none"),
     ),
   ).toBe(false);
+});
+
+const fullPage = Array.from({ length: 8 }, (_, index) => ({
+  ...walkin,
+  user_id: `11111111-1111-4111-8111-${String(index).padStart(12, "0")}`,
+  login_name: `workshop-member-${index}`,
+}));
+
+async function scrollRoster(list: Locator) {
+  await expect(list).toHaveCSS("scrollbar-width", "none");
+  expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await list.hover();
+  await list.page().mouse.wheel(0, 240);
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+}
+
+test("narrow management tabs scroll to the organizer picker without moving the page sideways", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openAdminActivity(page, fullPage);
+  const tabs = page.locator(".activity-tabs");
+  await expect(tabs).toHaveCSS("scrollbar-width", "none");
+  const organizers = tabs.getByRole("radio", { name: "负责人配置" });
+  await tabs.hover();
+  await page.mouse.wheel(600, 0);
+  await expect.poll(() => tabs.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  await expect(organizers).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollX)).toBe(0);
+  await organizers.click();
+  await scrollRoster(page.getByTestId("participant-picker").getByRole("list"));
+});
+
+test("long candidate and selected lists scroll independently in both manual dialogs", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openAdminActivity(page, fullPage);
+  await page.route(
+    (url) => url.pathname === `/api/v1/admin/activities/${id}/attendance`,
+    (route) => route.fulfill({ json: { attendance: [], next_cursor: null } }),
+  );
+  for (const mode of ["register", "checkin"]) {
+    if (mode === "checkin") await page.getByRole("radio", { name: "签到名单" }).click();
+    await page.getByTestId(`admin-manual-${mode}-btn`).click();
+    const dialog = page.getByRole("dialog");
+    const candidates = dialog.getByTestId("participant-picker").getByRole("list");
+    await scrollRoster(candidates);
+    await dialog.getByTestId("participant-select-all").click();
+    const selected = dialog.getByTestId("manual-selected-list");
+    await scrollRoster(selected.getByRole("list"));
+    expect(await candidates.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await selected.getByTestId("manual-remove-workshop-member-7").click();
+    await expect(selected).toContainText("已选 7 人");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  }
 });
 
 test("admin activity management supports picker-based manual registration without UUID input", async ({

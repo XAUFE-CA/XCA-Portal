@@ -57,6 +57,7 @@ const emit = defineEmits<{
 }>();
 const { t } = useSiteLocale();
 
+useScrollport("candidates");
 const fallbackId = useId();
 const searchId = computed(() => props.controlId || fallbackId);
 const q = ref("");
@@ -180,7 +181,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="participant-picker" data-testid="participant-picker">
+  <div class="participant-picker activity-scroll-frame" data-testid="participant-picker">
     <div class="activity-control-row">
       <UiField
         v-slot="{ controlAttrs }"
@@ -238,7 +239,8 @@ onBeforeUnmount(() => {
       </div>
       <ul
         v-if="page.candidates.length"
-        class="participant-picker-list"
+        ref="candidates"
+        class="participant-picker-list activity-scroll-list"
         data-neoverse-material="solid"
       >
         <li
@@ -325,14 +327,10 @@ onBeforeUnmount(() => {
   gap: var(--neoverse-space-2);
 }
 .participant-picker-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--neoverse-space-2);
   max-height: 22rem;
-  overflow-y: auto;
 }
 .participant-picker-row {
   display: flex;

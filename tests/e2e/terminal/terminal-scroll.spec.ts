@@ -61,6 +61,28 @@ test("output fades at both scroll edges", async ({ page }) => {
   expect(await mask()).toContain("to top");
 });
 
+test("the reader scrolls wrapped text without a native gutter and restores the prompt", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 620 });
+  const input = page.locator("#xca-command-input");
+  await input.fill("less /community/handbook.txt");
+  await input.press("Enter");
+  const reader = page.getByRole("application");
+  await expect(reader).toBeFocused();
+  await expect(reader).toHaveCSS("scrollbar-width", "none");
+  await expect(reader).toHaveCSS("scrollbar-gutter", "auto");
+  expect(await reader.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await reader.hover();
+  const pageTop = await page.evaluate(() => window.scrollY);
+  await page.mouse.wheel(0, 400);
+  await expect.poll(() => reader.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(pageTop);
+  await page.keyboard.press("q");
+  await expect(input).toBeFocused();
+  await expect(input).toBeInViewport();
+});
+
 test("submitting preserves the prompt position when it becomes history", async ({ page }) => {
   const input = page.locator("#xca-command-input");
   const position = (selector: string) =>
