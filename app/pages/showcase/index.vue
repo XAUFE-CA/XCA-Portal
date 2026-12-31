@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { presenceTransitionName } from "@neoverse-ui/motion";
 import { presence, UiButton, UiEmptyState } from "@neoverse-ui/vue";
 import "~/features/vibe-hall/vibe-hall-layout.css";
 import { useVibeContent } from "~/features/vibe-hall/useVibeContent";
 import VibeHall from "~/features/vibe-hall/VibeHall.vue";
 
 const { locale, t } = useSiteLocale();
-const clientEntry = usePageEntry();
+const transition = usePageTransition();
 const { data, status, refresh } = await useVibeContent();
 const page = computed(() => data.value?.editions.find((entry) => entry.locale === locale.value));
 const showSkeleton = computed(
@@ -35,7 +34,7 @@ useSeoMeta({
         </template>
       </UiEmptyState>
     </div>
-    <Transition v-else :name="presenceTransitionName" :appear="clientEntry">
+    <Transition v-else v-bind="transition">
       <VibeHall v-bind="presence('rise')" :page="page" :catalogue="data?.catalogue" />
     </Transition>
   </section>

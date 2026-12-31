@@ -61,15 +61,25 @@ func TestOIDCUpgradeAndDowngradePreserveD4(t *testing.T) {
 	if _, err := c.Exec(t.Context(), insertStepUp, "32", "invitation_create", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"); err != nil {
 		t.Fatal(err)
 	}
+	// Compare every v7 field across versions and check later columns separately.
+	// 跨版本比对 v7 的全部字段，后续新增列单独核对。
 	snapshot := func() string {
 		t.Helper()
 		var rows string
 		err := c.QueryRow(t.Context(), `SELECT jsonb_build_array(
-			(SELECT jsonb_agg(to_jsonb(s) ORDER BY id) FROM sessions s),
-			(SELECT jsonb_agg(to_jsonb(i)-ARRAY['account_type','department_slugs','approval_assignment_id',
-				'roles','approval_access_id','approval_activity_id','approval_content_id'] ORDER BY id) FROM invitations i),
-			(SELECT jsonb_agg(to_jsonb(p)-'totp_id' ORDER BY flow_id) FROM passkey_step_up p),
-			(SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM audit_events e))::text`).Scan(&rows)
+			(SELECT jsonb_agg(s ORDER BY id) FROM (
+				SELECT id,session_digest,user_id,created_at,last_used_at,expires_at,revoked_at,otp_verified_at,authentication_method
+				FROM sessions) s),
+			(SELECT jsonb_agg(i ORDER BY id) FROM (
+				SELECT id,token_digest,email,login_name,display_name,created_at,expires_at,revoked_at,used_at,user_id,active_slot,request_id
+				FROM invitations) i),
+			(SELECT jsonb_agg(p ORDER BY flow_id) FROM (
+				SELECT flow_id,user_id,session_id,purpose,rp_id,origin,session_data,credential_id,expires_at,operation_target,verified_by_otp
+				FROM passkey_step_up) p),
+			(SELECT jsonb_agg(e ORDER BY id) FROM (
+				SELECT id,occurred_at,correlation_id,upstream_event_id,domain,operation,actor_source,actor_id,operator,reason,
+					target_type,target_user_id,department_assignment_id,department_slug,role_assignment_id,role_id,before_state,after_state,invitation_id
+				FROM audit_events) e))::text`).Scan(&rows)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -84,6 +94,7 @@ func TestOIDCUpgradeAndDowngradePreserveD4(t *testing.T) {
 		if snapshot() != before {
 			t.Fatal("upgrade changed existing sessions, invitations, proofs or D4 events")
 		}
+		requireOIDC(t, c, "upgrade attached an OAuth binding to a legacy session", `SELECT oauth_binding_id IS NULL FROM sessions`)
 		requireOIDC(t, c, "upgrade inferred approval for a legacy invitation", `SELECT account_type='portal'
 			AND department_slugs='{}' AND roles='{}' AND approval_assignment_id IS NULL
 			AND approval_access_id IS NULL AND approval_activity_id IS NULL AND approval_content_id IS NULL
@@ -101,6 +112,11 @@ func TestOIDCUpgradeAndDowngradePreserveD4(t *testing.T) {
 				assertMigrationVersion(t, c, version)
 				if snapshot() != before {
 					t.Fatalf("downgrade to %d changed D4 state", version)
+				}
+				if version == 24 {
+					requireOIDC(t, c, "downgrade left the OAuth binding column on sessions", `SELECT NOT EXISTS (
+						SELECT FROM information_schema.columns WHERE table_schema=current_schema()
+						AND table_name='sessions' AND column_name='oauth_binding_id')`)
 				}
 			}
 			requireOIDC(t, c, "downgrade left provider state", `SELECT to_regclass('oidc_audit') IS NULL

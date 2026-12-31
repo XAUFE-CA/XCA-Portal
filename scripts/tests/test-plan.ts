@@ -50,12 +50,12 @@ function parseFlags(values: string[]): PlanFlags {
 }
 
 function validateFlags(flags: PlanFlags) {
-  const browserSelection = flags.scene || flags.snapshot || flags.noSnapshot || flags.shard;
+  const browserSelection = flags.scene || flags.snapshot || flags.noSnapshot;
   if (flags.snapshot && flags.noSnapshot) reject("--snapshot and --no-snapshot conflict");
-  if (flags.live && browserSelection)
+  if (flags.live && (browserSelection || flags.shard))
     reject("--live must be run independently of browser shards and other selections");
   if (flags.passkey && (flags.live || browserSelection))
-    reject("--passkey must be run independently of browser shards and other selections");
+    reject("--passkey must be run independently of other selections");
   if (flags.ignoreSnapshots && flags.updateSnapshots)
     reject("--ignore-snapshots and --update-snapshots conflict");
 }

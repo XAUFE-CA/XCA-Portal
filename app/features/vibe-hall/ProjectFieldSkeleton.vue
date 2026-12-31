@@ -2,7 +2,7 @@
 import { UiSkeleton } from "@neoverse-ui/vue";
 
 defineProps<{
-  required?: boolean;
+  tags?: boolean;
   description?: boolean;
   multiline?: boolean;
   limit?: boolean;
@@ -11,10 +11,10 @@ defineProps<{
 
 <template>
   <div class="field-skeleton">
-    <div :class="{ 'field-skeleton__required': required }">
+    <div class="field-skeleton__label" :class="{ 'field-skeleton__label--tags': tags }">
       <UiSkeleton width="min(48%, 6rem)" effect="none" />
     </div>
-    <div v-if="description && !limit" class="field-skeleton__description">
+    <div v-if="tags" class="field-skeleton__description">
       <UiSkeleton width="86%" effect="none" />
       <UiSkeleton width="55%" effect="none" />
       <UiSkeleton width="28%" effect="none" />
@@ -41,12 +41,18 @@ defineProps<{
   display: grid;
   gap: var(--neoverse-space-2);
 }
-.field-skeleton__required,
+.field-skeleton__label,
 .field-skeleton__description,
 .field-skeleton__limit {
   display: grid;
   grid-auto-rows: 1lh;
   align-items: center;
+}
+/* ProjectField reserves a full line even for optional labels; only tags use UiField directly.
+   ProjectField 为选填和必填标签都预留一行，只有自定义标签直接使用 UiField。 */
+.field-skeleton__label--tags {
+  font-size: var(--neoverse-typography-label-sm-size);
+  line-height: var(--neoverse-typography-label-sm-line-height);
 }
 .field-skeleton__description,
 .field-skeleton__limit {

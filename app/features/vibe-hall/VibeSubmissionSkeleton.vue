@@ -11,19 +11,19 @@ import ProjectFieldSkeleton from "./ProjectFieldSkeleton.vue";
       <section class="vibe-submission__section">
         <h2><UiSkeleton variant="title" width="7rem" effect="none" /></h2>
         <div class="vibe-submission__row vibe-submission__identity">
-          <ProjectFieldSkeleton required limit />
-          <ProjectFieldSkeleton required description limit />
-          <ProjectFieldSkeleton required />
+          <ProjectFieldSkeleton limit />
+          <ProjectFieldSkeleton description limit />
+          <ProjectFieldSkeleton />
         </div>
-        <ProjectFieldSkeleton description />
-        <ProjectFieldSkeleton required multiline limit />
+        <ProjectFieldSkeleton tags />
+        <ProjectFieldSkeleton multiline limit />
         <CoverPickerSkeleton />
       </section>
       <section class="vibe-submission__section">
         <h2><UiSkeleton variant="title" width="8rem" effect="none" /></h2>
         <div class="vibe-submission__row vibe-submission__links">
-          <ProjectFieldSkeleton required />
-          <ProjectFieldSkeleton required limit />
+          <ProjectFieldSkeleton />
+          <ProjectFieldSkeleton limit />
           <ProjectFieldSkeleton limit />
         </div>
         <div class="vibe-submission__row">
@@ -34,8 +34,8 @@ import ProjectFieldSkeleton from "./ProjectFieldSkeleton.vue";
       <section class="vibe-submission__section">
         <h2><UiSkeleton variant="title" width="8rem" effect="none" /></h2>
         <div class="vibe-submission__row">
-          <ProjectFieldSkeleton required />
-          <ProjectFieldSkeleton required limit />
+          <ProjectFieldSkeleton />
+          <ProjectFieldSkeleton limit />
         </div>
         <ProjectFieldSkeleton multiline limit />
       </section>

@@ -11,9 +11,10 @@ import { isolateOAuthCredentials } from "./oauth-env.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const backend = resolve(root, "backend");
 const args = process.argv.slice(2);
-const useArtifacts = args.length === 1 && args[0] === "--artifacts";
-if (args.length && !useArtifacts)
-  throw new Error("Usage: bun tools/browser-passkey.mjs [--artifacts]");
+const useArtifacts = args[0] === "--artifacts";
+if (useArtifacts) args.shift();
+if (args.length > 1 || (args.length && !/^--shard=\d+\/\d+$/.test(args[0])))
+  throw new Error("Usage: bun tools/browser-passkey.mjs [--artifacts] [--shard=N/M]");
 const project = `xca-passkey-browser-${randomBytes(8).toString("hex")}`;
 const directory = mkdtempSync(join(tmpdir(), "xca-passkey-browser-"));
 const binDir = useArtifacts ? resolve(backend, "bin") : directory;
@@ -292,7 +293,8 @@ try {
     interrupted = true;
   });
   await awaitURL(`${clientOrigin}/ready`);
-  run("bun", ["scripts/tests/test-plan.ts", "run", "system", "--passkey"], root, false, 900_000, {
+  const plan = ["scripts/tests/test-plan.ts", "run", "system", "--passkey", ...args];
+  run("bun", plan, root, false, 900_000, {
     ...env,
     XCA_PASSKEY_INVITATION: invitation(email, env.XCA_PASSKEY_LOGIN),
     XCA_PASSKEY_ALTERNATE_INVITATION: invitation(alternateEmail, env.XCA_PASSKEY_ALTERNATE_LOGIN),

@@ -126,10 +126,14 @@ test("header smoothly morphs between the page top and floating state with a stab
   const wrap = page.locator(".site-header-wrap");
   const full = await header.boundingBox();
   const shellHeight = await wrap.evaluate((el) => el.clientHeight);
+  const card = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue("--neoverse-radius-card").trim(),
+  );
+  const attachedRadius = `0px 0px ${card} ${card}`;
   if (!full) throw new Error("Page-top header bounding box is missing");
   expect(full.y).toBe(0);
   expect(full.width).toBeGreaterThan(1400);
-  await expect(header).toHaveCSS("border-radius", "0px 0px 16px 16px");
+  await expect(header).toHaveCSS("border-radius", attachedRadius);
   await page.evaluate(() => window.scrollTo({ top: 200, behavior: "instant" }));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(200);
   await expect(wrap).toHaveClass(/floating/);
@@ -140,13 +144,16 @@ test("header smoothly morphs between the page top and floating state with a stab
       return box.width;
     })
     .toBeLessThan(full.width - 20);
-  await page.waitForTimeout(500);
+  await header.evaluate(async (element) => {
+    const transitions = element.getAnimations().filter((motion) => motion instanceof CSSTransition);
+    await Promise.all(transitions.map((motion) => motion.finished));
+  });
   const floating = await header.boundingBox();
   if (!floating) throw new Error("Floating header bounding box is missing");
   expect(floating.y).toBeGreaterThan(0);
   expect(await wrap.evaluate((el) => el.clientHeight)).toBe(shellHeight);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   await expect(wrap).not.toHaveClass(/floating/);
-  await expect(header).toHaveCSS("border-radius", "0px 0px 16px 16px");
+  await expect(header).toHaveCSS("border-radius", attachedRadius);
   expect(await wrap.evaluate((el) => el.clientHeight)).toBe(shellHeight);
 });

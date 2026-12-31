@@ -548,12 +548,27 @@ test("without View Transitions the fixed switch paints once and the menu interpo
   await page.goto("/about");
   const root = page.locator("html");
   const light = await root.evaluate((el) => getComputedStyle(el).backgroundColor);
+  // Selection can precede the palette commit while an overlay exits, so record the commit itself.
+  // 浮层退出时选中状态可能先于配色提交，因此在提交时记录画布颜色。
+  const paints = await root.evaluateHandle((el) => {
+    const changes: { attribute: string | null; color: string }[] = [];
+    const observer = new MutationObserver((records) => {
+      const color = getComputedStyle(el).backgroundColor;
+      for (const { attributeName } of records) changes.push({ attribute: attributeName, color });
+    });
+    observer.observe(el, { attributeFilter: ["data-theme", "data-neoverse-theme-transitioning"] });
+    return () => {
+      observer.disconnect();
+      return changes;
+    };
+  });
   await page.getByRole("radio", { name: "深色" }).click();
   await expect(page.getByRole("radio", { name: "深色" })).toBeChecked();
-  await expect(root).not.toHaveAttribute("data-neoverse-theme-transitioning");
+  await settled(page, "dark");
   const dark = await root.evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(dark).not.toBe(light);
-  await settled(page, "dark");
+  const commits = await paints.evaluate((read) => read());
+  expect(commits).toEqual([{ attribute: "data-theme", color: dark }]);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator(".site-menu").getByRole("button").click();

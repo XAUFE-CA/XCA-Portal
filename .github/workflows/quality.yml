@@ -741,7 +741,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [browser, "browser:passkey"]
+        include:
+          - suite: browser
+          - suite: "browser:passkey"
+            shard: 1
+          - suite: "browser:passkey"
+            shard: 2
+          - suite: "browser:passkey"
+            shard: 3
     runs-on: ubuntu-latest
     timeout-minutes: 25
     defaults:
@@ -775,7 +782,8 @@ jobs:
       - name: Isolated auth browser suite
         env:
           AUTH_SUITE: ${{ matrix.suite }}
-        run: bun --cwd=backend "test:$AUTH_SUITE" --artifacts
+          AUTH_SHARD: ${{ matrix.shard }}
+        run: bun --cwd=backend "test:$AUTH_SUITE" --artifacts ${AUTH_SHARD:+--shard="$AUTH_SHARD"/3}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

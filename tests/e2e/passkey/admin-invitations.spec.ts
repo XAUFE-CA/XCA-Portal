@@ -50,12 +50,12 @@ async function directory(page: Page, narrow = false, global = false) {
   await expect(page.getByTestId("admin-invitations")).toBeVisible();
 }
 
-async function reviewCreation(page: Page, emailOnly = false) {
+async function reviewCreation(page: Page, displayLabel: string | null) {
   const login = `Invite-${randomUUID().slice(0, 12)}`;
   const email = `${login.toLowerCase()}@example.invalid`;
   await page.getByTestId("invitation-create").press("Enter");
   await page.getByTestId("invitation-email").fill(email);
-  if (!emailOnly) {
+  if (displayLabel) {
     await page.getByTestId("invitation-login").fill(login);
     await page.getByTestId("invitation-display").fill("Portal Candidate");
   }
@@ -63,8 +63,8 @@ async function reviewCreation(page: Page, emailOnly = false) {
   await page.getByTestId("invitation-reason").fill(reason);
   await page.getByTestId("invitation-review").press("Enter");
   await expect(page.getByTestId("invitation-confirm")).toBeEnabled();
-  if (!emailOnly) {
-    await expect(page.getByText("Internal invitation label", { exact: true })).toBeVisible();
+  if (displayLabel) {
+    await expect(page.getByText(displayLabel, { exact: true })).toBeVisible();
     await expect(page.getByText("Portal Candidate", { exact: true })).toBeVisible();
   }
   return { login, email };
@@ -90,7 +90,8 @@ async function create(
   const grant = preset === "portal" || preset === "member" ? undefined : invitationGrants[preset];
   const member = preset !== "portal";
   await directory(page, false, !!grant);
-  const { login, email } = await reviewCreation(page, preset === "member");
+  const label = preset === "member" ? null : "Internal invitation label";
+  const { login, email } = await reviewCreation(page, label);
   const preview = page.getByTestId("invitation-preview-preset");
   await expect(preview).toHaveText("Portal account");
   if (member) {
@@ -317,7 +318,7 @@ for (const preset of ["content_admin", "operations_admin", "full_admin"] as cons
 }
 
 async function loseCreation(page: Page, actor: string) {
-  const { login, email } = await reviewCreation(page);
+  const { login, email } = await reviewCreation(page, "邀请内部备注");
   let id = "";
   let token = "";
   let requestId = "";

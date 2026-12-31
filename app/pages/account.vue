@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { presenceTransitionName } from "@neoverse-ui/motion";
 import { presence } from "@neoverse-ui/vue";
 import { computed } from "vue";
 import AccountShell from "~/components/account/AccountShell.vue";
@@ -16,7 +15,7 @@ definePageMeta({
   },
 });
 
-const clientEntry = usePageEntry();
+const transition = usePageTransition();
 const { t } = useSiteLocale();
 const { currentRoute } = useRouter();
 const selected = computed(() => moduleAt(currentRoute.value.path));
@@ -52,7 +51,7 @@ useSeoMeta({
 
 <template>
   <NuxtPage v-if="setup" :account="account" />
-  <Transition v-else :name="presenceTransitionName" :appear="clientEntry">
+  <Transition v-else v-bind="transition">
     <AccountShell
       v-slot="{ settings }"
       v-bind="presence('rise')"

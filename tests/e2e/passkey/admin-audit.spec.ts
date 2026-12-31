@@ -24,9 +24,10 @@ async function openOverviewEvent(page: Page, context: BrowserContext, membership
   ).toBeVisible();
   await expect(heading("Membership overview")).toBeVisible();
   await expect(heading("Role assignment overview")).toHaveCount(membership ? 0 : 1);
-  const metric = membership ? "No membership" : "Currently effective";
+  const metric = membership ? /^\s*No membership\s*$/ : /^\s*Currently effective\s*$/;
+  const term = page.getByRole("term").filter({ hasText: metric });
   const count = membership ? overview.membership?.statuses.none : overview.rbac?.effective;
-  await expect(page.getByText(metric, { exact: true }).locator("+ dd")).toHaveText(String(count));
+  await expect(term.locator("+ dd")).toHaveText(String(count));
   const [detail] = await Promise.all([
     page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/admin/audit/${event.id}`),
     page.locator(`a[href="/admin/audit?id=${event.id}"]`).click(),

@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { useBriefEntry } from "../support/entry";
 import { sampleRegionBrightness } from "../support/paint";
 import { setThemePreference } from "../support/preferences";
-import { sampleInstantSelection, sampleSelectionMotion } from "../support/selection-motion";
+import { sampleSelectionMotion } from "../support/selection-motion";
 
 /**
  * Record every View Transition the document starts, including the shared timing that
@@ -521,19 +521,16 @@ test("reduced motion switches the language without a View Transition", async ({ 
 for (const choice of [
   {
     name: "language",
-    mode: "slide",
     selector: ".site-preference-group:first-child .ui-segmented-control__slider",
     label: "English",
   },
   {
     name: "theme",
-    mode: "instant",
     selector: ".site-theme-control .ui-segmented-control__slider",
     label: "深色",
   },
   {
     name: "navigation",
-    mode: "slide",
     selector: ".site-navigation .ui-tabs__indicator",
     label: "门户首页",
   },
@@ -545,6 +542,12 @@ for (const choice of [
     await page.goto("/about");
     await page.evaluate(() => document.fonts.ready);
     await expect(page.locator(choice.selector)).toHaveAttribute("data-ready", "true");
+    if (choice.name === "theme") {
+      // A closing overlay defers the reveal but not the radio selection.
+      // 浮层退出期间只会推迟主题揭示，不会推迟单选项的选中。
+      await expect(page.locator("html")).toHaveAttribute("data-xca-preview-dismissed", "");
+      await expect(page.locator(".site-preview-notice")).toBeHidden();
+    }
     let previousLabel: string | undefined;
     for (const label of choice.name === "navigation" ? ["门户首页", "关于学社"] : [choice.label]) {
       if (previousLabel !== undefined && choice.name === "navigation") {
@@ -553,17 +556,13 @@ for (const choice of [
         await page.waitForTimeout(1100);
       }
       previousLabel = label;
-      if (choice.mode === "instant") {
-        const result = await sampleInstantSelection(page, { selector: choice.selector, label });
-        expect(result.instant).toBe(true);
-        expect(result.aligned).toBe(true);
-      } else {
-        const result = await sampleSelectionMotion(page, { selector: choice.selector, label });
-        expect(result.end).not.toBeCloseTo(result.start, 0);
-        expect(result.middle).toBeGreaterThan(Math.min(result.start, result.end));
-        expect(result.middle).toBeLessThan(Math.max(result.start, result.end));
-      }
+      const result = await sampleSelectionMotion(page, { selector: choice.selector, label });
+      expect(result.end).not.toBeCloseTo(result.start, 0);
+      expect(result.middle).toBeGreaterThan(Math.min(result.start, result.end));
+      expect(result.middle).toBeLessThan(Math.max(result.start, result.end));
       if (choice.name === "theme") {
+        expect(result.liveTheme).toBe(true);
+        expect(Math.abs(result.end - result.target)).toBeLessThanOrEqual(1);
         await expect.poll(async () => (await latestTransition(page)).documentCaptured).toBe(true);
       } else if (choice.name === "navigation") {
         await expect.poll(async () => (await latestTransition(page)).headerLive).toBe(true);

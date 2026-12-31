@@ -336,17 +336,23 @@ test("custom tags fade and reflow when edited", async ({ page }) => {
   const field = form.locator(".vibe-submission__tags");
   const motion = await field.evaluateHandle((element) => {
     const observed = { entered: 0, exited: 0, reflowed: false };
-    element.addEventListener("transitionrun", (event) => {
-      if (
-        !(event instanceof TransitionEvent) ||
-        event.propertyName !== "opacity" ||
-        !(event.target instanceof HTMLLIElement)
-      ) {
-        return;
+    // On a slow frame Vue can detach a leaving tag before transitionrun bubbles to the field.
+    // 慢帧下 Vue 可能在 transitionrun 冒泡到输入区前移除离场标签。
+    const fades = new WeakSet<Animation>();
+    new MutationObserver((records) => {
+      for (const { target } of records) {
+        if (!(target instanceof HTMLLIElement)) continue;
+        const fade = target
+          .getAnimations()
+          .find(
+            (motion) => motion instanceof CSSTransition && motion.transitionProperty === "opacity",
+          );
+        if (!fade || fades.has(fade)) continue;
+        fades.add(fade);
+        if (target.inert) observed.exited += 1;
+        else observed.entered += 1;
       }
-      if (event.target.inert) observed.exited += 1;
-      else observed.entered += 1;
-    });
+    }).observe(element, { subtree: true, attributeFilter: ["class"] });
     element.addEventListener("neoverse-motion-start", (event) => {
       if (event.target !== element) return;
       observed.reflowed ||= [...element.querySelectorAll("li")].some((tag) =>

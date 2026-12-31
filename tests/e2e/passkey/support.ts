@@ -206,6 +206,14 @@ export async function submitTerminalEmail(
   expect((await verified).status()).toBe(200);
 }
 
+async function confirmTerminalLogin(page: Page) {
+  // Navigating on response headers alone can abandon a login before the client commits it.
+  // 收到响应头就跳转，可能让客户端在确认登录前中断本次操作。
+  await expect(page.locator(".site-header-wrap")).toHaveAttribute("data-xca-account", "member");
+  await openSecurity(page);
+  await expect(page.getByTestId("qa-status")).toHaveAttribute("data-status", "authenticated");
+}
+
 export async function otpLogin(
   page: Page,
   request: APIRequestContext,
@@ -225,8 +233,7 @@ export async function otpLogin(
     await page.locator("#xca-interaction-input").fill(target.email);
     await submitTerminalEmail(page, request, target.email);
   }
-  await openSecurity(page);
-  await expect(page.getByTestId("qa-status")).toHaveAttribute("data-status", "authenticated");
+  await confirmTerminalLogin(page);
 }
 
 export async function registerPasskey(page: Page, count = 1): Promise<void> {
@@ -247,8 +254,7 @@ export async function passkeyLogin(page: Page): Promise<void> {
   );
   await startPasskeyLogin(page);
   await verified;
-  await openSecurity(page);
-  await expect(page.getByTestId("qa-status")).toHaveAttribute("data-status", "authenticated");
+  await confirmTerminalLogin(page);
 }
 
 export async function logout(page: Page): Promise<void> {
