@@ -107,12 +107,22 @@
    路由截取保持两张快照静止：分组停留在滚动页面的截取盒模型，进入快照移回自身顶部。 */
 :root[data-neoverse-view-transitioning][data-xca-route-capture]::view-transition-group(root) {
   animation: none;
+}
+:root[data-neoverse-view-transitioning][data-xca-route-capture="pinned"]::view-transition-group(
+  root
+) {
   width: var(--xca-route-snapshot-width);
   height: var(--xca-route-snapshot-height);
   transform: translateY(var(--xca-route-snapshot-top));
 }
-:root[data-neoverse-view-transitioning][data-xca-route-capture]::view-transition-new(root) {
+:root[data-neoverse-view-transitioning][data-xca-route-capture="pinned"]::view-transition-new(
+  root
+) {
   transform: translateY(var(--xca-route-snapshot-offset, 0px));
+}
+:root[data-xca-route-capture="waiting"]::view-transition-old(root),
+:root[data-xca-route-capture="waiting"]::view-transition-new(root) {
+  animation-play-state: paused;
 }
 /* Overlap the fades so the canvas never flashes between pages.
    两页淡化时间重叠，避免切换中途闪出空白底色。 */

@@ -1,7 +1,12 @@
 import type { GlassRenderer } from "@neoverse-ui/glass-runtime";
-import { viewTransitionAttribute } from "@neoverse-ui/motion";
+import {
+  prefersReducedMotion,
+  supportsViewTransition,
+  viewTransitionAttribute,
+} from "@neoverse-ui/motion";
 import type { RouteLocationNormalized } from "vue-router";
 import { ACCOUNT_ROUTE, SITE } from "~/config/site";
+import { deferred } from "~/utils/deferred";
 
 // A reversal inside the spatial transition's lifetime would replay the page just left as the
 // incoming snapshot; the short post-settle window covers a tap that lands after the fade ends.
@@ -113,6 +118,21 @@ const SNAPSHOT_PROPERTIES = {
 // 固定到截取时的盒模型，再把进入快照移回自身顶部，两侧画面便保持静止。
 type RouteGlass = Pick<GlassRenderer, "suspend" | "resume"> | undefined;
 
+function syncSnapshotGeometry(root: HTMLElement, source: DOMRect, target: DOMRect): void {
+  const offset = target.top - source.top;
+  if (root.getAttribute(CAPTURE_ATTRIBUTE) !== "pinned") {
+    // At the page top the native group already fits. Writing inherited geometry on
+    // the root would invalidate the entire live page for no visible change.
+    // 页顶直接沿用原生分组，避免改写根节点的继承变量触发整页样式重算。
+    if (offset === 0 && window.scrollY === 0) return;
+    root.setAttribute(CAPTURE_ATTRIBUTE, "pinned");
+    root.style.setProperty(SNAPSHOT_PROPERTIES.top, `${source.top}px`);
+    root.style.setProperty(SNAPSHOT_PROPERTIES.width, `${source.width}px`);
+    root.style.setProperty(SNAPSHOT_PROPERTIES.height, `${source.height}px`);
+  }
+  root.style.setProperty(SNAPSHOT_PROPERTIES.offset, `${offset}px`);
+}
+
 function keepRouteSnapshotsStill(
   transition: ViewTransition,
   isCurrent: () => boolean,
@@ -128,6 +148,7 @@ function keepRouteSnapshotsStill(
   // 悬浮顶栏归位期间暂停整页 WebGL 边缘渲染，避免宽度过渡逐帧重绘卡顿；静止顶栏保留实时边缘。
   if (suspendHeaderGlass) glass?.suspend();
   else glass?.suspend({ exclude: page });
+  root.setAttribute(viewTransitionAttribute, "");
   let syncFrame = 0;
   let listening = false;
   let retired = false;
@@ -136,10 +157,7 @@ function keepRouteSnapshotsStill(
     if (!isCurrent() || !sourceRect) return;
     const target = document.querySelector<HTMLElement>(PAGE_SELECTOR);
     if (!target) return;
-    root.style.setProperty(
-      SNAPSHOT_PROPERTIES.offset,
-      `${target.getBoundingClientRect().top - sourceRect.top}px`,
-    );
+    syncSnapshotGeometry(root, sourceRect, target.getBoundingClientRect());
   };
   const onScroll = () => {
     if (syncFrame === 0) syncFrame = requestAnimationFrame(syncOffset);
@@ -171,10 +189,6 @@ function keepRouteSnapshotsStill(
   };
   if (sourceRect) {
     root.setAttribute(CAPTURE_ATTRIBUTE, "");
-    root.style.setProperty(SNAPSHOT_PROPERTIES.top, `${sourceRect.top}px`);
-    root.style.setProperty(SNAPSHOT_PROPERTIES.width, `${sourceRect.width}px`);
-    root.style.setProperty(SNAPSHOT_PROPERTIES.height, `${sourceRect.height}px`);
-    root.style.setProperty(SNAPSHOT_PROPERTIES.offset, "0px");
     // The header settles from its floating to its expanded height after the route commits;
     // follow the live page top so the incoming snapshot never jumps when the capture ends.
     // 路由提交后页头会从悬浮高度回到展开高度；跟随实时页顶，使快照结束时不会突然跳动。
@@ -227,18 +241,48 @@ function pauseHeaderForTransition(
   });
 }
 
-function beginRouteTransition(
-  transition: ViewTransition,
-  isCurrent: () => boolean,
-  origin: string | undefined,
-  refreshOrigin: (origin: string) => void,
-  onSettle: () => void,
-  glass: RouteGlass,
-  suspendHeaderGlass: boolean,
-): void {
-  document.documentElement.setAttribute(viewTransitionAttribute, "");
-  watchSettledOrigin(transition, isCurrent, origin, refreshOrigin);
-  keepRouteSnapshotsStill(transition, isCurrent, onSettle, glass, suspendHeaderGlass);
+// The persistent main element supplies a live incoming image. Capture it before
+// committing the tab so the browser never holds the indicator still for page mount.
+// 常驻正文容器提供实时进入画面。先完成截取再提交标签，避免挂载页面时冻结滑块。
+function useTabCapture(canCapture: (to: RouteLocationNormalized) => boolean) {
+  const nuxtApp = useNuxtApp();
+  const router = useRouter();
+  let pending: { to: RouteLocationNormalized; painted: Promise<number> } | undefined;
+
+  router.beforeResolve(async (to) => {
+    if (pending?.to !== to) return;
+    const { painted } = pending;
+    pending = undefined;
+    await painted;
+    if (!canCapture(to) || document.hidden || prefersReducedMotion()) return;
+    // Keep the old image opaque until page:finish. Otherwise the live image
+    // briefly shows the same page twice, with the incoming rise offset.
+    // 正文挂载前保持旧图不透明，否则上浮中的实时画面会与旧页错位重叠。
+    const transition = document.startViewTransition(() => {
+      if (canCapture(to)) document.documentElement.setAttribute(CAPTURE_ATTRIBUTE, "waiting");
+    });
+    await nuxtApp.callHook("page:view-transition:start", transition);
+    // A skip releases the guard too; Vue Router decides whether this request is still current.
+    // 跳过截取时也要释放守卫，由 Vue Router 判断本次导航是否仍有效。
+    await transition.ready.catch(() => undefined);
+  });
+
+  return (to: RouteLocationNormalized) => {
+    if (
+      !canCapture(to) ||
+      to.meta.viewTransition === false ||
+      !supportsViewTransition() ||
+      document.hidden ||
+      prefersReducedMotion()
+    )
+      return;
+    // Load the route normally while UiTabs measures and paints the selection.
+    // UiTabs 测量并绘制选中底板时，路由组件照常并行加载。
+    to.meta.viewTransition = false;
+    const painted = deferred<number>();
+    requestAnimationFrame(() => requestAnimationFrame(painted.resolve));
+    pending = { to, painted: painted.promise };
+  };
 }
 
 function watchSettledOrigin(
@@ -281,7 +325,7 @@ function capturePolicy(
   last: RouteChange | undefined,
 ) {
   if (dockDestinations.has(to.path) && document.querySelector(".site-navigation--dock")) {
-    return "dock";
+    return "suppress";
   }
   if (to.fullPath === from.fullPath) return "same";
   // A quick reversal would replay the outgoing page over the destination.
@@ -289,11 +333,8 @@ function capturePolicy(
   return active || isQuickReversal(last, to.fullPath) ? "suppress" : "capture";
 }
 
-// Nuxt owns the route choreography; the shared attribute hands the capture the shared spatial
-// timing instead of the user agent's own crossfade. Only the newest capture removes it, so an
-// interrupted navigation cannot strip the marker from the one still on screen.
-// 路由编排由 Nuxt 负责，共享属性让快照采用共享空间节奏而不是浏览器默认交叉淡化。只有最新的
-// 快照负责移除标记，被中断的导航不会连带清掉仍在播放的那一次。
+// Both Nuxt and live tab captures share the spatial timing and a single owner.
+// Nuxt 和实时标签过渡共用空间动效节奏，只有最新快照能回收标记。
 export default defineNuxtPlugin((nuxtApp) => {
   let active: ActiveRouteCapture | undefined;
   let currentNavigation: RouteLocationNormalized | undefined;
@@ -302,7 +343,6 @@ export default defineNuxtPlugin((nuxtApp) => {
   let captureSequence = 0;
   let captureNeedsGlass = false;
   let captureHeaderMorphing = false;
-  const suppressed = new WeakSet<RouteLocationNormalized>();
   const router = useRouter();
 
   const applyHeaderGlassPause = () => {
@@ -332,18 +372,18 @@ export default defineNuxtPlugin((nuxtApp) => {
       captureHeaderMorphing = false;
       // Opt out before Nuxt calls startViewTransition, including on history traversal.
       // 在 Nuxt 发起快照之前退出，浏览器前进、后退也走同一路径。
-      if (policy === "dock") to.meta.viewTransition = false;
-      else suppressed.add(to);
+      to.meta.viewTransition = false;
     }
     active?.transition.skipTransition();
   });
 
   router.afterEach((to, from, failure) => {
     if (failure) {
+      if (active?.navigation === to) active.transition.skipTransition();
+      if (currentNavigation !== to) return;
       captureNeedsGlass = false;
       captureHeaderMorphing = false;
     }
-    suppressed.delete(to);
     if (failure || from.matched.length === 0 || to.fullPath === from.fullPath) return;
     // Pause floating-header backdrop sampling as soon as the destination commits so no frame
     // paints a transparent glass bar over the clipped View Transition backdrop.
@@ -354,16 +394,16 @@ export default defineNuxtPlugin((nuxtApp) => {
     lastRouteChange = { from: from.fullPath, at: performance.now() };
   });
 
-  nuxtApp.hook("page:finish", applyHeaderGlassPause);
+  nuxtApp.hook("page:finish", () => {
+    if (active?.navigation !== router.currentRoute.value) return;
+    const root = document.documentElement;
+    if (root.getAttribute(CAPTURE_ATTRIBUTE) === "waiting")
+      root.setAttribute(CAPTURE_ATTRIBUTE, "");
+    applyHeaderGlassPause();
+  });
+  nuxtApp.hook("app:error", () => active?.transition.skipTransition());
 
   nuxtApp.hook("page:view-transition:start", (transition) => {
-    // Commit interrupted or quickly reversed navigations without a snapshot.
-    // 被中断或快速折返时直接提交导航。
-    if (currentNavigation !== undefined && suppressed.has(currentNavigation)) {
-      suppressed.delete(currentNavigation);
-      transition.skipTransition();
-      return;
-    }
     active = { transition, navigation: currentNavigation };
     const sequence = ++captureSequence;
     const origin = currentOrigin;
@@ -376,17 +416,22 @@ export default defineNuxtPlugin((nuxtApp) => {
       active = undefined;
       captureHeaderMorphing = false;
     };
-    beginRouteTransition(
+    const isCurrent = () => sequence === captureSequence;
+    watchSettledOrigin(transition, isCurrent, origin, refreshOrigin);
+    keepRouteSnapshotsStill(
       transition,
-      () => sequence === captureSequence,
-      origin,
-      refreshOrigin,
+      isCurrent,
       clearActive,
       nuxtApp.$glassRenderer as RouteGlass,
       captureHeaderMorphing,
     );
   });
   return {
-    provide: { routeHasSnapshot: () => !!active && active.navigation === currentNavigation },
+    provide: {
+      routeHasSnapshot: () => !!active && active.navigation === currentNavigation,
+      prepareTabTransition: useTabCapture(
+        (to) => to === currentNavigation && !captureNeedsGlass && window.scrollY === 0,
+      ),
+    },
   };
 });

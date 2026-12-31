@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { presenceAppearClassName, presenceDataAttribute } from "@neoverse-ui/motion";
 import { UiDock, UiNavigationItem, UiTabs, useDockSelection } from "@neoverse-ui/vue";
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import "./site-navigation.css";
 import { ACCOUNT_ROUTE, SITE } from "~/config/site";
 import { ContextMenuHost, useNavigationMenu } from "~/features/context-menu";
@@ -15,7 +15,11 @@ const props = defineProps<{
 const emit = defineEmits<{ navigate: [] }>();
 const { t } = useSiteLocale();
 const router = useRouter();
-const { selected: selectedPath, navigate: selectDestination } = useDockSelection(() => {
+const {
+  selected: selectedPath,
+  pending,
+  navigate: selectDestination,
+} = useDockSelection(() => {
   const path = router.currentRoute.value.path;
   if (path === SITE.routes.vibeSubmit) return SITE.routes.vibe;
   if (path.startsWith(`${SITE.routes.activities}/`)) return SITE.routes.activities;
@@ -77,35 +81,30 @@ watch(
   },
 );
 
-// Nuxt 4's NavigateToOptions drops `force`, but the runtime forwards it to Vue Router's push,
-// which needs it to restart a navigation when the active tab is clicked again.
-// Nuxt 4 的 NavigateToOptions 类型移除了 force，但运行时会转发给 Vue Router 的 push；
-// 重复点击当前标签时需要它重新启动导航。
-type ForcedNavigateOptions = Parameters<typeof navigateTo>[1] & { force: boolean };
-function navigate(path: string) {
-  return selectDestination(path, () => {
-    const navigation = navigateTo(path, { force: true } as ForcedNavigateOptions);
-    emit("navigate");
-    return navigation;
-  });
+if (import.meta.client) {
+  const { $prepareTabTransition } = useNuxtApp();
+  onBeforeUnmount(
+    router.beforeEach((to, from) => {
+      if (!props.docked && pending.value === to.fullPath && to.path !== from.path)
+        $prepareTabTransition(to);
+    }),
+  );
 }
 
-// UiTabs only emits on a changed value, but re-clicking the active tab must still start a
-// navigation so a delayed route transition can be interrupted as it was with links.
-// UiTabs 仅在选中值变化时发出事件，但重复点击当前标签仍需启动导航，以便像链接一样打断延迟的路由过渡。
-async function handleClick(event: MouseEvent) {
-  const tab = (event.target as Element).closest<HTMLElement>("[role=tab]");
-  if (tab?.getAttribute("aria-selected") !== "true") return;
-  const index = [...(tab.parentElement?.querySelectorAll("[role=tab]") ?? [])].indexOf(tab);
-  const path = options.value[index]?.value;
-  if (path) await navigate(path);
+function navigate(path: string) {
+  if (pending.value === path) return;
+  return selectDestination(path, () => {
+    emit("navigate");
+    // Returning to the committed tab must cancel a pending capture without adding history.
+    // 返回尚未离开的标签也要打断待处理的快照，但不新增历史记录。
+    return router.currentRoute.value.fullPath === path
+      ? router.replace({ path, force: true })
+      : router.push(path);
+  });
 }
 </script>
 
 <template>
-  <!-- The tabs are native buttons, so Enter and Space already dispatch the click handled below.
-       标签本身是原生按钮，Enter 与空格已经会派发下方处理的点击事件。 -->
-  <!-- biome-ignore lint/a11y/useKeyWithClickEvents: native tab buttons bubble keyboard activation as clicks. -->
   <nav
     v-show="!docked || !keyboardOpen"
     :ref="bindRegion"
@@ -113,7 +112,6 @@ async function handleClick(event: MouseEvent) {
     :class="{ 'site-navigation--dock': docked }"
     :aria-label="t('nav.label')"
     @contextmenu="docked && $event.preventDefault()"
-    @click.capture="handleClick"
   >
     <ContextMenuHost v-if="!docked" :menu="menu" />
     <!-- CSS picks the first frame before the viewport is known; hydration keeps only that control.
@@ -147,6 +145,7 @@ async function handleClick(event: MouseEvent) {
       :model-value="selectedPath"
       v-bind="{ ariaLabel: t('nav.label') }"
       @update:model-value="navigate"
+      @reselect="navigate"
     />
   </nav>
 </template>

@@ -140,7 +140,7 @@ async function returnAfterForwardCapture(page: Page) {
   });
 }
 
-async function stopReturnSnapshotSampling(page: Page): Promise<number> {
+async function stopReturnSnapshotSampling(page: Page) {
   return page.evaluate(async () => {
     const { routeCaptures, returnSnapshot } = window as unknown as CaptureWindow;
     // Skipped captures reject ready; a painted one stays paused through the next sample.
@@ -150,7 +150,7 @@ async function stopReturnSnapshotSampling(page: Page): Promise<number> {
     requestAnimationFrame(sample.resolve);
     await sample.promise;
     returnSnapshot.sampling = false;
-    return returnSnapshot.peak;
+    return { peak: returnSnapshot.peak, captures: routeCaptures.length };
   });
 }
 
@@ -237,7 +237,9 @@ test("a quick return after the forward transition settles commits without a snap
   await returnAfterForwardCapture(page);
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator(".xca-terminal-hero")).toBeVisible();
-  expect(await stopReturnSnapshotSampling(page)).toBe(0);
+  // Even a skipped native capture can freeze input before its first paint.
+  // 即使第一帧前就跳过快照，启动原生截取仍可能阻塞输入。
+  expect(await stopReturnSnapshotSampling(page)).toEqual({ peak: 0, captures: 1 });
   await expect(page.locator(".about-card")).toHaveCount(0);
   await expect(page.locator("html")).not.toHaveAttribute("data-neoverse-view-transitioning");
 });

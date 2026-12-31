@@ -13,23 +13,17 @@ async function sampleSelectionMotion(page: Page, choice: SelectionSample) {
       (element) => (element.getAttribute("aria-label") ?? element.textContent)?.trim() === label,
     );
     if (!indicator || !option) throw new Error("The selection indicator and option are required");
+    // Shared selections stretch as they travel and can serialize translate as calc().
+    // 共享底板移动时会伸缩，translate 也可能是 calc()，直接测量相对轨道的可见中心。
+    const track = indicator.parentElement;
+    if (!track) throw new Error("The selection track is required");
     const position = () => {
-      const style = getComputedStyle(indicator);
-      const base = Number.parseFloat(style.left);
-      // Shared indicators travel with transform (`left` + `transform`) or CSS `translate`.
-      // 共享指示器使用 left + transform 或独立 translate 属性移动，读取两者与基础偏移之和。
-      const translate =
-        style.transform === "none" || style.transform === ""
-          ? 0
-          : new DOMMatrixReadOnly(style.transform).m41;
-      const offset =
-        style.translate === "none" || style.translate === ""
-          ? 0
-          : Number.parseFloat(style.translate);
-      return (
-        (Number.isFinite(base) ? base : 0) + translate + (Number.isFinite(offset) ? offset : 0)
-      );
+      const box = indicator.getBoundingClientRect();
+      return box.left + box.width / 2 - track.getBoundingClientRect().left;
     };
+    // Hydration can still be centering the initial plate when the control is ready.
+    // 控件就绪时初始底板可能还在居中，只跟踪本次选择新启动的动画。
+    const existing = indicator.getAnimations();
     const before = position();
     option.click();
     const deadline = performance.now() + 5000;
@@ -41,6 +35,7 @@ async function sampleSelectionMotion(page: Page, choice: SelectionSample) {
       // 语言淡化同时会在选中背景上跑一条文字填充色过渡；只有改变位置的动画表示选中在移动，
       // 仅改变宽度的伸缩不算。
       motion = indicator.getAnimations().filter((animation) => {
+        if (existing.includes(animation)) return false;
         const effect = animation.effect;
         return (
           effect instanceof KeyframeEffect &&

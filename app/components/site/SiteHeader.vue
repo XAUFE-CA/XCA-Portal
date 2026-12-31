@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { surfaceOcclusionProps } from "@neoverse-ui/glass-runtime";
 import { attachLayoutSizeMotion } from "@neoverse-ui/motion";
 import { UiBadge, UiPopover, UiSurface } from "@neoverse-ui/vue";
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
@@ -169,6 +170,7 @@ onBeforeUnmount(() => {
       :radius="floating ? 'pill' : undefined"
       id="xca-header-surface"
       class="site-header"
+      v-bind="surfaceOcclusionProps"
     >
       <div class="site-header__brand">
         <SiteLogo />
