@@ -40,7 +40,7 @@ test("document scrollbar uses the viewport, not the clipped XCA layout", async (
         if (!element) throw new Error(`Scrollbar layout element is missing: ${selector}`);
         return element;
       }
-      const rail = requiredElement(".ui-scrollbar");
+      const rail = requiredElement("body > .ui-scrollbar");
       const shell = requiredElement(".site-shell");
       const header = requiredElement(".site-header");
       const themeControl = requiredElement(".site-theme-control");
@@ -104,7 +104,7 @@ test("document scrollbar uses the viewport, not the clipped XCA layout", async (
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(firstScroll + 100);
 
   const beforeDrag = await page.evaluate(() => scrollY);
-  const thumb = page.locator(".ui-scrollbar__thumb");
+  const thumb = rail.locator(".ui-scrollbar__thumb");
   const thumbRect = await thumb.boundingBox();
   if (!thumbRect) throw new Error("The scrollbar thumb must have a bounding box before dragging");
   await page.mouse.move(thumbRect.x + thumbRect.width / 2, thumbRect.y + thumbRect.height / 2);

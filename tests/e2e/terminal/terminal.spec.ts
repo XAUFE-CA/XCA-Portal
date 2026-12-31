@@ -480,7 +480,7 @@ test("ASCII wordmark remains aligned and unclipped on desktop, mobile and narrow
   }
 });
 
-test("immersive scrollbars keep a permanent terminal gutter and never scroll the banner", async ({
+test("overlay scrollbars preserve terminal width and never scroll the banner", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -488,9 +488,9 @@ test("immersive scrollbars keep a permanent terminal gutter and never scroll the
   await page.evaluate(() => document.fonts.ready);
   const transcript = page.locator(".xca-terminal-transcript");
   const banner = page.locator(".xca-terminal-banner").first();
-  await expect(page.locator(".ui-scrollbar")).toHaveCount(1);
+  await expect(page.locator("body > .ui-scrollbar")).toHaveCount(1);
   await expect(page.locator("html")).toHaveClass(/ui-scrollbar-target/);
-  await expect(transcript).toHaveCSS("scrollbar-gutter", "stable");
+  await expect(transcript).toHaveCSS("scrollbar-width", "none");
   await expect(banner).toHaveCSS("overflow-x", "clip");
 
   for (const width of [1440, 1100, 800, 390, 320]) {

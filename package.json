@@ -33,32 +33,32 @@
     "backend:down": "bun --cwd=backend down"
   },
   "dependencies": {
-    "@neoverse-ui/glass-runtime": "0.4.0",
-    "@neoverse-ui/motion": "0.5.0",
-    "@neoverse-ui/overlay-runtime": "0.6.0",
-    "@neoverse-ui/tailwind": "0.6.0",
-    "@neoverse-ui/tokens": "0.6.0",
-    "@neoverse-ui/vue": "0.7.0",
+    "@neoverse-ui/glass-runtime": "0.4.1",
+    "@neoverse-ui/motion": "0.5.1",
+    "@neoverse-ui/overlay-runtime": "0.7.0",
+    "@neoverse-ui/tailwind": "0.7.0",
+    "@neoverse-ui/tokens": "0.7.0",
+    "@neoverse-ui/vue": "0.7.1",
     "@nuxtjs/mdc": "0.23.7",
     "jsqr": "^1.4.0",
     "morphicons": "2.0.2",
     "nuxt": "4.7.1",
     "three": "0.188.0",
     "vue": "^3.5.48",
-    "vue-router": "^5.7.6",
+    "vue-router": "^5.7.7",
     "yaml": "2.9.1"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
     "@playwright/test": "^1.66.1",
-    "@shikijs/langs": "4.8.2",
-    "@shikijs/themes": "4.8.2",
+    "@shikijs/langs": "4.8.3",
+    "@shikijs/themes": "4.8.3",
     "@types/bun": "^1.5.0",
     "@types/three": "0.188.0",
     "prettier": "3.10.3",
     "prettier-plugin-markdown-compact-tables": "1.0.1",
     "typescript": "6.0.3",
-    "vue-tsc": "^3.4.4"
+    "vue-tsc": "^3.4.5"
   },
   "packageManager": "bun@1.5.0"
 }
