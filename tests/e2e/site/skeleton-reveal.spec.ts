@@ -102,7 +102,7 @@ for (const { path, request, placeholder, regions, direct } of cases) {
       }
       await expect(page.locator(placeholder).first()).toBeVisible();
       if (path === "/showcase") {
-        await expect(page.locator(".vibe-hall__artwork .ui-skeleton").first()).toBeVisible();
+        await expect(page.locator(".vibe-hall__cover .ui-skeleton").first()).toBeVisible();
       }
       await expect(page.locator("html")).not.toHaveAttribute("data-xca-route-capture");
       const runs = await page.evaluateHandle(observeFades, regions);

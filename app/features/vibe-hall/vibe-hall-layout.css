@@ -77,24 +77,18 @@
 
 .vibe-hall__cover {
   grid-area: 1 / 1 / 2 / 3;
-  min-inline-size: 0;
-  padding: var(--neoverse-space-1);
+  inline-size: 100%;
+  aspect-ratio: 40 / 21;
+  overflow: clip;
+  border-radius: var(--neoverse-radius-card);
+  corner-shape: var(--neoverse-corner-shape);
+  box-shadow: var(--neoverse-shadow-md);
   transform: translateY(var(--overlap)) rotate(var(--tilt));
 }
 
 .vibe-hall__cover:last-child {
   grid-column: 2 / 4;
   transform: rotate(calc(-1 * var(--tilt)));
-}
-
-.vibe-hall__cover-frame {
-  aspect-ratio: 40 / 21;
-  border-radius: var(--neoverse-radius-md);
-  overflow: clip;
-}
-
-.vibe-hall__artwork {
-  block-size: 100%;
 }
 
 .vibe-hall__cover-media {

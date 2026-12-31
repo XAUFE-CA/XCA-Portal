@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiAction, UiCard, UiSkeleton, UiStagger, UiSurface } from "@neoverse-ui/vue";
+import { UiAction, UiCard, UiSkeleton, UiStagger } from "@neoverse-ui/vue";
 import { NuxtLink } from "#components";
 import SkeletonReveal from "~/components/site/SkeletonReveal.vue";
 import { SITE } from "~/config/site";
@@ -49,30 +49,22 @@ const { t } = useSiteLocale();
       aria-hidden="true"
       :inert="!title"
     >
-      <UiCard
+      <SkeletonReveal
         v-for="artwork in SITE.vibeArtwork"
         :key="artwork.dark"
-        surface="auto"
         class="vibe-hall__cover"
+        :loading="!title"
       >
-        <UiSurface surface="auto" content-overflow="clip" class="vibe-hall__cover-frame">
-          <SkeletonReveal class="vibe-hall__artwork" :loading="!title">
-            <template #skeleton>
-              <UiSkeleton variant="rect" height="100%" radius="0" effect="none" />
-            </template>
-            <img
-              :src="artwork.light"
-              alt=""
-              class="vibe-hall__cover-media vibe-hall__cover-media--light"
-            >
-            <img
-              :src="artwork.dark"
-              alt=""
-              class="vibe-hall__cover-media vibe-hall__cover-media--dark"
-            >
-          </SkeletonReveal>
-        </UiSurface>
-      </UiCard>
+        <template #skeleton>
+          <UiSkeleton variant="rect" height="100%" radius="0" effect="none" />
+        </template>
+        <img
+          :src="artwork.light"
+          alt=""
+          class="vibe-hall__cover-media vibe-hall__cover-media--light"
+        >
+        <img :src="artwork.dark" alt="" class="vibe-hall__cover-media vibe-hall__cover-media--dark">
+      </SkeletonReveal>
     </UiStagger>
   </header>
 </template>

@@ -374,25 +374,34 @@ test("custom tags fade and reflow when edited", async ({ page }) => {
   await expect(field.getByText("Beta", { exact: true })).toHaveCount(0);
 });
 
-test("pixel artwork keeps automatic surfaces on header hover", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "no-preference" });
+test("pixel artwork stays edge-to-edge without glass on header hover", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/showcase");
   await waitForPortal(page);
   const showcase = page.locator(".vibe-hall__showcase");
-  const frames = showcase.locator(".vibe-hall__cover, .vibe-hall__cover-frame");
-  await expect(frames).toHaveCount(4);
+  const layers = showcase.locator("*");
+  const covers = showcase.locator(".vibe-hall__cover");
+  await expect(covers).toHaveCount(2);
   await expect(
     page.locator('[data-neoverse-glass-occlusion="surfaces"] .vibe-hall__placard'),
   ).toHaveCount(0);
-  for (const control of [
-    page.getByRole("radio", { name: "浅色" }),
-    page.getByRole("radio", { name: "系统" }),
-    page.getByRole("tab", { name: "关于学社", exact: true }),
-  ]) {
-    await control.hover();
-    await expect(showcase).toHaveCSS("backdrop-filter", "none");
-    for (const frame of await frames.all()) {
-      await expect(frame).toHaveAttribute("data-surface", "auto");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    for (const control of [
+      page.getByRole("radio", { name: "浅色" }),
+      page.getByRole("radio", { name: "系统" }),
+      page.getByRole("tab", { name: "关于学社", exact: true }),
+    ]) {
+      await control.hover();
+      await expect(showcase).toHaveCSS("backdrop-filter", "none");
+      const blurred = await layers.evaluateAll((nodes) =>
+        nodes.some((node) => getComputedStyle(node).backdropFilter !== "none"),
+      );
+      expect(blurred).toBe(false);
+      for (const cover of await covers.all()) {
+        const image = cover.locator("img:visible");
+        expect(await image.boundingBox()).toEqual(await cover.boundingBox());
+      }
     }
   }
 });
