@@ -116,7 +116,7 @@ export interface paths {
     put?: never;
     /**
      * Begin a Passkey proof or request a one-use OTP proof
-     * @description For full_admin use Passkey or a fresh TOTP from a credential enrolled at least 24 hours ago plus recent email verification. For other targets, explicit email_otp uses the current session's recent email verification and does not send mail.
+     * @description For full_admin use Passkey or a fresh TOTP from a credential enrolled at least 24 hours ago plus recent email verification. For other targets, explicit email_otp uses recent email verification and does not send mail. Recent email verification may come from login or verifyAdminEmailCode.
      */
     post: operations["getRBACStepUpOptions"];
     delete?: never;
@@ -241,7 +241,7 @@ export interface paths {
     put?: never;
     /**
      * Begin a proof for an exact invitation creation or revocation
-     * @description Requires invitation.create or invitation.revoke for the specified target. Any invitation containing access_admin requires Passkey or recent email verification plus a fresh TOTP from a credential enrolled at least 24 hours ago, including in a batch or on revocation. Otherwise explicit email_otp uses an existing recent email verification and does not send mail.
+     * @description Requires invitation.create or invitation.revoke for the specified target. Any invitation containing access_admin requires Passkey or recent email verification plus a fresh TOTP from a credential enrolled at least 24 hours ago, including in a batch or on revocation. Otherwise explicit email_otp uses an existing recent email verification and does not send mail. Recent email verification may come from login or verifyAdminEmailCode.
      */
     post: operations["getInvitationStepUpOptions"];
     delete?: never;
@@ -361,7 +361,7 @@ export interface paths {
     put?: never;
     /**
      * Begin a proof for an exact membership status change
-     * @description Requires membership.status.manage. Prefer Passkey. Explicit email_otp uses the existing recent OTP verification and does not send mail.
+     * @description Requires membership.status.manage. Prefer Passkey. Explicit email_otp uses recent email verification from login or verifyAdminEmailCode and does not send mail.
      */
     post: operations["getMemberStepUpOptions"];
     delete?: never;
@@ -919,6 +919,80 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/auth/admin/email/code": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send a verification code to the signed-in account's email for admin operations */
+    post: operations["requestAdminEmailCode"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/admin/email/verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Verify email for admin operations without replacing the session or changing privileges
+     * @description The proof satisfies only the recent email requirement for RBAC, invitation, member, activity and gallery purge step-up options in this session. It does not replace a required second factor or target-bound proof.
+     */
+    post: operations["verifyAdminEmailCode"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/passkeys/email/code": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send a verification code to the signed-in account's email for Passkey management */
+    post: operations["requestPasskeyEmailCode"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/passkeys/email/verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Verify email for Passkey management without signing in or replacing the session
+     * @description The proof applies only to registration options, registration verification and revocation in this session. It does not establish recent email verification for other operations.
+     */
+    post: operations["verifyPasskeyEmailCode"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/auth/passkeys/registration/options": {
     parameters: {
       query?: never;
@@ -929,7 +1003,7 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Start a Passkey registration with recent OTP or a Passkey step-up
+     * Start a Passkey registration with recent email verification or a Passkey step-up
      * @description Disabled routes return 404 before request validation. Requires a single exact same-origin Origin and unambiguous application/json. Duplicate or unknown JSON fields and trailing data are rejected. No CORS is enabled. The challenge is session-bound, expires after two minutes, and is used once. If supplied, the step-up proof is checked here and consumed only on successful verification. No authenticator attachment or extensions are requested.
      */
     post: operations["getPasskeyRegistrationOptions"];
@@ -950,7 +1024,7 @@ export interface paths {
     put?: never;
     /**
      * Verify the browser registration result and save a Passkey
-     * @description Requires the originating session with recent email OTP or an unexpired registration step-up proof, a new operation UUID, and the same strict same-origin JSON as options. Do not retry the submission; use operation abandonment to reconcile interruptions. This does not log in, update the session cookie, or return key material.
+     * @description Requires the originating session with recent email OTP, a Passkey management email proof or an unexpired registration step-up proof, a new operation UUID, and the same strict same-origin JSON as options. Do not retry the submission; use operation abandonment to reconcile interruptions. This does not log in, update the session cookie, or return key material.
      */
     post: operations["verifyPasskeyRegistration"];
     delete?: never;
@@ -989,8 +1063,8 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Revoke an active Passkey with recent OTP or a Passkey step-up
-     * @description Requires a new operation UUID and the same strict same-origin JSON as options. Unknown, revoked, and other accounts' credential records are indistinguishable. Removing the last active Passkey requires recent email OTP to confirm the recovery channel. Revocation does not log out the current session.
+     * Revoke an active Passkey with recent email verification or a Passkey step-up
+     * @description Requires a new operation UUID and the same strict same-origin JSON as options. Unknown, revoked, and other accounts' credential records are indistinguishable. Removing the last active Passkey requires recent email OTP or a Passkey management email proof to confirm the recovery channel. Revocation does not log out the current session.
      */
     post: operations["revokePasskey"];
     delete?: never;
@@ -1027,6 +1101,43 @@ export interface paths {
     get: operations["getTOTPStatus"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/totp/email/code": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send a verification code to the signed-in account's email for authenticator management */
+    post: operations["requestTOTPEmailCode"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/totp/email/verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Verify email for authenticator management without signing in or replacing the session
+     * @description The proof applies only to setup, confirmation and removal in this session. It does not establish recent email verification for other operations.
+     */
+    post: operations["verifyTOTPEmailCode"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1324,7 +1435,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Issue target-bound proofs for activity management operations */
+    /**
+     * Issue target-bound proofs for activity management operations
+     * @description Explicit email_otp uses recent email verification from login or verifyAdminEmailCode and does not send mail.
+     */
     post: operations["activityStepUpOptions"];
     delete?: never;
     options?: never;
@@ -1970,7 +2084,7 @@ export interface paths {
     put?: never;
     /**
      * Begin verification for permanent deletion of one withdrawn project
-     * @description Requires gallery.purge. Use a Passkey or a fresh TOTP from an authenticator bound for at least 24 hours in a session with recent email verification. Email verification alone is not accepted.
+     * @description Requires gallery.purge. Use a Passkey or a fresh TOTP from an authenticator bound for at least 24 hours in a session with recent email verification. Recent email verification may come from login or verifyAdminEmailCode. Email verification alone is not accepted.
      */
     post: operations["getGalleryPurgeStepUpOptions"];
     delete?: never;
@@ -3172,6 +3286,8 @@ export interface components {
       enabled: boolean;
       bound: boolean;
       high_risk_ready: boolean;
+      /** @description A recent email sign-in or valid authenticator management proof satisfies the email check for this session. */
+      email_verified: boolean;
     };
     TOTPSetup: {
       secret: string;
@@ -6364,6 +6480,186 @@ export interface operations {
       503: components["responses"]["Unavailable"];
     };
   };
+  requestAdminEmailCode: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
+        Origin: components["parameters"]["Origin"];
+        /** @description Supply the expected account once. The session determines identity. A mismatch returns 401; missing, malformed or repeated values return 400. */
+        "X-XCA-Expected-User": components["parameters"]["MediaExpectedUser"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Email challenge for admin operations in this session. */
+      202: {
+        headers: {
+          "Retry-After": components["headers"]["RetryAfter"];
+          "Cache-Control": components["headers"]["NoStore"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EmailCodeAccepted"];
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["TOTPError"];
+      409: components["responses"]["TOTPError"];
+      413: components["responses"]["TooLarge"];
+      415: components["responses"]["InvalidRequest"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  verifyAdminEmailCode: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
+        Origin: components["parameters"]["Origin"];
+        /** @description Supply the expected account once. The session determines identity. A mismatch returns 401; missing, malformed or repeated values return 400. */
+        "X-XCA-Expected-User": components["parameters"]["MediaExpectedUser"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          flow_id: components["schemas"]["FlowId"];
+          code: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Email verified for admin operations. */
+      204: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          /** @description Host-only __Host-xca_admin_verify with Secure, HttpOnly, SameSite=Lax, Path=/ and Max-Age matching the recent verification window (default 300 seconds). Local development uses xca_admin_verify_dev without Secure. */
+          "Set-Cookie": string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid request or invalid or expired email code. */
+      400: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VerifyError"];
+        };
+      };
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["TOTPError"];
+      409: components["responses"]["TOTPError"];
+      413: components["responses"]["TooLarge"];
+      415: components["responses"]["InvalidRequest"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  requestPasskeyEmailCode: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
+        Origin: components["parameters"]["Origin"];
+        /** @description Supply the expected account once. The session determines identity. A mismatch returns 401; missing, malformed or repeated values return 400. */
+        "X-XCA-Expected-User": components["parameters"]["MediaExpectedUser"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Email challenge for managing Passkeys in this session. */
+      202: {
+        headers: {
+          "Retry-After": components["headers"]["RetryAfter"];
+          "Cache-Control": components["headers"]["NoStore"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EmailCodeAccepted"];
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["TOTPError"];
+      404: components["responses"]["PasskeysDisabled"];
+      409: components["responses"]["TOTPError"];
+      413: components["responses"]["TooLarge"];
+      415: components["responses"]["InvalidRequest"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  verifyPasskeyEmailCode: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
+        Origin: components["parameters"]["Origin"];
+        /** @description Supply the expected account once. The session determines identity. A mismatch returns 401; missing, malformed or repeated values return 400. */
+        "X-XCA-Expected-User": components["parameters"]["MediaExpectedUser"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          flow_id: components["schemas"]["FlowId"];
+          code: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Email verified for Passkey management. */
+      204: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          /** @description Host-only __Host-xca_passkey_verify with Secure, HttpOnly, SameSite=Lax, Path=/ and Max-Age matching the recent verification window (default 300 seconds). Local development uses xca_passkey_verify_dev without Secure. */
+          "Set-Cookie": string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid request or invalid or expired email code. */
+      400: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VerifyError"];
+        };
+      };
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["TOTPError"];
+      404: components["responses"]["PasskeysDisabled"];
+      409: components["responses"]["TOTPError"];
+      413: components["responses"]["TooLarge"];
+      415: components["responses"]["InvalidRequest"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
   getPasskeyRegistrationOptions: {
     parameters: {
       query?: never;
@@ -6620,6 +6916,95 @@ export interface operations {
       503: components["responses"]["Unavailable"];
     };
   };
+  requestTOTPEmailCode: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
+        Origin: components["parameters"]["Origin"];
+        /** @description Supply the expected account once. The session determines identity. A mismatch returns 401; missing, malformed or repeated values return 400. */
+        "X-XCA-Expected-User": components["parameters"]["MediaExpectedUser"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Email challenge for managing the authenticator in this session. */
+      202: {
+        headers: {
+          "Retry-After": components["headers"]["RetryAfter"];
+          "Cache-Control": components["headers"]["NoStore"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EmailCodeAccepted"];
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["TOTPError"];
+      409: components["responses"]["TOTPError"];
+      413: components["responses"]["TooLarge"];
+      415: components["responses"]["InvalidRequest"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
+  verifyTOTPEmailCode: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Browser write requests must supply an Origin exactly matching PUBLIC_ORIGIN; missing, repeated or mismatched origins are rejected. The browser supplies this header; application JavaScript must not set it. */
+        Origin: components["parameters"]["Origin"];
+        /** @description Supply the expected account once. The session determines identity. A mismatch returns 401; missing, malformed or repeated values return 400. */
+        "X-XCA-Expected-User": components["parameters"]["MediaExpectedUser"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          flow_id: components["schemas"]["FlowId"];
+          code: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Email verified for authenticator management. */
+      204: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          /** @description Host-only __Host-xca_totp_verify with Secure, HttpOnly, SameSite=Lax, Path=/ and Max-Age matching the recent verification window (default 300 seconds). Local development uses xca_totp_verify_dev without Secure. */
+          "Set-Cookie": string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid request or invalid or expired email code. */
+      400: {
+        headers: {
+          "Cache-Control": components["headers"]["NoStore"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VerifyError"];
+        };
+      };
+      401: components["responses"]["AccountAuthenticationRequired"];
+      403: components["responses"]["TOTPError"];
+      409: components["responses"]["TOTPError"];
+      413: components["responses"]["TooLarge"];
+      415: components["responses"]["InvalidRequest"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["Unavailable"];
+    };
+  };
   setupTOTP: {
     parameters: {
       query?: never;
@@ -6718,7 +7103,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Authenticator, recovery codes, TOTP sessions and outstanding TOTP proofs revoked. */
+      /** @description Authenticator, recovery codes, other TOTP sessions and outstanding TOTP proofs revoked. The current session remains signed in and no longer counts as a TOTP sign-in. */
       204: {
         headers: {
           "Cache-Control": components["headers"]["NoStore"];

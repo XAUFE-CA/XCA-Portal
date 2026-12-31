@@ -72,7 +72,7 @@ func checkRoleChange(t *testing.T, role authorization.Role) {
 		t.Fatal("role grant omitted its attributed audit event")
 	}
 
-	duplicate, err := f.keys.BoundOTPProof(f.ctx, token, grant.Purpose, targetBinding)
+	duplicate, err := f.keys.BoundCodeProof(f.ctx, token, grant.Purpose, targetBinding, "", nil)
 	passkeyError(t, err, nil)
 	_, err = change(token, grant, duplicate)
 	passkeyError(t, err, authorization.ErrConflict)
@@ -85,7 +85,7 @@ func checkRoleChange(t *testing.T, role authorization.Role) {
 	revoke := authorization.Intent{Purpose: "rbac_revoke", AssignmentID: entry.ID}
 	revokeBinding, err := revoke.Binding()
 	passkeyError(t, err, nil)
-	otpProof, err := f.keys.BoundOTPProof(f.ctx, token, revoke.Purpose, revokeBinding)
+	otpProof, err := f.keys.BoundCodeProof(f.ctx, token, revoke.Purpose, revokeBinding, "", nil)
 	passkeyError(t, err, nil)
 	f.exec(t, `CREATE FUNCTION reject_role_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'isolated audit fault'; END $$;
 		CREATE TRIGGER reject_role_audit BEFORE INSERT ON audit_events FOR EACH ROW EXECUTE FUNCTION reject_role_audit()`)
@@ -112,7 +112,7 @@ func checkRoleChange(t *testing.T, role authorization.Role) {
 	}
 	otherBinding, err := otherGrant.Binding()
 	passkeyError(t, err, nil)
-	expired, err := f.keys.BoundOTPProof(f.ctx, token, otherGrant.Purpose, otherBinding)
+	expired, err := f.keys.BoundCodeProof(f.ctx, token, otherGrant.Purpose, otherBinding, "", nil)
 	passkeyError(t, err, nil)
 	f.exec(t, "UPDATE passkey_step_up SET expires_at=clock_timestamp()-interval '1 second' WHERE purpose='rbac_grant'")
 	_, err = change(token, otherGrant, expired)
@@ -143,7 +143,7 @@ func TestRBACProofRequiresItsIssuingAccountPurposeAndCurrentAuthority(t *testing
 	revoke := authorization.Intent{Purpose: "rbac_revoke", AssignmentID: member.ID}
 	binding, err := grant.Binding()
 	passkeyError(t, err, nil)
-	proof, err := f.keys.BoundOTPProof(f.ctx, token, grant.Purpose, binding)
+	proof, err := f.keys.BoundCodeProof(f.ctx, token, grant.Purpose, binding, "", nil)
 	passkeyError(t, err, nil)
 	change := func(session string, intent authorization.Intent) error {
 		_, err := roles.WebChange(f.ctx, session, intent, proof, "isolated fixture", f.keys.ConsumeBoundStepUp)
@@ -191,12 +191,12 @@ func TestRBACProofRequiresACurrentAuthenticationFactor(t *testing.T) {
 	_, err = roles.WebChange(f.ctx, token, grant, options.FlowID, "fixture grant", f.keys.ConsumeBoundStepUp)
 	passkeyError(t, err, ErrPasskeyInvalidStepUp)
 
-	proof, err := f.keys.BoundOTPProof(f.ctx, token, grant.Purpose, binding)
+	proof, err := f.keys.BoundCodeProof(f.ctx, token, grant.Purpose, binding, "", nil)
 	passkeyError(t, err, nil)
 	f.exec(t, `UPDATE sessions SET otp_verified_at=NULL WHERE user_id=$1`, actor)
 	_, err = roles.WebChange(f.ctx, token, grant, proof, "fixture grant", f.keys.ConsumeBoundStepUp)
 	passkeyError(t, err, ErrPasskeyInvalidStepUp)
-	_, err = f.keys.BoundOTPProof(f.ctx, token, grant.Purpose, binding)
+	_, err = f.keys.BoundCodeProof(f.ctx, token, grant.Purpose, binding, "", nil)
 	passkeyError(t, err, ErrPasskeyRecentOTP)
 	state, err := roles.MyPermissions(f.ctx, memberToken)
 	passkeyError(t, err, nil)

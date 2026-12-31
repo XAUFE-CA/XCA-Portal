@@ -23,6 +23,13 @@ const BROWSER_HEADERS = [
   "x-xca-expected-user",
 ];
 const STEP_UP_HEADERS = [...PUBLIC_HEADERS, "cookie", "x-xca-expected-user"];
+const TOTP_PREFIX = "/api/v1/auth/totp/";
+const PASSKEY_PREFIX = "/api/v1/auth/passkeys/";
+const MANAGEMENT_EMAIL = /^\/api\/v1\/auth\/(totp|passkeys|admin)\/email\/(code|verify)$/;
+const ADMIN_OPTIONS =
+  /^\/api\/v1\/(?:rbac|admin\/invitations|admin\/members\/[\da-fA-F]{8}(?:-[\da-fA-F]{4}){3}-[\da-fA-F]{12}|activities|gallery\/purge)\/step-up\/options$/;
+const TOTP_WRITE = /^\/api\/v1\/auth\/totp\/(?:setup|confirm|disable)$/;
+const PASSKEY_WRITE = /^\/api\/v1\/auth\/passkeys\/(?:registration\/(?:options|verify)|revoke)$/;
 const OAUTH_PREFIX = "/api/v1/auth/oauth/";
 const OAUTH_ROUTE =
   /^\/api\/v1\/auth\/oauth\/(github|qq)\/(start|callback|step-up\/(?:options|verify))$/;
@@ -52,6 +59,10 @@ export function oidcMetadataTarget(path: string) {
 function requestHeaders(pathname: string, method?: string) {
   if (CLIENT_ENDPOINTS.includes(pathname)) return CLIENT_HEADERS;
   if (PUBLIC_ENDPOINTS.includes(pathname)) return PUBLIC_HEADERS;
+  if (/^\/api\/v1\/auth\/(?:totp|passkeys|admin)\/email(?:\/|$)/.test(pathname))
+    return method === "POST" && MANAGEMENT_EMAIL.test(pathname)
+      ? STEP_UP_HEADERS
+      : PUBLIC_HEADERS;
   if (pathname.startsWith(OAUTH_PREFIX)) {
     const route = OAUTH_ROUTE.exec(pathname);
     if (route) return route[2]?.startsWith("step-up/") ? STEP_UP_HEADERS : BROWSER_HEADERS;
@@ -113,20 +124,31 @@ export function buildForwardHeaders(input: ForwardHeaderInput): Record<string, s
   for (const name of requestHeaders(input.pathname, input.method)) {
     const value = input.getHeader(name);
     if (!value) continue;
-    if (name === "cookie" && input.pathname.startsWith(OAUTH_PREFIX)) {
+    if (
+      name === "cookie" &&
+      (input.pathname.startsWith(OAUTH_PREFIX) || /xca_(?:totp|passkey|admin)_verify/.test(value))
+    ) {
       const route = OAUTH_ROUTE.exec(input.pathname);
-      if (route) {
-        const scoped = value
-          .split(";")
-          .map((part) => part.trim())
-          .filter((part) => {
-            const match = /^(?:__Host-)?xca_(github|qq)(?:_verify)?(?:_dev)?=/.exec(part);
-            return !match || match[1] === route[1];
-          })
-          .join("; ");
-        if (scoped) headers[name] = scoped;
-        continue;
-      }
+      const write = input.method === "POST";
+      const totp = write
+        ? TOTP_WRITE.test(input.pathname)
+        : input.method === "GET" && input.pathname === `${TOTP_PREFIX}status`;
+      const scoped = value
+        .split(";")
+        .map((part) => part.trim())
+        .filter((part) => {
+          if (/^(?:__Host-)?xca_totp_verify(?:_dev)?=/.test(part)) return totp;
+          if (/^(?:__Host-)?xca_passkey_verify(?:_dev)?=/.test(part))
+            return write && PASSKEY_WRITE.test(input.pathname);
+          if (/^(?:__Host-)?xca_admin_verify(?:_dev)?=/.test(part))
+            return write && ADMIN_OPTIONS.test(input.pathname);
+          if (!route) return true;
+          const match = /^(?:__Host-)?xca_(github|qq)(?:_verify)?(?:_dev)?=/.exec(part);
+          return !match || match[1] === route[1];
+        })
+        .join("; ");
+      if (scoped) headers[name] = scoped;
+      continue;
     }
     headers[name] = value;
   }
@@ -166,9 +188,9 @@ function redactProxyQuery(event: H3Event) {
   event.web = undefined;
 }
 
-// The callback only redirects. Only finish and unlink may issue a session.
-// 回调只允许重定向，只有完成登录和解绑才可签发会话。
-function filterOAuthResponse(event: H3Event, target: URL, response: Response) {
+// Verification may issue only the matching proof, never a replacement session.
+// 验证成功只允许签发对应的证明，不得替换会话。
+function filterAuthResponse(event: H3Event, target: URL, response: Response) {
   const route = OAUTH_ROUTE.exec(target.pathname);
   const { headers, status } = response;
   if (headers.has("location")) {
@@ -184,6 +206,9 @@ function filterOAuthResponse(event: H3Event, target: URL, response: Response) {
   if (!headers.has("set-cookie")) return;
   let name: string | undefined;
   if (event.method === "POST" && !target.search) {
+    const email = MANAGEMENT_EMAIL.exec(target.pathname);
+    if (email?.[2] === "verify" && status === 204)
+      name = email[1] === "passkeys" ? "passkey_verify" : `${email[1]}_verify`;
     if (route?.[2] === "start" && status === 200) name = route[1];
     if (route?.[2] === "step-up/verify" && status === 204) name = `${route[1]}_verify`;
     if (
@@ -261,7 +286,15 @@ export async function sendBackendProxy(
           if (Object.hasOwn(RESPONSE_HEADERS, name) || (name === "set-cookie" && browser)) continue;
           removeResponseHeader(event, name);
         }
-        if (target.pathname.startsWith(OAUTH_PREFIX)) filterOAuthResponse(event, target, response);
+        if (
+          target.pathname.startsWith(OAUTH_PREFIX) ||
+          target.pathname.startsWith("/api/v1/auth/admin/") ||
+          ADMIN_OPTIONS.test(target.pathname) ||
+          (target.pathname.startsWith(PASSKEY_PREFIX) &&
+            target.pathname !== `${PASSKEY_PREFIX}authentication/verify`) ||
+          (target.pathname.startsWith(TOTP_PREFIX) && target.pathname !== `${TOTP_PREFIX}login`)
+        )
+          filterAuthResponse(event, target, response);
         protectResponse(event);
       },
     });

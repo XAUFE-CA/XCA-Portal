@@ -38,7 +38,7 @@ func TestWebChangeRechecksItsPermissionBeforeCommitting(t *testing.T) {
 			check(t, err, nil)
 			binding, err := intent.Binding()
 			check(t, err, nil)
-			proof, err := keys.BoundOTPProof(f.ctx, token, intent.Purpose, binding)
+			proof, err := keys.BoundCodeProof(f.ctx, token, intent.Purpose, binding, "", nil)
 			check(t, err, nil)
 			apply := func() (az.Assignment, error) {
 				return f.service.WebChange(f.ctx, token, intent, proof, "reviewed change", keys.ConsumeBoundStepUp)

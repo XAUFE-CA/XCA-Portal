@@ -226,6 +226,7 @@ async function exercise(edge, old) {
   const { once } = await import("node:events");
   const visits = [];
   const oauth = "/api/v1/auth/oauth";
+  const managementEmail = /^\/api\/v1\/auth\/(totp|passkeys|admin)\/email\/(code|verify)$/;
   const unbind = "/api/v1/auth/oauth/unbind";
   const attributes = "=sensitive; Path=/; HttpOnly; Secure; SameSite=Lax";
   const replacement = `__Host-xca_session${attributes}`;
@@ -240,27 +241,26 @@ async function exercise(edge, old) {
     if (path.endsWith(".js")) return "application/javascript";
     return "application/octet-stream";
   }
-  function setOAuthResponse(path, body, res) {
+  function setAuthResponse(path, body, res) {
     const route = /^\/api\/v1\/auth\/oauth\/(github|qq)\/(start|step-up\/(?:options|verify))$/.exec(
       path,
     );
-    if (route || path === unbind || path === `${oauth}/finish`) {
+    const email = managementEmail.exec(path);
+    if (route || path === unbind || path === `${oauth}/finish` || email) {
       if (path.endsWith("/start")) {
         res.setHeader("Set-Cookie", `__Host-xca_${route[1]}${attributes}`);
       } else if (path.endsWith("/finish")) {
         res.setHeader("Set-Cookie", replacement);
-      } else if (path.endsWith("/options")) {
+      } else if (path.endsWith("/options") || path.endsWith("/code")) {
         res.removeHeader("Set-Cookie");
-        if (body.toString() === '{"method":"email"}') {
+        if (email || body.toString() === '{"method":"email"}') {
           res.statusCode = 202;
           res.setHeader("Retry-After", "60");
         }
       } else {
         res.statusCode = 204;
-        res.setHeader(
-          "Set-Cookie",
-          path === unbind ? replacement : `__Host-xca_${route[1]}_verify${attributes}`,
-        );
+        const key = email ? (email[1] === "passkeys" ? "passkey" : email[1]) : route?.[1];
+        res.setHeader("Set-Cookie", path === unbind ? replacement : `__Host-xca_${key}_verify${attributes}`);
       }
       if (managementStatus) res.statusCode = managementStatus;
       if (managementCookie) res.setHeader("Set-Cookie", managementCookie);
@@ -297,7 +297,7 @@ async function exercise(edge, old) {
       ) {
         res.setHeader("Set-Cookie", ["session=sensitive; HttpOnly", "second=1"]);
       }
-      setOAuthResponse(path, body, res);
+      setAuthResponse(path, body, res);
       res.end(res.statusCode === 204 ? undefined : Buffer.from([0, 255, 128]));
     }).listen(port, "127.0.0.1"),
   );
@@ -518,7 +518,8 @@ async function exercise(edge, old) {
           assert.equal((await send(path, { method, status })).response["set-cookie"], undefined);
         }
         managementStatus = 204;
-        assert.equal((await send(path, { status: 204 })).response["set-cookie"], undefined);
+        if (path.includes("/email/")) await deny(path, 405);
+        else assert.equal((await send(path, { status: 204 })).response["set-cookie"], undefined);
         for (const invalid of [
           path === unbind ? proof : replacement,
           `__Host-xca_${other}_verify${attributes}`,
@@ -550,13 +551,64 @@ async function exercise(edge, old) {
     await checkStepUp("github", "qq");
     await checkOAuth("qq", "github");
     await checkStepUp("qq", "github");
-    for (const route of ["status", "setup", "confirm", "disable"]) {
-      const result = await send(`/api/v1/auth/totp/${route}`, {
-        method: route === "status" ? "GET" : "POST",
-      });
-      assert.equal(result.headers.cookie, cookie);
-      assert.equal(result.headers["x-xca-expected-user"], token);
-      assert.equal(result.response["set-cookie"], undefined);
+    const proofs = `${cookie}; __Host-xca_totp_verify=sensitive; __Host-xca_passkey_verify=sensitive; __Host-xca_admin_verify=sensitive; xca_admin_verify_dev=wrong`;
+    for (const path of [session, "/api/v1/rbac/step-up/verify", "/api/v1/gallery/purge", "/api/v1/auth/passkeys/step-up/options"]) {
+      assert.equal((await send(path, { method, headers: { cookie: proofs } })).headers.cookie, cookie);
+    }
+    const managementRoutes = {
+      totp: ["status", "setup", "confirm", "disable"].map((route) => `auth/totp/${route}`),
+      passkeys: ["registration/options", "registration/verify", "revoke"].map(
+        (route) => `auth/passkeys/${route}`,
+      ),
+      admin: [
+        "rbac",
+        "admin/invitations",
+        "admin/members/b20591af-3907-413d-a5b5-daa88d7ebfe2",
+        "activities",
+        "gallery/purge",
+      ].map((route) => `${route}/step-up/options`),
+    };
+    for (const [kind, routes] of Object.entries(managementRoutes)) {
+      const email = `/api/v1/auth/${kind}/email`;
+      const key = kind === "passkeys" ? "passkey" : kind;
+      const other = kind === "totp" ? "passkey" : "totp";
+      const proof = `__Host-xca_${key}_verify${attributes}`;
+      const verified = `${cookie}; __Host-xca_${key}_verify=sensitive`;
+      for (const host of ["portal.test", "api.xcac.net", "api.xca.shenshijun.space"]) {
+        for (const [route, status, body] of [
+          ["code", 202, "{}"],
+          ["verify", 204, '{"flow_id":"challenge","code":"123456"}'],
+        ]) {
+          const result = await send(`${email}/${route}`, {
+            host,
+            method,
+            status,
+            body,
+            headers: host === "portal.test" ? { ...json, cookie: proofs } : json,
+          });
+          assert.equal(result.headers.cookie, cookie);
+          assert.equal(result.headers[operation], undefined);
+          assert.equal(result.headers["x-xca-expected-user"], token);
+          assert.equal(result.headers.origin, defaults.origin);
+          assert.equal(result.body.toString(), body);
+          if (status === 202) assert.equal(result.response["retry-after"], "60");
+          assert.deepEqual(result.response["set-cookie"], status === 204 ? [proof] : undefined);
+        }
+      }
+      await checkRejectedCookies(`${email}/verify`, `${email}/code`, proof, other);
+      await deny(`${email}/verify/extra`, 404, { method });
+      for (const route of routes) {
+        for (const method of ["GET", "POST"]) {
+          const result = await send(`/api/v1/${route}`, {
+            method,
+            headers: { cookie: proofs },
+          });
+          const allowed = method === (route === "auth/totp/status" ? "GET" : "POST");
+          assert.equal(result.headers.cookie, allowed ? verified : cookie);
+          assert.equal(result.headers["x-xca-expected-user"], token);
+          assert.equal(result.response["set-cookie"], undefined);
+        }
+      }
     }
     async function checkOidc() {
       const redirect = await send("/api/v1/oidc/authorize", { status: 303 });

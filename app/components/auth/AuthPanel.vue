@@ -4,6 +4,7 @@ import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import AccountOAuth from "~/components/account/AccountOAuth.vue";
 import AccountReveal from "~/components/account/AccountReveal.vue";
 import AccountTotp from "~/components/account/AccountTotp.vue";
+import ManagementEmailForm from "~/components/account/ManagementEmailForm.vue";
 import AuthSessionStatus from "~/components/auth/AuthSessionStatus.vue";
 import PasskeyCredentialList from "~/components/auth/PasskeyCredentialList.vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
@@ -25,7 +26,11 @@ const { capabilities, checkingCapabilities, signedInWith } = defineProps<{
   signedInWith?: string;
 }>();
 
-const emit = defineEmits<{ busy: [value: boolean]; recovery: [value: boolean]; retry: [] }>();
+const emit = defineEmits<{
+  busy: [value: boolean];
+  retry: [];
+  totpRemoved: [];
+}>();
 const { t } = useSiteLocale();
 const snapshot = ref<AuthSnapshot>({
   status: "unknown",
@@ -40,6 +45,9 @@ const { credentials, state: credentialState } = inventory;
 const supported = ref<boolean>();
 const writesReady = ref<boolean>();
 const running = ref("");
+type PasskeyAction = { action: "register" } | { action: "revoke"; id: string };
+const emailIntent = shallowRef<{ userId: string; target: PasskeyAction }>();
+const resendAt = ref(0);
 watch(running, (name) => emit("busy", Boolean(name)), { flush: "sync" });
 const cancelable = ref(false);
 const notice = ref<{ tone: "error" | "success" | "info"; key: MessageKey; code?: string }>();
@@ -115,61 +123,81 @@ async function withCeremony(
     );
   } finally {
     if (cancelController.value === controller) cancelController.value = undefined;
-    running.value = "";
+    running.value = emailIntent.value ? "email" : "";
     cancelable.value = false;
   }
 }
 
-async function register() {
-  if (!workflow.value) return;
-  await withCeremony("register", async (signal, onPhase) => {
-    if (!workflow.value) return;
-    let result = await workflow.value.register(signal, onPhase);
-    if (
-      !result.ok &&
-      result.code === "recent_otp_required" &&
-      (credentials.value?.length ?? 0) > 0
-    ) {
-      const grant = await workflow.value.stepUp("register", signal, onPhase);
-      if (!grant.ok) return showError(grant.code);
-      result = await workflow.value.register(signal, onPhase, grant.value);
-    }
-    if (!result.ok) return showError(result.code);
-    showNotice("passkey.notice.registered");
-    await loadCredentials();
-  });
+function cancelEmail() {
+  emailIntent.value = undefined;
+  if (running.value === "email") running.value = "";
 }
 
-async function revoke(id: string) {
-  if (!workflow.value) return;
-  await withCeremony("revoke", async (signal, onPhase) => {
-    if (!workflow.value) return;
-    onPhase("submit");
-    let result = await workflow.value.revoke(id, signal);
-    if (!result.ok && result.code === "recent_otp_required") {
-      if ((credentials.value?.length ?? 0) === 1) return showError("recovery_otp_required");
-      if (supported.value) {
-        const grant = await workflow.value.stepUp("revoke", signal, onPhase);
-        if (!grant.ok) return showError(grant.code);
-        result = await workflow.value.revoke(id, signal, grant.value);
+function resumePasskey() {
+  const intent = emailIntent.value;
+  cancelEmail();
+  if (intent && snapshot.value.identity?.user_id === intent.userId)
+    void managePasskey(intent.target, true);
+}
+
+function canStepUp(target: PasskeyAction) {
+  const count = credentials.value?.length ?? 0;
+  return supported.value && count >= (target.action === "register" ? 1 : 2);
+}
+
+async function managePasskey(target: PasskeyAction, verified = false) {
+  const client = workflow.value;
+  const userId = snapshot.value.identity?.user_id;
+  if (!client || !userId || snapshot.value.needsReconciliation) return;
+  await withCeremony(target.action, async (signal, onPhase) => {
+    const perform = (grant?: string) => {
+      if (target.action === "register") return client.register(signal, onPhase, grant);
+      onPhase("submit");
+      return client.revoke(target.id, signal, grant);
+    };
+    const askEmail = () => {
+      if (!signal.aborted && snapshot.value.identity?.user_id === userId)
+        emailIntent.value = { userId, target };
+    };
+    let result = await perform();
+    if (!verified && !result.ok && result.code === "recent_otp_required" && canStepUp(target)) {
+      const grant = await client.stepUp(target.action, signal, onPhase);
+      if (!grant.ok) {
+        if (
+          !signal.aborted &&
+          [
+            "cancelled",
+            "unsupported",
+            "recent_otp_required",
+            "invalid_or_expired_step_up",
+          ].includes(grant.code)
+        )
+          return askEmail();
+        return showError(grant.code);
       }
+      result = await perform(grant.value);
     }
-    if (!result.ok) return showError(result.code);
-    showNotice("passkey.notice.revoked");
+    if (!result.ok) {
+      if (
+        !verified &&
+        (result.code === "recovery_otp_required" || result.code === "recent_otp_required")
+      )
+        return askEmail();
+      return showError(result.code);
+    }
+    showNotice(
+      target.action === "register" ? "passkey.notice.registered" : "passkey.notice.revoked",
+    );
     await loadCredentials();
   });
 }
 
-async function logout(recover = false) {
+async function logout() {
   if (running.value || snapshot.value.status !== "authenticated") return;
   await withCeremony("logout", async (signal, phase) => {
     phase("submit");
-    if (recover) emit("recovery", true);
     const result = await getAuthClient().logout(signal, snapshot.value.identity?.user_id);
-    if (!result.ok) {
-      if (recover) emit("recovery", false);
-      return showError(result.code);
-    }
+    if (!result.ok) return showError(result.code);
     inventory.reset();
     showNotice("passkey.notice.loggedOut");
   });
@@ -181,11 +209,20 @@ function cancel() {
 
 onMounted(async () => {
   const auth = getAuthClient();
+  window.addEventListener("pagehide", cancelEmail);
   workflow.value = getPasskeyWorkflow();
   supported.value = workflow.value.supported();
   unsubscribe = auth.subscribe((next) => {
     const prior = snapshot.value.identity?.user_id;
     snapshot.value = next;
+    if (
+      next.status !== "authenticated" ||
+      next.needsReconciliation ||
+      prior !== next.identity?.user_id
+    ) {
+      cancelEmail();
+      resendAt.value = 0;
+    }
     if (next.status === "guest" || prior !== next.identity?.user_id) inventory.reset();
     if (next.status === "authenticated" && next.identity?.user_id !== prior) {
       void loadCredentials();
@@ -202,11 +239,15 @@ watch(
   () => capabilities?.management,
   (available) => {
     if (available) void loadCredentials();
-    else inventory.reset();
+    else {
+      cancelEmail();
+      inventory.reset();
+    }
   },
 );
 
 onBeforeUnmount(() => {
+  window.removeEventListener("pagehide", cancelEmail);
   emit("busy", false);
   cancelController.value?.abort();
   unsubscribe();
@@ -243,8 +284,8 @@ onBeforeUnmount(() => {
       v-if="snapshot.status === 'authenticated'"
       :disabled="writesReady !== true || (running !== '' && running !== 'totp')"
       @busy="running = $event ? 'totp' : ''"
+      @removed="emit('totpRemoved')"
       @read-only="writesReady = false"
-      @recover="logout(true)"
     />
 
     <UiNotice
@@ -265,23 +306,6 @@ onBeforeUnmount(() => {
     >
       {{ t(notice.key) }}
     </UiNotice>
-    <div
-      v-if="
-        snapshot.status === 'authenticated' &&
-        (notice?.code === 'recent_otp_required' || notice?.code === 'recovery_otp_required')
-      "
-      class="account-actions"
-    >
-      <UiButton
-        class="auth-panel__recovery"
-        variant="secondary"
-        size="sm"
-        :disabled="Boolean(running) || writesReady !== true"
-        @click="logout(true)"
-      >
-        {{ t("account.otpRecovery") }}
-      </UiButton>
-    </div>
     <div v-if="running && cancelable && cancelController" class="account-actions">
       <UiButton data-testid="qa-cancel" variant="ghost" @click="cancel">
         {{ t("passkey.cancel") }}
@@ -305,11 +329,27 @@ onBeforeUnmount(() => {
           data-testid="qa-register"
           :disabled="!supported || writesReady !== true || Boolean(running)"
           :loading="running === 'register'"
-          @click="register"
+          @click="managePasskey({ action: 'register' })"
         >
           {{ t("accountCenter.passkeyRegister") }}
         </UiButton>
       </UiStack>
+      <ManagementEmailForm
+        v-if="emailIntent"
+        v-model:resend-at="resendAt"
+        purpose="passkeys"
+        :user-id="emailIntent.userId"
+        :hint="
+          emailIntent.target.action === 'register'
+            ? 'passkey.verifyRegister'
+            : 'account.recoveryOtpRequired'
+        "
+        :revoke="emailIntent.target.action === 'revoke'"
+        :disabled="writesReady !== true"
+        @verified="resumePasskey"
+        @cancel="cancelEmail"
+        @read-only="writesReady = false"
+      />
       <AccountReveal
         :loading="!!checkingCapabilities"
         :label="t('accountCenter.checkingPasskeys')"
@@ -322,7 +362,7 @@ onBeforeUnmount(() => {
           :running="Boolean(running)"
           :read-only="writesReady !== true"
           @refresh="loadCredentials(true)"
-          @revoke="revoke"
+          @revoke="managePasskey({ action: 'revoke', id: $event })"
         />
         <UiNotice v-else-if="capabilities?.management === false" variant="info" role="status">
           {{ t("accountCenter.passkeyManagementOff") }}

@@ -30,6 +30,8 @@ type Passkeys struct {
 	rpID                  string
 	origin                string
 	recentOTP             time.Duration
+	email                 session.Management
+	adminEmail            session.Management
 	managementEnabled     bool
 	authenticationEnabled bool
 	sessionTTL            time.Duration
@@ -56,7 +58,11 @@ func NewPasskeys(pool *pgxpool.Pool, cfg config.Config) (*Passkeys, error) {
 		if err != nil || origin.Hostname() == "" || p.RecentOTP <= 0 || len(cfg.RateLimitHMACKey) < 32 {
 			return nil, errors.New("invalid TOTP configuration")
 		}
-		return &Passkeys{pool: pool, rpID: origin.Hostname(), origin: cfg.PublicOrigin, recentOTP: p.RecentOTP, rateLimitKey: cfg.RateLimitHMACKey, totpKey: cfg.TOTPEncryptionKey}, nil
+		return &Passkeys{
+			pool: pool, rpID: origin.Hostname(), origin: cfg.PublicOrigin, recentOTP: p.RecentOTP,
+			adminEmail:   session.NewManagement(&cfg, session.ManageAdmin),
+			rateLimitKey: cfg.RateLimitHMACKey, totpKey: cfg.TOTPEncryptionKey,
+		}, nil
 	}
 	if p.RPID == "" || p.RPName == "" || cfg.PublicOrigin == "" ||
 		len(cfg.RateLimitHMACKey) < 32 || p.Enabled && p.RecentOTP <= 0 ||
@@ -81,6 +87,8 @@ func NewPasskeys(pool *pgxpool.Pool, cfg config.Config) (*Passkeys, error) {
 	}
 	return &Passkeys{
 		pool: pool, webauthn: wa, rpID: p.RPID, origin: cfg.PublicOrigin, recentOTP: p.RecentOTP,
+		email:             session.NewManagement(&cfg, session.ManagePasskeys),
+		adminEmail:        session.NewManagement(&cfg, session.ManageAdmin),
 		managementEnabled: p.Enabled, authenticationEnabled: p.AuthenticationEnabled,
 		sessionTTL: cfg.SessionTTL, rateLimitKey: cfg.RateLimitHMACKey, totpKey: cfg.TOTPEncryptionKey,
 	}, nil
@@ -139,16 +147,20 @@ func scanPasskeySummary(row pgx.Row) (PasskeySummary, error) {
 	return item, err
 }
 
-func (p *Passkeys) Revoke(ctx context.Context, token, id, operationID string) error {
-	return p.RevokeWithStepUp(ctx, token, id, operationID, "")
+type ManagementProof struct {
+	StepUpID, Email string
 }
 
-func (p *Passkeys) RevokeWithStepUp(ctx context.Context, token, id, operationID, stepUpID string) error {
+func (p *Passkeys) Revoke(ctx context.Context, token, id, operationID string) error {
+	return p.RevokeWithProof(ctx, token, id, operationID, ManagementProof{})
+}
+
+func (p *Passkeys) RevokeWithProof(ctx context.Context, token, id, operationID string, proof ManagementProof) error {
 	if !session.ValidOperationID(id) || !session.ValidOperationID(operationID) {
 		return auth.ErrInvalidRequest
 	}
-	return p.withMutation(ctx, token, operationID, stepUpID, StepUpRevoke, func(tx pgx.Tx, actor passkeyActor, digest []byte) error {
-		if stepUpID != "" {
+	return p.withMutation(ctx, token, operationID, proof, StepUpRevoke, func(tx pgx.Tx, actor passkeyActor, digest []byte) error {
+		if proof.StepUpID != "" {
 			if err := p.protectRecovery(ctx, tx, actor, id); err != nil {
 				return err
 			}
@@ -184,7 +196,7 @@ func (p *Passkeys) protectRecovery(ctx context.Context, tx pgx.Tx, actor passkey
 
 // withMutation takes the operation lock before account, session and credential locks.
 // withMutation 先锁定操作，再依次锁定账户、会话和凭据。
-func (p *Passkeys) withMutation(ctx context.Context, token, operationID, stepUpID, purpose string, change func(pgx.Tx, passkeyActor, []byte) error) error {
+func (p *Passkeys) withMutation(ctx context.Context, token, operationID string, proof ManagementProof, purpose string, change func(pgx.Tx, passkeyActor, []byte) error) error {
 	tx, digest, err := p.begin(ctx, token)
 	if err != nil {
 		return err
@@ -204,7 +216,7 @@ func (p *Passkeys) withMutation(ctx context.Context, token, operationID, stepUpI
 			return auth.ErrUnavailable
 		}
 	}
-	expiresAt, err := p.authorizeManagement(ctx, tx, actor, stepUpID, purpose, true)
+	expiresAt, err := p.authorizeManagement(ctx, tx, actor, digest, proof, purpose, true)
 	if err != nil {
 		return err
 	}
@@ -212,8 +224,8 @@ func (p *Passkeys) withMutation(ctx context.Context, token, operationID, stepUpI
 		return err
 	}
 	return p.commitAuthorized(ctx, tx, actor, func() error {
-		if stepUpID == "" {
-			return p.checkRecent(ctx, tx, actor)
+		if proof.StepUpID == "" {
+			return p.checkManagementEmail(ctx, tx, digest, actor.userID, proof.Email)
 		}
 		return p.checkMutationLifetime(ctx, tx, actor, expiresAt)
 	})
@@ -234,6 +246,8 @@ func (p *Passkeys) beginFor(ctx context.Context, token, purpose string) (pgx.Tx,
 		enabled = p.AuthenticationEnabled()
 	case githubManagement, qqManagement:
 		enabled = p.ManagementEnabled() || p.AuthenticationEnabled()
+	case adminEmailProof:
+		enabled = enabled || p != nil && len(p.totpKey) == 32
 	case totpProof:
 		enabled = p != nil && len(p.totpKey) == 32
 	}
@@ -247,19 +261,37 @@ func (p *Passkeys) beginFor(ctx context.Context, token, purpose string) (pgx.Tx,
 	return tx, digest, nil
 }
 
-func (p *Passkeys) authorizeManagement(ctx context.Context, tx pgx.Tx, actor passkeyActor, stepUpID, purpose string, consume bool) (time.Time, error) {
-	if stepUpID == "" {
-		return time.Time{}, p.checkRecent(ctx, tx, actor)
+func (p *Passkeys) authorizeManagement(ctx context.Context, tx pgx.Tx, actor passkeyActor, digest []byte, proof ManagementProof, purpose string, consume bool) (time.Time, error) {
+	if proof.StepUpID == "" {
+		return time.Time{}, p.checkManagementEmail(ctx, tx, digest, actor.userID, proof.Email)
 	}
-	proof, err := decodeStepUpID(stepUpID)
+	step, err := decodeStepUpID(proof.StepUpID)
 	if err != nil {
 		return time.Time{}, err
 	}
-	return p.checkStepUp(ctx, tx, actor, proof, purpose, consume)
+	return p.checkStepUp(ctx, tx, actor, step, purpose, consume)
+}
+
+// Only credential management may substitute this proof for a recent OTP login.
+// 只有凭据管理可以使用此证明代替近期邮箱验证码登录。
+func (p *Passkeys) checkManagementEmail(ctx context.Context, tx pgx.Tx, digest []byte, user, proof string) error {
+	var state session.ManagementState
+	err := tx.QueryRow(ctx, `SELECT u.email,s.otp_verified_at,clock_timestamp()`+session.PrincipalSourceSQL+
+		session.ActivePrincipalWhereSQL+` AND u.id=$2`, digest, user).Scan(&state.Email, &state.Login, &state.Now)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrPasskeyUnauthenticated
+	}
+	if err != nil {
+		return auth.ErrUnavailable
+	}
+	if !p.email.Verified(state, digest, user, proof) {
+		return ErrPasskeyRecentOTP
+	}
+	return nil
 }
 
 func (p *Passkeys) checkMutationLifetime(ctx context.Context, tx pgx.Tx, actor passkeyActor, expiresAt time.Time) error {
-	if _, err := p.sessionFreshness(ctx, tx, actor); err != nil {
+	if err := p.sessionFreshness(ctx, tx, actor); err != nil {
 		return err
 	}
 	var valid bool
@@ -277,7 +309,7 @@ func (p *Passkeys) commitAuthorized(ctx context.Context, tx pgx.Tx, actor passke
 		if err := authorize(); err != nil {
 			return err
 		}
-	} else if _, err := p.sessionFreshness(ctx, tx, actor); err != nil {
+	} else if err := p.sessionFreshness(ctx, tx, actor); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -316,30 +348,16 @@ func (p *Passkeys) lockActor(ctx context.Context, tx pgx.Tx, digest []byte, lock
 	return actor, nil
 }
 
-// checkRecent uses the database clock after locks or writes that may have waited.
-// checkRecent 在可能发生等待的加锁或写入之后使用数据库时钟。
-func (p *Passkeys) checkRecent(ctx context.Context, tx pgx.Tx, actor passkeyActor) error {
-	fresh, err := p.sessionFreshness(ctx, tx, actor)
-	if err != nil {
-		return err
+func (p *Passkeys) sessionFreshness(ctx context.Context, tx pgx.Tx, actor passkeyActor) error {
+	var valid bool
+	err := tx.QueryRow(ctx, `SELECT s.revoked_at IS NULL AND s.expires_at > clock_timestamp() AND u.status = 'active'
+		FROM sessions AS s JOIN users AS u ON u.id = s.user_id
+		WHERE s.id = $1 AND u.id = $2`, actor.sessionID, actor.userID).Scan(&valid)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !valid {
+		return ErrPasskeyUnauthenticated
 	}
-	if !fresh {
-		return ErrPasskeyRecentOTP
+	if err != nil {
+		return auth.ErrUnavailable
 	}
 	return nil
-}
-
-func (p *Passkeys) sessionFreshness(ctx context.Context, tx pgx.Tx, actor passkeyActor) (bool, error) {
-	var valid, fresh bool
-	err := tx.QueryRow(ctx, `SELECT s.revoked_at IS NULL AND s.expires_at > t.at AND u.status = 'active',
-		COALESCE(s.otp_verified_at <= t.at AND s.otp_verified_at > t.at - make_interval(secs => $3), false)
-		FROM sessions AS s JOIN users AS u ON u.id = s.user_id CROSS JOIN (SELECT clock_timestamp() AS at) AS t
-		WHERE s.id = $1 AND u.id = $2`, actor.sessionID, actor.userID, p.recentOTP.Seconds()).Scan(&valid, &fresh)
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && !valid {
-		return false, ErrPasskeyUnauthenticated
-	}
-	if err != nil {
-		return false, auth.ErrUnavailable
-	}
-	return fresh, nil
 }

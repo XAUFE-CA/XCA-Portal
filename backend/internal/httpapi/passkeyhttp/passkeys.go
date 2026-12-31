@@ -38,6 +38,7 @@ type handler struct {
 	maxBody     int64
 	trusted     []netip.Prefix
 	cookie      transport.SessionCookie
+	proofCookie string
 	sessions    *session.Sessions
 }
 
@@ -48,6 +49,7 @@ func New(passkeys *passkey.Passkeys, cfg *config.Config, cookie transport.Sessio
 		qq:     cfg.QQClientID != "" && cfg.QQClientSecret != "",
 		origin: cfg.PublicOrigin, maxBody: cfg.MaxBodyBytes, trusted: cfg.TrustedProxies,
 		cookie: cookie, sessions: sessions,
+		proofCookie: cookie.ManagementCookie(session.ManagePasskeys, cfg.Passkeys.RecentOTP).Name,
 	}
 }
 
@@ -102,7 +104,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !decodePasskeyObject(w, r, passkeyJSONFields{"step_up_id": nil}, &body) {
 			return
 		}
-		options, err := h.passkeys.OptionsWithStepUp(r.Context(), h.cookie.Token(r), body.StepUpID)
+		options, err := h.passkeys.OptionsWithProof(r.Context(), h.cookie.Token(r), h.managementProof(r, body.StepUpID))
 		writePasskeyJSON(w, http.StatusOK, options, err)
 	case RegistrationVerifyPath:
 		h.verifyPasskey(w, r)
@@ -253,7 +255,7 @@ func (h *handler) verifyPasskey(w http.ResponseWriter, r *http.Request) {
 		transport.WriteError(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
-	result, err := h.passkeys.VerifyWithStepUp(r.Context(), h.cookie.Token(r), body.FlowID, operationID, body.StepUpID, body.Credential)
+	result, err := h.passkeys.VerifyWithProof(r.Context(), h.cookie.Token(r), body.FlowID, operationID, h.managementProof(r, body.StepUpID), body.Credential)
 	writePasskeyJSON(w, http.StatusCreated, result, err)
 }
 
@@ -270,11 +272,18 @@ func (h *handler) revokePasskey(w http.ResponseWriter, r *http.Request) {
 		transport.WriteError(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
-	if err := h.passkeys.RevokeWithStepUp(r.Context(), h.cookie.Token(r), body.CredentialID, operationID, body.StepUpID); err != nil {
+	if err := h.passkeys.RevokeWithProof(r.Context(), h.cookie.Token(r), body.CredentialID, operationID, h.managementProof(r, body.StepUpID)); err != nil {
 		writePasskeyError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) managementProof(r *http.Request, stepUpID string) passkey.ManagementProof {
+	if stepUpID != "" {
+		return passkey.ManagementProof{StepUpID: stepUpID}
+	}
+	return passkey.ManagementProof{Email: transport.CookieValue(r, h.proofCookie)}
 }
 
 func passkeyOperationID(r *http.Request) string {

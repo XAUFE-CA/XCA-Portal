@@ -150,7 +150,9 @@ go run ./cmd/xcactl revoke --id INVITATION_ID --operator shift-a --reason "Appli
 
 迁移 `000023` 后，为 Go API 设置独立的 `TOTP_ENCRYPTION_KEY`（32 字节随机数据，标准 Base64），各实例使用同一密钥并同步时钟。留空关闭 TOTP。密钥须独立备份；直接更换将使原凭据无法解密。
 
-`/api/v1/auth/totp/` 下的 `status` 使用 GET，其他接口使用同源 JSON POST。除 `login` 外均核对 `X-XCA-Expected-User` 和当前会话。`setup`、`confirm` 和 `disable` 要求近期邮箱验证，窗口沿用 `PASSKEY_RECENT_OTP_WINDOW`。待确认密钥只属于发起会话，10 分钟过期。`disable` 另需新动态码或一枚恢复码，解绑会使全部恢复码、该凭据的操作证明和 TOTP 登录会话失效。恢复码不能登录或签发操作证明。
+`/api/v1/auth/totp/` 下的 `status` 使用 GET，其他接口使用同源 JSON POST。除 `login` 外均核对 `X-XCA-Expected-User` 和当前会话。`setup`、`confirm` 和 `disable` 要求近期邮箱验证，窗口沿用 `PASSKEY_RECENT_OTP_WINDOW`。若 `status` 返回 `email_verified: false` 或操作返回 `recent_otp_required`，可通过 `email/code` 和 `email/verify` 在当前会话验证登录邮箱。该验证只用于管理验证器，不刷新其他操作的邮箱验证时间。
+
+待确认密钥只属于发起会话，10 分钟过期。`disable` 另需新动态码或一枚恢复码。解绑后当前浏览器保持登录，全部恢复码、该凭据的操作证明和其他 TOTP 登录会话失效。恢复码不能登录或签发操作证明。
 
 按 RFC 6238 使用 SHA-1、30 秒时间步和六位数字，接受相邻一个时间步。密钥用 AES-256-GCM 加密并绑定账户，恢复码只保存摘要。确认、登录、解绑和增强验证共用同一凭据的时间步，任何已使用或更早的时间步均不可重放。登录按邮箱、管理按账户分别每分钟最多 6 次、每小时最多 30 次；登录另按来源每分钟最多 30 次。操作证明沿用增强认证限流。
 
@@ -168,6 +170,8 @@ go run ./cmd/xcactl revoke --id INVITATION_ID --operator shift-a --reason "Appli
 
 | 方法 | `/api/v1/auth/passkeys` 下的路径 | 成功结果 |
 | --- | --- | --- |
+| `POST` | `/email/code` | `202`，向登录邮箱发送验证码 |
+| `POST` | `/email/verify` | `204`，设置当前会话的通行密钥管理证明 |
 | `POST` | `/step-up/options` | `200`，返回绑定当前会话和用途的断言挑战 |
 | `POST` | `/step-up/verify` | `204`，当前流程可作为短时一次性增强认证证明 |
 | `POST` | `/registration/options` | `200`，返回 `flow_id` 与浏览器注册选项 `publicKey` |
@@ -175,9 +179,13 @@ go run ./cmd/xcactl revoke --id INVITATION_ID --operator shift-a --reason "Appli
 | `GET` | 无 | `200`，仅列出当前账户在当前 RP 下的有效凭据 |
 | `POST` | `/revoke` | `204`，软撤销当前账户的指定凭据 |
 
-所有管理接口要求有效会话和正常账户。查询不要求近期 OTP，仅返回服务端生成的记录 ID、可空名称、创建时间、可空最近使用时间及备份标志。撤销使用公开记录 ID，不存在、已撤销、其他 RP 或其他账户的凭据统一返回 `404 credential_not_found`。只有近期 OTP 会话可以撤销最后一项凭据，确保用户仍能通过邮箱恢复访问。
+管理接口要求有效会话和正常账户。查询不要求近期 OTP，仅返回记录 ID、名称、创建与最近使用时间及备份标志。撤销使用记录 ID，不存在、已撤销、其他 RP 或其他账户的凭据统一返回 `404 credential_not_found`。
 
-`000003_passkey_step_up` 增加绑定账户、会话、用途和 RP 的增强认证挑战。已登记的 Passkey 可以为 `register` 或 `revoke` 完成二次验证。挑战有效期为 2 分钟。同一会话重新发起同用途的验证会替换之前的流程。二次验证成功后，流程 ID 可在 2 分钟内作为 `step_up_id` 提交，且只在对应操作成功的事务中使用一次。登录挑战不能用于管理授权。近期 OTP 保留为备用路径，撤销最后一项凭据时必须使用近期 OTP 会话且不传 `step_up_id`。仅用 OTP 时，绑定与撤销在取得数据库锁后和提交前检查 `otp_verified_at`。`PASSKEY_RECENT_OTP_WINDOW` 默认 `5m`，允许 `1s`–`15m`；空值、未来时间或达到窗口上限均返回 `403 recent_otp_required`。通过现有 OTP 流程建立新会话，查询会话不会延长窗口。写请求必须带与配置完全一致的 `Origin`，只接受单一 JSON 对象并受全局正文上限约束；不开放跨域凭据。查询接受浏览器省略 `Origin`，但拒绝提供的其他来源。
+`000003_passkey_step_up` 的挑战绑定账户、会话、用途和 RP。已登记的 Passkey 可验证 `register` 或 `revoke`。挑战有效期 2 分钟，同一会话同用途的新挑战替换旧流程。验证后的 `step_up_id` 在 2 分钟内有效，只在操作成功时消费一次。登录挑战不能用于管理授权。
+
+撤销最后一项凭据必须验证邮箱，不传 `step_up_id`。近期邮件登录或在通行密钥卡片内验证邮箱均可。后者仅授权当前会话管理通行密钥，不刷新登录时间或其他权限。邮件接口要求 `X-XCA-Expected-User`。登记与撤销在加锁后和提交前检查验证时间；`PASSKEY_RECENT_OTP_WINDOW` 默认 `5m`，允许 `1s`–`15m`。证明缺失、时间在未来或达到上限均返回 `403 recent_otp_required`。
+
+写请求必须带与配置完全一致的 `Origin`，只接受单一 JSON 对象并受全局正文上限约束；不开放跨域凭据。查询接受浏览器省略 `Origin`，但拒绝提供的其他来源。
 
 增强认证单独限流，不占用匿名 Passkey 登录或邮件 OTP 的额度。每个固定分钟窗口内，选项请求每会话最多 4 次、每账户最多 8 次，验证请求每会话最多 8 次、每账户最多 16 次。一个有效挑战最多受理 3 次验证。受理的验证即使失败，也不返还尝试次数。达到上限时返回 `429 rate_limited` 和 `Retry-After`。
 

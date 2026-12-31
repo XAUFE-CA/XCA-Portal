@@ -1,11 +1,14 @@
 import { expect, test } from "@playwright/test";
 import {
   account,
+  dbExec,
   dbScalar,
   expectRejectedLogin,
   expectSessionWithoutOTP,
   installVirtualAuthenticator,
   logout,
+  mailpitCode,
+  mailpitMessages,
   openSecurity,
   origin,
   otpLogin,
@@ -92,10 +95,9 @@ test("@live-passkey step-up registers another Passkey and last removal requires 
   await expectSessionWithoutOTP(await sessionCookie(context));
 
   await page.getByTestId("qa-revoke").click();
-  await expect(page.getByTestId("qa-message")).toHaveAttribute(
-    "data-code",
-    "recovery_otp_required",
-  );
+  await expect(page.getByTestId("passkeys-email-send")).toBeVisible();
+  await page.getByTestId("passkeys-email-cancel").click();
+  await expect(page.getByTestId("passkeys-email-send")).toHaveCount(0);
   expect(dbScalar("SELECT count(*) FROM passkey_credentials WHERE revoked_at IS NULL")).toBe("1");
 
   const current = (await context.credentials.get({ rpId: "localhost" }))[0];
@@ -115,6 +117,54 @@ test("@live-passkey step-up registers another Passkey and last removal requires 
   await page.unroute("**/passkeys/registration/options");
   await expectSessionWithoutOTP(await sessionCookie(context));
   expect(dbScalar("SELECT count(*) FROM passkey_credentials WHERE revoked_at IS NULL")).toBe("2");
+});
+
+test("@live-passkey verifies email inline for first registration and last revocation", async ({
+  page,
+  request,
+  context,
+}) => {
+  const member = account("primary");
+  await openSecurity(page);
+  await otpLogin(page, request, member, true);
+  const initial = await sessionCookie(context);
+  dbExec(`UPDATE sessions SET created_at = created_at - interval '10 minutes',
+    otp_verified_at = otp_verified_at - interval '10 minutes'`);
+  const verify = async () => {
+    dbExec("DELETE FROM auth_rate_limits WHERE scope = 'email_cooldown'");
+    const previous = new Set(await mailpitMessages(request, member.email));
+    await page.getByTestId("passkeys-email-send").click();
+    const code = await mailpitCode(request, member.email, previous);
+    const field = page.getByTestId("passkeys-email-code");
+    await field.fill(code === "000000" ? "000001" : "000000");
+    await page.getByTestId("passkeys-email-verify").click();
+    await expect(field).toBeEnabled();
+    await expect(field).toHaveValue("");
+    await expect(page.getByTestId("passkeys-email-send")).toBeDisabled();
+    await field.fill(code);
+    await field.press("Enter");
+    await expect(page.getByTestId("qa-message")).toHaveAttribute("data-tone", "success");
+    await expect(page.getByTestId("qa-status")).toHaveAttribute("data-status", "authenticated");
+  };
+
+  await page.getByTestId("qa-register").click();
+  await verify();
+  await expect(page.getByTestId("qa-credential")).toHaveCount(1);
+  expect((await sessionCookie(context)) === initial).toBe(true);
+  expect(dbScalar("SELECT otp_verified_at < now() - interval '5 minutes' FROM sessions")).toBe("t");
+
+  // A new Passkey session must not inherit the first browser proof.
+  // 用通行密钥新建的会话不能继承原会话的邮箱验证。
+  await logout(page);
+  await passkeyLogin(page);
+  const current = await sessionCookie(context);
+  await page.getByTestId("qa-revoke").click();
+  await verify();
+  await expect(page.getByTestId("qa-empty")).toBeVisible();
+  expect((await sessionCookie(context)) === current).toBe(true);
+  await expectSessionWithoutOTP(current);
+  await page.reload();
+  await expect(page.getByTestId("qa-empty")).toBeVisible();
 });
 
 test("@live-passkey revocation blocks sign-in and preserves OTP recovery", async ({

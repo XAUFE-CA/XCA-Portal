@@ -11,6 +11,7 @@ import {
   captureMemberIntent,
   departmentOptions,
   type MemberDraft,
+  type MemberIntent,
   nextStatuses,
 } from "~/features/admin/member-intent";
 import type { Department, MemberSummary, Status } from "~/features/admin/member-records";
@@ -75,6 +76,9 @@ function review() {
   if (!draft.value || attempt.value) return;
   const intent = captureMemberIntent(admin.actor.value, props.member, draft.value, reason.value);
   if (!intent) return;
+  prepare(intent);
+}
+function prepare(intent: MemberIntent) {
   const current = () =>
     mounted &&
     admin.actor.value === intent.actor &&
@@ -90,6 +94,11 @@ async function submit(method?: StepUpMethod, code?: string) {
   busy.value = true;
   const result = await op.submit(method, code);
   busy.value = false;
+  if (result === "recentOtpRequired" && mounted && attempt.value === op) {
+    attempt.value = undefined;
+    prepare(op.intent);
+    return "recentOtpRequired" as const;
+  }
   if (mounted || result !== "cancelled") admin.notify(op.intent.actor, `adminMembers.${result}`);
   if (mounted && attempt.value === op) cancel();
   if (result === "saved" || result === "uncertain" || result === "signIn" || result === "denied")

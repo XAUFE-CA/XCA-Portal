@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { UiButton, UiDialog, UiField, UiInput, UiNotice, UiRadioGroup } from "@neoverse-ui/vue";
 import { computed, ref, watch } from "vue";
+import AdminEmailForm from "~/components/account/AdminEmailForm.vue";
 import { runActivityStepUp } from "~/features/activity/api";
 import {
   type ActivityStepUpRequest,
@@ -29,6 +30,7 @@ const reason = ref(props.defaultReason ?? "");
 const method = ref<ActivityStepUpRequest["method"]>("passkey");
 const totp = ref("");
 const busy = ref(false);
+const needsEmail = ref(false);
 const errorText = ref("");
 
 const methods = computed(() => [
@@ -44,6 +46,7 @@ const valid = computed(
 function selectMethod(value: unknown) {
   if (value !== "passkey" && value !== "email_otp" && value !== "totp") return;
   method.value = value;
+  needsEmail.value = false;
   totp.value = "";
   errorText.value = "";
 }
@@ -52,6 +55,7 @@ watch(
   () => props.open,
   (isOpen) => {
     totp.value = "";
+    needsEmail.value = false;
     if (isOpen) {
       reason.value = props.defaultReason ?? "";
       errorText.value = "";
@@ -60,8 +64,14 @@ watch(
   },
 );
 
+function resumeEmail() {
+  if (!needsEmail.value || !props.open) return;
+  needsEmail.value = false;
+  void submit();
+}
+
 async function submit() {
-  if (!valid.value || busy.value) return;
+  if (!valid.value || busy.value || needsEmail.value) return;
   busy.value = true;
   errorText.value = "";
   const trimmed = reason.value.trim();
@@ -78,6 +88,10 @@ async function submit() {
   const res = await proof;
   busy.value = false;
   if (!res.ok) {
+    if (method.value === "email_otp" && res.code === "recent_otp_required") {
+      needsEmail.value = true;
+      return;
+    }
     errorText.value = t(activityErrorKey(res.code));
     return;
   }
@@ -99,7 +113,7 @@ async function submit() {
             v-bind="controlAttrs"
             id="activity-stepup-reason"
             v-model="reason"
-            :disabled="busy"
+            :disabled="busy || needsEmail"
             maxlength="240"
             data-testid="activity-stepup-reason"
           />
@@ -125,7 +139,8 @@ async function submit() {
       />
       <UiNotice v-if="errorText" variant="warning" role="status">{{ errorText }}</UiNotice>
     </form>
-    <template #footer>
+    <AdminEmailForm v-if="needsEmail" @verified="resumeEmail" @cancel="needsEmail = false" />
+    <template v-if="!needsEmail" #footer>
       <UiButton variant="secondary" @click="emit('close')">
         {{ t("activity.admin.cancelBtn") }}
       </UiButton>

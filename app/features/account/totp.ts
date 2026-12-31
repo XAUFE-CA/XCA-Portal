@@ -40,14 +40,19 @@ function decode(action: TotpCommand["action"], status: number, body: unknown): T
       return { kind: "error", code };
     return unavailable;
   }
+  return decodeSuccess(action, body);
+}
+
+function decodeSuccess(action: TotpCommand["action"], body: Record<string, unknown>): TotpResult {
   if (action === "status") {
-    const { enabled, bound, high_risk_ready } = body;
+    const { enabled, bound, high_risk_ready, email_verified } = body;
     if (
       typeof enabled === "boolean" &&
       typeof bound === "boolean" &&
-      typeof high_risk_ready === "boolean"
+      typeof high_risk_ready === "boolean" &&
+      typeof email_verified === "boolean"
     )
-      return { kind: "status", enabled, bound, high_risk_ready };
+      return { kind: "status", enabled, bound, high_risk_ready, email_verified };
   } else if (action === "setup") {
     const { secret, uri } = body;
     if (
@@ -76,16 +81,15 @@ export async function manageTotp(
   signal: AbortSignal,
 ): Promise<TotpResult> {
   const request = async () => {
-    const body =
-      command.action === "status" ? undefined : "code" in command ? { code: command.code } : {};
+    const { action, ...fields } = command;
     const result = await send(
       forSubject(fetch, userId),
-      `/api/v1/auth/totp/${command.action}`,
-      body,
+      `/api/v1/auth/totp/${action}`,
+      action === "status" ? undefined : fields,
       signal,
       15_000,
     );
-    return result ? decode(command.action, result.response.status, result.body) : unavailable;
+    return result ? decode(action, result.response.status, result.body) : unavailable;
   };
   if (command.action === "status") return request();
   const outcome = await auth.coordinateSensitive(async () => {

@@ -302,26 +302,21 @@ func (h *handler) stepUp(w http.ResponseWriter, r *http.Request, token string) {
 		respond(w, http.StatusNoContent, nil, err)
 		return
 	}
-	h.stepOptions(ctx, w, token, method, purpose, binding, code)
+	h.stepOptions(r, w, token, method, purpose, binding, code)
 }
 
 func validStepMethod(method string, code *string) bool {
 	return (method == "totp" && code != nil) || (code == nil && (method == "passkey" || method == "email_otp"))
 }
 
-func (h *handler) stepOptions(ctx context.Context, w http.ResponseWriter, token, method, purpose, binding string, code *string) {
+func (h *handler) stepOptions(r *http.Request, w http.ResponseWriter, token, method, purpose, binding string, code *string) {
+	ctx := r.Context()
 	switch method {
 	case "passkey":
 		options, err := h.passkeys.BoundStepUpOptions(ctx, token, purpose, binding)
 		respond(w, http.StatusOK, options, err)
 	case "email_otp", "totp":
-		var proof string
-		var err error
-		if method == "totp" {
-			proof, err = h.passkeys.BoundTOTPProof(ctx, token, purpose, binding, *code)
-		} else {
-			proof, err = h.passkeys.BoundOTPProof(ctx, token, purpose, binding)
-		}
+		proof, err := h.passkeys.BoundCodeProof(ctx, token, purpose, binding, h.cookie.AdminEmailProof(r), code)
 		respond(w, http.StatusOK, struct {
 			StepUpID string `json:"step_up_id"`
 		}{proof}, err)

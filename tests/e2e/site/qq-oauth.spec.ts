@@ -201,7 +201,9 @@ async function manageQQ(page: Page, disabled = false) {
   if (fixture.account)
     fixture.account.account.authentication_method = disabled ? "oauth_qq" : "oauth_github";
   await page.route("**/api/v1/auth/totp/status", (route) =>
-    route.fulfill({ json: { enabled: true, bound: true, high_risk_ready: true } }),
+    route.fulfill({
+      json: { enabled: true, bound: true, high_risk_ready: true, email_verified: false },
+    }),
   );
   await page.route(`${oauth}/bindings`, (route) => {
     expect(route.request().headers()["x-xca-expected-user"]).toBe(userId);

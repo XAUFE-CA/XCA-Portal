@@ -19,11 +19,15 @@ class TotpController {
   readonly setup = shallowRef<Extract<TotpResult, { kind: "setup" }>>();
   readonly recovery = shallowRef<string[]>();
   readonly removing = ref(false);
+  readonly verifying = ref<string>();
+  readonly resendAt = ref(0);
   readonly code = ref("");
   readonly error = ref<MessageKey>();
   readonly removed = ref(false);
   readonly pending = ref<TotpCommand["action"]>();
-  readonly editing = computed(() => Boolean(this.setup.value || this.removing.value));
+  readonly editing = computed(() =>
+    Boolean(this.verifying.value || this.setup.value || this.removing.value),
+  );
   readonly busy = computed(
     () =>
       this.editing.value ||
@@ -66,18 +70,38 @@ class TotpController {
     this.request = undefined;
     this.pending.value = undefined;
     this.owner = undefined;
+    this.resendAt.value = 0;
     this.status.value = undefined;
     this.dismiss();
   }
 
   dismiss = () => {
     clearTimeout(this.expiry);
+    this.verifying.value = undefined;
     this.setup.value = undefined;
     this.recovery.value = undefined;
     this.code.value = "";
     this.removing.value = false;
     this.error.value = undefined;
     this.removed.value = false;
+  };
+
+  begin = () => {
+    this.dismiss();
+    if (!this.status.value?.email_verified) {
+      this.verifying.value = this.owner;
+      return;
+    }
+    if (this.status.value.bound) this.removing.value = true;
+    else return this.run({ action: "setup" });
+  };
+
+  verified = () => {
+    if (!this.verifying.value || !this.status.value) return;
+    this.verifying.value = undefined;
+    this.status.value = { ...this.status.value, email_verified: true };
+    if (this.status.value.bound) this.removing.value = true;
+    else if (!this.setup.value) return this.run({ action: "setup" });
   };
 
   edit = (code: string) => {
@@ -96,11 +120,16 @@ class TotpController {
   };
 
   private failed(code: TotpError) {
+    if (code === "recent_otp_required" && this.status.value) {
+      this.status.value = { ...this.status.value, email_verified: false };
+      this.verifying.value = this.owner;
+      return;
+    }
     if (code !== "invalid_or_expired_code" && code !== "rate_limited") {
       this.dismiss();
       // A missing write response calls for a fresh status read, never a repeated write.
       // 写入结果不明时只允许重新查询状态，不自动重发写入请求。
-      if (code !== "recent_otp_required") this.status.value = undefined;
+      this.status.value = undefined;
     }
     this.error.value = errors[code];
     if (code === "write_coordination_unavailable") this.readOnly();
@@ -119,7 +148,13 @@ class TotpController {
       }, 10 * 60_000);
     } else {
       const bound = result.kind === "recovery";
-      this.status.value = { kind: "status", enabled: true, bound, high_risk_ready: false };
+      this.status.value = {
+        kind: "status",
+        enabled: true,
+        bound,
+        high_risk_ready: false,
+        email_verified: true,
+      };
       if (result.kind === "recovery") this.recovery.value = result.recovery_codes;
       else this.removed.value = true;
     }

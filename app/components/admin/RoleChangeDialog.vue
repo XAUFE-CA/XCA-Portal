@@ -10,6 +10,7 @@ import {
 } from "@neoverse-ui/vue";
 import { computed, onBeforeUnmount, ref } from "vue";
 import { NuxtLink } from "#components";
+import AdminEmailForm from "~/components/account/AdminEmailForm.vue";
 import TotpField from "~/components/admin/TotpField.vue";
 import { useSiteLocale } from "~/composables/useSiteLocale";
 import { TERMINAL_LOGIN_LINK } from "~/config/site";
@@ -50,11 +51,18 @@ const methods = computed(() => {
 function choose(value: unknown) {
   const selected = methods.value.find((choice) => choice.value === value);
   if (!selected || selected.value === method.value) return;
+  if (email.value) error.value = undefined;
   code.value = "";
   method.value = selected.value;
 }
 const busy = ref(false);
 const error = ref<AssignmentCode>();
+const email = computed(() => error.value === "recent_otp_required");
+function verified() {
+  if (!email.value || busy.value) return;
+  error.value = undefined;
+  if (!highRisk.value && method.value === "email_otp") void submit();
+}
 const stale = computed(
   () =>
     error.value === "assignment_conflict" ||
@@ -75,6 +83,7 @@ async function submit() {
   const target = props.target;
   if (
     !valid.value ||
+    email.value ||
     stale.value ||
     busy.value ||
     !owner ||
@@ -153,7 +162,7 @@ async function submit() {
             v-bind="controlAttrs"
             id="role-reason"
             :model-value="reason"
-            :disabled="busy"
+            :disabled="busy || email"
             autocomplete="off"
             @update:model-value="reason = String($event)"
           /></template
@@ -171,7 +180,8 @@ async function submit() {
         />
       </fieldset>
       <p>{{ t(highRisk ? "adminMembers.highRiskHint" : "adminMembers.methodHint") }}</p>
-      <TotpField v-if="method === 'totp'" v-model="code" :busy="busy" />
+      <AdminEmailForm v-if="email" @verified="verified" @cancel="error = undefined" />
+      <TotpField v-else-if="method === 'totp'" v-model="code" :busy="busy" />
       <p v-if="busy" role="status">{{ t("adminRoles.verifying") }}</p>
       <UiNotice v-if="error" variant="warning" role="alert">{{
         t(assignmentErrors[error])
@@ -184,7 +194,7 @@ async function submit() {
         {{ t("accountCenter.security") }}
       </UiAction>
       <UiAction
-        v-if="error === 'recent_otp_required' || error === 'authentication_required'"
+        v-if="error === 'authentication_required'"
         :as="NuxtLink"
         :to="TERMINAL_LOGIN_LINK"
         >{{
@@ -198,7 +208,7 @@ async function submit() {
         type="submit"
         form="role-confirmation"
         :variant="target.action === 'revoke' ? 'danger' : 'primary'"
-        :disabled="!valid || stale || busy"
+        :disabled="!valid || stale || busy || email"
         :loading="busy"
         >{{
           t(target.action === "grant" ? "adminRoles.confirmGrant" : "adminRoles.confirmRevoke")

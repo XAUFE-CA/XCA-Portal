@@ -142,12 +142,7 @@ func (h *handler) stepUp(w http.ResponseWriter, r *http.Request, token string, v
 		respond(w, http.StatusOK, options, err)
 		return
 	}
-	var proof string
-	if req.Method == "totp" {
-		proof, err = h.passkeys.BoundTOTPProof(r.Context(), token, req.Purpose, binding, *req.Code)
-	} else {
-		proof, err = h.passkeys.BoundOTPProof(r.Context(), token, req.Purpose, binding)
-	}
+	proof, err := h.passkeys.BoundCodeProof(r.Context(), token, req.Purpose, binding, h.cookie.AdminEmailProof(r), req.Code)
 	respond(w, http.StatusOK, struct {
 		StepUpID string `json:"step_up_id"`
 	}{proof}, err)

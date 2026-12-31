@@ -368,9 +368,7 @@ test("admin attendance manual check-in binds register flag into step-up and subm
   });
 });
 
-test("manual registration and check-in support select-all and batch submission", async ({
-  page,
-}) => {
+test("batch check-in preserves users and reason through email verification", async ({ page }) => {
   await openAdminActivity(page);
   await page.getByTestId("admin-manual-register-btn").click();
   const regDialog = page.getByRole("dialog", { name: "人工补报名" });
@@ -405,11 +403,32 @@ test("manual registration and check-in support select-all and batch submission",
   ).toBeVisible();
   await checkDialog.getByTestId("manual-checkin-confirm").click();
 
-  await page.getByRole("radio", { name: "使用近期邮箱 OTP" }).click();
-  let stepUpBody: Record<string, unknown> | undefined;
+  const reason = "核对现场签到表后补签";
+  await page.getByTestId("activity-stepup-reason").fill(reason);
+  await page.getByRole("radio", { name: /邮箱 OTP/ }).click();
+  const flow = "a".repeat(43);
+  let verified = false;
+  const attempts: unknown[] = [];
   let batchBody: Record<string, unknown> | undefined;
+  await page.route("**/api/v1/auth/admin/email/code", (route) => {
+    expect(route.request().headers()["x-xca-expected-user"]).toBe(member.account.id);
+    expect(route.request().postDataJSON()).toEqual({});
+    return route.fulfill({
+      status: 202,
+      headers: { "Retry-After": "60" },
+      json: { flow_id: flow, expires_at: new Date(Date.now() + 300_000).toISOString() },
+    });
+  });
+  await page.route("**/api/v1/auth/admin/email/verify", (route) => {
+    expect(route.request().headers()["x-xca-expected-user"]).toBe(member.account.id);
+    expect(route.request().postDataJSON()).toEqual({ flow_id: flow, code: "012345" });
+    verified = true;
+    return route.fulfill({ status: 204 });
+  });
   await page.route("**/api/v1/activities/step-up/options", async (route) => {
-    stepUpBody = route.request().postDataJSON();
+    attempts.push(route.request().postDataJSON());
+    if (!verified)
+      return route.fulfill({ status: 403, json: { error: { code: "recent_otp_required" } } });
     await route.fulfill({ json: { step_up_id: "step-up-proof-batch-1" } });
   });
   await page.route("**/attendance/manual-batch", async (route) => {
@@ -420,8 +439,13 @@ test("manual registration and check-in support select-all and batch submission",
     });
   });
   await page.getByTestId("activity-stepup-submit").click();
+  await page.getByTestId("admin-email-send").click();
+  await page.getByTestId("admin-email-code").fill("012345");
+  await expect(page.getByTestId("activity-stepup-reason")).toHaveValue(reason);
+  expect(batchBody).toBeUndefined();
+  await page.getByTestId("admin-email-verify").click();
   await expect.poll(() => batchBody).not.toBeUndefined();
-  expect(stepUpBody).toMatchObject({
+  const expectedStepUp = {
     purpose: "activity_attendance_override",
     method: "email_otp",
     target: {
@@ -431,15 +455,16 @@ test("manual registration and check-in support select-all and batch submission",
       user_ids: [walkin.user_id, walkinTwo.user_id],
       is_late: false,
       register: true,
-      reason: "现场人工补签",
+      reason,
     },
-  });
+  };
+  expect(attempts).toEqual([expectedStepUp, expectedStepUp]);
   expect(batchBody).toMatchObject({
     checkpoint_id: checkpoint.id,
     user_ids: [walkin.user_id, walkinTwo.user_id],
     is_late: false,
     register: true,
-    reason: "现场人工补签",
+    reason,
     step_up_id: "step-up-proof-batch-1",
   });
 });

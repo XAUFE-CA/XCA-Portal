@@ -12,18 +12,23 @@ import {
   UiStatusIndicator,
 } from "@neoverse-ui/vue";
 import { computed, watch } from "vue";
+import ManagementEmailForm from "~/components/account/ManagementEmailForm.vue";
 import PulseQRCode from "~/components/activity/PulseQRCode.vue";
 import SiteIcon from "~/components/site/SiteIcon.vue";
 import { useTotp } from "~/features/account/use-totp";
 
 const props = defineProps<{ disabled: boolean }>();
-const emit = defineEmits<{ busy: [value: boolean]; readOnly: []; recover: [] }>();
+const emit = defineEmits<{ busy: [value: boolean]; readOnly: []; removed: [] }>();
 const { t } = useSiteLocale();
 const {
   status,
   setup,
   recovery,
   removing,
+  verifying,
+  verified,
+  resendAt,
+  begin,
   code,
   error,
   removed,
@@ -38,6 +43,9 @@ const {
 const blocked = computed(() => props.disabled || !!pending.value);
 const fieldError = computed(() => error.value === "accountTotp.invalidCode");
 watch(busy, (value) => emit("busy", value), { flush: "sync" });
+watch(removed, (value) => {
+  if (value) emit("removed");
+});
 </script>
 
 <template>
@@ -60,16 +68,13 @@ watch(busy, (value) => emit("busy", value), { flush: "sync" });
           {{ t("accountTotp.bound") }}
         </UiStatusIndicator>
       </div>
-      <template v-if="status && !editing && !recovery && error !== 'accountTotp.recentEmail'">
+      <template v-if="status && !editing && !recovery">
         <UiButton
           v-if="status.bound"
           variant="secondary"
           data-testid="totp-remove"
           :disabled="blocked"
-          @click="
-            dismiss();
-            removing = true;
-          "
+          @click="begin"
         >
           {{ t("accountTotp.remove") }}
         </UiButton>
@@ -78,7 +83,7 @@ watch(busy, (value) => emit("busy", value), { flush: "sync" });
           data-testid="totp-setup"
           :disabled="blocked"
           :loading="pending === 'setup'"
-          @click="run({ action: 'setup' })"
+          @click="begin"
         >
           {{ t("accountTotp.setup") }}
         </UiButton>
@@ -103,6 +108,17 @@ watch(busy, (value) => emit("busy", value), { flush: "sync" });
         <UiButton data-testid="totp-saved" @click="dismiss">{{ t("accountTotp.saved") }}</UiButton>
       </div>
     </template>
+    <ManagementEmailForm
+      v-else-if="verifying"
+      v-model:resend-at="resendAt"
+      purpose="totp"
+      :user-id="verifying"
+      hint="accountTotp.recentEmail"
+      :disabled="blocked"
+      @cancel="dismiss"
+      @read-only="emit('readOnly')"
+      @verified="verified"
+    />
     <form
       v-else-if="editing"
       class="account-totp__form"
@@ -161,9 +177,6 @@ watch(busy, (value) => emit("busy", value), { flush: "sync" });
       <p v-else class="account-panel__hint" data-testid="totp-readiness">
         {{ t(status.high_risk_ready ? "accountTotp.ready" : "accountTotp.wait") }}
       </p>
-      <p v-if="error !== 'accountTotp.recentEmail'" class="account-panel__hint">
-        {{ t("accountTotp.recentEmail") }}
-      </p>
       <UiNotice v-if="removed" variant="success" role="status">
         {{ t("accountTotp.removed") }}
       </UiNotice>
@@ -174,17 +187,6 @@ watch(busy, (value) => emit("busy", value), { flush: "sync" });
     <div v-if="error && !status" class="account-actions">
       <UiButton variant="secondary" size="sm" @click="run({ action: 'status' })">
         {{ t("accountCenter.retry") }}
-      </UiButton>
-    </div>
-    <div v-else-if="error === 'accountTotp.recentEmail'" class="account-actions">
-      <UiButton
-        class="auth-panel__recovery"
-        variant="secondary"
-        size="sm"
-        :disabled="blocked"
-        @click="emit('recover')"
-      >
-        {{ t("account.otpRecovery") }}
       </UiButton>
     </div>
   </UiCard>

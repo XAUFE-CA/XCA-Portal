@@ -303,6 +303,118 @@ for (const provider of ["github", "qq"]) {
   });
 }
 
+const managementRoutes = {
+  totp: ["status", "setup", "confirm", "disable"].map((route) => `auth/totp/${route}`),
+  passkeys: ["registration/options", "registration/verify", "revoke"].map(
+    (route) => `auth/passkeys/${route}`,
+  ),
+  admin: [
+    "rbac",
+    "admin/invitations",
+    "admin/members/b20591af-3907-413d-a5b5-daa88d7ebfe2",
+    "activities",
+    "gallery/purge",
+  ].map((route) => `${route}/step-up/options`),
+};
+
+for (const [kind, routes] of Object.entries(managementRoutes)) {
+  const key = kind === "passkeys" ? "passkey" : kind;
+  const other = kind === "totp" ? "passkey" : "totp";
+  test(`${kind} email verification scopes the proof and relays cooldown`, async () => {
+    const origin = "https://portal.xcac.net";
+    const session = "__Host-xca_session=original";
+    for (const name of [`__Host-xca_${key}_verify`, `xca_${key}_verify_dev`]) {
+      const proof = `${name}=verified`;
+      const cookie = `${session}; ${proof}; __Host-xca_${other}_verify=wrong`;
+      for (const [route, status, body] of [
+        ["email/code", 202, "{}"],
+        ["email/verify", 204, '{"flow_id":"challenge","code":"123456"}'],
+      ] as const) {
+        const path = `/api/v1/auth/${kind}/${route}`;
+        const headers = {
+          origin,
+          cookie,
+          "content-type": "application/json",
+          "x-xca-expected-user": "account",
+          "x-xca-auth-operation": "operation",
+        };
+        const upstream = createServer(async (req, res) => {
+          if (
+            req.url !== path ||
+            req.method !== "POST" ||
+            req.headers.cookie !== session ||
+            req.headers.origin !== origin ||
+            req.headers["x-xca-expected-user"] !== "account" ||
+            req.headers["x-xca-auth-operation"] ||
+            (await readForm(req)) !== body
+          ) {
+            res.writeHead(400).end();
+            return;
+          }
+          if (status === 204) res.writeHead(status, { "Set-Cookie": proof }).end();
+          else res.writeHead(status, { "Retry-After": "60" }).end("{}");
+        });
+        const response = await relay(
+          upstream,
+          new Request(origin + path, { method: "POST", headers, body }),
+        );
+        expectPrivate(response);
+        expect(response.status).toBe(status);
+        expect(response.headers.getSetCookie()).toEqual(status === 204 ? [proof] : []);
+        expect(response.headers.get("retry-after")).toBe(status === 202 ? "60" : null);
+      }
+      for (const route of [
+        ...Object.values(managementRoutes).flat(),
+        "auth/totp/login",
+        "auth/passkeys/authentication/options",
+        "auth/passkeys/revoke/extra",
+        "auth/totp/setup/extra",
+        "auth/passkeys/step-up/options",
+        "auth/oauth/github/step-up/options",
+        "admin/members/not-an-id/step-up/options",
+        "rbac/step-up/options/extra",
+        "activities/step-up/verify",
+        "gallery/purge",
+      ]) {
+        for (const method of ["GET", "POST"]) {
+          const headers = buildForwardHeaders({
+            method,
+            pathname: `/api/v1/${route}`,
+            trustEdgeOneIp: false,
+            getHeader: (key) => (key === "cookie" ? `${session}; ${proof}` : undefined),
+          });
+          const allowed =
+            routes.includes(route) && method === (route === "auth/totp/status" ? "GET" : "POST");
+          expect(headers.cookie).toBe(allowed ? `${session}; ${proof}` : session);
+        }
+      }
+    }
+  });
+
+  test(`${kind} email verification rejects swaps and unsolicited proofs`, async () => {
+    const origin = `https://portal.xcac.net/api/v1/auth/${kind}/email`;
+    const proof = `__Host-xca_${key}_verify=proof`;
+    const session = "__Host-xca_session=wrong";
+    for (const [route, method, status, cookies] of [
+      ["code", "POST", 202, [proof]],
+      ["verify", "POST", 204, [session]],
+      ["verify", "POST", 204, [`__Host-xca_${other}_verify=proof`]],
+      ["verify", "POST", 204, [proof, session]],
+      ["verify", "POST", 403, [proof]],
+      ["verify", "GET", 204, [proof]],
+      ["verify?extra", "POST", 204, [proof]],
+      ["verify/extra", "POST", 204, [proof]],
+    ] as const) {
+      const upstream = createServer((_, res) => {
+        res.writeHead(status, { "Set-Cookie": [...cookies] }).end();
+      });
+      const response = await relay(upstream, new Request(`${origin}/${route}`, { method }));
+      expect(response.status).toBe(status);
+      expect(response.headers.getSetCookie()).toEqual([]);
+    }
+  });
+}
+
 describe("OIDC protocol relay", () => {
   test("H3 preserves redirect status and cookies without following or copying private headers", async () => {
     const visits: string[] = [];
@@ -520,29 +632,16 @@ describe("Nitro trusted forwarding", () => {
   });
 
   test("buildForwardHeaders enforces eo-connecting-ip trust boundary and rejects spoofed values", () => {
-    const valid = buildForwardHeaders({
-      pathname: "/api/v1/auth/session",
-      getHeader: (name) =>
-        ({
-          "eo-connecting-ip": "198.51.100.42",
-          "x-forwarded-for": "203.0.113.9",
-        })[name],
-      peerAddress: "127.0.0.1",
-      trustEdgeOneIp: true,
-    });
-    expect(valid["x-forwarded-for"]).toBe("198.51.100.42");
-
-    const spoofed = buildForwardHeaders({
-      pathname: "/api/v1/auth/session",
-      getHeader: (name) =>
-        ({
-          "eo-connecting-ip": "198.51.100.42, 203.0.113.9",
-          "x-forwarded-for": "203.0.113.9",
-        })[name],
-      peerAddress: "127.0.0.1",
-      trustEdgeOneIp: true,
-    });
-    expect(spoofed["x-forwarded-for"]).toBeUndefined();
+    const forwarded = (address: string) =>
+      buildForwardHeaders({
+        pathname: "/api/v1/auth/session",
+        getHeader: (name) =>
+          ({ "eo-connecting-ip": address, "x-forwarded-for": "203.0.113.9" })[name],
+        peerAddress: "127.0.0.1",
+        trustEdgeOneIp: true,
+      })["x-forwarded-for"];
+    expect(forwarded("198.51.100.42")).toBe("198.51.100.42");
+    expect(forwarded("198.51.100.42, 203.0.113.9")).toBeUndefined();
   });
 });
 
@@ -552,24 +651,17 @@ describe("Activity and Pulse proxy boundaries", () => {
       "x-xca-pulse-display": "display-secret-token",
       origin: "https://portal.xcac.net",
     };
-    const displayHeaders = (method: string) =>
+    const display = (method: string, pathname = "/api/v1/activities/demo-slug/pulse/display") =>
       buildForwardHeaders({
         method,
-        pathname: "/api/v1/activities/demo-slug/pulse/display",
+        pathname,
         getHeader: (name) => incoming[name],
         trustEdgeOneIp: false,
-      });
-    expect(displayHeaders("GET")["x-xca-pulse-display"]).toBe("display-secret-token");
-    expect(displayHeaders("POST")["x-xca-pulse-display"]).toBeUndefined();
-    expect(displayHeaders("HEAD")["x-xca-pulse-display"]).toBeUndefined();
-
-    const otherHeaders = buildForwardHeaders({
-      method: "GET",
-      pathname: "/api/v1/admin/activities",
-      getHeader: (name) => incoming[name],
-      trustEdgeOneIp: false,
-    });
-    expect(otherHeaders["x-xca-pulse-display"]).toBeUndefined();
+      })["x-xca-pulse-display"];
+    expect(display("GET")).toBe("display-secret-token");
+    expect(display("POST")).toBeUndefined();
+    expect(display("HEAD")).toBeUndefined();
+    expect(display("GET", "/api/v1/admin/activities")).toBeUndefined();
 
     const upstream = createServer((_, response) => {
       response.writeHead(200, {

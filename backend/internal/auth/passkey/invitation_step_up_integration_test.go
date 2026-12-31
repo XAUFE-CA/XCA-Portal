@@ -68,7 +68,7 @@ func TestInvitationProofBindsCanonicalDecisionAndCommitsWithAudit(t *testing.T) 
 		change(&target)
 		create(token, target, options.FlowID, ErrPasskeyInvalidStepUp)
 	}
-	otherPurpose, err := f.keys.BoundOTPProof(f.ctx, token, az.MembershipStatusPurpose, intent.Binding)
+	otherPurpose, err := f.keys.BoundCodeProof(f.ctx, token, az.MembershipStatusPurpose, intent.Binding, "", nil)
 	passkeyError(t, err, nil)
 	create(token, draft, otherPurpose, ErrPasskeyInvalidStepUp)
 	draft.Email, draft.Reason = "invited@example.invalid", "Review completed"
@@ -82,12 +82,12 @@ func TestInvitationProofBindsCanonicalDecisionAndCommitsWithAudit(t *testing.T) 
 		t.Fatal("failed to commit after rollback")
 	}
 	create(token, draft, options.FlowID, ErrPasskeyInvalidStepUp)
-	duplicate, err := f.keys.BoundOTPProof(f.ctx, token, intent.Purpose, intent.Binding)
+	duplicate, err := f.keys.BoundCodeProof(f.ctx, token, intent.Purpose, intent.Binding, "", nil)
 	passkeyError(t, err, nil)
 	create(token, draft, duplicate, invitation.ErrConflict)
 	revoke := az.InvitationRevocation{ID: created.Invitation.ID, Reason: "Application withdrawn"}
 	revocation := binding(revoke)
-	proof, err := f.keys.BoundOTPProof(f.ctx, token, revocation.Purpose, revocation.Binding)
+	proof, err := f.keys.BoundCodeProof(f.ctx, token, revocation.Purpose, revocation.Binding, "", nil)
 	passkeyError(t, err, nil)
 	apply := func(target az.InvitationRevocation, id string, want error) {
 		t.Helper()
@@ -132,7 +132,7 @@ func TestGlobalInvitationBatchRequiresBoundPasskey(t *testing.T) {
 			return tx.InvitationBinding(target)
 		})
 		passkeyError(t, err, nil)
-		_, err = f.keys.BoundOTPProof(f.ctx, token, intent.Purpose, intent.Binding)
+		_, err = f.keys.BoundCodeProof(f.ctx, token, intent.Purpose, intent.Binding, "", nil)
 		passkeyError(t, err, auth.ErrInvalidRequest)
 		return intent
 	}
@@ -145,7 +145,7 @@ func TestGlobalInvitationBatchRequiresBoundPasskey(t *testing.T) {
 		return result
 	}
 	intent := bind(batch)
-	otp, err := f.keys.BoundOTPProof(f.ctx, token, az.InvitationCreatePurpose, intent.Binding)
+	otp, err := f.keys.BoundCodeProof(f.ctx, token, az.InvitationCreatePurpose, intent.Binding, "", nil)
 	passkeyError(t, err, nil)
 	create(otp, ErrPasskeyInvalidStepUp)
 	options, err := f.keys.BoundStepUpOptions(f.ctx, token, intent.Purpose, intent.Binding)

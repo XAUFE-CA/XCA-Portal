@@ -163,5 +163,5 @@ func (h *handler) adminStepUp(w http.ResponseWriter, r *http.Request, token stri
 		respond(w, 0, nil, err)
 		return
 	}
-	h.stepOptions(ctx, w, token, method, purpose, binding, code)
+	h.stepOptions(r, w, token, method, purpose, binding, code)
 }

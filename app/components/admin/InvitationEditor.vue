@@ -89,6 +89,10 @@ async function submit(method: StepUpMethod, code?: string) {
   const result = await op.submit(method, code);
   if (!current() || op !== attempt.value) return;
   busy.value = false;
+  if (result === "recentOtpRequired") {
+    attempt.value = new InvitationChange(op.intent, admin.request, current);
+    return "recentOtpRequired" as const;
+  }
   attempt.value = undefined;
   if (typeof result !== "string") {
     const items = Array.isArray(result) ? result : [result];

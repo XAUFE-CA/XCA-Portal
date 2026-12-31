@@ -31,7 +31,7 @@ type router struct {
 	media      http.Handler
 	provider   http.Handler
 	auth       http.Handler
-	totp       http.Handler
+	factors    http.Handler
 	oauth      http.Handler
 	passkeys   http.Handler
 	probes     http.Handler
@@ -60,7 +60,7 @@ func NewAuthHandler(pool *pgxpool.Pool, service *emailcode.Service, cfg config.C
 		rbac:       rbachttp.New(authz, passkeys, cookies, &cfg),
 		accounts:   accounthttp.New(account.NewWithProfileCodes(pool, service), cookies, &cfg),
 		auth:       authhttp.New(service, sessions, passkeys.ManagementEnabled(), &cfg, cookies),
-		totp:       authhttp.NewTOTP(totp.New(pool, &cfg), sessions, &cfg, cookies),
+		factors:    authhttp.NewFactors(totp.New(pool, &cfg), service, sessions, &cfg, cookies),
 		oauth:      authhttp.NewOAuth(github, oauth.NewVerifier(github, service, passkeys), sessions, &cfg, cookies),
 		passkeys:   passkeyhttp.New(passkeys, &cfg, cookies, sessions),
 		probes:     NewHandler(pool.Ping, cfg.DependencyTimeout, cfg.MaxBodyBytes),
@@ -98,8 +98,10 @@ func (h *router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		authhttp.GitHubStart, authhttp.GitHubCallback, authhttp.GitHubStepUpOptions, authhttp.GitHubStepUpVerify,
 		authhttp.QQStart, authhttp.QQCallback, authhttp.QQStepUpOptions, authhttp.QQStepUpVerify:
 		h.oauth.ServeHTTP(w, r)
-	case authhttp.TOTPStatus, authhttp.TOTPSetup, authhttp.TOTPConfirm, authhttp.TOTPDisable, authhttp.TOTPLogin:
-		h.totp.ServeHTTP(w, r)
+	case authhttp.TOTPStatus, authhttp.TOTPSetup, authhttp.TOTPConfirm, authhttp.TOTPDisable, authhttp.TOTPLogin,
+		authhttp.TOTPEmailCode, authhttp.TOTPEmailVerify, authhttp.PasskeyEmailCode, authhttp.PasskeyEmailVerify,
+		authhttp.AdminEmailCode, authhttp.AdminEmailVerify:
+		h.factors.ServeHTTP(w, r)
 	case authhttp.EmailCodePath, authhttp.EmailVerifyPath, authhttp.SessionPath, authhttp.LogoutPath, authhttp.AbandonPath:
 		h.auth.ServeHTTP(w, r)
 	default:

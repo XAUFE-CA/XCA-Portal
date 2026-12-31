@@ -12,7 +12,7 @@ import type { StepUpMethod } from "~/features/authorization/step-up";
 defineProps<{
   intent: MemberIntent;
   busy: boolean;
-  confirm: (method?: StepUpMethod, code?: string) => void;
+  confirm: (method?: StepUpMethod, code?: string) => Promise<"recentOtpRequired" | undefined>;
 }>();
 const emit = defineEmits<{ cancel: [] }>();
 const { t } = useSiteLocale();

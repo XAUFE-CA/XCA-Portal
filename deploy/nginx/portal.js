@@ -1,3 +1,8 @@
+const totpWrite = /^\/api\/v1\/auth\/totp\/(?:setup|confirm|disable)$/;
+const passkeyWrite = /^\/api\/v1\/auth\/passkeys\/(?:registration\/(?:options|verify)|revoke)$/;
+const managementEmail = /^\/api\/v1\/auth\/(?:totp|passkeys|admin)\/email\/(?:code|verify)$/;
+const adminOptions =
+  /^\/api\/v1\/(?:rbac|admin\/invitations|admin\/members\/[\da-fA-F]{8}(?:-[\da-fA-F]{4}){3}-[\da-fA-F]{12}|activities|gallery\/purge)\/step-up\/options$/;
 const oauthRoute =
   /^\/api\/v1\/auth\/oauth\/(github|qq)\/(start|callback|step-up\/(?:options|verify))$/;
 const oauthReturn =
@@ -23,6 +28,10 @@ function policy(r) {
     return r.method === "GET" || r.method === "HEAD" ? "public" : "method";
   }
   if (/^\/api\/v1\/.+/.test(path)) {
+    if (/^\/api\/v1\/auth\/(?:totp|passkeys|admin)\/email(?:\/|$)/.test(path)) {
+      if (!managementEmail.test(path)) return "blocked";
+      return r.method === "POST" ? "stepup" : "method";
+    }
     if (/^\/api\/v1\/auth\/oauth\/(github|qq)\/step-up(?:\/|$)/.test(path))
       return oauthRoute.test(path) ? "stepup" : "blocked";
     if (/^\/api\/v1\/oidc\/(token|userinfo|revoke)$/.test(path)) return "client";
@@ -46,11 +55,18 @@ function cookie(r) {
   if (kind === "browser" || kind === "stepup") {
     const incoming = r.headersIn.Cookie || "";
     const route = oauthRoute.exec(r.uri);
-    if (!route) return incoming;
+    if (!route && !/xca_(?:totp|passkey|admin)_verify/.test(incoming)) return incoming;
+    const write = r.method === "POST";
+    const totp = write ? totpWrite.test(r.uri) : r.method === "GET" && r.uri === "/api/v1/auth/totp/status";
     return incoming
       .split(";")
       .map((part) => part.trim())
       .filter((part) => {
+        if (part.startsWith("__Host-xca_totp_verify=")) return totp;
+        if (part.startsWith("__Host-xca_passkey_verify=")) return write && passkeyWrite.test(r.uri);
+        if (part.startsWith("__Host-xca_admin_verify=")) return write && adminOptions.test(r.uri);
+        if (/^xca_(?:totp|passkey|admin)_verify_dev=/.test(part)) return false;
+        if (!route) return true;
         const match = /^__Host-xca_(github|qq)(?:_verify)?=/.exec(part);
         return !match || match[1] === route[1];
       })
@@ -117,10 +133,16 @@ const page = shared.concat([
 
 // A provider-specific flow or verification proof must never replace a portal session.
 // 登录流程凭据和二次认证证明不得替换门户会话。
-function oauthCookie(r, value) {
+function authCookie(r, value) {
   if (r.method !== "POST" || r.variables.request_uri !== r.uri) return false;
   if (!Array.isArray(value) || value.length !== 1) return false;
   const cookie = value[0];
+  if (r.uri === "/api/v1/auth/admin/email/verify")
+    return r.status === 204 && cookie.startsWith("__Host-xca_admin_verify=");
+  if (r.uri === "/api/v1/auth/passkeys/email/verify")
+    return r.status === 204 && cookie.startsWith("__Host-xca_passkey_verify=");
+  if (r.uri === "/api/v1/auth/totp/email/verify")
+    return r.status === 204 && cookie.startsWith("__Host-xca_totp_verify=");
   if (r.uri === "/api/v1/auth/oauth/finish" || r.uri === "/api/v1/auth/oauth/unbind") {
     return (
       r.status === (r.uri.endsWith("/finish") ? 200 : 204) &&
@@ -144,7 +166,7 @@ function response(r) {
     const key = keys[i];
     const name = key.toLowerCase();
     if (headers.includes(name)) continue;
-    if (name === "set-cookie" && oauthCookie(r, r.headersOut[key])) continue;
+    if (name === "set-cookie" && authCookie(r, r.headersOut[key])) continue;
     if (
       name === "set-cookie" &&
       /^\/api\/v1\/(auth\/(email\/verify|totp\/login|passkeys\/authentication\/verify|logout)|oidc\/(authorize|logout|decision|interaction))$/.test(

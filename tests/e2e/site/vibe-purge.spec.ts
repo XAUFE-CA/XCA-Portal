@@ -174,11 +174,16 @@ test("permanent deletion binds one exact project and trimmed reason to a fresh h
   await totp.press("Space");
   await code.fill("01234");
   await expect(confirm).toBeDisabled();
-  const errors = [/请在首页终端用邮箱验证码重新登录/, /绑定 TOTP 满 24 小时/, /动态码不正确/];
+  const errors = [/请在此处验证邮箱/, /绑定 TOTP 满 24 小时/, /动态码不正确/];
   for (const [index, error] of errors.entries()) {
     await code.fill(`01234${index}`);
     await confirm.click();
     await expect(dialog.getByRole("alert")).toContainText(error);
+    if (index === 0) {
+      await expect(confirm).toBeDisabled();
+      await dialog.getByTestId("admin-email-cancel").click();
+      await expect(reason).toHaveValue(`  ${target.reason}  `);
+    }
     await expect(code).toHaveValue("");
     await expect(name).toHaveValue(candidate.name);
     await expect(totp).toBeChecked();

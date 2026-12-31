@@ -33,10 +33,10 @@ func (u passkeyUser) WebAuthnDisplayName() string                { return u.name
 func (u passkeyUser) WebAuthnCredentials() []webauthn.Credential { return nil }
 
 func (p *Passkeys) Options(ctx context.Context, token string) (*PasskeyOptions, error) {
-	return p.OptionsWithStepUp(ctx, token, "")
+	return p.OptionsWithProof(ctx, token, ManagementProof{})
 }
 
-func (p *Passkeys) OptionsWithStepUp(ctx context.Context, token, stepUpID string) (*PasskeyOptions, error) {
+func (p *Passkeys) OptionsWithProof(ctx context.Context, token string, proof ManagementProof) (*PasskeyOptions, error) {
 	tx, digest, err := p.begin(ctx, token)
 	if err != nil {
 		return nil, err
@@ -47,7 +47,7 @@ func (p *Passkeys) OptionsWithStepUp(ctx context.Context, token, stepUpID string
 		return nil, err
 	}
 	authorize := func() error {
-		_, err := p.authorizeManagement(ctx, tx, actor, stepUpID, StepUpRegister, false)
+		_, err := p.authorizeManagement(ctx, tx, actor, digest, proof, StepUpRegister, false)
 		return err
 	}
 	if err := authorize(); err != nil {
@@ -110,10 +110,10 @@ func (p *Passkeys) exclusions(ctx context.Context, tx pgx.Tx, userID string) ([]
 }
 
 func (p *Passkeys) Verify(ctx context.Context, token, flowID, operationID string, response *protocol.CredentialCreationResponse) (PasskeySummary, error) {
-	return p.VerifyWithStepUp(ctx, token, flowID, operationID, "", response)
+	return p.VerifyWithProof(ctx, token, flowID, operationID, ManagementProof{}, response)
 }
 
-func (p *Passkeys) VerifyWithStepUp(ctx context.Context, token, flowID, operationID, stepUpID string, response *protocol.CredentialCreationResponse) (PasskeySummary, error) {
+func (p *Passkeys) VerifyWithProof(ctx context.Context, token, flowID, operationID string, proof ManagementProof, response *protocol.CredentialCreationResponse) (PasskeySummary, error) {
 	var item PasskeySummary
 	if !session.ValidOperationID(operationID) || len(flowID) != 43 {
 		return item, auth.ErrInvalidRequest
@@ -122,7 +122,7 @@ func (p *Passkeys) VerifyWithStepUp(ctx context.Context, token, flowID, operatio
 	if err != nil || len(flow) != 32 {
 		return item, auth.ErrInvalidRequest
 	}
-	err = p.withMutation(ctx, token, operationID, stepUpID, StepUpRegister, func(tx pgx.Tx, actor passkeyActor, digest []byte) error {
+	err = p.withMutation(ctx, token, operationID, proof, StepUpRegister, func(tx pgx.Tx, actor passkeyActor, digest []byte) error {
 		ceremony, err := p.registrationSession(ctx, tx, flow, actor)
 		if err != nil {
 			return err

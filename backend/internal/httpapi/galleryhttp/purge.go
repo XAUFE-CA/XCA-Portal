@@ -88,7 +88,7 @@ func (h *handler) purge(w http.ResponseWriter, r *http.Request, token string) {
 		purgeResponse(w, options, err)
 		return
 	}
-	proof, err := h.passkeys.BoundTOTPProof(ctx, token, az.GalleryPurgePurpose, binding, *code)
+	proof, err := h.passkeys.BoundCodeProof(ctx, token, az.GalleryPurgePurpose, binding, h.cookie.AdminEmailProof(r), code)
 	purgeResponse(w, struct {
 		StepUpID string `json:"step_up_id"`
 	}{proof}, err)

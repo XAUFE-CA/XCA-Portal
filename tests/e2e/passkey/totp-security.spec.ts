@@ -2,9 +2,12 @@ import { createHmac } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import {
   account,
+  dbExec,
   expectSessionWithoutOTP,
   loginMethods,
   logout,
+  mailpitCode,
+  mailpitMessages,
   openSecurity,
   otpLogin,
   resetPasskeyState,
@@ -66,10 +69,33 @@ test("@live-passkey account binds an authenticator, clears recovery codes on log
   const member = account("primary");
   try {
     await otpLogin(page, request, member, true);
+    const verifyEmail = async () => {
+      const previous = new Set(await mailpitMessages(request, member.email));
+      dbExec("DELETE FROM auth_rate_limits WHERE scope = 'email_cooldown'");
+      await page.getByTestId("totp-email-send").click();
+      const code = await mailpitCode(request, member.email, previous);
+      const field = page.getByTestId("totp-email-code");
+      await field.fill(code === "000000" ? "000001" : "000000");
+      await page.getByTestId("totp-email-verify").click();
+      await expect(field).toHaveValue("");
+      await expect(field).toBeEnabled();
+      await field.fill(code);
+      await field.press("Enter");
+      await expect(field).toHaveCount(0);
+      await expect(page.getByTestId("account-center")).toHaveAttribute("data-status", "ready");
+    };
+    const original = await sessionCookie(context);
     const setup = page.getByTestId("totp-setup");
     const key = page.getByTestId("totp-key");
     const recovery = page.getByTestId("totp-recovery");
+    await expect(setup).toBeVisible();
+    // Expire the login after status was read to exercise the server's 403 path.
+    // 状态读取后再让登录验证过期，覆盖服务端返回 403 的路径。
+    dbExec(`UPDATE sessions SET created_at = created_at - interval '10 minutes',
+      otp_verified_at = otp_verified_at - interval '10 minutes'`);
     await setup.click();
+    await verifyEmail();
+    expect((await sessionCookie(context)) === original).toBe(true);
     await page.getByTestId("account-totp").getByRole("img").waitFor();
     const secret = await key.innerText();
     await submitCode(page, "confirm", currentCode(secret));
@@ -103,11 +129,11 @@ test("@live-passkey account binds an authenticator, clears recovery codes on log
     expect((await verified).status()).toBe(200);
     await openSecurity(page);
     await expectSessionWithoutOTP(await sessionCookie(context));
-    await logout(page);
-    await otpLogin(page, request, member);
     await expect(page.getByTestId("totp-readiness")).toContainText("24");
     expect(await recovery.count()).toBe(0);
     await page.getByTestId("totp-remove").click();
+    await verifyEmail();
+    await expectSessionWithoutOTP(await sessionCookie(context));
     await submitCode(page, "disable", first);
     await expect(setup).toBeVisible();
     await openSecurity(page);

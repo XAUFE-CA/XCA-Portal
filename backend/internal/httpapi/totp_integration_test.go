@@ -204,7 +204,8 @@ func TestTOTPActivityArchiveProofRequiresCurrentBinding(t *testing.T) {
 	ctx := t.Context()
 	binding := strings.Repeat("a", 64)
 	issue := func(delta int64) string {
-		proof, err := keys.BoundTOTPProof(ctx, a.access.Value, "activity_archive", binding, a.code(t, delta))
+		code := a.code(t, delta)
+		proof, err := keys.BoundCodeProof(ctx, a.access.Value, "activity_archive", binding, "", &code)
 		if err != nil {
 			t.Fatal(err)
 		}

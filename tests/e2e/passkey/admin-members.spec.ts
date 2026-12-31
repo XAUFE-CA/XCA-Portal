@@ -1,6 +1,31 @@
 import { expect, type Page, test } from "@playwright/test";
 import { startAdmin } from "./admin-session";
-import { dbExec, dbScalar } from "./support";
+import { account, dbExec, dbScalar, mailpitCode, mailpitMessages, sessionCookie } from "./support";
+
+test.use({ trace: "off", video: "off", screenshot: "off" });
+
+async function verifyAdminEmail(page: Page) {
+  const original = await sessionCookie(page.context());
+  const email = account("alternate").email;
+  const previous = new Set(await mailpitMessages(page.request, email));
+  dbExec(`UPDATE sessions SET created_at = created_at - interval '10 minutes',
+    otp_verified_at = otp_verified_at - interval '10 minutes';
+    DELETE FROM auth_rate_limits WHERE scope = 'email_cooldown'`);
+  await page.getByTestId("member-confirm-otp").click();
+  await page.getByTestId("admin-email-send").click();
+  const code = await mailpitCode(page.request, email, previous);
+  const field = page.getByTestId("admin-email-code");
+  await field.fill(code === "000000" ? "000001" : "000000");
+  await page.getByTestId("admin-email-verify").click();
+  await expect(field).toBeEnabled();
+  await expect(field).toHaveValue("");
+  await expect(page.getByTestId("member-review")).toContainText("Approve membership");
+  await field.fill(code);
+  await field.press("Enter");
+  await expect(page.getByTestId("member-current-status")).toHaveText("Active member");
+  expect((await sessionCookie(page.context())) === original).toBe(true);
+  expect(dbScalar("SELECT otp_verified_at < now() - interval '5 minutes' FROM sessions")).toBe("t");
+}
 
 async function browseDirectory(page: Page, login: string) {
   const prefix = `pages-${login.slice(-8)}`;
@@ -81,8 +106,7 @@ async function admitFromDirectory(page: Page, login: string, target: string) {
   await expect(page.getByLabel("6-digit authenticator code")).toBeVisible();
   await expect(page.getByRole("button", { name: "Confirm with TOTP" })).toBeDisabled();
   await page.getByRole("button", { name: "Other methods" }).click();
-  await page.getByRole("button", { name: "Confirm with recent email OTP" }).click();
-  await expect(page.getByTestId("member-current-status")).toHaveText("Active member");
+  await verifyAdminEmail(page);
 }
 
 test("@live-passkey member directory confirms bound status and department changes without replay", async ({

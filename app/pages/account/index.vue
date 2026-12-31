@@ -40,14 +40,12 @@ const checkingCapabilities = computed(
 const route = useRoute();
 const selected = computed(() => accountSection(route.query.section));
 const securityBusy = ref(false);
-const recovery = ref(false);
 
 watch(selected, () => {
   notice.value = undefined;
 });
 
 watch(status, (state) => {
-  if (state === "ready") recovery.value = false;
   if (state === "guest" && $oauthReturn.value?.purpose === "bind") $oauthReturn.value = undefined;
 });
 </script>
@@ -107,8 +105,8 @@ watch(status, (state) => {
           :checking-capabilities="checkingCapabilities"
           :signed-in-with="t(`accountCenter.${info.account.authentication_method}`)"
           @retry="refreshCapabilities()"
+          @totp-removed="info.account.authentication_method === 'totp' && retry()"
           @busy="securityBusy = $event"
-          @recovery="recovery = $event"
         >
           <AccountEmailForm
             :account="account"
@@ -120,7 +118,7 @@ watch(status, (state) => {
       <UiCard v-else class="account-state" surface="auto">
         <template v-if="status === 'guest'">
           <UiNotice variant="info" role="status">
-            {{ t(recovery ? "accountCenter.terminalRecovery" : "accountCenter.terminalSignin") }}
+            {{ t("accountCenter.terminalSignin") }}
           </UiNotice>
           <UiAction :as="NuxtLink" :to="TERMINAL_LOGIN_LINK" data-testid="account-terminal-login">{{
             t("account.signin")

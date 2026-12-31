@@ -20,6 +20,8 @@ type Invitation = components["schemas"]["AdminInvitation"];
 type OAuthChange = "finishOAuth" | "unbindOAuth";
 type OAuthVerify = "verifyOAuthStepUp" | "verifyQQOAuthStepUp";
 type OAuthStepUp = OAuthVerify | "getOAuthStepUpOptions" | "getQQOAuthStepUpOptions";
+type ManagementCode = "requestTOTPEmailCode" | "requestPasskeyEmailCode" | "requestAdminEmailCode";
+type ManagementVerify = "verifyTOTPEmailCode" | "verifyPasskeyEmailCode" | "verifyAdminEmailCode";
 
 export type ContractAssertions = [
   Assert<Equal<components["schemas"]["RBACGrant"]["role"], DelegableRole>>,
@@ -43,10 +45,37 @@ export type ContractAssertions = [
   >,
   Assert<
     Equal<
-      operations["requestEmailCode"]["responses"][202]["content"]["application/json"],
+      operations["requestEmailCode" | ManagementCode]["responses"][202]["content"]["application/json"],
       components["schemas"]["EmailCodeAccepted"]
     >
   >,
+  Assert<Equal<components["schemas"]["TOTPStatus"]["email_verified"], boolean>>,
+  Assert<
+    Equal<
+      operations[ManagementCode | ManagementVerify]["parameters"]["header"]["X-XCA-Expected-User"],
+      string
+    >
+  >,
+  Assert<
+    Equal<
+      operations["verifyTOTPEmailCode"]["requestBody"]["content"]["application/json"],
+      { flow_id: string; code: string }
+    >
+  >,
+  Assert<
+    Equal<
+      operations["verifyPasskeyEmailCode"]["requestBody"]["content"]["application/json"],
+      { flow_id: string; code: string }
+    >
+  >,
+  Assert<
+    Equal<
+      operations["verifyAdminEmailCode"]["requestBody"]["content"]["application/json"],
+      { flow_id: string; code: string }
+    >
+  >,
+  Assert<Equal<operations[ManagementVerify]["responses"][204]["content"], undefined>>,
+  Assert<Equal<operations[ManagementVerify]["responses"][204]["headers"]["Set-Cookie"], string>>,
   Assert<Equal<operations[OAuthStepUp]["parameters"]["header"]["X-XCA-Expected-User"], string>>,
   Assert<
     Equal<

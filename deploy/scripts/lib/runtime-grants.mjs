@@ -232,6 +232,7 @@ export function runtimeGrants(role, version) {
       "has_column_privilege(r.oid,'public.sessions','oauth_binding_id','SELECT')",
       "has_column_privilege(r.oid,'public.sessions','oauth_binding_id','INSERT')",
       "has_column_privilege(r.oid,'public.sessions','revoked_at','UPDATE')",
+      "has_column_privilege(r.oid,'public.sessions','authentication_method','UPDATE')",
       "NOT has_column_privilege(r.oid,'public.sessions','oauth_binding_id','UPDATE,REFERENCES')",
       "NOT has_table_privilege(r.oid,'public.sessions','TRUNCATE,TRIGGER,MAINTAIN')",
     );

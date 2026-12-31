@@ -316,7 +316,7 @@ paths:
     post:
       operationId: getRBACStepUpOptions
       summary: Begin a Passkey proof or request a one-use OTP proof
-      description: For full_admin use Passkey or a fresh TOTP from a credential enrolled at least 24 hours ago plus recent email verification. For other targets, explicit email_otp uses the current session's recent email verification and does not send mail.
+      description: For full_admin use Passkey or a fresh TOTP from a credential enrolled at least 24 hours ago plus recent email verification. For other targets, explicit email_otp uses recent email verification and does not send mail. Recent email verification may come from login or verifyAdminEmailCode.
       security:
         - sessionCookie: []
       parameters:
@@ -663,7 +663,7 @@ paths:
     post:
       operationId: getInvitationStepUpOptions
       summary: Begin a proof for an exact invitation creation or revocation
-      description: Requires invitation.create or invitation.revoke for the specified target. Any invitation containing access_admin requires Passkey or recent email verification plus a fresh TOTP from a credential enrolled at least 24 hours ago, including in a batch or on revocation. Otherwise explicit email_otp uses an existing recent email verification and does not send mail.
+      description: Requires invitation.create or invitation.revoke for the specified target. Any invitation containing access_admin requires Passkey or recent email verification plus a fresh TOTP from a credential enrolled at least 24 hours ago, including in a batch or on revocation. Otherwise explicit email_otp uses an existing recent email verification and does not send mail. Recent email verification may come from login or verifyAdminEmailCode.
       security:
         - sessionCookie: []
       parameters:
@@ -900,7 +900,7 @@ paths:
     post:
       operationId: getMemberStepUpOptions
       summary: Begin a proof for an exact membership status change
-      description: Requires membership.status.manage. Prefer Passkey. Explicit email_otp uses the existing recent OTP verification and does not send mail.
+      description: Requires membership.status.manage. Prefer Passkey. Explicit email_otp uses recent email verification from login or verifyAdminEmailCode and does not send mail.
       security:
         - sessionCookie: []
       parameters:
@@ -2080,10 +2080,158 @@ paths:
           $ref: "#/components/responses/RateLimited"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /api/v1/auth/admin/email/code:
+    post:
+      operationId: requestAdminEmailCode
+      summary: Send a verification code to the signed-in account's email for admin operations
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/MediaExpectedUser"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        "202":
+          description: Email challenge for admin operations in this session.
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailCodeAccepted" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/TOTPError" }
+        "409": { $ref: "#/components/responses/TOTPError" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/auth/admin/email/verify:
+    post:
+      operationId: verifyAdminEmailCode
+      summary: Verify email for admin operations without replacing the session or changing privileges
+      description: The proof satisfies only the recent email requirement for RBAC, invitation, member, activity and gallery purge step-up options in this session. It does not replace a required second factor or target-bound proof.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/MediaExpectedUser"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [flow_id, code]
+              properties:
+                flow_id: { $ref: "#/components/schemas/FlowId" }
+                code: { type: string, pattern: "^[0-9]{6}$" }
+      responses:
+        "204":
+          description: Email verified for admin operations.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Set-Cookie:
+              required: true
+              description: Host-only __Host-xca_admin_verify with Secure, HttpOnly, SameSite=Lax, Path=/ and Max-Age matching the recent verification window (default 300 seconds). Local development uses xca_admin_verify_dev without Secure.
+              schema: { type: string }
+        "400":
+          description: Invalid request or invalid or expired email code.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VerifyError" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/TOTPError" }
+        "409": { $ref: "#/components/responses/TOTPError" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/auth/passkeys/email/code:
+    post:
+      operationId: requestPasskeyEmailCode
+      summary: Send a verification code to the signed-in account's email for Passkey management
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/MediaExpectedUser"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        "202":
+          description: Email challenge for managing Passkeys in this session.
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailCodeAccepted" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/TOTPError" }
+        "404": { $ref: "#/components/responses/PasskeysDisabled" }
+        "409": { $ref: "#/components/responses/TOTPError" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/auth/passkeys/email/verify:
+    post:
+      operationId: verifyPasskeyEmailCode
+      summary: Verify email for Passkey management without signing in or replacing the session
+      description: The proof applies only to registration options, registration verification and revocation in this session. It does not establish recent email verification for other operations.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/MediaExpectedUser"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [flow_id, code]
+              properties:
+                flow_id: { $ref: "#/components/schemas/FlowId" }
+                code: { type: string, pattern: "^[0-9]{6}$" }
+      responses:
+        "204":
+          description: Email verified for Passkey management.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Set-Cookie:
+              required: true
+              description: Host-only __Host-xca_passkey_verify with Secure, HttpOnly, SameSite=Lax, Path=/ and Max-Age matching the recent verification window (default 300 seconds). Local development uses xca_passkey_verify_dev without Secure.
+              schema: { type: string }
+        "400":
+          description: Invalid request or invalid or expired email code.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VerifyError" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/TOTPError" }
+        "404": { $ref: "#/components/responses/PasskeysDisabled" }
+        "409": { $ref: "#/components/responses/TOTPError" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /api/v1/auth/passkeys/registration/options:
     post:
       operationId: getPasskeyRegistrationOptions
-      summary: Start a Passkey registration with recent OTP or a Passkey step-up
+      summary: Start a Passkey registration with recent email verification or a Passkey step-up
       description: >-
         Disabled routes return 404 before request validation. Requires a
         single exact same-origin Origin and unambiguous application/json. Duplicate
@@ -2136,7 +2284,7 @@ paths:
       operationId: verifyPasskeyRegistration
       summary: Verify the browser registration result and save a Passkey
       description: >-
-        Requires the originating session with recent email OTP or an
+        Requires the originating session with recent email OTP, a Passkey management email proof or an
         unexpired registration step-up proof, a new operation UUID, and the same strict same-origin JSON as options. Do not
         retry the submission; use operation abandonment to reconcile interruptions.
         This does not log in, update the session cookie, or return key material.
@@ -2237,12 +2385,12 @@ paths:
   /api/v1/auth/passkeys/revoke:
     post:
       operationId: revokePasskey
-      summary: Revoke an active Passkey with recent OTP or a Passkey step-up
+      summary: Revoke an active Passkey with recent email verification or a Passkey step-up
       description: >-
         Requires a new operation UUID and the same strict same-origin
         JSON as options. Unknown, revoked, and other accounts' credential records
         are indistinguishable. Removing the last active Passkey requires recent email
-        OTP to confirm the recovery channel. Revocation does not log out the current session.
+        OTP or a Passkey management email proof to confirm the recovery channel. Revocation does not log out the current session.
       security:
         - sessionCookie: []
       parameters:
@@ -2350,6 +2498,79 @@ paths:
         "403": { $ref: "#/components/responses/InvalidOrigin" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/auth/totp/email/code:
+    post:
+      operationId: requestTOTPEmailCode
+      summary: Send a verification code to the signed-in account's email for authenticator management
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/MediaExpectedUser"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        "202":
+          description: Email challenge for managing the authenticator in this session.
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailCodeAccepted" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/TOTPError" }
+        "409": { $ref: "#/components/responses/TOTPError" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/auth/totp/email/verify:
+    post:
+      operationId: verifyTOTPEmailCode
+      summary: Verify email for authenticator management without signing in or replacing the session
+      description: The proof applies only to setup, confirmation and removal in this session. It does not establish recent email verification for other operations.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/MediaExpectedUser"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [flow_id, code]
+              properties:
+                flow_id: { $ref: "#/components/schemas/FlowId" }
+                code: { type: string, pattern: "^[0-9]{6}$" }
+      responses:
+        "204":
+          description: Email verified for authenticator management.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Set-Cookie:
+              required: true
+              description: Host-only __Host-xca_totp_verify with Secure, HttpOnly, SameSite=Lax, Path=/ and Max-Age matching the recent verification window (default 300 seconds). Local development uses xca_totp_verify_dev without Secure.
+              schema: { type: string }
+        "400":
+          description: Invalid request or invalid or expired email code.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VerifyError" }
+        "401": { $ref: "#/components/responses/AccountAuthenticationRequired" }
+        "403": { $ref: "#/components/responses/TOTPError" }
+        "409": { $ref: "#/components/responses/TOTPError" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /api/v1/auth/totp/setup:
     post:
       operationId: setupTOTP
@@ -2433,7 +2654,7 @@ paths:
                 code: { type: string, pattern: "^([0-9]{6}|[0-9A-F]{20})$" }
       responses:
         "204":
-          description: Authenticator, recovery codes, TOTP sessions and outstanding TOTP proofs revoked.
+          description: Authenticator, recovery codes, other TOTP sessions and outstanding TOTP proofs revoked. The current session remains signed in and no longer counts as a TOTP sign-in.
           headers:
             Cache-Control: { $ref: "#/components/headers/NoStore" }
         "400": { $ref: "#/components/responses/TOTPError" }
@@ -2840,6 +3061,7 @@ paths:
     post:
       operationId: activityStepUpOptions
       summary: Issue target-bound proofs for activity management operations
+      description: Explicit email_otp uses recent email verification from login or verifyAdminEmailCode and does not send mail.
       security:
         - sessionCookie: []
       parameters:
@@ -4056,6 +4278,7 @@ paths:
       description: >-
         Requires gallery.purge. Use a Passkey or a fresh TOTP from an authenticator
         bound for at least 24 hours in a session with recent email verification.
+        Recent email verification may come from login or verifyAdminEmailCode.
         Email verification alone is not accepted.
       security: [{ sessionCookie: [] }]
       parameters:
@@ -6048,11 +6271,14 @@ components:
     TOTPStatus:
       type: object
       additionalProperties: false
-      required: [enabled, bound, high_risk_ready]
+      required: [enabled, bound, high_risk_ready, email_verified]
       properties:
         enabled: { type: boolean }
         bound: { type: boolean }
         high_risk_ready: { type: boolean }
+        email_verified:
+          type: boolean
+          description: A recent email sign-in or valid authenticator management proof satisfies the email check for this session.
     TOTPSetup:
       type: object
       additionalProperties: false

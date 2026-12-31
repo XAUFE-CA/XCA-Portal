@@ -63,7 +63,7 @@ func prepareMemberActivation(t *testing.T, role az.InvitationRolePreset) memberA
 	if err != nil {
 		t.Fatal(err)
 	}
-	proof, err := keys.BoundOTPProof(ctx, admin.cookie, intent.Purpose, intent.Binding)
+	proof, err := keys.BoundCodeProof(ctx, admin.cookie, intent.Purpose, intent.Binding, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

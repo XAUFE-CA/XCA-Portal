@@ -40,7 +40,9 @@ test.beforeEach(async ({ context }) => {
       : route.abort(),
   );
   await context.route("**/api/v1/auth/totp/status", (route) =>
-    route.fulfill({ json: { enabled: false, bound: false, high_risk_ready: false } }),
+    route.fulfill({
+      json: { enabled: false, bound: false, high_risk_ready: false, email_verified: false },
+    }),
   );
 });
 

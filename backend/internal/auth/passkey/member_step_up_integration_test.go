@@ -42,7 +42,7 @@ func TestMembershipStatusProofBindsIntentAndRollsBackWithAudit(t *testing.T) {
 	altered := change
 	altered.Reason = "different decision"
 	passkeyError(t, apply(token, target, altered, options.FlowID), ErrPasskeyInvalidStepUp)
-	wrongPurpose, err := f.keys.BoundOTPProof(f.ctx, token, "rbac_grant", binding)
+	wrongPurpose, err := f.keys.BoundCodeProof(f.ctx, token, "rbac_grant", binding, "", nil)
 	passkeyError(t, err, nil)
 	passkeyError(t, apply(token, target, change, wrongPurpose), ErrPasskeyInvalidStepUp)
 	f.exec(t, `CREATE FUNCTION reject_member_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'isolated audit fault'; END $$;
@@ -55,7 +55,7 @@ func TestMembershipStatusProofBindsIntentAndRollsBackWithAudit(t *testing.T) {
 	passkeyError(t, apply(token, target, change, options.FlowID), ErrPasskeyInvalidStepUp)
 	binding, err = roles.MembershipBinding(f.ctx, token, target, change)
 	passkeyError(t, err, nil)
-	recovery, err := f.keys.BoundOTPProof(f.ctx, token, az.MembershipStatusPurpose, binding)
+	recovery, err := f.keys.BoundCodeProof(f.ctx, token, az.MembershipStatusPurpose, binding, "", nil)
 	passkeyError(t, err, nil)
 	passkeyError(t, apply(token, target, change, recovery), nil)
 	var attributed int

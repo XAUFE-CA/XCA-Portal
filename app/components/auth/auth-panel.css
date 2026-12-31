@@ -2,10 +2,6 @@
   overflow-wrap: anywhere;
 }
 
-.auth-panel__recovery {
-  max-inline-size: 100%;
-}
-
 .auth-panel__credential {
   flex: 1 1 18rem;
   min-inline-size: 0;

@@ -9,6 +9,7 @@ import {
   UiStack,
 } from "@neoverse-ui/vue";
 import { computed, onBeforeUnmount, ref, useId } from "vue";
+import AdminEmailForm from "~/components/account/AdminEmailForm.vue";
 import TotpField from "~/components/admin/TotpField.vue";
 import { useAdmin } from "~/features/admin/context";
 import { GalleryPurge, type PurgeCandidate, purgeMessage } from "~/features/admin/gallery-review";
@@ -137,7 +138,12 @@ async function confirm() {
         />
       </fieldset>
       <p>{{ t("adminMembers.highRiskHint") }}</p>
-      <TotpField v-if="method === 'totp'" v-model="code" :busy="busy" focus />
+      <AdminEmailForm
+        v-if="error === 'adminMembers.recentOtpRequired'"
+        @verified="error = undefined"
+        @cancel="error = undefined"
+      />
+      <TotpField v-else-if="method === 'totp'" v-model="code" :busy="busy" focus />
     </UiStack>
     <p v-if="busy" role="status">{{ t("adminMembers.submitting") }}</p>
     <UiNotice v-if="error" variant="warning" role="alert">{{ t(error) }}</UiNotice>

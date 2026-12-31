@@ -41,7 +41,9 @@ async function setup(page: Page, linked = false) {
       : route.abort(),
   );
   await page.route("**/api/v1/auth/totp/status", (route) =>
-    route.fulfill({ json: { enabled: true, bound: true, high_risk_ready: true } }),
+    route.fulfill({
+      json: { enabled: true, bound: true, high_risk_ready: true, email_verified: false },
+    }),
   );
   await page.route(`${oauth}/bindings`, (route) => {
     expect(route.request().headers()["x-xca-expected-user"]).toBe(userId);

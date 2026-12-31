@@ -281,7 +281,7 @@ func waitForLockWaiter(t *testing.T, pool *pgxpool.Pool) {
 
 func issueOTPProof(t *testing.T, pk *passkey.Passkeys, token, purpose, binding string) string {
 	t.Helper()
-	stepUpID, err := pk.BoundOTPProof(t.Context(), token, purpose, binding)
+	stepUpID, err := pk.BoundCodeProof(t.Context(), token, purpose, binding, "", nil)
 	if err != nil {
 		t.Fatalf("issue otp proof (%s): %v", purpose, err)
 	}

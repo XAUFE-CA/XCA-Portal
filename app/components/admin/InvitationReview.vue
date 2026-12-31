@@ -12,7 +12,7 @@ import type { StepUpMethod } from "~/features/authorization/step-up";
 const props = defineProps<{
   intent: InvitationIntent;
   busy: boolean;
-  confirm: (method: StepUpMethod, code?: string) => void;
+  confirm: (method: StepUpMethod, code?: string) => Promise<"recentOtpRequired" | undefined>;
 }>();
 const full = computed(() => invitationScope(props.intent) === "full");
 const content = computed(() => {

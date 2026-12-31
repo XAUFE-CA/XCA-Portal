@@ -21,20 +21,31 @@ var (
 	ErrSession     = errors.New("authentication_required")
 )
 
+const emailStateSQL = `u.email, CASE WHEN s.authentication_method='email_otp' THEN s.otp_verified_at END, clock_timestamp()`
+
 type Service struct {
 	pool         *pgxpool.Pool
+	email        session.Management
 	key, rateKey []byte
-	recent, ttl  time.Duration
+	ttl          time.Duration
 }
 
 func New(pool *pgxpool.Pool, cfg *config.Config) *Service {
-	return &Service{pool: pool, key: cfg.TOTPEncryptionKey, rateKey: cfg.RateLimitHMACKey, recent: cfg.Passkeys.RecentOTP, ttl: cfg.SessionTTL}
+	return &Service{
+		pool: pool, key: cfg.TOTPEncryptionKey, rateKey: cfg.RateLimitHMACKey,
+		ttl: cfg.SessionTTL, email: session.NewManagement(cfg, session.ManageTOTP),
+	}
+}
+
+type Browser struct {
+	Token, User, Proof string
 }
 
 type Status struct {
-	Enabled bool `json:"enabled"`
-	Bound   bool `json:"bound"`
-	Ready   bool `json:"high_risk_ready"`
+	Enabled       bool `json:"enabled"`
+	Bound         bool `json:"bound"`
+	Ready         bool `json:"high_risk_ready"`
+	EmailVerified bool `json:"email_verified"`
 }
 
 type Setup struct {
@@ -42,39 +53,42 @@ type Setup struct {
 	URI    string `json:"uri"`
 }
 
-func (s *Service) Status(ctx context.Context, token, expected string) (Status, error) {
+func (s *Service) Status(ctx context.Context, b Browser) (Status, error) {
 	out := Status{Enabled: len(s.key) == 32}
-	digest, ok := session.Digest(token)
+	digest, ok := session.Digest(b.Token)
 	if !ok {
 		return Status{}, ErrSession
 	}
-	err := s.pool.QueryRow(ctx, `SELECT c.confirmed_at IS NOT NULL, COALESCE(c.confirmed_at <= clock_timestamp()-interval '24 hours',false)`+session.PrincipalSourceSQL+
-		`LEFT JOIN totp_credentials c ON c.user_id=u.id`+session.ActivePrincipalWhereSQL+` AND u.id=$2`, digest, expected).Scan(&out.Bound, &out.Ready)
+	var state session.ManagementState
+	err := s.pool.QueryRow(ctx, `SELECT c.confirmed_at IS NOT NULL, COALESCE(c.confirmed_at <= clock_timestamp()-interval '24 hours',false),
+		`+emailStateSQL+session.PrincipalSourceSQL+`LEFT JOIN totp_credentials c ON c.user_id=u.id`+session.ActivePrincipalWhereSQL+
+		` AND u.id=$2`, digest, b.User).Scan(&out.Bound, &out.Ready, &state.Email, &state.Login, &state.Now)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Status{}, ErrSession
 	}
 	if err != nil {
 		return Status{}, auth.ErrUnavailable
 	}
+	out.EmailVerified = s.email.Verified(state, digest, b.User, b.Proof)
 	return out, nil
 }
 
-func (s *Service) manage(ctx context.Context, token, expected string, change func(pgx.Tx, string, string) error) error {
-	digest, ok := session.Digest(token)
+func (s *Service) manage(ctx context.Context, b Browser, change func(pgx.Tx, string, string) error) error {
+	digest, ok := session.Digest(b.Token)
 	if !ok {
 		return ErrSession
 	}
 	if len(s.key) != 32 {
 		return auth.ErrUnavailable
 	}
-	current, err := session.NewSessions(s.pool, s.ttl).ResolvePrincipal(ctx, token)
+	current, err := session.NewSessions(s.pool, s.ttl).ResolvePrincipal(ctx, b.Token)
 	if err != nil {
 		return err
 	}
-	if current == nil || current.UserID != expected {
+	if current == nil || current.UserID != b.User {
 		return ErrSession
 	}
-	if err := s.reserve(ctx, "manage", expected, ""); err != nil {
+	if err := s.reserve(ctx, "manage", b.User, ""); err != nil {
 		return err
 	}
 	tx, err := s.pool.Begin(ctx)
@@ -86,21 +100,21 @@ func (s *Service) manage(ctx context.Context, token, expected string, change fun
 	if err != nil {
 		return err
 	}
-	if owner == nil || owner.UserID != expected {
+	if owner == nil || owner.UserID != b.User {
 		return ErrSession
 	}
 	var sid, label string
-	var fresh bool
 	check := func() error {
-		err := tx.QueryRow(ctx, `SELECT s.id::text,u.login_name, COALESCE(s.authentication_method='email_otp' AND s.otp_verified_at<=clock_timestamp()
-			AND s.otp_verified_at>clock_timestamp()-make_interval(secs=>$2),false)`+session.PrincipalSourceSQL+session.ActivePrincipalWhereSQL, digest, s.recent.Seconds()).Scan(&sid, &label, &fresh)
+		var state session.ManagementState
+		err := tx.QueryRow(ctx, `SELECT s.id::text,u.login_name, `+emailStateSQL+session.PrincipalSourceSQL+
+			session.ActivePrincipalWhereSQL, digest).Scan(&sid, &label, &state.Email, &state.Login, &state.Now)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrSession
 		}
 		if err != nil {
 			return auth.ErrUnavailable
 		}
-		if !fresh {
+		if !s.email.Verified(state, digest, b.User, b.Proof) {
 			return ErrRecent
 		}
 		return nil
@@ -120,9 +134,10 @@ func (s *Service) manage(ctx context.Context, token, expected string, change fun
 	return nil
 }
 
-func (s *Service) Setup(ctx context.Context, token, user string) (Setup, error) {
+func (s *Service) Setup(ctx context.Context, b Browser) (Setup, error) {
 	var out Setup
-	err := s.manage(ctx, token, user, func(tx pgx.Tx, sid, label string) error {
+	err := s.manage(ctx, b, func(tx pgx.Tx, sid, label string) error {
+		user := b.User
 		if len(label) > 64 {
 			label = user
 		}
@@ -148,12 +163,13 @@ func (s *Service) Setup(ctx context.Context, token, user string) (Setup, error) 
 	return out, nil
 }
 
-func (s *Service) Confirm(ctx context.Context, token, user, code string) ([]string, error) {
+func (s *Service) Confirm(ctx context.Context, b Browser, code string) ([]string, error) {
 	if !ValidCode(code) {
 		return nil, ErrInvalidCode
 	}
 	var result []string
-	err := s.manage(ctx, token, user, func(tx pgx.Tx, sid, _ string) error {
+	err := s.manage(ctx, b, func(tx pgx.Tx, sid, _ string) error {
+		user := b.User
 		var sealed []byte
 		var now time.Time
 		err := tx.QueryRow(ctx, `SELECT sealed_secret,clock_timestamp() FROM totp_credentials WHERE user_id=$1 AND setup_session_id=$2
@@ -182,8 +198,9 @@ func (s *Service) Confirm(ctx context.Context, token, user, code string) ([]stri
 	return result, nil
 }
 
-func (s *Service) Disable(ctx context.Context, token, user, code string) error {
-	return s.manage(ctx, token, user, func(tx pgx.Tx, _, _ string) error {
+func (s *Service) Disable(ctx context.Context, b Browser, code string) error {
+	return s.manage(ctx, b, func(tx pgx.Tx, sid, _ string) error {
+		user := b.User
 		var recovery []byte
 		switch {
 		case ValidCode(code):
@@ -203,7 +220,12 @@ func (s *Service) Disable(ctx context.Context, token, user, code string) error {
 		if tag.RowsAffected() != 1 {
 			return ErrInvalidCode
 		}
-		_, err = tx.Exec(ctx, `UPDATE sessions SET revoked_at=clock_timestamp() WHERE user_id=$1 AND authentication_method='totp' AND revoked_at IS NULL`, user)
+		// Keep this browser signed in without promoting the scoped proof to an email login.
+		// 保留当前浏览器会话，不将专项证明提升为邮箱登录。
+		_, err = tx.Exec(ctx, `UPDATE sessions SET
+			authentication_method=CASE WHEN id<>$2 THEN authentication_method END,
+			revoked_at=CASE WHEN id<>$2 THEN clock_timestamp() END
+			WHERE user_id=$1 AND authentication_method='totp' AND revoked_at IS NULL`, user, sid)
 		if err != nil {
 			return auth.ErrUnavailable
 		}

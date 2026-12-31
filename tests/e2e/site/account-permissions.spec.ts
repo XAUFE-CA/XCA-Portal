@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import {
   alternate,
   installAccountFixture,
@@ -281,6 +281,68 @@ test("role candidates expose only adjacent pages and return to the previous curs
   await expect(previous).toBeDisabled();
 });
 
+async function verifyGrantEmail(page: Page, preset: "operations_admin" | "full_admin") {
+  const dialog = page.getByRole("dialog");
+  const confirm = dialog.getByRole("button", { name: "Confirm grant" });
+  const highRisk = preset === "full_admin";
+  const target = { user_id: alternate.account.id, bundle: preset, scope: "global" };
+  const flow = "C".repeat(43);
+  const proof = "A".repeat(43);
+  const steps: string[] = [];
+  await page.route("**/api/v1/rbac/step-up/options", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      ...(highRisk ? { method: "totp", code: "012345" } : { method: "email_otp" }),
+      purpose: "rbac_bundle",
+      target,
+    });
+    steps.push("options");
+    return steps.length === 1
+      ? route.fulfill({ status: 403, json: { error: { code: "recent_otp_required" } } })
+      : route.fulfill({ json: { step_up_id: proof } });
+  });
+  await page.route("**/api/v1/auth/admin/email/code", (route) => {
+    expect(route.request().headers()["x-xca-expected-user"]).toBe(member.account.id);
+    expect(route.request().postDataJSON()).toEqual({});
+    steps.push("send");
+    return route.fulfill({
+      status: 202,
+      headers: { "Retry-After": "30" },
+      json: { flow_id: flow, expires_at: new Date(Date.now() + 240_000).toISOString() },
+    });
+  });
+  await page.route("**/api/v1/auth/admin/email/verify", (route) => {
+    expect(route.request().headers()["x-xca-expected-user"]).toBe(member.account.id);
+    expect(route.request().postDataJSON()).toEqual({ flow_id: flow, code: "098765" });
+    steps.push("verify");
+    return route.fulfill({ status: 204 });
+  });
+  await page.route("**/api/v1/rbac/assignments/bundle", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      ...target,
+      reason: "Approve appointment",
+      step_up_id: proof,
+    });
+    steps.push("write");
+    return route.fulfill({ status: 400, json: { error: { code: "invalid_or_expired_step_up" } } });
+  });
+  await confirm.click();
+  await expect(dialog.getByRole("link")).toHaveCount(0);
+  await dialog.getByTestId("admin-email-send").click();
+  await dialog.getByTestId("admin-email-code").fill("098765");
+  await dialog.getByTestId("admin-email-verify").click();
+  await expect(dialog.getByTestId("admin-email-code")).toHaveCount(0);
+  await expect(dialog.getByLabel("Reason for change")).toHaveValue("Approve appointment");
+  if (highRisk) {
+    await expect(dialog.getByLabel("6-digit authenticator code")).toHaveValue("");
+    await expect(confirm).toBeDisabled();
+    await expect(dialog.getByRole("radio", { name: "Use a Passkey" })).toBeEnabled();
+    expect(steps).toEqual(["options", "send", "verify"]);
+  } else {
+    await expect(dialog.getByRole("alert")).toContainText("Verification expired");
+    expect(steps).toEqual(["options", "send", "verify", "options", "write"]);
+  }
+}
+
 test("mobile grants offer three roles and two bundles, requiring dual verification or Passkey for global access", async ({
   page,
   context,
@@ -351,21 +413,9 @@ test("mobile grants offer three roles and two bundles, requiring dual verificati
     await expect(confirm).toBeDisabled();
     await code.fill("012345");
     await expect(confirm).toBeEnabled();
-    if (preset === "full_admin") {
-      await page.route("**/api/v1/rbac/step-up/options", (route) => {
-        expect(route.request().postDataJSON()).toEqual({
-          method: "totp",
-          code: "012345",
-          purpose: "rbac_bundle",
-          target: { user_id: alternate.account.id, bundle: preset, scope: "global" },
-        });
-        return route.fulfill({ status: 403, json: { error: { code: "recent_otp_required" } } });
-      });
-      await confirm.click();
-      await expect(dialog.getByRole("alert")).toContainText("Sign in again with an email code");
-      await expect(code).toHaveValue("");
-      await expect(passkey).not.toBeChecked();
-    }
+    if (preset !== "full_admin") await otp.press("Space");
+    await verifyGrantEmail(page, preset);
+    await expect(passkey).not.toBeChecked();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );

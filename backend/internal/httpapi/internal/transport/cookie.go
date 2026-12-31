@@ -3,6 +3,8 @@ package transport
 import (
 	"net/http"
 	"time"
+
+	"github.com/XAUFE-CA/XCA-Portal/backend/internal/auth/session"
 )
 
 type SessionCookie struct {
@@ -28,6 +30,20 @@ func (s SessionCookie) Cookie(token string, clear bool) *http.Cookie {
 		c.MaxAge = s.maxAge
 	}
 	return c
+}
+
+func (s SessionCookie) ManagementCookie(purpose string, window time.Duration) http.Cookie {
+	name := "xca_" + purpose + "_verify"
+	if s.secure {
+		name = "__Host-" + name
+	} else {
+		name += "_dev"
+	}
+	return http.Cookie{Name: name, Path: "/", MaxAge: int(window.Seconds()), HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode}
+}
+
+func (s SessionCookie) AdminEmailProof(r *http.Request) string {
+	return CookieValue(r, s.ManagementCookie(session.ManageAdmin, 0).Name)
 }
 
 func (s SessionCookie) Token(r *http.Request) string {

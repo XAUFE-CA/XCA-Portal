@@ -20,7 +20,7 @@ func TestPasskeyStepUpRegistrationIsBoundAndSingleUse(t *testing.T) {
 	passkeyError(t, err, ErrPasskeyRecentOTP)
 	step, err := f.keys.StepUpOptions(f.ctx, otpSession, StepUpRegister)
 	passkeyError(t, err, nil)
-	_, err = f.keys.OptionsWithStepUp(f.ctx, otpSession, step.FlowID)
+	_, err = f.keys.OptionsWithProof(f.ctx, otpSession, ManagementProof{StepUpID: step.FlowID})
 	passkeyError(t, err, ErrPasskeyRecentOTP)
 
 	assertion := existing.assertion(t, step, testpasskey.AssertionOptions{SignCount: 1})
@@ -33,19 +33,20 @@ func TestPasskeyStepUpRegistrationIsBoundAndSingleUse(t *testing.T) {
 	}
 	passkeyError(t, f.keys.VerifyStepUp(f.ctx, otpSession, StepUpRegister, step.FlowID, assertion), nil)
 	passkeyError(t, f.keys.VerifyStepUp(f.ctx, otpSession, StepUpRegister, step.FlowID, assertion), ErrPasskeyInvalidStepUp)
-	_, err = f.keys.OptionsWithStepUp(f.ctx, secondSession, step.FlowID)
+	proof := ManagementProof{StepUpID: step.FlowID}
+	_, err = f.keys.OptionsWithProof(f.ctx, secondSession, proof)
 	passkeyError(t, err, ErrPasskeyRecentOTP)
-	passkeyError(t, f.keys.RevokeWithStepUp(f.ctx, otpSession, existing.recordID, f.operation(t), step.FlowID), ErrPasskeyRecentOTP)
+	passkeyError(t, f.keys.RevokeWithProof(f.ctx, otpSession, existing.recordID, f.operation(t), proof), ErrPasskeyRecentOTP)
 
-	creation, err := f.keys.OptionsWithStepUp(f.ctx, otpSession, step.FlowID)
+	creation, err := f.keys.OptionsWithProof(f.ctx, otpSession, proof)
 	passkeyError(t, err, nil)
-	added, err := f.keys.VerifyWithStepUp(f.ctx, otpSession, creation.FlowID, f.operation(t), step.FlowID,
+	added, err := f.keys.VerifyWithProof(f.ctx, otpSession, creation.FlowID, f.operation(t), proof,
 		registrationResponse(t, creation, passkeyRandom(t, 32)))
 	passkeyError(t, err, nil)
 	if added.ID == "" {
 		t.Fatal("registration did not return the added credential")
 	}
-	_, err = f.keys.OptionsWithStepUp(f.ctx, otpSession, step.FlowID)
+	_, err = f.keys.OptionsWithProof(f.ctx, otpSession, ManagementProof{StepUpID: step.FlowID})
 	passkeyError(t, err, ErrPasskeyRecentOTP)
 }
 
@@ -55,19 +56,19 @@ func TestPasskeyStepUpRevocationPreservesRecovery(t *testing.T) {
 	existing := f.registerLogin(t, token, testpasskey.Options{})
 	second := f.registerLogin(t, token, testpasskey.Options{})
 	f.exec(t, `UPDATE sessions SET otp_verified_at = NULL`)
-	newProof := func(counter uint32) string {
+	newProof := func(counter uint32) ManagementProof {
 		t.Helper()
 		step, err := f.keys.StepUpOptions(f.ctx, token, StepUpRevoke)
 		passkeyError(t, err, nil)
 		assertion := existing.assertion(t, step, testpasskey.AssertionOptions{SignCount: counter})
 		passkeyError(t, f.keys.VerifyStepUp(f.ctx, token, StepUpRevoke, step.FlowID, assertion), nil)
-		return step.FlowID
+		return ManagementProof{StepUpID: step.FlowID}
 	}
 	proof := newProof(1)
-	passkeyError(t, f.keys.RevokeWithStepUp(f.ctx, token, second.recordID, f.operation(t), proof), nil)
-	passkeyError(t, f.keys.RevokeWithStepUp(f.ctx, token, existing.recordID, f.operation(t), proof), ErrPasskeyRecentOTP)
+	passkeyError(t, f.keys.RevokeWithProof(f.ctx, token, second.recordID, f.operation(t), proof), nil)
+	passkeyError(t, f.keys.RevokeWithProof(f.ctx, token, existing.recordID, f.operation(t), proof), ErrPasskeyRecentOTP)
 	proof = newProof(2)
-	passkeyError(t, f.keys.RevokeWithStepUp(f.ctx, token, existing.recordID, f.operation(t), proof), ErrPasskeyRecoveryOTP)
+	passkeyError(t, f.keys.RevokeWithProof(f.ctx, token, existing.recordID, f.operation(t), proof), ErrPasskeyRecoveryOTP)
 	remaining, err := f.keys.List(f.ctx, token)
 	passkeyError(t, err, nil)
 	if len(remaining) != 1 || remaining[0].ID != existing.recordID {
@@ -105,7 +106,9 @@ func TestPasskeyParallelStepUpRevocationsRequireRecovery(t *testing.T) {
 		assertion := existing.assertion(t, proof, testpasskey.AssertionOptions{SignCount: 1})
 		passkeyError(t, f.keys.VerifyStepUp(f.ctx, token, StepUpRevoke, proof.FlowID, assertion), nil)
 		operation := f.operation(t)
-		return func() error { return f.keys.RevokeWithStepUp(f.ctx, token, existing.recordID, operation, proof.FlowID) }
+		return func() error {
+			return f.keys.RevokeWithProof(f.ctx, token, existing.recordID, operation, ManagementProof{StepUpID: proof.FlowID})
+		}
 	}
 	passkeyRace(t, prepare(one, first), prepare(two, second), ErrPasskeyRecoveryOTP)
 	remaining, err := f.keys.List(f.ctx, one)

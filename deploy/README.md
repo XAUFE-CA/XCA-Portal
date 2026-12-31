@@ -71,7 +71,7 @@ node deploy/scripts/deploy.mjs init --env staging --non-interactive \
 
 `TOTP_ENCRYPTION_KEY` 留空时关闭 TOTP。启用时，在预览和正式环境分别用密钥管理系统生成独立的 32 字节随机数，按标准 Base64 编码后写入受控的 API 配置文件。不得复用 OIDC 加密密钥、限流密钥或当前及历史邮件 OTP 密钥。仅 `api` 容器接收此配置。将密钥与数据库分开备份，恢复时使用原密钥。`--rotate-otp` 只轮换邮件 OTP 密钥；直接替换 TOTP 密钥会导致既有绑定无法解密。
 
-更新同源入口的 `portal.js` 并重新加载 Nginx，确保 `/api/v1/auth/totp/login` 的会话 Cookie 能返回浏览器。禁止缓存认证响应或记录请求和响应正文。
+同步更新同源入口的 `portal.js` 和 API 代理配置并重新加载 Nginx。确认 `/api/v1/auth/totp/login` 返回会话 Cookie。`/api/v1/auth/` 下的 `totp/email/verify`、`passkeys/email/verify` 和 `admin/email/verify` 成功时只返回各自的 `__Host-xca_totp_verify`、`__Host-xca_passkey_verify` 和 `__Host-xca_admin_verify`。账号安全与后台管理的邮箱验证均无须重新登录，各用途证明不能互用。禁止缓存认证响应或记录请求和响应正文。
 
 密钥轮换（显式触发，`--rotate-otp` 自动将旧版本迁入 `OTP_PREVIOUS_HMAC_KEYS` 并递增版本号）：
 

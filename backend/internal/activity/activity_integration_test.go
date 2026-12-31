@@ -108,9 +108,9 @@ func (f *fixture) otpProof(t *testing.T, token string, intent activity.StepUpInt
 	if err != nil {
 		t.Fatalf("CheckStepUpIntent(%s): %v", intent.Purpose, err)
 	}
-	proof, err := f.passkeys.BoundOTPProof(f.ctx, token, intent.Purpose, binding)
+	proof, err := f.passkeys.BoundCodeProof(f.ctx, token, intent.Purpose, binding, "", nil)
 	if err != nil {
-		t.Fatalf("BoundOTPProof(%s): %v", intent.Purpose, err)
+		t.Fatalf("BoundCodeProof(%s): %v", intent.Purpose, err)
 	}
 	return proof
 }
