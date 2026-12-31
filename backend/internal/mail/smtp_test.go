@@ -12,7 +12,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"image/png"
 	"io"
 	"math/big"
 	"mime"
@@ -26,9 +25,12 @@ import (
 	"github.com/XAUFE-CA/XCA-Portal/backend/internal/config"
 )
 
+const testMarkURL = "https://portal.example.com/brand/ca-mark.png"
+
 func testConfig() config.Config {
 	return config.Config{
-		Environment: "test", SMTPHost: "smtp.example.com", SMTPPort: 587,
+		PublicOrigin: "https://portal.example.com",
+		Environment:  "test", SMTPHost: "smtp.example.com", SMTPPort: 587,
 		SMTPTLSMode: "none", MailFrom: "sender@example.com", SMTPTimeout: time.Second,
 	}
 }
@@ -256,29 +258,19 @@ func TestSMTPDeliversBilingualCode(t *testing.T) {
 	}
 	alternatives := multipart.NewReader(message.Body, params["boundary"])
 	readMailText(t, alternatives, "text/plain")
-	related, params := nextMailPart(t, alternatives, "multipart/related")
-	if params["type"] != "text/html" || params["boundary"] == "" {
-		t.Fatal("missing HTML root or boundary for inline resources")
+	html := readMailText(t, alternatives, "text/html")
+	const mark = `src="` + testMarkURL + `"`
+	if !strings.Contains(html, mark) {
+		t.Fatal("HTML mail must reference the portal-hosted CA mark")
 	}
-	resources := multipart.NewReader(related, params["boundary"])
-	html := readMailText(t, resources, "text/html")
-	for _, forbidden := range []string{"http://", "https://", "<a ", "<link", "<script", "url("} {
+	html = strings.Replace(html, mark, "", 1)
+	for _, forbidden := range []string{"cid:", "http://", "https://", "<a ", "<link", "<script", "url("} {
 		if strings.Contains(html, forbidden) {
 			t.Fatalf("HTML mail body contains forbidden markup: %s", forbidden)
 		}
 	}
-	mark, _ := nextMailPart(t, resources, "image/png")
-	cid := strings.Trim(mark.Header.Get("Content-ID"), "<>")
-	if cid == "" || !strings.Contains(html, `src="cid:`+cid+`"`) || mark.Header.Get("Content-Disposition") != "inline" {
-		t.Fatal("HTML mail must reference the inline CA mark")
-	}
-	if _, err := png.Decode(base64.NewDecoder(base64.StdEncoding, mark)); err != nil {
-		t.Fatalf("invalid CA mark: %v", err)
-	}
-	for _, reader := range []*multipart.Reader{resources, alternatives} {
-		if _, err := reader.NextPart(); !errors.Is(err, io.EOF) {
-			t.Fatalf("expected end of multipart, got %v", err)
-		}
+	if _, err := alternatives.NextPart(); !errors.Is(err, io.EOF) {
+		t.Fatalf("expected end of multipart, got %v", err)
 	}
 }
 
@@ -292,7 +284,7 @@ func nextMailPart(t *testing.T, reader *multipart.Reader, want string) (*multipa
 	if err != nil || kind != want {
 		t.Fatalf("expected %s, got %q: %v", want, kind, err)
 	}
-	if kind != "multipart/related" && part.Header.Get("Content-Transfer-Encoding") != "base64" {
+	if part.Header.Get("Content-Transfer-Encoding") != "base64" {
 		t.Fatalf("%s part is not base64 encoded", kind)
 	}
 	return part, params

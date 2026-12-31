@@ -31,6 +31,7 @@ type Sender interface {
 
 type SMTP struct {
 	host      string
+	markURL   string
 	address   string
 	from      string
 	username  string
@@ -82,7 +83,8 @@ func NewSMTP(c config.Config) (*SMTP, error) {
 	}
 	return &SMTP{
 		host: c.SMTPHost, address: net.JoinHostPort(c.SMTPHost, strconv.Itoa(c.SMTPPort)),
-		from: c.MailFrom, username: c.SMTPUsername, password: c.SMTPPassword,
+		markURL: c.PublicOrigin + "/brand/ca-mark.png",
+		from:    c.MailFrom, username: c.SMTPUsername, password: c.SMTPPassword,
 		mode: c.SMTPTLSMode, timeout: c.MailSendTimeout(), dial: (&net.Dialer{}).DialContext,
 		tlsConfig: &tls.Config{ServerName: c.SMTPHost, MinVersion: tls.VersionTLS12},
 	}, nil
@@ -95,7 +97,7 @@ func (s *SMTP) Send(ctx context.Context, message Message) error {
 	if err != nil || to.Address != message.To || message.Code == "" || message.ExpiresIn <= 0 || strings.IndexFunc(message.Code, unicode.IsControl) >= 0 {
 		return &smtpError{stage: "message", reason: "invalid"}
 	}
-	plain, html, err := verificationBodies(message)
+	plain, html, err := verificationBodies(message, s.markURL)
 	if err != nil {
 		return &smtpError{stage: "message", reason: "invalid"}
 	}
@@ -160,7 +162,7 @@ func (s *SMTP) Send(ctx context.Context, message Message) error {
 		"\r\nMIME-Version: 1.0" +
 		"\r\nContent-Type: multipart/alternative; boundary=\"" + boundary + "\"\r\n\r\n")
 	writePart(&content, boundary, "text/plain", plain)
-	writeHTMLPart(&content, boundary, html)
+	writePart(&content, boundary, "text/html", html)
 	content.WriteString("--" + boundary + "--\r\n")
 	if _, err = writer.Write(content.Bytes()); err != nil {
 		return sendError(ctx, "submission", err)
@@ -183,25 +185,6 @@ func sendError(ctx context.Context, stage string, err error) error {
 		return &smtpError{stage: stage, reason: "timeout", cause: context.DeadlineExceeded}
 	}
 	return &smtpError{stage: stage, reason: "failed"}
-}
-
-var encodedMark = wrapBase64(base64.StdEncoding.EncodeToString(caMark))
-
-// Keep the inline image with the HTML alternative, not the plain-text fallback.
-// 内嵌图片只随 HTML 正文提供，不作为纯文本邮件的附件。
-func writeHTMLPart(b *bytes.Buffer, boundary, html string) {
-	related := multipartBoundary()
-	b.WriteString("--" + boundary + "\r\n" +
-		"Content-Type: multipart/related; type=\"text/html\";\r\n" +
-		" boundary=\"" + related + "\"\r\n\r\n")
-	writePart(b, related, "text/html", html)
-	b.WriteString("--" + related + "\r\n" +
-		"Content-Type: image/png\r\n" +
-		"Content-ID: <ca-mark@xca-portal>\r\n" +
-		"Content-Disposition: inline\r\n" +
-		"Content-Transfer-Encoding: base64\r\n\r\n")
-	b.WriteString(encodedMark)
-	b.WriteString("--" + related + "--\r\n")
 }
 
 func wrapBase64(s string) string {

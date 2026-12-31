@@ -322,7 +322,7 @@ Passkey 登录经既有 `AuthClient` 的 Web Locks、操作标识、状态通知
 
 SMTP 接受邮件后，数据库才将流程标记为可验证。进程内投递不保证持久性：发送失败、进程重启或确认写入失败时，用户需要在限流允许后手动重新申请，系统不会自动重发。日志仅记录失败阶段及原因分类，不记录验证码、收件地址、SMTP 凭据或服务商响应。
 
-验证码邮件的主题为“XCA Portal 验证码”，发件人显示名为 XCA Portal。`MAIL_FROM` 只填写邮箱地址，用于发件人地址和 SMTP 信封发件人。邮件使用 `multipart/alternative`，先提供纯文本，再通过 `multipart/related` 将 HTML 正文与内嵌的 CA 标识放在一起。两种正文均以 UTF-8 和 base64 编码，提供中英双语的验证码、有效期与安全提示。即使客户端不显示图片，也能读取全部验证信息。HTML 正文用行内样式提供浅色外观，通过 `prefers-color-scheme` 适配深色模式，不引用外部图片、字体或链接。邮件模板与标识位于 `backend/internal/mail/templates/`，主题与渲染逻辑位于 `backend/internal/mail/verification.go`，SMTP 传输不内嵌邮件文案与样式。
+验证码邮件的主题为“XCA Portal 验证码”，发件人显示名为 XCA Portal。`MAIL_FROM` 只填写邮箱地址，用于发件人地址和 SMTP 信封发件人。邮件使用 `multipart/alternative`，依次提供纯文本和 HTML 正文，不附带图片。两种正文均以 UTF-8 和 base64 编码，提供中英双语的验证码、有效期与安全提示。HTML 正文从 `PUBLIC_ORIGIN` 下的 `/brand/ca-mark.png` 加载 CA 标识。即使客户端不显示图片，也能读取全部验证信息。HTML 正文用行内样式提供浅色外观，通过 `prefers-color-scheme` 适配深色模式，不引用外部字体或链接。邮件模板位于 `backend/internal/mail/templates/`，主题与渲染逻辑位于 `backend/internal/mail/verification.go`，SMTP 传输不内嵌邮件文案与样式。
 
 ## 独立检查
 

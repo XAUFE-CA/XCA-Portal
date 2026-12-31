@@ -7,7 +7,7 @@ import (
 )
 
 func TestVerificationBodiesKeepsPlainTextFormat(t *testing.T) {
-	plain, _, err := verificationBodies(Message{Code: "123456", ExpiresIn: 5 * time.Minute})
+	plain, _, err := verificationBodies(Message{Code: "123456", ExpiresIn: 5 * time.Minute}, testMarkURL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func TestVerificationMailThemesAndCopy(t *testing.T) {
 		90 * time.Second: "90 seconds.",
 		10 * time.Minute: "10 minutes.",
 	} {
-		plain, body, err := verificationBodies(Message{Code: "012345", ExpiresIn: duration})
+		plain, body, err := verificationBodies(Message{Code: "012345", ExpiresIn: duration}, testMarkURL)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -42,7 +42,7 @@ func TestVerificationMailThemesAndCopy(t *testing.T) {
 }
 
 func TestVerificationHTMLTemplateEscapesCode(t *testing.T) {
-	_, htmlBody, err := verificationBodies(Message{Code: "<script>alert(1)</script>", ExpiresIn: 5 * time.Minute})
+	_, htmlBody, err := verificationBodies(Message{Code: "<script>alert(1)</script>", ExpiresIn: 5 * time.Minute}, testMarkURL)
 	if err != nil {
 		t.Fatal(err)
 	}

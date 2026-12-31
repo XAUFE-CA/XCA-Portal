@@ -15,6 +15,7 @@ const (
 
 type verificationView struct {
 	Subject     string
+	MarkURL     string
 	Code        string
 	Amount      int64
 	ChineseUnit string
@@ -27,15 +28,12 @@ var verificationTextSource string
 //go:embed templates/verification.html.tmpl
 var verificationHTMLSource string
 
-//go:embed templates/ca-mark.png
-var caMark []byte
-
 var verificationText = template.Must(template.New("verification.txt").Parse(verificationTextSource))
 var verificationHTML = htmltemplate.Must(htmltemplate.New("verification.html").Parse(verificationHTMLSource))
 
 // verificationBodies renders the plain-text fallback and the HTML alternative.
 // verificationBodies 生成纯文本兜底段与 HTML 备用段。
-func verificationBodies(message Message) (plain, html string, err error) {
+func verificationBodies(message Message, markURL string) (plain, html string, err error) {
 	amount := int64(message.ExpiresIn / time.Second)
 	chineseUnit, englishUnit := "秒", "seconds"
 	if message.ExpiresIn%time.Minute == 0 {
@@ -45,7 +43,10 @@ func verificationBodies(message Message) (plain, html string, err error) {
 	if amount == 1 {
 		englishUnit = strings.TrimSuffix(englishUnit, "s")
 	}
-	view := verificationView{Subject: verificationSubject, Code: message.Code, Amount: amount, ChineseUnit: chineseUnit, EnglishUnit: englishUnit}
+	view := verificationView{
+		Subject: verificationSubject, MarkURL: markURL, Code: message.Code,
+		Amount: amount, ChineseUnit: chineseUnit, EnglishUnit: englishUnit,
+	}
 	var text, document strings.Builder
 	if err = verificationText.Execute(&text, view); err != nil {
 		return "", "", err
