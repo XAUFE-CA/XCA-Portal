@@ -45,7 +45,13 @@ export function useSiteLocale() {
         stopAppearanceTransition(document);
         void update();
       } else {
-        void animateAppearanceChange(update, { kind: "locale", document });
+        void animateAppearanceChange(update, {
+          kind: "locale",
+          document,
+          // Only the root is named during appearance motion, including on the activity page.
+          // 外观动效期间只有根节点保留快照名称，活动页也遵循此规则。
+          hasNamedElements: false,
+        });
       }
     };
     // A kept-open popover cannot sample glass through a document snapshot.

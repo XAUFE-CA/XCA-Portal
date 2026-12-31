@@ -150,7 +150,7 @@ watch(
           v-model:to="draft.to"
           @update:invalid="invalidClock = $event"
         />
-        <div class="admin-actions">
+        <div class="admin-actions" data-neoverse-locale-group>
           <UiButton type="submit">{{ t("adminAudit.apply") }}</UiButton>
           <UiButton type="button" variant="ghost" @click="reset">{{
             t("adminAudit.reset")

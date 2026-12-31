@@ -86,7 +86,7 @@ onMounted(() => {
   if (headerWrap.value) {
     stopControlMotion = attachLayoutSizeMotion(headerWrap.value, {
       targets:
-        ".site-header__brand, .site-header .site-navigation [data-neoverse-size-motion], .site-preference-group:first-child [data-neoverse-size-motion], .site-navigation__dock",
+        ".site-header__brand, .site-header .site-navigation [data-neoverse-size-motion], .site-preference-group:first-child [data-neoverse-size-motion], .site-navigation__dock, .site-menu > button",
       attributes: ["data-xca-locale", "data-xca-account"],
       rootAttributesOnly: true,
     });
@@ -188,7 +188,7 @@ onBeforeUnmount(() => {
         <template #trigger>
           <span class="site-menu-trigger" data-xca-theme-anchor>
             <SiteIcon :name="mobileMenuOpen ? 'close' : 'menu'" class="site-menu-icon" />
-            <span class="site-menu-label">{{ t("nav.menu") }}</span>
+            <span class="site-menu-label" data-neoverse-size-motion-label>{{ t("nav.menu") }}</span>
           </span>
         </template>
         <div class="site-menu-content">

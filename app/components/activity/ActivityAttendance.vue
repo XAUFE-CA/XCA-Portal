@@ -108,7 +108,7 @@ watch(
           @update:model-value="select"
         />
       </UiField>
-      <div class="activity-inline-actions">
+      <div class="activity-inline-actions" data-neoverse-locale-group>
         <UiButton
           variant="secondary"
           :disabled="!detail.checkpoints.length"

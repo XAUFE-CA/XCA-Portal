@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { type SegmentOption, UiControlSurface, UiSegmentedControl } from "@neoverse-ui/vue";
+import { type SegmentOption, UiSegmentedControl } from "@neoverse-ui/vue";
 import { type Component, computed, h } from "vue";
 import type { SiteTheme } from "~/composables/useSiteTheme";
 import { SITE } from "~/config/site";
@@ -44,33 +44,27 @@ function selectTheme(value: string, origin: HTMLButtonElement) {
   <div class="site-controls">
     <div class="site-preference-group">
       <p v-if="props.labelled" class="site-preference-label">{{ t("locale.label") }}</p>
-      <UiControlSurface edge-mode="local">
-        <UiSegmentedControl
-          surface="none"
-          shape="pill"
-          variant="language"
-          :options="localeOptions"
-          :model-value="selectedLocale"
-          :aria-label="t('locale.label')"
-          @update:model-value="setLocale"
-        />
-      </UiControlSurface>
+      <UiSegmentedControl
+        variant="language"
+        radius="pill"
+        :options="localeOptions"
+        :model-value="selectedLocale"
+        :aria-label="t('locale.label')"
+        @update:model-value="setLocale"
+      />
     </div>
     <div class="site-preference-group" data-xca-theme-origin>
       <p v-if="props.labelled" class="site-preference-label">{{ t("theme.label") }}</p>
-      <UiControlSurface edge-mode="local">
-        <UiSegmentedControl
-          surface="none"
-          shape="pill"
-          variant="icon"
-          :options="themeOptions"
-          class="site-theme-control"
-          :data-neoverse-appearance-chrome="props.labelled ? undefined : ''"
-          :model-value="theme"
-          :aria-label="t('theme.label')"
-          @option-select="selectTheme"
-        />
-      </UiControlSurface>
+      <UiSegmentedControl
+        variant="icon"
+        radius="pill"
+        :options="themeOptions"
+        class="site-theme-control"
+        :data-neoverse-appearance-chrome="props.labelled ? undefined : ''"
+        :model-value="theme"
+        :aria-label="t('theme.label')"
+        @option-select="selectTheme"
+      />
     </div>
   </div>
 </template>

@@ -120,7 +120,7 @@ onMounted(loadList);
             : t("activity.schedule.count", { count: items.length })
         }}
       </h2>
-      <div class="admin-actions">
+      <div class="admin-actions" data-neoverse-locale-group>
         <UiButton
           variant="secondary"
           :disabled="loading"

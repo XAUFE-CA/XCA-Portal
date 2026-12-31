@@ -220,7 +220,7 @@ onBeforeUnmount(() => {
             t(blocked)
           }}</UiNotice
         >
-        <div class="activity-inline-actions">
+        <div class="activity-inline-actions" data-neoverse-locale-group>
           <UiAction v-if="!actorId" :as="NuxtLink" :to="TERMINAL_LOGIN_LINK" variant="primary">{{
             t("account.signin")
           }}</UiAction>
@@ -242,7 +242,7 @@ onBeforeUnmount(() => {
         <UiNotice variant="success" role="status">{{
           t("activity.pulse.challengeReady")
         }}</UiNotice>
-        <div class="activity-inline-actions">
+        <div class="activity-inline-actions" data-neoverse-locale-group>
           <UiButton :loading="submitting" data-testid="pulse-confirm-btn" @click="handleCheckIn">{{
             t("activity.pulse.confirmCheckIn")
           }}</UiButton>

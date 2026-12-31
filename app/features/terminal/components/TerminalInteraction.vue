@@ -165,9 +165,10 @@ function menuKeydown(event: KeyboardEvent) {
           :text="error"
         />
       </template>
-      <div class="xca-terminal-interaction__footer">
+      <div class="xca-terminal-interaction__footer" data-neoverse-locale-group>
         <UiTerminalLine
           v-if="interaction.type === 'menu'"
+          data-neoverse-layout-static
           tone="muted"
           :text="t('interaction.choose')"
         />

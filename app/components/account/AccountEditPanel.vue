@@ -20,6 +20,7 @@ const { t } = useSiteLocale();
       </UiNotice>
       <slot v-if="conflictReady" name="latest" />
       <UiStack
+        data-neoverse-locale-group
         :direction="{ base: 'column', sm: 'row' }"
         :align="{ base: 'stretch', sm: 'center' }"
         wrap="wrap"

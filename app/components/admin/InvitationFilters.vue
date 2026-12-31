@@ -80,7 +80,7 @@ function reset() {
         </UiField>
       </div>
 
-      <div class="admin-actions">
+      <div class="admin-actions" data-neoverse-locale-group>
         <UiButton type="submit" data-testid="invitation-apply">
           <template #leading><SiteIcon name="filter" aria-hidden="true" /></template>
           {{ t("adminInvitations.apply") }}

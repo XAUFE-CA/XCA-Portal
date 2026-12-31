@@ -94,7 +94,7 @@ useSeoMeta({ title, robots: "noindex,nofollow" });
         <UiNotice v-if="writesReady === false" variant="warning" role="status">
           {{ t("oidc.blocked") }}
         </UiNotice>
-        <div class="oidc-actions">
+        <div class="oidc-actions" data-neoverse-locale-group>
           <UiButton
             variant="secondary"
             data-testid="oidc-deny"
@@ -186,7 +186,7 @@ useSeoMeta({ title, robots: "noindex,nofollow" });
         <UiNotice variant="warning" role="alert">
           {{ t(`oidc.${view}`) }}
         </UiNotice>
-        <div class="oidc-actions">
+        <div class="oidc-actions" data-neoverse-locale-group>
           <UiAction :as="NuxtLink" :to="SITE.routes.home" variant="secondary">{{
             t("nav.home")
           }}</UiAction>

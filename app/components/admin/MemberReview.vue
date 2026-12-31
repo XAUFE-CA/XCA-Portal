@@ -82,7 +82,7 @@ function names(values: readonly Department[]) {
     </ReviewProof>
     <template v-else>
       <p v-if="busy" role="status">{{ t("adminMembers.submitting") }}</p>
-      <div class="admin-actions">
+      <div class="admin-actions" data-neoverse-locale-group>
         <UiButton
           type="button"
           :disabled="busy"

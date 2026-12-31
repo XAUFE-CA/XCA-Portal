@@ -260,7 +260,7 @@ defineExpose({ clear });
         @update:model-value="move(control.key, $event)"
       />
     </template>
-    <div v-if="source || pending || issue" class="cover-picker__actions">
+    <div v-if="source || pending || issue" class="cover-picker__actions" data-neoverse-locale-group>
       <span v-if="pending" class="cover-picker__hint" role="status">{{
         t("media.processing")
       }}</span>

@@ -104,7 +104,7 @@ function clearFilters() {
         :aria-labelledby="projectsHeadingId"
       >
         <div class="vibe-hall__toolbar">
-          <div class="vibe-hall__browse">
+          <div class="vibe-hall__browse" data-neoverse-locale-group>
             <h2 :id="projectsHeadingId">{{ t("vibe.projects") }}</h2>
             <div v-if="entries.length" class="vibe-hall__category">
               <UiSelect

@@ -41,6 +41,7 @@ const groups = computed(() => {
   }));
   const groups = [
     {
+      id: "personal",
       title: t(props.settings ? "accountCenter.settings" : "accountCenter.heading"),
       label: t("accountCenter.heading"),
       entries: personal,
@@ -58,7 +59,12 @@ const groups = computed(() => {
       testId: name === "overview" ? "account-admin-entry" : undefined,
     }));
   if (management.length) {
-    groups.push({ title: t("admin.title"), label: t("admin.nav"), entries: management });
+    groups.push({
+      id: "admin",
+      title: t("admin.title"),
+      label: t("admin.nav"),
+      entries: management,
+    });
   }
   return groups;
 });
@@ -66,7 +72,7 @@ const groups = computed(() => {
 
 <template>
   <template v-if="settings">
-    <div v-for="group in groups" :key="group.label" class="workspace-settings">
+    <div v-for="group in groups" :key="group.id" class="workspace-settings">
       <h2>
         <UiSkeleton v-if="loading" width="8ch" :lines="1" /><template v-else>{{
           group.title
@@ -109,7 +115,7 @@ const groups = computed(() => {
   <div v-else>
     <nav
       v-for="group in groups"
-      :key="group.label"
+      :key="group.id"
       class="workspace-group"
       :class="{ 'workspace-group--compact': compact }"
       :aria-label="group.label"

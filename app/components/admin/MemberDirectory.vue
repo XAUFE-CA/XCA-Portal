@@ -170,7 +170,7 @@ function page(next: boolean) {
             :options="pageSizes"
           />
         </UiField>
-        <div class="admin-actions">
+        <div class="admin-actions" data-neoverse-locale-group>
           <UiButton type="submit" :disabled="!queryValid">{{
             t("adminMembers.applyFilters")
           }}</UiButton>

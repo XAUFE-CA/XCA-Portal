@@ -179,7 +179,7 @@ async function decide(decision: ReviewDecision) {
       />
     </div>
     <UiNotice v-if="error" role="alert" variant="warning">{{ t(error) }}</UiNotice>
-    <footer ref="actions" class="admin-actions admin-filter-actions">
+    <footer ref="actions" class="admin-actions admin-filter-actions" data-neoverse-locale-group>
       <template v-if="confirming">
         <UiButton variant="ghost" :disabled="busy" @click="toggleReason(false)">{{
           t("interaction.cancel")

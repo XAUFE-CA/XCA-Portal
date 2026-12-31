@@ -174,6 +174,7 @@ async function confirm() {
     <UiTabs
       v-model="section"
       class="gallery-mine__tabs"
+      data-neoverse-size-motion
       :options="tabs"
       variant="pill"
       :panel-id="panelId"
@@ -283,7 +284,7 @@ async function confirm() {
               <time :datetime="item.purgeAt">{{ dates.format(new Date(item.purgeAt)) }}</time>
             </p>
           </div>
-          <div class="gallery-mine__actions">
+          <div class="gallery-mine__actions" data-neoverse-locale-group>
             <UiAction
               v-if="!trash && mine.member && history.editable(item)"
               :as="NuxtLink"

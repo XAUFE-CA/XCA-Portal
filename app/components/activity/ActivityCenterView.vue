@@ -129,7 +129,7 @@ watch([scope, filters, search], load);
     <ContextMenuHost :menu="menu" />
     <header class="activity-toolbar activity-center-heading">
       <h1>{{ t("activity.centerTitle") }}</h1>
-      <div class="activity-inline-actions">
+      <div class="activity-inline-actions" data-neoverse-locale-group>
         <UiAction
           :as="actor ? 'button' : NuxtLink"
           :to="actor ? undefined : '/account?section=activities'"
@@ -164,6 +164,7 @@ watch([scope, filters, search], load);
       />
       <form
         class="activity-search"
+        data-neoverse-locale-group
         :aria-label="t('activity.searchLabel')"
         @submit.prevent="applySearch"
       >
@@ -231,6 +232,7 @@ watch([scope, filters, search], load);
     <div
       v-if="filtered"
       class="activity-inline-actions activity-muted nv-appear"
+      data-neoverse-locale-group
       v-bind="presence('rise')"
     >
       <span v-if="filters.category">{{ directory.categoryNames([filters.category]) }}</span>

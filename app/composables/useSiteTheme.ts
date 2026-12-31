@@ -102,6 +102,9 @@ export function useSiteTheme() {
         },
         {
           kind: "theme-reveal",
+          // Route and activity snapshot names are disabled during appearance motion.
+          // 外观动效期间，路由正文和活动页分区均停用快照名称。
+          hasNamedElements: false,
           origin,
           document,
           theme: {

@@ -30,7 +30,9 @@ Status: adopted
 
 ## 主题、语言与共享 UI
 
-桌面导航复用共享 `UiTabs` 胶囊列表，主题与语言复用 `UiSegmentedControl`。偏好控件外壳由共享 `UiControlSurface` 提供 `auto` 材质和本地边缘绘制；内层分段控件使用 `surface="none"`，不叠加独立背景与阴影。Dock 与桌面导航使用相同的自动材质。语言与主题外壳沿用共享 `UiControlSurface` 的默认内边距，横向与纵向都取 `--neoverse-control-surface-padding`；承载分段控件的外壳通过公开 `--neoverse-control-surface-corner-radius` 采用 `--neoverse-radius-pill`，两个分段控件声明 `shape="pill"`，与外壳保持同一胶囊几何，不再混用圆角矩形托盘。主题分段控件采用 `variant="icon"` 显示等宽图标并附双语无障碍名称，语言分段控件采用 `variant="language"` 并显示短标签「中文」「EN」，无障碍名称保留完整语言名；门户不覆盖字号、点击区域、材质、滑块、悬浮底色或焦点样式，静默与选中交互 feedback 均由共享库统一提供。
+桌面导航复用共享 `UiTabs` 胶囊列表，Dock 与桌面导航使用相同的自动材质。语言切换直接使用 `UiSegmentedControl` 的 `variant="language"` 和 `radius="pill"`，由组件库提供默认材质、内边距、选项尺寸和滑块，不再包裹额外托盘。短标签显示「中文」「EN」，无障碍名称保留完整语言名。
+
+主题切换同样直接使用 `UiSegmentedControl`，采用 `variant="icon"` 和 `radius="pill"`，显示等宽图标并附双语无障碍名称。桌面和移动菜单均沿用组件库的默认材质与尺寸。
 
 主题控件与 `xca theme` 共用 `useSiteTheme`，语言控件与终端服务共用 `useSiteLocale`。切换不重建会话。
 

@@ -66,6 +66,64 @@ test("language switching preserves the terminal and persists through SSR and rel
   await expect(page.getByRole("tab", { name: "门户首页", exact: true })).toBeVisible();
 });
 
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`activity actions and tabs resize together on locale change / ${reducedMotion}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto("/activities");
+    await expect(page.getByTestId("activity-scan")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const samples = await page.evaluate(async () => {
+      const scan = document.querySelector<HTMLElement>('[data-testid="activity-scan"]');
+      const tab = document.querySelector<HTMLElement>(".activity-center-tools [role=tab]");
+      const english = document.querySelector<HTMLButtonElement>(
+        '[data-variant=language] [aria-label="English"]',
+      );
+      if (!scan || !tab || !english) throw new Error("Missing activity or language controls");
+      const controls = [scan, tab];
+      const widths = () => controls.map((control) => control.getBoundingClientRect().width);
+      const before = widths();
+      english.click();
+      const deadline = performance.now() + 5000;
+      // With reduced motion, lang changes synchronously before Vue flushes the labels.
+      // 减少动效时 lang 同步更新，等 Vue 提交文案后再测量首帧。
+      do {
+        await new Promise(requestAnimationFrame);
+        if (performance.now() > deadline) throw new Error("English copy did not render");
+      } while (document.documentElement.lang !== "en");
+      const runs = controls.map((control) =>
+        control.getAnimations().filter(({ effect }) => {
+          return (
+            effect instanceof KeyframeEffect && effect.getKeyframes().some((f) => "width" in f)
+          );
+        }),
+      );
+      const animations = runs.flat();
+      for (const animation of animations) {
+        animation.pause();
+        animation.currentTime = Number(animation.effect?.getComputedTiming().duration) / 2;
+      }
+      const middle = widths();
+      for (const animation of animations) animation.finish();
+      await new Promise(requestAnimationFrame);
+      return { before, middle, after: widths(), counts: runs.map((run) => run.length) };
+    });
+    expect(samples.counts).toEqual(reducedMotion === "reduce" ? [0, 0] : [1, 1]);
+    for (const [index, start] of samples.before.entries()) {
+      const end = samples.after[index];
+      const middle = samples.middle[index];
+      if (end === undefined || middle === undefined) throw new Error("Missing control width");
+      expect(Math.abs(end - start)).toBeGreaterThan(1);
+      if (reducedMotion === "reduce") expect(middle).toBeCloseTo(end, 0);
+      else {
+        expect(middle).toBeGreaterThan(Math.min(start, end));
+        expect(middle).toBeLessThan(Math.max(start, end));
+      }
+    }
+  });
+}
+
 test("an unsupported cookie falls back to Chinese", async ({ page, context, baseURL }) => {
   if (baseURL === undefined) throw new Error("A base URL is required to set the locale cookie");
   await context.addCookies([{ name: "xca-locale", value: "unsupported", url: baseURL }]);

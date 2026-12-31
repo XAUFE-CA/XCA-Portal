@@ -146,7 +146,7 @@ function customize(row: RecipientDraft, checked: boolean) {
         </UiNotice>
       </section>
     </template>
-    <div class="admin-actions">
+    <div class="admin-actions" data-neoverse-locale-group>
       <UiButton
         v-if="converting"
         type="button"

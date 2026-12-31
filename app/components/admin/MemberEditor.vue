@@ -185,7 +185,7 @@ onBeforeUnmount(() => {
       >
         <UiInput v-bind="controlAttrs" v-model="reason" autocomplete="off" />
       </UiField>
-      <div class="admin-actions">
+      <div class="admin-actions" data-neoverse-locale-group>
         <UiButton type="submit" :disabled="!canReview" data-testid="member-open-review">{{
           t("adminMembers.review")
         }}</UiButton>
@@ -194,7 +194,7 @@ onBeforeUnmount(() => {
         }}</UiButton>
       </div>
     </form>
-    <div v-else class="admin-actions">
+    <div v-else class="admin-actions" data-neoverse-locale-group>
       <UiButton
         v-if="canStatus"
         type="button"

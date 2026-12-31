@@ -141,7 +141,7 @@ watch(busy, (value) => emit("busy", value), { flush: "sync" });
           @update:model-value="edit"
         />
       </UiField>
-      <div class="account-actions">
+      <div class="account-actions" data-neoverse-locale-group>
         <UiButton
           type="submit"
           :variant="removing ? 'danger' : 'primary'"

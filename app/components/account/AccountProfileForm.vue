@@ -173,7 +173,14 @@ function editBio(value: unknown) {
           </div>
         </fieldset>
       </div>
-      <UiStack class="account-profile__actions" direction="row" align="center" wrap="wrap" :gap="2">
+      <UiStack
+        class="account-profile__actions"
+        data-neoverse-locale-group
+        direction="row"
+        align="center"
+        wrap="wrap"
+        :gap="2"
+      >
         <UiButton type="submit" :disabled="!canSave" :loading="saving" data-testid="profile-save">
           <template v-if="!setupRequired" #leading>
             <SiteIcon name="check" aria-hidden="true" />

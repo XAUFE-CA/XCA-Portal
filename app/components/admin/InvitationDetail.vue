@@ -148,7 +148,7 @@ function finish(result?: InvitationResult) {
         <UiNotice v-else-if="isLegacyFull(row.roles)" variant="warning" role="status">{{
           t("adminInvitations.reissue")
         }}</UiNotice>
-        <div class="admin-actions">
+        <div class="admin-actions" data-neoverse-locale-group>
           <UiButton
             v-if="canRevoke"
             type="button"

@@ -135,7 +135,7 @@ function close() {
           </p>
         </UiField>
       </UiGrid>
-      <div class="account-actions">
+      <div class="account-actions" data-neoverse-locale-group>
         <UiButton type="submit" :disabled="!canSave" :loading="saving" data-testid="email-save">
           {{
             codes.save.cooldown

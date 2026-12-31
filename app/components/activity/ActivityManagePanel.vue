@@ -232,7 +232,11 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
       <p v-if="detail.status !== 'published'" class="admin-inset activity-muted">
         {{ t(`activity.admin.lifecycle.${detail.status}`) }}
       </p>
-      <div v-if="detail.status !== 'archived'" class="admin-actions admin-filter-actions">
+      <div
+        v-if="detail.status !== 'archived'"
+        class="admin-actions admin-filter-actions"
+        data-neoverse-locale-group
+      >
         <UiButton variant="secondary" :disabled="pending" @click="emit('edit')">{{
           t("activity.admin.edit")
         }}</UiButton>
@@ -270,10 +274,9 @@ async function onVerified({ reason, stepUpId }: { reason: string; stepUpId: stri
           :disabled="pending"
           variant="secondary"
           @click="stepUp = { kind: 'archive' }"
-          >{{
-            t("activity.admin.archive")
-          }}</UiButton
         >
+          {{ t("activity.admin.archive") }}
+        </UiButton>
       </div>
       <UiNotice v-if="error && !target" variant="warning" role="alert">{{ t(error) }}</UiNotice>
     </UiCard>

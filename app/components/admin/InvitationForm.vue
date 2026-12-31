@@ -226,7 +226,7 @@ function review() {
       </UiField>
     </div>
     <p v-if="!row" class="invitation-note">{{ t("adminInvitations.creationHint") }}</p>
-    <div class="admin-actions">
+    <div class="admin-actions" data-neoverse-locale-group>
       <UiButton type="submit" data-testid="invitation-review" :disabled="!canReview">{{
         !row && mode === "batch" && batch.valid
           ? t("adminInvitations.reviewBatch", { count: batch.count })

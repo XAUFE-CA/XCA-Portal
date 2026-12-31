@@ -82,7 +82,6 @@ function preferenceSurfaces(page: Page) {
       const style = getComputedStyle(element);
       return [
         style.backgroundColor,
-        style.backgroundImage,
         style.getPropertyValue("--neoverse-material-filter").trim(),
       ].join("|");
     };
@@ -90,13 +89,14 @@ function preferenceSurfaces(page: Page) {
       const radius = Number.parseFloat(getComputedStyle(element).borderTopLeftRadius);
       return radius >= element.getBoundingClientRect().height / 2 - 0.5;
     };
-    const surfaces = document.querySelectorAll(".site-preference-group > [data-surface]");
-    const expected = appearance(
-      navigation.matches("[role=tablist]") ? navigation : (surfaces[0] ?? navigation),
-    );
-    const groups = document.querySelectorAll(".site-controls [role=radiogroup]");
+    const surfaces = document.querySelectorAll(".site-preference-group > [role=radiogroup]");
+    const language = document.querySelector(".site-controls [data-variant=language]");
+    const theme = document.querySelector(".site-theme-control");
+    if (!language || !theme) throw new Error("Both preference controls are required");
+    const expected = appearance(navigation.matches("[role=tablist]") ? navigation : language);
+    const background = getComputedStyle(language).backgroundImage;
     const balanced = [...surfaces].every((surface) => {
-      const control = surface.querySelector("[role=radiogroup]");
+      const control = surface.querySelector(".ui-segmented-control__options");
       if (!control) return false;
       const outer = surface.getBoundingClientRect();
       const inner = control.getBoundingClientRect();
@@ -114,21 +114,14 @@ function preferenceSurfaces(page: Page) {
       matching: [...surfaces].every(
         (surface) =>
           surface.getAttribute("data-surface") === "auto" &&
-          surface.getAttribute("data-neoverse-glass-edge-pass") === "css" &&
+          getComputedStyle(surface).backgroundImage === background &&
           surface.classList.contains("material-role-group") &&
           appearance(surface) === expected,
       ),
       pill: [...surfaces].every(isPill) && isPill(navigation),
-      embedded: [...groups].filter((group) => {
-        const style = getComputedStyle(group);
-        return (
-          group.getAttribute("data-surface") === "none" &&
-          style.backgroundColor === "rgba(0, 0, 0, 0)" &&
-          style.backgroundImage === "none" &&
-          style.boxShadow === "none" &&
-          style.backdropFilter === "none"
-        );
-      }).length,
+      highlight: background !== "none",
+      sameHeight:
+        Math.abs(language.getBoundingClientRect().height - theme.getBoundingClientRect().height) < 1,
     };
   });
 }
@@ -159,7 +152,8 @@ for (const width of [1440, 390]) {
             balanced: true,
             matching: true,
             pill: true,
-            embedded: 2,
+            highlight: (await page.locator("html").getAttribute("data-theme")) === "dark",
+            sameHeight: true,
           });
         const geometry = await page.evaluate(() => {
           const navigation = document.querySelector(".site-navigation :is([role=tab], a[href])");

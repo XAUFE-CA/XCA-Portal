@@ -249,7 +249,11 @@ onBeforeUnmount(() => {
               @update:model-value="changeCheckpoint"
             />
           </UiField>
-          <div v-if="published && checkpoint" class="activity-inline-actions">
+          <div
+            v-if="published && checkpoint"
+            class="activity-inline-actions"
+            data-neoverse-locale-group
+          >
             <UiButton
               v-if="!state.session || state.session.status === 'closed'"
               :disabled="offline || busy"
@@ -328,7 +332,7 @@ onBeforeUnmount(() => {
               )
             }}
           </p>
-          <div class="activity-inline-actions">
+          <div class="activity-inline-actions" data-neoverse-locale-group>
             <UiAction
               :as="NuxtLink"
               :to="projectionPath"

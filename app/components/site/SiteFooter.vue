@@ -60,7 +60,7 @@ const menu = useLinkMenu(() => t("contextMenu.footer"), {
             {{ t("footer.sharedUiTail") }}
           </span>
           <template v-if="build">
-            <span class="site-footer__build">
+            <span class="site-footer__build" data-neoverse-locale-group>
               {{ t("footer.buildLabel") }}
               <a
                 v-bind="external"
@@ -100,7 +100,7 @@ const menu = useLinkMenu(() => t("contextMenu.footer"), {
           t("footer.copyrightAuthor")
         }}</a>
         <span aria-hidden="true">|</span>
-        <span class="site-footer__legal">
+        <span class="site-footer__legal" data-neoverse-locale-group>
           <NuxtLink class="ui-hover-link" :to="SITE.links.privacy">{{
             t("footer.legalPrivacy")
           }}</NuxtLink>
@@ -126,7 +126,7 @@ const menu = useLinkMenu(() => t("contextMenu.footer"), {
           {{ t("footer.licenseContentTail") }}
         </span>
       </p>
-      <p class="site-footer__filing">
+      <p class="site-footer__filing" data-neoverse-locale-group>
         <span>{{ t("footer.icpLead") }}</span>
         <a v-bind="external" class="ui-hover-link" :href="SITE.links.icpRegistry">{{
           SITE.filing.icpNumber

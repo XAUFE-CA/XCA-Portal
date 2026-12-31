@@ -267,7 +267,7 @@ async function submit(event: SubmitEvent) {
   <div :ref="menu.regionRef">
     <ContextMenuHost :menu="menu" />
     <UiNotice v-if="saved" variant="success" role="status">
-      <div ref="receipt" class="vibe-submission__receipt" tabindex="-1">
+      <div ref="receipt" class="vibe-submission__receipt" tabindex="-1" data-neoverse-locale-group>
         <span>{{ t("vibe.received") }}</span>
         <UiAction :as="NuxtLink" :to="submissions" variant="secondary" replace>
           {{ t("vibe.viewMine") }}

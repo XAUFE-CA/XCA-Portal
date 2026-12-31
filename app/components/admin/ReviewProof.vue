@@ -31,7 +31,7 @@ function back() {
     <p>{{ t(highRisk ? "adminMembers.highRiskHint" : "adminMembers.methodHint") }}</p>
     <TotpField v-if="totp" v-model="code" :busy="busy" focus />
     <p v-if="busy" role="status">{{ t("adminMembers.submitting") }}</p>
-    <div class="admin-actions">
+    <div class="admin-actions" data-neoverse-locale-group>
       <template v-if="totp">
         <UiButton type="submit" :disabled="busy || !validTotpCode(code)">{{
           t("adminMembers.confirmTotp")

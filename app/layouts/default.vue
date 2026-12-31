@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { attachLayoutSizeMotion } from "@neoverse-ui/motion";
 import { UiScrollbar } from "@neoverse-ui/vue";
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import SiteFooter from "~/components/site/SiteFooter.vue";
 import SiteHeader from "~/components/site/SiteHeader.vue";
@@ -9,6 +10,20 @@ import { ACCOUNT_ROUTE, PROFILE_SETUP_ROUTE, SITE } from "~/config/site";
 import VibeBackdrop from "~/features/vibe-hall/VibeBackdrop.vue";
 
 const route = useRoute();
+const { locale } = useSiteLocale();
+const main = ref<HTMLElement>();
+// Only committed translations resize controls. About follows its own async content locale.
+// 只在译文提交时调整控件尺寸。关于页由异步正文的语言单独驱动。
+watch(main, (root, _, onCleanup) => {
+  if (!root) return;
+  onCleanup(
+    attachLayoutSizeMotion(root, {
+      attributes: ["data-xca-locale"],
+      rootAttributesOnly: true,
+      exclude: ".about-page",
+    }),
+  );
+});
 // Keep shell layout classes derived from route and workspace state instead of root :has() rules.
 // 由路由和工作区状态推导外壳类，避免顶层 :has() 在点击控件时触发全页样式重算。
 const isAccountShell = computed(
@@ -37,7 +52,7 @@ const accountSidebar = useState("xca-account-sidebar", () => true);
   >
     <VibeBackdrop v-if="route.path === SITE.routes.vibe || route.path === SITE.routes.vibeSubmit" />
     <SiteHeader />
-    <main id="main-content" class="site-main">
+    <main ref="main" id="main-content" class="site-main" :data-xca-locale="locale">
       <slot />
     </main>
     <SiteFooter />

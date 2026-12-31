@@ -157,7 +157,7 @@ async function save() {
       <UiNotice v-else-if="savedNotice" role="status" variant="success">{{
         t("activity.admin.contentSaved")
       }}</UiNotice>
-      <div class="admin-actions admin-filter-actions">
+      <div class="admin-actions admin-filter-actions" data-neoverse-locale-group>
         <UiButton
           type="button"
           variant="secondary"

@@ -11,7 +11,7 @@ const QUICK_REVERSAL_WINDOW_MS = 1000;
 const PAGE_SELECTOR = ".site-main";
 const CAPTURE_ATTRIBUTE = "data-xca-route-capture";
 const HEADER_RESIZE_TARGETS =
-  ".site-header__brand, .site-navigation [data-neoverse-size-motion], .site-preference-group:first-child [data-neoverse-size-motion]";
+  ".site-header__brand, .site-navigation [data-neoverse-size-motion], .site-preference-group:first-child [data-neoverse-size-motion], .site-menu > button";
 type ActiveRouteCapture = {
   transition: ViewTransition;
   navigation: RouteLocationNormalized | undefined;

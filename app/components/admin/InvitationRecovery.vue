@@ -63,7 +63,7 @@ const active = computed(() => data.value?.invitations.some((row) => row.status =
         <template #icon><SiteIcon name="invitations" aria-hidden="true" /></template>
       </UiEmptyState>
     </InvitationReadState>
-    <div class="admin-actions">
+    <div class="admin-actions" data-neoverse-locale-group>
       <UiButton v-if="data" type="button" variant="secondary" @click="refresh()">{{
         t("adminMembers.retryRead")
       }}</UiButton>
